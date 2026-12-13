@@ -15,7 +15,19 @@ local function ownerOf(prompt: ProximityPrompt): number?
 end
 
 local function handle(inst: Instance)
-	if inst:IsA("ProximityPrompt") and inst.Name == "StealPrompt" then
+	if inst:IsA("ProximityPrompt") and inst.Name == "DrivePrompt" then
+		-- only the car owner sees "Drive"
+		task.defer(function()
+			if inst.Parent and ownerOf(inst) ~= localPlayer.UserId then
+				inst.Enabled = false
+				inst:GetPropertyChangedSignal("Enabled"):Connect(function()
+					if inst.Enabled then
+						inst.Enabled = false
+					end
+				end)
+			end
+		end)
+	elseif inst:IsA("ProximityPrompt") and inst.Name == "StealPrompt" then
 		task.defer(function()
 			if inst.Parent and ownerOf(inst) == localPlayer.UserId then
 				inst.Enabled = false

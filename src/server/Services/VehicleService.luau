@@ -433,7 +433,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	seat.MaxSpeed = maxSpeed -- tylko dla HUD; jazdę liczy serwer
 	seat.Torque = 0
 	seat.TurnSpeed = 0
-	seat.HeadsUpDisplay = true
+	seat.HeadsUpDisplay = false -- own speedometer on client
 	seat.CustomPhysicalProperties = physProps(0.1, 0.3, 0)
 	seat.Parent = model
 	local sw = Instance.new("WeldConstraint")
@@ -1026,7 +1026,13 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		st.Conns,
 		st.Seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 			local occ = st.Seat.Occupant
+			local drivePrompt = st.Seat:FindFirstChild("DrivePrompt") :: ProximityPrompt?
+			if drivePrompt then
+				drivePrompt.Enabled = occ == nil
+			end
 			if not occ then
+				-- stop auto re-seating when walking past after exiting
+				st.Seat.Disabled = true
 				return
 			end
 			local p = occ.Parent and Players:GetPlayerFromCharacter(occ.Parent)
@@ -1043,6 +1049,32 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		end)
 	)
 
+	do
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "DrivePrompt"
+		prompt.ActionText = "Drive"
+		prompt.ObjectText = v.Name
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.Enabled = false
+		prompt.Parent = st.Seat
+		table.insert(
+			st.Conns,
+			prompt.Triggered:Connect(function(who: Player)
+				if who ~= st.Owner or st.Seat.Occupant then
+					return
+				end
+				local h = getHumanoid(who)
+				if h and h.Health > 0 then
+					st.Seat.Disabled = false
+					st.Seat:Sit(h)
+				end
+			end)
+		)
+	end
+
 	setOwnership(st, player)
 	task.defer(function()
 		if vehicles[player] ~= st then
@@ -1050,6 +1082,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		end
 		local h = getHumanoid(player)
 		if h and st.Seat.Parent then
+			st.Seat.Disabled = false
 			st.Seat:Sit(h)
 		end
 	end)
