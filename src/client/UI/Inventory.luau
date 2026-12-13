@@ -1,0 +1,278 @@
+-- Inventory: owned influencers, placed (on air) vs stored, sorted by income, sell with confirm.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Theme = require(script.Parent.Theme)
+
+local Inventory = {}
+
+local ctx: any
+local panel: any
+local summary: TextLabel
+local scroller: ScrollingFrame
+local emptyLabel: TextLabel
+local filter = "All"
+local tabButtons: { [string]: TextButton } = {}
+local dirty = true
+
+local function sellValue(record: any): number
+	return math.max(10, math.floor(Theme.RecordIncome(record) * 60))
+end
+
+-- Sorted records + placed flag
+function Inventory.GetSorted(s: any): { { record: any, placed: boolean } }
+	local list = {}
+	for uid, rec in (s and s.Influencers or {}) do
+		if type(rec) == "table" then
+			local r = table.clone(rec)
+			r.Uid = r.Uid or uid
+			table.insert(list, r)
+		end
+	end
+	table.sort(list, function(a, b)
+		local ia, ib = Theme.RecordIncome(a), Theme.RecordIncome(b)
+		if ia ~= ib then
+			return ia > ib
+		end
+		return tostring(a.Uid) < tostring(b.Uid)
+	end)
+	local slots = (s and s.SlotCount) or Config.Game.BaseSlots
+	local out = {}
+	for i, r in list do
+		table.insert(out, { record = r, placed = i <= slots })
+	end
+	return out
+end
+
+local function makeRow(entry: { record: any, placed: boolean }, order: number)
+	local rec = entry.record
+	local inf = Config.Influencers[rec.Id]
+	local rarity = inf and inf.Rarity or "Common"
+	local rc = Theme.RarityBg(rarity)
+	local mut = Theme.Mutation(rec.Mutation)
+
+	local row = Theme.new("Frame", {
+		Name = tostring(rec.Uid),
+		BackgroundColor3 = Theme.Colors.Card,
+		Size = UDim2.new(1, 0, 0, 88),
+		LayoutOrder = order,
+		Parent = scroller,
+	})
+	Theme.Corner(row, 16)
+	Theme.Stroke(row, rc, 3)
+	Theme.Gradient(row, Theme.Colors.CardLight, Theme.Darken(rc, 0.55), 0)
+
+	local av = Theme.Avatar(row, rec.Id, UDim2.fromOffset(60, 70), rec.Mutation)
+	av.Position = UDim2.fromOffset(12, 9)
+
+	Theme.Label({
+		Text = inf and inf.Name or rec.Id,
+		TextSize = 24,
+		TextColor3 = Theme.RarityColor(rarity),
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(86, 8),
+		Size = UDim2.new(0.45, -86, 0, 30),
+		Parent = row,
+	})
+	local sub = string.upper(rarity)
+	if mut and mut.Name ~= "Normal" then
+		sub ..= "  •  ✨ " .. string.upper(mut.Name) .. " x" .. tostring(mut.Mult)
+	end
+	Theme.Label({
+		Text = sub,
+		TextSize = 16,
+		Font = Theme.FontBold,
+		TextColor3 = if mut and mut.Color then mut.Color else Theme.Colors.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(86, 42),
+		Size = UDim2.new(0.45, -86, 0, 20),
+		Parent = row,
+	})
+	Theme.Label({
+		Text = inf and ('"' .. inf.Quote .. '"') or "",
+		TextSize = 14,
+		Font = Theme.FontBody,
+		TextColor3 = Theme.Colors.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(86, 62),
+		Size = UDim2.new(0.45, -86, 0, 18),
+		Parent = row,
+	})
+
+	Theme.Label({
+		Text = "+" .. Theme.Money(Theme.RecordIncome(rec)) .. "/s",
+		TextSize = 26,
+		TextColor3 = if entry.placed then Theme.Colors.Cash else Theme.Colors.Grey,
+		TextStrokeTransparency = 0,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0.45, 0, 0.5, 0),
+		Size = UDim2.new(0.2, 0, 0, 34),
+		Parent = row,
+	})
+
+	local badge = Theme.new("Frame", {
+		BackgroundColor3 = if entry.placed then Theme.Colors.Red else Theme.Colors.Grey,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0.66, 0, 0.5, 0),
+		Size = UDim2.fromOffset(120, 36),
+		Parent = row,
+	})
+	Theme.Corner(badge, 10)
+	Theme.Stroke(badge, Theme.Colors.Dark, 2)
+	Theme.Label({
+		Text = if entry.placed then "🔴 ON AIR" else "📦 STORED",
+		TextSize = 17,
+		Font = Theme.FontBold,
+		TextStrokeTransparency = 0.3,
+		Size = UDim2.fromScale(1, 1),
+		Parent = badge,
+	})
+
+	local value = sellValue(rec)
+	Theme.Button({
+		Text = "SELL " .. Theme.Money(value),
+		Color = Theme.Colors.Orange,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(150, 56),
+		TextSize = 19,
+		Parent = row,
+		Callback = function()
+			ctx.Confirm(
+				"SELL INFLUENCER?",
+				string.format("Sell %s%s for %s?\nThis cannot be undone!", inf and inf.Name or rec.Id, if mut and mut.Name ~= "Normal" then " (" .. mut.Name .. ")" else "", Theme.Money(value)),
+				"SELL",
+				Theme.Colors.Orange,
+				function()
+					ctx.Fire("SellInfluencer", rec.Uid)
+				end
+			)
+		end,
+	})
+end
+
+local function rebuild()
+	dirty = false
+	for _, c in scroller:GetChildren() do
+		if c:IsA("Frame") then
+			c:Destroy()
+		end
+	end
+	local s = ctx.Snapshot
+	local sorted = Inventory.GetSorted(s)
+	local placedCount, placedIncome = 0, 0
+	for _, e in sorted do
+		if e.placed then
+			placedCount += 1
+			placedIncome += Theme.RecordIncome(e.record)
+		end
+	end
+	local slots = (s and s.SlotCount) or Config.Game.BaseSlots
+	summary.Text = string.format(
+		"🎬 Slots: %d/%d   •   Owned: %d   •   Base income: %s/s",
+		placedCount,
+		slots,
+		#sorted,
+		Theme.Money(placedIncome)
+	)
+	local shown = 0
+	for i, e in sorted do
+		if filter == "All" or (filter == "OnAir" and e.placed) or (filter == "Stored" and not e.placed) then
+			shown += 1
+			makeRow(e, i)
+		end
+	end
+	emptyLabel.Visible = shown == 0
+	if #sorted == 0 then
+		emptyLabel.Text = "No influencers yet!\nOpen crates (C) or grab free crates around the map 📦"
+	elseif shown == 0 then
+		emptyLabel.Text = "Nothing here."
+	end
+	for name, b in tabButtons do
+		Theme.SetButtonColor(b, if name == filter then Theme.Colors.Blue else Theme.Colors.Grey)
+	end
+end
+
+function Inventory.Init(c: any)
+	ctx = c
+	panel = Theme.Panel(ctx.Gui, { Title = "🎒 INVENTORY", Color = Theme.Colors.Blue, Width = 920, Height = 620 })
+	ctx.RegisterPanel("Inventory", panel)
+
+	summary = Theme.Label({
+		Text = "",
+		TextSize = 20,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, -380, 0, 48),
+		Parent = panel.Content,
+	})
+	local tabs = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(370, 48),
+		Parent = panel.Content,
+	})
+	Theme.List(tabs, 8, true, Enum.HorizontalAlignment.Right)
+	for i, def in { { "All", "ALL" }, { "OnAir", "ON AIR" }, { "Stored", "STORED" } } do
+		tabButtons[def[1]] = Theme.Button({
+			Text = def[2],
+			Color = Theme.Colors.Grey,
+			Size = UDim2.fromOffset(112, 44),
+			TextSize = 18,
+			LayoutOrder = i,
+			Parent = tabs,
+			Callback = function()
+				filter = def[1]
+				rebuild()
+			end,
+		})
+	end
+
+	local listHolder = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 58),
+		Size = UDim2.new(1, 0, 1, -58),
+		Parent = panel.Content,
+	})
+	scroller = Theme.Scroller(listHolder)
+	Theme.List(scroller, 8)
+	emptyLabel = Theme.Label({
+		Text = "",
+		TextSize = 26,
+		Size = UDim2.new(1, 0, 0, 120),
+		Position = UDim2.fromOffset(0, 80),
+		Visible = false,
+		Parent = listHolder,
+	})
+
+	table.insert(panel.OnOpen, rebuild)
+	ctx.SnapshotChanged:Connect(function()
+		dirty = true
+	end)
+	-- throttle rebuilds while open (snapshot can arrive every second)
+	task.spawn(function()
+		local lastKey = ""
+		while true do
+			task.wait(0.5)
+			if panel.IsOpen and dirty then
+				-- rebuild only if the set of influencers / slots changed
+				local s = ctx.Snapshot
+				local keys = {}
+				for uid in (s and s.Influencers or {}) do
+					table.insert(keys, tostring(uid))
+				end
+				table.sort(keys)
+				local key = table.concat(keys, ",") .. "|" .. tostring(s and s.SlotCount)
+				dirty = false
+				if key ~= lastKey then
+					lastKey = key
+					rebuild()
+				end
+			end
+		end
+	end)
+end
+
+return Inventory

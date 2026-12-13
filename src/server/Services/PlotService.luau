@@ -1,0 +1,2063 @@
+-- PlotService (agent C): plot assignment, tycoon buttons & buildings, slots, lock gate, shield,
+-- collector, turret. Everything is built from parts at runtime.
+--
+-- Plot-local space: origin = Base top center, +Z = towards the plot front / entrance (plaza).
+-- All public functions accept both `PlotService.X(player)` and `PlotService:X(player)`.
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Registry = require(script.Parent.Parent.Registry)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Signal = require(ReplicatedStorage.Shared.Signal)
+
+local PlotService = {}
+PlotService.PlotAssigned = Signal.new() -- (player, plot)
+PlotService.SlotsChanged = Signal.new() -- (player)
+
+----------------------------------------------------------------------
+-- Constants
+----------------------------------------------------------------------
+local EXTRA_SLOTS = 5
+local COLLECT_RANGE = 30
+local FENCE_HEIGHT = 9
+local GATE_OPENING = 24
+local RISE_TIME = 0.75
+
+local NEON = Enum.Material.Neon
+local SMOOTH = Enum.Material.SmoothPlastic
+local FRONT_FACE = Enum.NormalId.Back -- the face whose normal points to local +Z (plot front)
+
+local COL_OK = Color3.fromRGB(80, 255, 120)
+local COL_BAD = Color3.fromRGB(255, 80, 80)
+local COL_INFO = Color3.fromRGB(120, 200, 255)
+local COL_GOLD = Color3.fromRGB(255, 200, 40)
+local COL_CYAN = Color3.fromRGB(0, 220, 255)
+local COL_PINK = Color3.fromRGB(255, 60, 200)
+
+----------------------------------------------------------------------
+-- Types / state
+----------------------------------------------------------------------
+type PlotInfo = {
+	Plot: Model,
+	Index: number,
+	Base: BasePart,
+	Frame: CFrame,
+	HalfX: number,
+	HalfZ: number,
+	EntranceZ: number,
+	Decor: Folder,
+	Owned: Folder,
+	Barrier: BasePart,
+	HeaderLabel: TextLabel?,
+	StatusLabel: TextLabel?,
+	Avatar: ImageLabel?,
+	CollectorLabel: TextLabel?,
+	Shield: BasePart,
+	BasePads: { BasePart },
+	VipPads: { BasePart },
+	VipLabel: TextLabel?,
+	Owner: Player?,
+}
+
+type PlayerState = {
+	Player: Player,
+	Info: PlotInfo,
+	LockedUntil: number,
+	LockReadyAt: number,
+	LockVisual: boolean,
+	Buttons: { [string]: BasePart },
+	Buildings: { [string]: Model },
+	Walkway: Model?,
+	TurretHead: BasePart?,
+	BillboardLabel: TextLabel?,
+	Slots: { CFrame },
+	HasExtra: boolean,
+	CharConn: RBXScriptConnection?,
+	LastToggle: number,
+	LastCollect: number,
+	LastNeedMsg: number,
+	BuyBusy: { [string]: boolean },
+	TurretCooldown: { [Player]: number },
+	Tick: number,
+}
+
+local plotInfos: { PlotInfo } = {}
+local infoByPlot: { [Model]: PlotInfo } = {}
+local states: { [Player]: PlayerState } = {}
+local padTarget: { [BasePart]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+local barrierDebounce: { [Player]: number } = {}
+local collectDebounce: { [Player]: number } = {}
+
+----------------------------------------------------------------------
+-- Generic helpers
+----------------------------------------------------------------------
+local function norm(...: any): ...any
+	if (...) == PlotService then
+		return select(2, ...)
+	end
+	return ...
+end
+
+-- Calls another service's function regardless of whether it was defined with `.` or `:`.
+local function call(svcName: string, fnName: string, ...: any): (boolean, any)
+	local svc = Registry[svcName]
+	if type(svc) ~= "table" then
+		return false, nil
+	end
+	local fn = svc[fnName]
+	if type(fn) ~= "function" then
+		return false, nil
+	end
+	local n = select("#", ...)
+	local useSelf = false
+	local okInfo, nparams, variadic = pcall(debug.info, fn, "a")
+	if okInfo and type(nparams) == "number" then
+		if nparams == 0 and variadic then
+			useSelf = false -- vararg functions normalise self themselves
+		elseif nparams > n then
+			useSelf = true
+		end
+	end
+	local ok, res
+	if useSelf then
+		ok, res = pcall(fn, svc, ...)
+	else
+		ok, res = pcall(fn, ...)
+	end
+	if not ok then
+		warn(string.format("[PlotService] %s.%s failed: %s", svcName, fnName, tostring(res)))
+	end
+	return ok, res
+end
+
+local function getData(player: Player): any
+	local ok, data = call("DataService", "Get", player)
+	if ok and type(data) == "table" then
+		return data
+	end
+	return nil
+end
+
+local function push(player: Player)
+	if player.Parent == Players then
+		call("DataService", "Push", player)
+	end
+end
+
+local function notify(player: Player, text: string, color: Color3?, duration: number?)
+	if player.Parent ~= Players then
+		return
+	end
+	pcall(function()
+		Remotes.Event("Notify"):FireClient(player, text, color, duration)
+	end)
+end
+
+local function hasPass(player: Player, key: string): boolean
+	local ok, v = call("MonetizationService", "HasPass", player, key)
+	return ok and v == true
+end
+
+local function isPlayer(p: any): boolean
+	return typeof(p) == "Instance" and p:IsA("Player")
+end
+
+local function fmtTime(s: number): string
+	s = math.max(0, math.floor(s))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+local function playerFromHit(hit: BasePart): Player?
+	local model = hit:FindFirstAncestorOfClass("Model")
+	while model do
+		local p = Players:GetPlayerFromCharacter(model)
+		if p then
+			return p
+		end
+		model = model:FindFirstAncestorOfClass("Model")
+	end
+	return nil
+end
+
+local function aliveRoot(player: Player): BasePart?
+	local char = player.Character
+	if not char then
+		return nil
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hum or hum.Health <= 0 or not root then
+		return nil
+	end
+	return root
+end
+
+----------------------------------------------------------------------
+-- Part factory
+----------------------------------------------------------------------
+local function mk(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	shape: Enum.PartType?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	if shape then
+		p.Shape = shape
+	end
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or SMOOTH
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if material == NEON then
+		p.CastShadow = false
+	end
+	p.Parent = parent
+	return p
+end
+
+local function ghost(p: BasePart): BasePart
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	return p
+end
+
+local function surfaceText(part: BasePart, face: Enum.NormalId, text: string, color: Color3, bg: Color3?): TextLabel
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = face
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 30
+	sg.LightInfluence = 0
+	sg.Brightness = 1.5
+	sg.Parent = part
+	local tl = Instance.new("TextLabel")
+	tl.Size = UDim2.fromScale(1, 1)
+	tl.BackgroundTransparency = bg and 0 or 1
+	if bg then
+		tl.BackgroundColor3 = bg
+	end
+	tl.Text = text
+	tl.TextColor3 = color
+	tl.TextScaled = true
+	tl.Font = Enum.Font.GothamBlack
+	tl.TextStrokeTransparency = 0.3
+	tl.TextStrokeColor3 = Color3.new(0, 0, 0)
+	tl.Parent = sg
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0.04, 0)
+	pad.PaddingRight = UDim.new(0.04, 0)
+	pad.PaddingTop = UDim.new(0.08, 0)
+	pad.PaddingBottom = UDim.new(0.08, 0)
+	pad.Parent = tl
+	return tl
+end
+
+local function billboard(adornee: BasePart, parent: Instance, sizeStuds: Vector2, offsetY: number, maxDist: number?): BillboardGui
+	local bb = Instance.new("BillboardGui")
+	bb.Adornee = adornee
+	bb.Size = UDim2.fromScale(sizeStuds.X, sizeStuds.Y)
+	bb.StudsOffset = Vector3.new(0, offsetY, 0)
+	bb.MaxDistance = maxDist or 90
+	bb.LightInfluence = 0
+	bb.AlwaysOnTop = false
+	bb.Parent = parent
+	return bb
+end
+
+local function label(parent: Instance, text: string, color: Color3, pos: UDim2, size: UDim2): TextLabel
+	local tl = Instance.new("TextLabel")
+	tl.BackgroundTransparency = 1
+	tl.Position = pos
+	tl.Size = size
+	tl.Text = text
+	tl.TextColor3 = color
+	tl.TextScaled = true
+	tl.Font = Enum.Font.GothamBlack
+	tl.TextStrokeTransparency = 0.2
+	tl.Parent = parent
+	return tl
+end
+
+-- Vertical ring (circle in the local XY plane of `center`) made from neon segments.
+local function ring(parent: Instance, center: CFrame, radius: number, thick: number, color: Color3, segments: number)
+	local seg = (2 * math.pi * radius / segments) * 1.08
+	for i = 0, segments - 1 do
+		local a = (i / segments) * 2 * math.pi
+		local cf = center * CFrame.new(radius * math.cos(a), radius * math.sin(a), 0) * CFrame.Angles(0, 0, a + math.pi / 2)
+		mk(parent, "Ring", Vector3.new(seg, thick, thick), cf, color, NEON)
+	end
+end
+
+local function cylinderUp(parent: Instance, name: string, diameter: number, height: number, cf: CFrame, color: Color3, material: Enum.Material?): Part
+	-- Cylinder axis is X; rotate so it stands upright. cf = bottom center.
+	return mk(
+		parent,
+		name,
+		Vector3.new(height, diameter, diameter),
+		cf * CFrame.new(0, height / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		color,
+		material,
+		Enum.PartType.Cylinder
+	)
+end
+
+local function light(part: BasePart, color: Color3, range: number, brightness: number)
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range
+	l.Brightness = brightness
+	l.Shadows = false
+	l.Parent = part
+end
+
+----------------------------------------------------------------------
+-- Effects
+----------------------------------------------------------------------
+local function burst(at: CFrame, color: Color3)
+	local p = ghost(mk(workspace, "BuildFX", Vector3.new(1, 1, 1), at, color))
+	p.Transparency = 1
+	local att = Instance.new("Attachment")
+	att.Parent = p
+	local pe = Instance.new("ParticleEmitter")
+	pe.Rate = 0
+	pe.Speed = NumberRange.new(18, 38)
+	pe.SpreadAngle = Vector2.new(60, 60)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Lifetime = NumberRange.new(0.8, 1.6)
+	pe.Acceleration = Vector3.new(0, -35, 0)
+	pe.Drag = 1.5
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+	pe.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, color),
+		ColorSequenceKeypoint.new(0.5, COL_GOLD),
+		ColorSequenceKeypoint.new(1, COL_PINK),
+	})
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-200, 200)
+	pe.Parent = att
+	local sparkle = pe:Clone()
+	sparkle.Speed = NumberRange.new(4, 10)
+	sparkle.SpreadAngle = Vector2.new(180, 180)
+	sparkle.Acceleration = Vector3.new(0, 6, 0)
+	sparkle.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	sparkle.Parent = att
+	local snd = Instance.new("Sound")
+	snd.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+	snd.Volume = 0.6
+	snd.Parent = p
+	task.defer(function()
+		pe:Emit(90)
+		sparkle:Emit(40)
+		snd:Play()
+	end)
+	Debris:AddItem(p, 3)
+end
+
+-- Parts rise from below into place, lower parts first.
+local function riseAnimate(model: Instance, height: number)
+	local parts = {}
+	local minY = math.huge
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			table.insert(parts, d)
+			minY = math.min(minY, d.Position.Y)
+		end
+	end
+	local drop = math.max(height, 4) + 2
+	for _, p in parts do
+		local target = p.CFrame
+		p.CFrame = target - Vector3.new(0, drop, 0)
+		local delay = math.clamp((target.Position.Y - minY) / math.max(height, 1), 0, 1) * 0.45
+		task.delay(delay, function()
+			if p.Parent then
+				TweenService:Create(p, TweenInfo.new(RISE_TIME, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CFrame = target }):Play()
+			end
+		end)
+	end
+end
+
+local function laser(from: Vector3, to: Vector3)
+	local dist = (to - from).Magnitude
+	local beam = ghost(mk(workspace, "TurretLaser", Vector3.new(0.35, 0.35, dist), CFrame.lookAt((from + to) / 2, to), COL_BAD, NEON))
+	light(beam, COL_BAD, 10, 3)
+	TweenService:Create(beam, TweenInfo.new(0.35), { Transparency = 1, Size = Vector3.new(0.05, 0.05, dist) }):Play()
+	Debris:AddItem(beam, 0.4)
+	local hit = ghost(mk(workspace, "LaserHit", Vector3.new(1, 1, 1), CFrame.new(to), COL_BAD, NEON, Enum.PartType.Ball))
+	TweenService:Create(hit, TweenInfo.new(0.35), { Transparency = 1, Size = Vector3.new(5, 5, 5) }):Play()
+	Debris:AddItem(hit, 0.4)
+end
+
+----------------------------------------------------------------------
+-- Building definitions helpers
+----------------------------------------------------------------------
+local function owns(data: any, id: string): boolean
+	return type(data) == "table" and type(data.Buildings) == "table" and data.Buildings[id] == true
+end
+
+local function requiresMet(data: any, def: any): boolean
+	return def.Requires == nil or owns(data, def.Requires)
+end
+
+local function bestGateId(data: any): string?
+	local best, bestDur = nil, -1
+	for _, def in Config.BuildingList do
+		if def.Kind == "Lock" and owns(data, def.Id) then
+			local d = def.LockDuration or Config.Game.LockDuration
+			if d >= bestDur then
+				best, bestDur = def.Id, d
+			end
+		end
+	end
+	return best
+end
+
+local function hasUpperStudio(data: any): boolean
+	for _, def in Config.BuildingList do
+		if def.Kind == "Slot" and def.Offset.Y > 0 and owns(data, def.Id) then
+			return true
+		end
+	end
+	return false
+end
+
+----------------------------------------------------------------------
+-- Building constructors. `at(x,y,z)` = building origin (floor center) space.
+----------------------------------------------------------------------
+type Built = { Model: Model, Pads: { BasePart }, TurretHead: BasePart?, BillboardLabel: TextLabel? }
+
+local function addPad(model: Model, pads: { BasePart }, cf: CFrame, color: Color3)
+	local pad = mk(model, "SlotPad", Vector3.new(2.8, 0.25, 2.8), cf * CFrame.new(0, 0.125, 0), Color3.fromRGB(35, 35, 45))
+	local glow = ghost(mk(model, "SlotGlow", Vector3.new(3.2, 0.12, 3.2), cf * CFrame.new(0, 0.06, 0), color, NEON))
+	glow.Parent = pad
+	table.insert(pads, pad)
+end
+
+local function buildStudio(def: any, origin: CFrame, model: Model): Built
+	local W, H, D = def.Size.X, def.Size.Y, def.Size.Z
+	local function at(x: number, y: number, z: number): CFrame
+		return origin * CFrame.new(x, y, z)
+	end
+	local wall = def.Color
+	local trim = (def.Id == "studio6") and COL_GOLD or (def.Offset.Y > 0 and COL_CYAN or COL_PINK)
+	mk(model, "Floor", Vector3.new(W, 0.4, D), at(0, 0.2, 0), Color3.fromRGB(60, 55, 75), Enum.Material.WoodPlanks)
+	mk(model, "BackWall", Vector3.new(W, H, 0.6), at(0, H / 2, -D / 2 + 0.3), wall)
+	mk(model, "LeftWall", Vector3.new(0.6, H, D), at(-W / 2 + 0.3, H / 2, 0), wall)
+	mk(model, "RightWall", Vector3.new(0.6, H, D), at(W / 2 - 0.3, H / 2, 0), wall)
+	mk(model, "Roof", Vector3.new(W + 0.6, 0.6, D + 0.6), at(0, H - 0.3, 0), wall:Lerp(Color3.new(0, 0, 0), 0.25))
+	local header = mk(model, "Header", Vector3.new(W, 1.6, 0.6), at(0, H - 1.4, D / 2 - 0.3), wall:Lerp(Color3.new(0, 0, 0), 0.6))
+	surfaceText(header, FRONT_FACE, "● ON AIR  " .. string.upper(def.Name), Color3.fromRGB(255, 70, 70))
+	-- neon frame around the open front
+	mk(model, "TrimL", Vector3.new(0.35, H, 0.35), at(-W / 2 + 0.2, H / 2, D / 2 + 0.1), trim, NEON)
+	mk(model, "TrimR", Vector3.new(0.35, H, 0.35), at(W / 2 - 0.2, H / 2, D / 2 + 0.1), trim, NEON)
+	mk(model, "TrimT", Vector3.new(W, 0.35, 0.35), at(0, H - 0.2, D / 2 + 0.1), trim, NEON)
+	-- acoustic panels on the back wall
+	for i = -2, 2 do
+		local c = (i % 2 == 0) and Color3.fromRGB(40, 40, 50) or Color3.fromRGB(70, 40, 90)
+		ghost(mk(model, "Panel", Vector3.new(1.6, 2.4, 0.2), at(i * 2.2, H * 0.55, -D / 2 + 0.7), c, Enum.Material.Fabric))
+	end
+	-- desk + monitor + mic
+	mk(model, "Desk", Vector3.new(W * 0.45, 0.3, 1.4), at(0, 2.6, -D / 2 + 1.6), Color3.fromRGB(30, 30, 35))
+	mk(model, "DeskLeg", Vector3.new(W * 0.45, 2.3, 0.3), at(0, 1.35, -D / 2 + 1.1), Color3.fromRGB(30, 30, 35))
+	local screen = mk(model, "Monitor", Vector3.new(2.6, 1.6, 0.2), at(-1.2, 3.6, -D / 2 + 1.2), Color3.fromRGB(60, 160, 255), NEON)
+	surfaceText(screen, FRONT_FACE, "LIVE", Color3.new(1, 1, 1))
+	mk(model, "Monitor2", Vector3.new(2.6, 1.6, 0.2), at(1.6, 3.6, -D / 2 + 1.2), Color3.fromRGB(255, 80, 160), NEON)
+	-- two mini ring lights
+	for _, sx in { -1, 1 } do
+		local base = at(sx * (W / 2 - 1.5), 0.4, -D / 2 + 2)
+		cylinderUp(model, "RLPole", 0.25, 4.2, base, Color3.fromRGB(30, 30, 30))
+		ring(model, base * CFrame.new(0, 5, 0) * CFrame.Angles(0, sx * -0.5, 0), 0.9, 0.2, Color3.fromRGB(255, 250, 220), 10)
+	end
+	local lamp = ghost(mk(model, "Lamp", Vector3.new(2, 0.2, 2), at(0, H - 0.65, 0), Color3.fromRGB(255, 250, 230), NEON))
+	light(lamp, Color3.fromRGB(255, 240, 220), 16, 1.5)
+
+	local pads = {}
+	local n = def.Slots or 0
+	local spacing = math.min(3.3, (W - 2.5) / math.max(n - 1, 1))
+	for i = 1, n do
+		local x = (i - (n + 1) / 2) * spacing
+		addPad(model, pads, at(x, 0.4, 0.8), trim)
+	end
+	return { Model = model, Pads = pads }
+end
+
+local function buildRingLight(def: any, origin: CFrame, model: Model): Built
+	local H = def.Size.Y
+	local R = def.Size.X * 0.9
+	local col = def.Color
+	cylinderUp(model, "Base", def.Size.X + 2, 0.8, origin, Color3.fromRGB(40, 40, 50))
+	cylinderUp(model, "BaseGlow", def.Size.X + 2.3, 0.25, origin * CFrame.new(0, 0.3, 0), col, NEON)
+	local ringCenterY = H - R
+	cylinderUp(model, "Pole", 0.7, ringCenterY - R + 0.3, origin * CFrame.new(0, 0.8, 0), Color3.fromRGB(30, 30, 35), Enum.Material.Metal)
+	local center = origin * CFrame.new(0, ringCenterY, 0)
+	ring(model, center, R, 0.7, col, 20)
+	ring(model, center, R - 0.6, 0.25, Color3.new(1, 1, 1), 18)
+	local core = ghost(mk(model, "Core", Vector3.new(0.6, 0.6, 0.6), center, col, NEON, Enum.PartType.Ball))
+	core.Transparency = 0.4
+	local spot = Instance.new("SpotLight")
+	spot.Face = FRONT_FACE
+	spot.Range = 40
+	spot.Angle = 70
+	spot.Brightness = 4
+	spot.Color = col
+	spot.Parent = core
+	light(core, col, 18, 1.5)
+	local tag = billboard(core, model, Vector2.new(6, 1.5), R + 2.5, 70)
+	label(tag, string.format("+%d%% INCOME", math.floor((def.IncomeBonus or 0) * 100 + 0.5)), COL_OK, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
+	return { Model = model, Pads = {} }
+end
+
+local function buildGate(def: any, origin: CFrame, model: Model): Built
+	local W, H = def.Size.X, def.Size.Y
+	local D = math.max(def.Size.Z, 2) + 0.5
+	local col = def.Color
+	local accent = (def.Id == "gate3") and Color3.fromRGB(255, 0, 60) or (def.Id == "gate2" and COL_CYAN or COL_GOLD)
+	for _, sx in { -1, 1 } do
+		mk(model, "Pillar", Vector3.new(2, H, D), origin * CFrame.new(sx * (W / 2 - 1), H / 2, 0), col, Enum.Material.Metal)
+		mk(model, "PillarNeon", Vector3.new(0.4, H - 1, 0.4), origin * CFrame.new(sx * (W / 2 - 1), H / 2, D / 2 + 0.1), accent, NEON)
+		local cap = mk(model, "Cap", Vector3.new(1.4, 1.4, 1.4), origin * CFrame.new(sx * (W / 2 - 1), H + 0.7, 0), accent, NEON, Enum.PartType.Ball)
+		light(cap, accent, 12, 1.5)
+	end
+	local beam = mk(model, "Beam", Vector3.new(W, 1.8, D), origin * CFrame.new(0, H - 0.9, 0), col, Enum.Material.Metal)
+	surfaceText(beam, FRONT_FACE, "🔒 " .. string.upper(def.Name), accent)
+	if def.Id == "gate3" then
+		for i = 1, 5 do
+			ghost(mk(model, "LaserEmitter", Vector3.new(W - 4, 0.15, 0.15), origin * CFrame.new(0, i * (H - 2) / 6, D / 2), accent, NEON))
+		end
+	elseif def.Id == "gate2" then
+		for _, sx in { -1, 1 } do
+			mk(model, "Brace", Vector3.new(0.6, H, 0.6), origin * CFrame.new(sx * (W / 2 - 2.6), H / 2, -D / 2), col, Enum.Material.DiamondPlate)
+		end
+	end
+	return { Model = model, Pads = {} }
+end
+
+local function shell(model: Model, origin: CFrame, W: number, H: number, D: number, color: Color3, doorW: number, doorH: number, material: Enum.Material?)
+	local function at(x: number, y: number, z: number): CFrame
+		return origin * CFrame.new(x, y, z)
+	end
+	mk(model, "Floor", Vector3.new(W, 0.4, D), at(0, 0.2, 0), Color3.fromRGB(50, 50, 55), Enum.Material.Concrete)
+	mk(model, "BackWall", Vector3.new(W, H, 0.6), at(0, H / 2, -D / 2 + 0.3), color, material)
+	mk(model, "LeftWall", Vector3.new(0.6, H, D), at(-W / 2 + 0.3, H / 2, 0), color, material)
+	mk(model, "RightWall", Vector3.new(0.6, H, D), at(W / 2 - 0.3, H / 2, 0), color, material)
+	mk(model, "Roof", Vector3.new(W + 0.8, 0.6, D + 0.8), at(0, H - 0.3, 0), color:Lerp(Color3.new(0, 0, 0), 0.35), material)
+	local side = (W - doorW) / 2
+	if side > 0.05 then
+		mk(model, "FrontL", Vector3.new(side, H, 0.6), at(-W / 2 + side / 2, H / 2, D / 2 - 0.3), color, material)
+		mk(model, "FrontR", Vector3.new(side, H, 0.6), at(W / 2 - side / 2, H / 2, D / 2 - 0.3), color, material)
+	end
+	local topH = H - doorH
+	if topH > 0.05 then
+		mk(model, "FrontTop", Vector3.new(doorW, topH, 0.6), at(0, H - topH / 2, D / 2 - 0.3), color, material)
+	end
+end
+
+local function sign(model: Model, origin: CFrame, W: number, y: number, z: number, text: string, color: Color3)
+	local s = mk(model, "Sign", Vector3.new(W, 1.8, 0.3), origin * CFrame.new(0, y, z), Color3.fromRGB(20, 20, 25))
+	surfaceText(s, FRONT_FACE, text, color)
+	ghost(mk(model, "SignGlow", Vector3.new(W + 0.4, 0.2, 0.2), origin * CFrame.new(0, y - 1, z + 0.1), color, NEON))
+end
+
+local function buildGarage(def: any, origin: CFrame, model: Model): Built
+	local W, H, D = def.Size.X, def.Size.Y, def.Size.Z
+	shell(model, origin, W, H, D, def.Color, W - 3, H - 2.5, Enum.Material.Metal)
+	sign(model, origin, W - 2, H - 1.25, D / 2 + 0.1, "🚗 GARAGE", COL_GOLD)
+	-- hazard stripes on the floor at the door
+	for i = -4, 4 do
+		local c = (i % 2 == 0) and COL_GOLD or Color3.fromRGB(20, 20, 20)
+		ghost(mk(model, "Stripe", Vector3.new((W - 3) / 9, 0.05, 1), origin * CFrame.new(i * (W - 3) / 9, 0.43, D / 2 - 1), c))
+	end
+	local lamp = ghost(mk(model, "Lamp", Vector3.new(W - 4, 0.2, 0.5), origin * CFrame.new(0, H - 0.7, 0), Color3.new(1, 1, 1), NEON))
+	light(lamp, Color3.new(1, 1, 1), 16, 1.2)
+	mk(model, "Toolbox", Vector3.new(2, 2.5, 1.2), origin * CFrame.new(-W / 2 + 1.6, 1.65, -D / 2 + 1.2), Color3.fromRGB(200, 30, 30))
+	mk(model, "Tire", Vector3.new(1, 2.4, 2.4), origin * CFrame.new(W / 2 - 1.6, 1.6, -D / 2 + 1.8), Color3.fromRGB(25, 25, 25), SMOOTH, Enum.PartType.Cylinder)
+	return { Model = model, Pads = {} }
+end
+
+local function buildArmory(def: any, origin: CFrame, model: Model): Built
+	local W, H, D = def.Size.X, def.Size.Y, def.Size.Z
+	shell(model, origin, W, H, D, def.Color, 4, 6, Enum.Material.Brick)
+	sign(model, origin, W - 1, H - 1.2, D / 2 + 0.1, "⚔️ ARMORY", COL_BAD)
+	-- weapon rack on the back wall
+	mk(model, "Rack", Vector3.new(W - 2, 0.3, 0.6), origin * CFrame.new(0, 4, -D / 2 + 0.9), Color3.fromRGB(70, 50, 30), Enum.Material.Wood)
+	for i = -2, 2 do
+		ghost(mk(model, "Weapon", Vector3.new(0.3, 3, 0.3), origin * CFrame.new(i * 1.4, 4.6, -D / 2 + 0.9) * CFrame.Angles(0, 0, 0.2), Color3.fromRGB(150, 150, 160), Enum.Material.Metal))
+	end
+	for _, sx in { -1, 1 } do
+		mk(model, "Crate", Vector3.new(1.8, 1.8, 1.8), origin * CFrame.new(sx * (W / 2 - 1.6), 1.3, D / 2 - 2.5), Color3.fromRGB(90, 110, 60), Enum.Material.Wood)
+	end
+	local lamp = ghost(mk(model, "Lamp", Vector3.new(1.4, 0.2, 1.4), origin * CFrame.new(0, H - 0.7, 0), Color3.fromRGB(255, 120, 80), NEON))
+	light(lamp, Color3.fromRGB(255, 140, 100), 14, 1.2)
+	return { Model = model, Pads = {} }
+end
+
+local function buildServerRoom(def: any, origin: CFrame, model: Model): Built
+	local W, H, D = def.Size.X, def.Size.Y, def.Size.Z
+	shell(model, origin, W, H, D, def.Color, 3, 6, Enum.Material.Metal)
+	sign(model, origin, W - 1, H - 1, D / 2 + 0.1, "🖥️ ALGORITHM", COL_CYAN)
+	for _, sx in { -1, 1 } do
+		local rx = sx * (W / 2 - 1.6)
+		mk(model, "Rack", Vector3.new(1.8, H - 2, D - 2.5), origin * CFrame.new(rx, (H - 2) / 2 + 0.4, -0.4), Color3.fromRGB(15, 15, 20), Enum.Material.Metal)
+		for row = 1, 6 do
+			local c = (row % 2 == 0) and COL_OK or COL_CYAN
+			ghost(mk(model, "Led", Vector3.new(0.15, 0.15, D - 3), origin * CFrame.new(rx - sx * 0.95, row * (H - 2.5) / 7 + 0.5, -0.4), c, NEON))
+		end
+	end
+	-- outside light strip
+	for _, sx in { -1, 1 } do
+		ghost(mk(model, "Strip", Vector3.new(0.25, H - 1, 0.25), origin * CFrame.new(sx * (W / 2 + 0.05), H / 2, D / 2 + 0.05), COL_CYAN, NEON))
+	end
+	return { Model = model, Pads = {} }
+end
+
+local function buildCloud(def: any, origin: CFrame, model: Model): Built
+	local W, H = def.Size.X, def.Size.Y
+	cylinderUp(model, "Pedestal", W * 0.7, 2, origin, Color3.fromRGB(60, 60, 80), Enum.Material.Metal)
+	cylinderUp(model, "PedGlow", W * 0.72, 0.3, origin * CFrame.new(0, 1.6, 0), COL_CYAN, NEON)
+	cylinderUp(model, "Beam", 0.5, H * 0.35, origin * CFrame.new(0, 2, 0), COL_CYAN, NEON)
+	local cy = 2 + H * 0.5
+	local blobs = {
+		{ 0, 0, 0, 3.6 },
+		{ -2.2, -0.5, 0.3, 2.8 },
+		{ 2.3, -0.4, -0.2, 3 },
+		{ 0.8, 1.2, 0.5, 2.6 },
+		{ -1, 1, -0.6, 2.4 },
+	}
+	for _, b in blobs do
+		ghost(mk(model, "Cloud", Vector3.new(b[4], b[4], b[4]), origin * CFrame.new(b[1], cy + b[2], b[3]), Color3.fromRGB(245, 248, 255), SMOOTH, Enum.PartType.Ball))
+	end
+	local core = ghost(mk(model, "Core", Vector3.new(1, 1, 1), origin * CFrame.new(0, cy, 0), COL_CYAN, NEON, Enum.PartType.Ball))
+	light(core, COL_CYAN, 16, 2)
+	local tag = billboard(core, model, Vector2.new(6, 1.5), 3.5, 70)
+	label(tag, "☁️ CLOUD BACKUP", COL_CYAN, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
+	return { Model = model, Pads = {} }
+end
+
+local function buildBillboard(def: any, origin: CFrame, model: Model): Built
+	local W, BH = def.Size.X, def.Size.Y
+	local bottom = 21
+	local top = bottom + BH
+	for _, sx in { -1, 1 } do
+		cylinderUp(model, "Post", 1.2, top, origin * CFrame.new(sx * (W / 2 - 3), 0, -0.8), Color3.fromRGB(60, 60, 65), Enum.Material.Metal)
+	end
+	local frame = mk(model, "Frame", Vector3.new(W + 1, BH + 1, 0.8), origin * CFrame.new(0, bottom + BH / 2, -0.4), Color3.fromRGB(20, 20, 25), Enum.Material.Metal)
+	frame.Name = "Frame"
+	local board = mk(model, "Board", Vector3.new(W, BH, def.Size.Z), origin * CFrame.new(0, bottom + BH / 2, 0.1), Color3.fromRGB(10, 10, 15))
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = FRONT_FACE
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 25
+	sg.LightInfluence = 0
+	sg.Brightness = 2
+	sg.Parent = board
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(25, 10, 40)
+	bg.Parent = sg
+	local grad = Instance.new("UIGradient")
+	grad.Color = ColorSequence.new(Color3.fromRGB(255, 100, 0), Color3.fromRGB(160, 0, 200))
+	grad.Rotation = 30
+	grad.Parent = bg
+	label(bg, "🔥 NOW TRENDING 🔥", Color3.new(1, 1, 1), UDim2.fromScale(0.05, 0.05), UDim2.fromScale(0.9, 0.25))
+	local nameLabel = label(bg, "...", COL_GOLD, UDim2.fromScale(0.05, 0.33), UDim2.fromScale(0.9, 0.42))
+	label(bg, "SUBSCRIBE • LIKE • STEAL", Color3.fromRGB(255, 220, 255), UDim2.fromScale(0.1, 0.78), UDim2.fromScale(0.8, 0.17))
+	for _, sx in { -1, 1 } do
+		local spot = ghost(mk(model, "Spot", Vector3.new(1, 1, 1), origin * CFrame.new(sx * W / 3, bottom - 0.5, 3), Color3.new(1, 1, 1), NEON, Enum.PartType.Ball))
+		local sl = Instance.new("SpotLight")
+		sl.Face = Enum.NormalId.Top
+		sl.Range = 20
+		sl.Angle = 60
+		sl.Brightness = 3
+		sl.Parent = spot
+	end
+	ghost(mk(model, "TopNeon", Vector3.new(W + 1, 0.4, 0.4), origin * CFrame.new(0, top + 0.7, 0.1), COL_PINK, NEON))
+	return { Model = model, Pads = {}, BillboardLabel = nameLabel }
+end
+
+local function buildTurret(def: any, origin: CFrame, model: Model): Built
+	local H = def.Size.Y
+	cylinderUp(model, "Base", def.Size.X + 1, 1, origin, Color3.fromRGB(40, 40, 45), Enum.Material.DiamondPlate)
+	cylinderUp(model, "Glow", def.Size.X + 1.3, 0.3, origin * CFrame.new(0, 0.7, 0), COL_BAD, NEON)
+	cylinderUp(model, "Column", 1.6, H - 2.5, origin * CFrame.new(0, 1, 0), def.Color, Enum.Material.Metal)
+	local head = mk(model, "Head", Vector3.new(3, 3, 3), origin * CFrame.new(0, H - 1, 0), Color3.fromRGB(50, 50, 55), Enum.Material.Metal, Enum.PartType.Ball)
+	mk(model, "Barrel", Vector3.new(0.6, 0.6, 3), origin * CFrame.new(0, H - 1, 2), Color3.fromRGB(30, 30, 30), Enum.Material.Metal)
+	local eye = ghost(mk(model, "Eye", Vector3.new(0.7, 0.7, 0.7), origin * CFrame.new(0, H - 0.6, 1.4), COL_BAD, NEON, Enum.PartType.Ball))
+	light(eye, COL_BAD, 10, 2)
+	local tag = billboard(head, model, Vector2.new(6, 1.2), 2.8, 60)
+	label(tag, "🛡️ ANTI-THIEF TURRET", COL_BAD, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
+	return { Model = model, Pads = {}, TurretHead = head }
+end
+
+local function buildGeneric(def: any, origin: CFrame, model: Model): Built
+	local W, H, D = def.Size.X, def.Size.Y, def.Size.Z
+	mk(model, "Body", Vector3.new(W, H, D), origin * CFrame.new(0, H / 2, 0), def.Color)
+	sign(model, origin, W, H - 1, D / 2 + 0.2, string.upper(def.Name), COL_GOLD)
+	return { Model = model, Pads = {} }
+end
+
+local BUILDERS: { [string]: (any, CFrame, Model) -> Built } = {
+	Slot = buildStudio,
+	Income = function(def, origin, model)
+		if def.Id == "server_room" then
+			return buildServerRoom(def, origin, model)
+		end
+		return buildRingLight(def, origin, model)
+	end,
+	Lock = buildGate,
+	Garage = buildGarage,
+	Armory = buildArmory,
+	Offline = buildCloud,
+	Turret = buildTurret,
+	Decor = function(def, origin, model)
+		if def.Id == "billboard" then
+			return buildBillboard(def, origin, model)
+		end
+		return buildGeneric(def, origin, model)
+	end,
+}
+
+----------------------------------------------------------------------
+-- Plot decor (built once for every plot)
+----------------------------------------------------------------------
+local function setupPlot(plot: Model): PlotInfo?
+	local base = (plot.PrimaryPart or plot:FindFirstChild("Base")) :: BasePart?
+	if not base or not base:IsA("BasePart") then
+		warn("[PlotService] plot without Base: " .. plot:GetFullName())
+		return nil
+	end
+	local frame = base.CFrame * CFrame.new(0, base.Size.Y / 2, 0)
+	local ref = plot:FindFirstChild("Entrance") or plot:FindFirstChild("Collector")
+	if ref and ref:IsA("BasePart") then
+		if frame:PointToObjectSpace(ref.Position).Z < -1 then
+			frame = frame * CFrame.Angles(0, math.pi, 0) -- make +Z point to the front
+		end
+	end
+	local hx, hz = base.Size.X / 2, base.Size.Z / 2
+	local ez = 30
+	local ent = plot:FindFirstChild("Entrance")
+	if ent and ent:IsA("BasePart") then
+		ez = math.clamp(frame:PointToObjectSpace(ent.Position).Z, 10, hz - 2)
+	end
+	local index = tonumber(plot:GetAttribute("Index")) or tonumber(string.match(plot.Name, "%d+")) or (#plotInfos + 1)
+
+	local old = plot:FindFirstChild("Tycoon")
+	if old then
+		old:Destroy()
+	end
+	local root = Instance.new("Folder")
+	root.Name = "Tycoon"
+	root.Parent = plot
+	local decor = Instance.new("Folder")
+	decor.Name = "Decor"
+	decor.Parent = root
+	local owned = Instance.new("Folder")
+	owned.Name = "Owned"
+	owned.Parent = root
+	if not plot:FindFirstChild("Influencers") then
+		local f = Instance.new("Folder")
+		f.Name = "Influencers"
+		f.Parent = plot
+	end
+
+	local function L(x: number, y: number, z: number): CFrame
+		return frame * CFrame.new(x, y, z)
+	end
+
+	-- checkerboard floor
+	local tile = 10
+	local nx, nz = math.floor(base.Size.X / tile), math.floor(base.Size.Z / tile)
+	for ix = 0, nx - 1 do
+		for iz = 0, nz - 1 do
+			local x = -hx + tile / 2 + ix * tile
+			local z = -hz + tile / 2 + iz * tile
+			local c = ((ix + iz) % 2 == 0) and Color3.fromRGB(48, 48, 60) or Color3.fromRGB(62, 60, 78)
+			local t = mk(decor, "Tile", Vector3.new(tile - 0.15, 0.1, tile - 0.15), L(x, 0.05, z), c, Enum.Material.Slate)
+			t.CanQuery = false
+		end
+	end
+
+	-- glowing paths: main path from the entrance to the base slots, cross path in front of the studios
+	local pathLen = hz + 6
+	local pz = (hz + (-6)) / 2
+	mk(decor, "Path", Vector3.new(8, 0.12, pathLen), L(0, 0.11, pz), Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
+	for _, sx in { -1, 1 } do
+		ghost(mk(decor, "PathGlow", Vector3.new(0.35, 0.14, pathLen), L(sx * 4.1, 0.12, pz), COL_CYAN, NEON))
+	end
+	for i = 0, math.floor(pathLen / 6) - 1 do
+		ghost(mk(decor, "PathArrow", Vector3.new(2.4, 0.13, 0.5), L(0, 0.13, hz - 3 - i * 6), COL_PINK, NEON))
+	end
+	mk(decor, "CrossPath", Vector3.new(60, 0.12, 3.6), L(0, 0.11, -4), Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
+	for _, sz in { -1, 1 } do
+		ghost(mk(decor, "CrossGlow", Vector3.new(60, 0.14, 0.3), L(0, 0.12, -4 + sz * 1.9), COL_PINK, NEON))
+	end
+
+	-- perimeter fence with an opening at the entrance line
+	local fenceCol = Color3.fromRGB(35, 35, 45)
+	local function fence(size: Vector3, cf: CFrame, glowAxisLen: Vector3)
+		mk(decor, "Fence", size, cf, fenceCol, Enum.Material.Concrete)
+		ghost(mk(decor, "FenceGlow", glowAxisLen, cf * CFrame.new(0, size.Y / 2 + 0.15, 0), COL_PINK, NEON))
+	end
+	if not plot:FindFirstChild("Walls") then -- MapService already builds walls
+		local sideLen = ez + hz
+		local sideZ = (ez - hz) / 2
+		fence(Vector3.new(1, FENCE_HEIGHT, sideLen), L(-hx + 0.5, FENCE_HEIGHT / 2, sideZ), Vector3.new(1.1, 0.3, sideLen))
+		fence(Vector3.new(1, FENCE_HEIGHT, sideLen), L(hx - 0.5, FENCE_HEIGHT / 2, sideZ), Vector3.new(1.1, 0.3, sideLen))
+		fence(Vector3.new(hx * 2, FENCE_HEIGHT, 1), L(0, FENCE_HEIGHT / 2, -hz + 0.5), Vector3.new(hx * 2, 0.3, 1.1))
+		local segLen = hx - GATE_OPENING / 2
+		for _, sx in { -1, 1 } do
+			fence(Vector3.new(segLen, FENCE_HEIGHT, 1), L(sx * (GATE_OPENING / 2 + segLen / 2), FENCE_HEIGHT / 2, ez), Vector3.new(segLen, 0.3, 1.1))
+		end
+	end
+
+	-- entrance arch with owner name
+	local archH = 22
+	for _, sx in { -1, 1 } do
+		mk(decor, "ArchPost", Vector3.new(2, archH, 2), L(sx * (GATE_OPENING / 2 + 1), archH / 2, ez), Color3.fromRGB(25, 25, 32), Enum.Material.Metal)
+		ghost(mk(decor, "ArchGlow", Vector3.new(0.4, archH - 1, 0.4), L(sx * (GATE_OPENING / 2 + 1), archH / 2, ez + 1.05), COL_CYAN, NEON))
+	end
+	local header = mk(decor, "ArchSign", Vector3.new(GATE_OPENING + 4, 3.5, 1.2), L(0, archH - 1.75, ez), Color3.fromRGB(20, 15, 30), Enum.Material.Metal)
+	local headerLabel = surfaceText(header, FRONT_FACE, "FREE PLOT", Color3.new(1, 1, 1))
+	ghost(mk(decor, "ArchNeon", Vector3.new(GATE_OPENING + 4.4, 0.35, 0.35), L(0, archH + 0.2, ez + 0.4), COL_PINK, NEON))
+
+	local statusAnchor = ghost(mk(decor, "StatusAnchor", Vector3.new(1, 1, 1), L(0, archH + 2.5, ez), Color3.new(1, 1, 1)))
+	statusAnchor.Transparency = 1
+	local sbb = billboard(statusAnchor, statusAnchor, Vector2.new(16, 4), 0, 160)
+	local avatar = Instance.new("ImageLabel")
+	avatar.BackgroundTransparency = 1
+	avatar.Size = UDim2.fromScale(0.22, 0.9)
+	avatar.Position = UDim2.fromScale(0, 0.05)
+	avatar.Image = ""
+	local ar = Instance.new("UIAspectRatioConstraint")
+	ar.Parent = avatar
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = avatar
+	avatar.Parent = sbb
+	local statusLabel = label(sbb, "", Color3.new(1, 1, 1), UDim2.fromScale(0.24, 0.15), UDim2.fromScale(0.76, 0.7))
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+
+	-- lock barrier (force field in the gate opening)
+	local barrier = mk(decor, "LockBarrier", Vector3.new(GATE_OPENING, 14, 0.6), L(0, 7, ez), Color3.fromRGB(255, 40, 80), Enum.Material.ForceField)
+	barrier.Transparency = 1
+	barrier.CanCollide = false
+	barrier.CanQuery = false
+	barrier.CastShadow = false
+
+	-- shield bubble (visual only)
+	local diag = math.sqrt(base.Size.X ^ 2 + base.Size.Z ^ 2) + 6
+	local shield = ghost(mk(decor, "ShieldBubble", Vector3.new(diag, diag, diag), L(0, 0, 0), Color3.fromRGB(80, 200, 255), Enum.Material.ForceField, Enum.PartType.Ball))
+	shield.Transparency = 1
+
+	-- base slots: row on the bare floor at the end of the main path
+	local basePads = {}
+	local nb = Config.Game.BaseSlots
+	local baseStage = mk(decor, "BaseStage", Vector3.new(nb * 6 + 2, 0.3, 6), L(0, 0.15, 1), Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
+	baseStage.CanQuery = false
+	ghost(mk(decor, "BaseStageGlow", Vector3.new(nb * 6 + 2.4, 0.15, 6.4), L(0, 0.1, 1), COL_PINK, NEON))
+	for i = 1, nb do
+		local x = (i - (nb + 1) / 2) * 6
+		local cf = L(x, 0.3, 1)
+		local pad = mk(decor, "BaseSlot", Vector3.new(3.4, 0.25, 3.4), cf * CFrame.new(0, 0.125, 0), Color3.fromRGB(45, 45, 60))
+		ghost(mk(pad, "Glow", Vector3.new(3.8, 0.1, 3.8), cf * CFrame.new(0, 0.05, 0), COL_CYAN, NEON))
+		padTarget[pad] = cf * CFrame.new(0, 0.25, 0)
+		table.insert(basePads, pad)
+	end
+
+	-- VIP stage (ExtraSlots pass slots), back-left corner
+	local vipPads = {}
+	local vx, vz = -hx + 16, -hz + 6.5
+	local stageW = EXTRA_SLOTS * 4 + 2
+	mk(decor, "VipStage", Vector3.new(stageW, 1.2, 8), L(vx, 0.6, vz), Color3.fromRGB(40, 30, 10), Enum.Material.Marble)
+	ghost(mk(decor, "VipTrim", Vector3.new(stageW + 0.3, 0.25, 8.3), L(vx, 1.15, vz), COL_GOLD, NEON))
+	local vipBack = mk(decor, "VipBack", Vector3.new(stageW, 7, 0.6), L(vx, 4.7, vz - 4.3), Color3.fromRGB(25, 20, 10), Enum.Material.Metal)
+	local vipLabel = surfaceText(vipBack, FRONT_FACE, "👑 VIP STAGE\n🔒 +5 Slots Pass", COL_GOLD)
+	for i = 1, EXTRA_SLOTS do
+		local x = vx + (i - (EXTRA_SLOTS + 1) / 2) * 4
+		local cf = L(x, 1.2, vz + 0.5)
+		local pad = mk(decor, "VipSlot", Vector3.new(3, 0.25, 3), cf * CFrame.new(0, 0.125, 0), Color3.fromRGB(60, 60, 60))
+		padTarget[pad] = cf * CFrame.new(0, 0.25, 0)
+		table.insert(vipPads, pad)
+	end
+	for _, sx in { -1, 1 } do
+		local post = mk(decor, "VipPillar", Vector3.new(1, 8, 1), L(vx + sx * (stageW / 2 - 0.5), 4.5, vz - 3.5), COL_GOLD, NEON)
+		light(post, COL_GOLD, 14, 1)
+	end
+
+	-- corner lamp posts
+	for _, c in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
+		local x = c[1] * (hx - 3)
+		local z = (c[2] > 0) and (ez - 3) or (-hz + 3)
+		cylinderUp(decor, "LampPost", 0.6, 11, L(x, 0, z), Color3.fromRGB(30, 30, 35), Enum.Material.Metal)
+		local bulb = ghost(mk(decor, "LampBulb", Vector3.new(1.6, 1.6, 1.6), L(x, 11.5, z), Color3.fromRGB(255, 240, 200), NEON, Enum.PartType.Ball))
+		light(bulb, Color3.fromRGB(255, 230, 190), 26, 1.4)
+	end
+
+	-- collector decor
+	local collectorLabel: TextLabel? = nil
+	local collector = plot:FindFirstChild("Collector")
+	if collector and collector:IsA("BasePart") then
+		local ccf = collector.CFrame * CFrame.new(0, collector.Size.Y / 2, 0)
+		ghost(mk(decor, "CollectorRing", Vector3.new(collector.Size.X + 1.2, 0.12, collector.Size.Z + 1.2), ccf * CFrame.new(0, -0.02, 0), COL_OK, NEON))
+		local cbb = billboard(collector, collector, Vector2.new(8, 3), 4, 80)
+		cbb.Name = "CollectorGui"
+		label(cbb, "💰 COLLECT", COL_OK, UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.4))
+		collectorLabel = label(cbb, "$0", Color3.new(1, 1, 1), UDim2.fromScale(0, 0.4), UDim2.fromScale(1, 0.6))
+	end
+
+	local info: PlotInfo = {
+		Plot = plot,
+		Index = index,
+		Base = base,
+		Frame = frame,
+		HalfX = hx,
+		HalfZ = hz,
+		EntranceZ = ez,
+		Decor = decor,
+		Owned = owned,
+		Barrier = barrier,
+		HeaderLabel = headerLabel,
+		StatusLabel = statusLabel,
+		Avatar = avatar,
+		CollectorLabel = collectorLabel,
+		Shield = shield,
+		BasePads = basePads,
+		VipPads = vipPads,
+		VipLabel = vipLabel,
+		Owner = nil,
+	}
+
+	-- collector touch
+	if collector and collector:IsA("BasePart") then
+		collector.Touched:Connect(function(hit)
+			local owner = info.Owner
+			if not owner then
+				return
+			end
+			local p = playerFromHit(hit)
+			if p ~= owner then
+				return
+			end
+			local now = os.clock()
+			if (collectDebounce[p] or 0) > now then
+				return
+			end
+			collectDebounce[p] = now + 1.5
+			local data = getData(p)
+			if data and (tonumber(data.Pending) or 0) > 0 then
+				call("InfluencerService", "Collect", p)
+			end
+		end)
+	end
+
+	-- owner passes through the locked barrier
+	barrier.Touched:Connect(function(hit)
+		local owner = info.Owner
+		if not owner or not barrier.CanCollide then
+			return
+		end
+		local p = playerFromHit(hit)
+		if p ~= owner then
+			return
+		end
+		local now = os.clock()
+		if (barrierDebounce[p] or 0) > now then
+			return
+		end
+		barrierDebounce[p] = now + 0.8
+		local root = aliveRoot(p)
+		if not root then
+			return
+		end
+		local lp = info.Frame:PointToObjectSpace(root.Position)
+		local targetZ = (lp.Z > info.EntranceZ) and (info.EntranceZ - 5) or (info.EntranceZ + 5)
+		local look = info.Frame:VectorToWorldSpace(Vector3.new(0, 0, (targetZ < info.EntranceZ) and -1 or 1))
+		local pos = info.Frame:PointToWorldSpace(Vector3.new(math.clamp(lp.X, -GATE_OPENING / 2 + 2, GATE_OPENING / 2 - 2), 3.5, targetZ))
+		p.Character:PivotTo(CFrame.lookAt(pos, pos + look))
+	end)
+
+	return info
+end
+
+----------------------------------------------------------------------
+-- Per-player plot building
+----------------------------------------------------------------------
+local function setOwnerLabels(info: PlotInfo, player: Player?)
+	local plot = info.Plot
+	local text = player and (player.DisplayName .. "'s Studio") or "Empty Plot"
+	local sign = plot:FindFirstChild("Sign")
+	if sign then
+		local ol = sign:FindFirstChild("OwnerLabel", true)
+		if ol and ol:IsA("TextLabel") then
+			ol.Text = text
+		end
+	end
+	if info.HeaderLabel then
+		info.HeaderLabel.Text = player and ("📺 " .. string.upper(player.DisplayName) .. "'S STUDIO") or "FREE PLOT"
+	end
+	if info.Avatar then
+		info.Avatar.Image = player and string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", player.UserId) or ""
+	end
+	if info.StatusLabel then
+		info.StatusLabel.Text = player and player.DisplayName or ""
+	end
+end
+
+local function slotCFrameOfPad(pad: BasePart): CFrame
+	local cf = padTarget[pad] or (pad.CFrame * CFrame.new(0, pad.Size.Y / 2, 0))
+	-- face the plot front (+Z local). Pads are axis-aligned with the plot frame, whose LookVector is -Z.
+	return cf * CFrame.Angles(0, math.pi, 0)
+end
+
+local function setPadActive(pad: BasePart, active: boolean, index: number?)
+	if active then
+		pad.Name = "Slot"
+		pad:SetAttribute("SlotIndex", index)
+	else
+		pad:SetAttribute("SlotIndex", nil)
+	end
+end
+
+local function refreshSlots(state: PlayerState)
+	local info = state.Info
+	local list: { CFrame } = {}
+	local idx = 0
+	for _, pad in info.BasePads do
+		idx += 1
+		setPadActive(pad, true, idx)
+		table.insert(list, slotCFrameOfPad(pad))
+	end
+	local data = getData(state.Player)
+	for _, def in Config.BuildingList do
+		if def.Kind == "Slot" and owns(data, def.Id) then
+			local model = state.Buildings[def.Id]
+			local pads = model and (model:GetAttribute("HasPads") and model:FindFirstChild("Pads")) or nil
+			if pads then
+				local ordered = pads:GetChildren()
+				table.sort(ordered, function(a, b)
+					return (a:GetAttribute("Order") or 0) < (b:GetAttribute("Order") or 0)
+				end)
+				for _, pad in ordered do
+					if pad:IsA("BasePart") then
+						idx += 1
+						setPadActive(pad, true, idx)
+						table.insert(list, slotCFrameOfPad(pad))
+					end
+				end
+			end
+		end
+	end
+	local extra = hasPass(state.Player, "ExtraSlots")
+	state.HasExtra = extra
+	for _, pad in info.VipPads do
+		if extra then
+			idx += 1
+			setPadActive(pad, true, idx)
+			pad.Color = COL_GOLD
+			pad.Material = NEON
+			table.insert(list, slotCFrameOfPad(pad))
+		else
+			pad.Name = "VipSlot"
+			setPadActive(pad, false)
+			pad.Color = Color3.fromRGB(60, 60, 60)
+			pad.Material = SMOOTH
+		end
+	end
+	if info.VipLabel then
+		info.VipLabel.Text = extra and "👑 VIP STAGE" or "👑 VIP STAGE\n🔒 +5 Slots Pass"
+	end
+	state.Slots = list
+end
+
+local function buildWalkway(state: PlayerState, animate: boolean)
+	if state.Walkway and state.Walkway.Parent then
+		return
+	end
+	local info = state.Info
+	local frame = info.Frame
+	local model = Instance.new("Model")
+	model.Name = "Walkway"
+	local floorY = 10
+	-- balcony in front of the upper studios
+	local x0, x1 = -31, 27
+	local bw = x1 - x0
+	mk(model, "Balcony", Vector3.new(bw, 0.6, 4), frame * CFrame.new((x0 + x1) / 2, floorY - 0.3, -7), Color3.fromRGB(45, 45, 55), Enum.Material.DiamondPlate)
+	local railStart = -27
+	local railLen = x1 - railStart
+	mk(model, "Rail", Vector3.new(railLen, 0.3, 0.3), frame * CFrame.new((railStart + x1) / 2, floorY + 3, -5.15), COL_CYAN, NEON)
+	mk(model, "RailGlass", Vector3.new(railLen, 3, 0.15), frame * CFrame.new((railStart + x1) / 2, floorY + 1.5, -5.15), Color3.fromRGB(180, 220, 255), Enum.Material.Glass).Transparency = 0.6
+	for x = railStart, x1, 6 do
+		mk(model, "RailPost", Vector3.new(0.3, 3, 0.3), frame * CFrame.new(x, floorY + 1.5, -5.15), Color3.fromRGB(40, 40, 40), Enum.Material.Metal)
+	end
+	-- ramp up from the ground along the left side
+	local bottom = Vector3.new(-29, 0, 14)
+	local top = Vector3.new(-29, floorY, -5)
+	local mid = (bottom + top) / 2
+	local len = (top - bottom).Magnitude
+	local rampCF = frame * CFrame.lookAt(mid, top) * CFrame.new(0, -0.3, 0)
+	mk(model, "Ramp", Vector3.new(4, 0.6, len + 0.6), rampCF, Color3.fromRGB(45, 45, 55), Enum.Material.DiamondPlate)
+	for _, sx in { -1, 1 } do
+		ghost(mk(model, "RampGlow", Vector3.new(0.25, 0.2, len), rampCF * CFrame.new(sx * 2.05, 0.35, 0), COL_PINK, NEON))
+	end
+	-- support pillars
+	for _, x in { -29, -9, 9 } do
+		mk(model, "Support", Vector3.new(0.8, floorY - 0.6, 0.8), frame * CFrame.new(x, (floorY - 0.6) / 2, -5.6), Color3.fromRGB(40, 40, 45), Enum.Material.Metal)
+	end
+	model.Parent = info.Owned
+	state.Walkway = model
+	if animate then
+		riseAnimate(model, floorY)
+	end
+end
+
+local function buildBuilding(state: PlayerState, def: any, animate: boolean)
+	local info = state.Info
+	local existing = state.Buildings[def.Id]
+	if existing then
+		existing:Destroy()
+	end
+	local origin = info.Frame * CFrame.new(def.Offset)
+	local model = Instance.new("Model")
+	model.Name = "Building_" .. def.Id
+	model:SetAttribute("BuildingId", def.Id)
+	model:SetAttribute("Kind", def.Kind)
+	model:SetAttribute("OwnerUserId", state.Player.UserId)
+	local builder = BUILDERS[def.Kind] or buildGeneric
+	local ok, built = pcall(builder, def, origin, model)
+	if not ok then
+		warn("[PlotService] building " .. def.Id .. " failed: " .. tostring(built))
+		model:ClearAllChildren()
+		built = buildGeneric(def, origin, model)
+	end
+	if #built.Pads > 0 then
+		local padsFolder = Instance.new("Folder")
+		padsFolder.Name = "Pads"
+		padsFolder.Parent = model
+		for i, pad in built.Pads do
+			padTarget[pad] = pad.CFrame * CFrame.new(0, pad.Size.Y / 2, 0)
+			pad:SetAttribute("Order", i)
+			pad.Name = "Slot"
+			pad.Parent = padsFolder
+		end
+		model:SetAttribute("HasPads", true)
+	end
+	if built.TurretHead then
+		state.TurretHead = built.TurretHead
+	end
+	if built.BillboardLabel then
+		state.BillboardLabel = built.BillboardLabel
+	end
+	model.Parent = info.Owned
+	state.Buildings[def.Id] = model
+	if animate then
+		riseAnimate(model, def.Size.Y)
+		burst(origin * CFrame.new(0, 1, 0), def.Color)
+	end
+end
+
+local function buttonLocal(info: PlotInfo, def: any): Vector3
+	if def.Kind == "Lock" then
+		return Vector3.new(-16, 0, info.EntranceZ - 5)
+	end
+	if def.Offset.Y > 0 then
+		return Vector3.new(def.Offset.X, 0, def.Offset.Z + def.Size.Z / 2 + 4)
+	end
+	return Vector3.new(def.Offset.X, 0, def.Offset.Z)
+end
+
+local tryBuy: (PlayerState, string) -> ()
+
+local function createButton(state: PlayerState, def: any): BasePart
+	local info = state.Info
+	local pos = buttonLocal(info, def)
+	local cf = info.Frame * CFrame.new(pos)
+	local btn = mk(info.Owned, "BuyButton_" .. def.Id, Vector3.new(5, 0.5, 5), cf * CFrame.new(0, 0.3, 0), COL_BAD, NEON)
+	btn.CanCollide = false
+	btn:SetAttribute("BuildingId", def.Id)
+	btn:SetAttribute("Price", def.Price)
+	local rim = ghost(mk(btn, "Rim", Vector3.new(5.8, 0.3, 5.8), cf * CFrame.new(0, 0.15, 0), Color3.fromRGB(25, 25, 30), Enum.Material.Metal))
+	rim.Name = "Rim"
+	light(btn, Color3.new(1, 1, 1), 8, 1)
+	local bb = billboard(btn, btn, Vector2.new(8, 3.2), 3.6, 70)
+	bb.Name = "ButtonGui"
+	local panel = Instance.new("Frame")
+	panel.Size = UDim2.fromScale(1, 1)
+	panel.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+	panel.BackgroundTransparency = 0.2
+	panel.Parent = bb
+	local uc = Instance.new("UICorner")
+	uc.CornerRadius = UDim.new(0.2, 0)
+	uc.Parent = panel
+	local stroke = Instance.new("UIStroke")
+	stroke.Name = "Stroke"
+	stroke.Thickness = 2
+	stroke.Color = COL_BAD
+	stroke.Parent = panel
+	label(panel, def.Name, Color3.new(1, 1, 1), UDim2.fromScale(0.05, 0.06), UDim2.fromScale(0.9, 0.46)).Name = "NameLabel"
+	local price = label(panel, "$" .. Config.FormatNumber(def.Price), COL_BAD, UDim2.fromScale(0.05, 0.52), UDim2.fromScale(0.9, 0.42))
+	price.Name = "PriceLabel"
+	btn.Touched:Connect(function(hit)
+		local p = playerFromHit(hit)
+		if p ~= state.Player or states[p] ~= state then
+			return
+		end
+		if not aliveRoot(p) then
+			return
+		end
+		tryBuy(state, def.Id)
+	end)
+	return btn
+end
+
+local function updateButtonColor(btn: BasePart, affordable: boolean)
+	local col = affordable and COL_OK or COL_BAD
+	if btn.Color ~= col then
+		btn.Color = col
+		local gui = btn:FindFirstChild("ButtonGui")
+		local panel = gui and gui:FindFirstChildOfClass("Frame")
+		if panel then
+			local stroke = panel:FindFirstChild("Stroke") :: UIStroke?
+			if stroke then
+				stroke.Color = col
+			end
+			local price = panel:FindFirstChild("PriceLabel") :: TextLabel?
+			if price then
+				price.TextColor3 = col
+			end
+		end
+	end
+end
+
+local function refreshButtons(state: PlayerState)
+	local data = getData(state.Player)
+	if not data then
+		return
+	end
+	for _, def in Config.BuildingList do
+		local want = (not owns(data, def.Id)) and requiresMet(data, def)
+		local btn = state.Buttons[def.Id]
+		if want and not (btn and btn.Parent) then
+			state.Buttons[def.Id] = createButton(state, def)
+		elseif not want and btn then
+			btn:Destroy()
+			state.Buttons[def.Id] = nil
+		end
+	end
+	local cash = tonumber(data.Cash) or 0
+	for id, btn in state.Buttons do
+		local def = Config.Buildings[id]
+		if def then
+			updateButtonColor(btn, cash >= def.Price)
+		end
+	end
+end
+
+local function clearOwned(state: PlayerState)
+	state.Info.Owned:ClearAllChildren()
+	state.Buttons = {}
+	state.Buildings = {}
+	state.Walkway = nil
+	state.TurretHead = nil
+	state.BillboardLabel = nil
+end
+
+local function buildAllOwned(state: PlayerState)
+	local data = getData(state.Player)
+	local gate = bestGateId(data)
+	for _, def in Config.BuildingList do
+		if owns(data, def.Id) and (def.Kind ~= "Lock" or def.Id == gate) then
+			buildBuilding(state, def, false)
+		end
+	end
+	if hasUpperStudio(data) then
+		buildWalkway(state, false)
+	end
+	refreshButtons(state)
+	refreshSlots(state)
+end
+
+----------------------------------------------------------------------
+-- Lock / shield visuals
+----------------------------------------------------------------------
+local function setLockVisual(info: PlotInfo, locked: boolean)
+	local b = info.Barrier
+	b.CanCollide = locked
+	b.CanTouch = true
+	b.Transparency = locked and 0 or 1
+	if locked then
+		if not b:FindFirstChild("LockLight") then
+			local l = Instance.new("PointLight")
+			l.Name = "LockLight"
+			l.Color = Color3.fromRGB(255, 40, 80)
+			l.Range = 18
+			l.Brightness = 2
+			l.Parent = b
+		end
+	else
+		local l = b:FindFirstChild("LockLight")
+		if l then
+			l:Destroy()
+		end
+	end
+end
+
+local function updateLockAttributes(state: PlayerState)
+	local plot = state.Info.Plot
+	plot:SetAttribute("LockedUntil", state.LockedUntil)
+	plot:SetAttribute("LockReadyAt", state.LockReadyAt)
+	plot:SetAttribute("Locked", os.time() < state.LockedUntil)
+end
+
+----------------------------------------------------------------------
+-- Purchase
+----------------------------------------------------------------------
+tryBuy = function(state: PlayerState, id: string)
+	local player = state.Player
+	local def = Config.Buildings[id]
+	if not def or state.BuyBusy[id] then
+		return
+	end
+	local data = getData(player)
+	if not data or owns(data, id) or not requiresMet(data, def) then
+		return
+	end
+	state.BuyBusy[id] = true
+	local ok, spent = call("DataService", "SpendCash", player, def.Price)
+	if not ok or spent ~= true then
+		local now = os.clock()
+		if now - state.LastNeedMsg > 2 then
+			state.LastNeedMsg = now
+			local need = def.Price - (tonumber(data.Cash) or 0)
+			notify(player, string.format("You need $%s more for %s!", Config.FormatNumber(math.max(need, 0)), def.Name), COL_BAD, 3)
+		end
+		task.delay(1, function()
+			state.BuyBusy[id] = nil
+		end)
+		return
+	end
+	if type(data.Buildings) ~= "table" then
+		data.Buildings = {}
+	end
+	data.Buildings[id] = true
+
+	local btn = state.Buttons[id]
+	if btn then
+		btn:Destroy()
+		state.Buttons[id] = nil
+	end
+	if states[player] ~= state then
+		return -- player left during purchase
+	end
+
+	if def.Kind == "Lock" then
+		local best = bestGateId(data)
+		for gid, model in state.Buildings do
+			local gdef = Config.Buildings[gid]
+			if gdef and gdef.Kind == "Lock" and gid ~= best then
+				model:Destroy()
+				state.Buildings[gid] = nil
+			end
+		end
+		if best == id then
+			buildBuilding(state, def, true)
+		end
+	else
+		buildBuilding(state, def, true)
+	end
+	if def.Kind == "Slot" and def.Offset.Y > 0 then
+		buildWalkway(state, true)
+	end
+	refreshButtons(state)
+	state.BuyBusy[id] = nil
+
+	local msg = "Built " .. def.Name .. "!"
+	if def.Kind == "Slot" then
+		msg ..= string.format(" +%d influencer slots", def.Slots or 0)
+	elseif def.Kind == "Income" then
+		msg ..= string.format(" +%d%% income", math.floor((def.IncomeBonus or 0) * 100 + 0.5))
+	elseif def.Kind == "Lock" then
+		msg ..= " Use the Lock button to lock your base."
+	elseif def.Kind == "Garage" then
+		msg ..= " You can now buy cars."
+	elseif def.Kind == "Armory" then
+		msg ..= " You can now buy weapons."
+	elseif def.Kind == "Turret" then
+		msg ..= " Thieves in your base will get zapped!"
+	end
+	notify(player, msg, COL_OK, 4)
+
+	if def.Kind == "Slot" then
+		refreshSlots(state)
+		task.delay(RISE_TIME + 0.6, function()
+			if states[player] == state then
+				PlotService.SlotsChanged:Fire(player)
+				push(player)
+			end
+		end)
+	end
+	push(player)
+end
+
+----------------------------------------------------------------------
+-- Spawning
+----------------------------------------------------------------------
+local function spawnCFrame(info: PlotInfo): CFrame
+	local sp = info.Plot:FindFirstChild("Spawn")
+	if sp and sp:IsA("BasePart") then
+		local pos = sp.Position + Vector3.new(0, sp.Size.Y / 2 + 3.5, 0)
+		local look = info.Frame:VectorToWorldSpace(Vector3.new(0, 0, -1)) -- face into the base
+		return CFrame.lookAt(pos, pos + look)
+	end
+	local pos = info.Frame:PointToWorldSpace(Vector3.new(0, 3.5, info.EntranceZ - 8))
+	return CFrame.lookAt(pos, pos + info.Frame:VectorToWorldSpace(Vector3.new(0, 0, -1)))
+end
+
+local function teleportHome(player: Player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local char = player.Character
+	if not char then
+		return
+	end
+	local root = char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart", 5)
+	if not root or states[player] ~= state then
+		return
+	end
+	char:PivotTo(spawnCFrame(state.Info))
+end
+
+----------------------------------------------------------------------
+-- Assignment / freeing
+----------------------------------------------------------------------
+local function assign(player: Player)
+	if states[player] or player.Parent ~= Players then
+		return
+	end
+	local data = getData(player)
+	if not data then
+		return
+	end
+	local info: PlotInfo? = nil
+	for _, i in plotInfos do
+		if not i.Owner then
+			info = i
+			break
+		end
+	end
+	if not info then
+		notify(player, "All plots are taken! You can still play, but you have no base.", COL_BAD, 8)
+		return
+	end
+	info.Owner = player
+	local plot = info.Plot
+	plot:SetAttribute("OwnerUserId", player.UserId)
+	plot:SetAttribute("OwnerName", player.Name)
+
+	local state: PlayerState = {
+		Player = player,
+		Info = info,
+		LockedUntil = 0,
+		LockReadyAt = 0,
+		LockVisual = false,
+		Buttons = {},
+		Buildings = {},
+		Walkway = nil,
+		TurretHead = nil,
+		BillboardLabel = nil,
+		Slots = {},
+		HasExtra = false,
+		CharConn = nil,
+		LastToggle = 0,
+		LastCollect = 0,
+		LastNeedMsg = 0,
+		BuyBusy = {},
+		TurretCooldown = {},
+		Tick = 0,
+	}
+	states[player] = state
+	player:SetAttribute("PlotIndex", info.Index)
+
+	setOwnerLabels(info, player)
+	setLockVisual(info, false)
+	updateLockAttributes(state)
+	clearOwned(state)
+	buildAllOwned(state)
+
+	state.CharConn = player.CharacterAdded:Connect(function()
+		task.wait(0.15)
+		teleportHome(player)
+	end)
+	if player.Character then
+		task.spawn(teleportHome, player)
+	end
+
+	PlotService.PlotAssigned:Fire(player, plot)
+	push(player)
+	notify(player, "Welcome! This is your studio. Buy buildings by stepping on the buttons.", COL_INFO, 6)
+end
+
+local function free(player: Player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	states[player] = nil
+	if state.CharConn then
+		state.CharConn:Disconnect()
+	end
+	local info = state.Info
+	info.Owner = nil
+	local plot = info.Plot
+	plot:SetAttribute("OwnerUserId", nil)
+	plot:SetAttribute("OwnerName", nil)
+	plot:SetAttribute("LockedUntil", nil)
+	plot:SetAttribute("LockReadyAt", nil)
+	plot:SetAttribute("Locked", nil)
+	info.Owned:ClearAllChildren()
+	local inf = plot:FindFirstChild("Influencers")
+	if inf then
+		inf:ClearAllChildren()
+	end
+	setLockVisual(info, false)
+	info.Shield.Transparency = 1
+	for _, pad in info.BasePads do
+		pad:SetAttribute("SlotIndex", nil)
+	end
+	for _, pad in info.VipPads do
+		pad.Name = "VipSlot"
+		pad:SetAttribute("SlotIndex", nil)
+		pad.Color = Color3.fromRGB(60, 60, 60)
+		pad.Material = SMOOTH
+	end
+	if info.VipLabel then
+		info.VipLabel.Text = "👑 VIP STAGE\n🔒 +5 Slots Pass"
+	end
+	if info.CollectorLabel then
+		info.CollectorLabel.Text = "$0"
+	end
+	setOwnerLabels(info, nil)
+	barrierDebounce[player] = nil
+	collectDebounce[player] = nil
+end
+
+----------------------------------------------------------------------
+-- Public API
+----------------------------------------------------------------------
+function PlotService.GetPlot(...: any): Model?
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	return s and s.Info.Plot or nil
+end
+
+function PlotService.GetPlotOwner(...: any): Player?
+	local plot = norm(...)
+	local info = typeof(plot) == "Instance" and infoByPlot[plot]
+	return info and info.Owner or nil
+end
+
+function PlotService.GetPlotIndex(...: any): number?
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	return s and s.Info.Index or nil
+end
+
+function PlotService.GetSlotCount(...: any): number
+	local player = norm(...)
+	local n = Config.Game.BaseSlots
+	if not isPlayer(player) then
+		return n
+	end
+	local data = getData(player)
+	for _, def in Config.BuildingList do
+		if def.Kind == "Slot" and owns(data, def.Id) then
+			n += def.Slots or 0
+		end
+	end
+	if hasPass(player, "ExtraSlots") then
+		n += EXTRA_SLOTS
+	end
+	return n
+end
+
+function PlotService.GetSlotCFrames(...: any): { CFrame }
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	if not s then
+		return {}
+	end
+	if hasPass(player, "ExtraSlots") ~= s.HasExtra then
+		refreshSlots(s)
+	end
+	return table.clone(s.Slots)
+end
+
+function PlotService.GetPlotAt(...: any): (Model?, Player?)
+	local position = norm(...)
+	if typeof(position) ~= "Vector3" then
+		return nil, nil
+	end
+	for _, info in plotInfos do
+		local lp = info.Base.CFrame:PointToObjectSpace(position)
+		if math.abs(lp.X) <= info.HalfX and math.abs(lp.Z) <= info.HalfZ and lp.Y > -8 and lp.Y < 120 then
+			return info.Plot, info.Owner
+		end
+	end
+	return nil, nil
+end
+
+function PlotService.IsInPlot(...: any): boolean
+	local player, position = norm(...)
+	if not isPlayer(player) or typeof(position) ~= "Vector3" then
+		return false
+	end
+	local s = states[player]
+	if not s then
+		return false
+	end
+	local plot = PlotService.GetPlotAt(position)
+	return plot == s.Info.Plot
+end
+
+function PlotService.GetIncomeBonus(...: any): number
+	local player = norm(...)
+	if not isPlayer(player) then
+		return 0
+	end
+	local data = getData(player)
+	local bonus = 0
+	for _, def in Config.BuildingList do
+		if def.Kind == "Income" and owns(data, def.Id) then
+			bonus += def.IncomeBonus or 0
+		end
+	end
+	return bonus
+end
+
+function PlotService.GetOfflineBonus(...: any): number
+	local player = norm(...)
+	if not isPlayer(player) then
+		return 0
+	end
+	local data = getData(player)
+	local bonus = 0
+	for _, def in Config.BuildingList do
+		if def.Kind == "Offline" and owns(data, def.Id) then
+			bonus += def.OfflineBonus or 0
+		end
+	end
+	return bonus
+end
+
+function PlotService.GetLockDuration(...: any): number
+	local player = norm(...)
+	if not isPlayer(player) then
+		return 0
+	end
+	local data = getData(player)
+	local best = 0
+	for _, def in Config.BuildingList do
+		if def.Kind == "Lock" and owns(data, def.Id) then
+			best = math.max(best, def.LockDuration or Config.Game.LockDuration)
+		end
+	end
+	return best
+end
+
+function PlotService.HasBuildingKind(...: any): boolean
+	local player, kind = norm(...)
+	if not isPlayer(player) then
+		return false
+	end
+	local data = getData(player)
+	for _, def in Config.BuildingList do
+		if def.Kind == kind and owns(data, def.Id) then
+			return true
+		end
+	end
+	return false
+end
+
+function PlotService.IsLocked(...: any): boolean
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	return s and os.time() < s.LockedUntil or false
+end
+
+function PlotService.GetLockedUntil(...: any): number
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	return s and s.LockedUntil or 0
+end
+
+function PlotService.GetLockReadyAt(...: any): number
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	return s and s.LockReadyAt or 0
+end
+
+function PlotService.GetLockInfo(...: any): { LockedUntil: number, LockReadyAt: number }
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	return { LockedUntil = s and s.LockedUntil or 0, LockReadyAt = s and s.LockReadyAt or 0 }
+end
+
+function PlotService.ResetLockCooldown(...: any)
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	if not s then
+		return
+	end
+	s.LockReadyAt = 0
+	updateLockAttributes(s)
+	push(player)
+end
+
+function PlotService.IsShielded(...: any): boolean
+	local player = norm(...)
+	if not isPlayer(player) then
+		return false
+	end
+	local data = getData(player)
+	if not data then
+		return false
+	end
+	local now = os.time()
+	if (tonumber(data.ShieldUntil) or 0) > now then
+		return true
+	end
+	local first = tonumber(data.FirstJoin)
+	return first ~= nil and (now - first) < Config.Game.NewPlayerShieldSeconds
+end
+
+local function shieldRemaining(player: Player): number
+	local data = getData(player)
+	if not data then
+		return 0
+	end
+	local now = os.time()
+	local a = (tonumber(data.ShieldUntil) or 0) - now
+	local first = tonumber(data.FirstJoin)
+	local b = first and (first + Config.Game.NewPlayerShieldSeconds - now) or 0
+	return math.max(a, b, 0)
+end
+
+function PlotService.RebuildPlot(...: any)
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	if not s then
+		return
+	end
+	clearOwned(s)
+	buildAllOwned(s)
+	-- a gate may have been removed (rebirth): drop the lock
+	if PlotService.GetLockDuration(player) <= 0 and os.time() < s.LockedUntil then
+		s.LockedUntil = 0
+		s.LockVisual = false
+		setLockVisual(s.Info, false)
+	end
+	updateLockAttributes(s)
+	PlotService.SlotsChanged:Fire(player)
+	push(player)
+end
+
+function PlotService.ToggleLock(...: any)
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	if not s then
+		return
+	end
+	local clock = os.clock()
+	if clock - s.LastToggle < 0.5 then
+		return
+	end
+	s.LastToggle = clock
+	local now = os.time()
+	local duration = PlotService.GetLockDuration(player)
+	if duration <= 0 then
+		notify(player, "Buy a Gate + Lock first!", COL_BAD, 3)
+		return
+	end
+	if now < s.LockedUntil then
+		-- unlock early
+		s.LockedUntil = now
+		s.LockReadyAt = math.max(s.LockReadyAt, now + Config.Game.LockCooldown)
+		s.LockVisual = false
+		setLockVisual(s.Info, false)
+		notify(player, "Base unlocked.", COL_INFO, 3)
+	elseif now < s.LockReadyAt then
+		notify(player, string.format("Lock ready in %ds", s.LockReadyAt - now), COL_BAD, 3)
+		return
+	else
+		s.LockedUntil = now + duration
+		s.LockReadyAt = s.LockedUntil + Config.Game.LockCooldown
+		s.LockVisual = true
+		setLockVisual(s.Info, true)
+		notify(player, string.format("🔒 Base locked for %ds!", duration), COL_OK, 3)
+	end
+	updateLockAttributes(s)
+	push(player)
+end
+
+----------------------------------------------------------------------
+-- Periodic update
+----------------------------------------------------------------------
+local function updateBillboard(state: PlayerState)
+	local lbl = state.BillboardLabel
+	if not lbl or not lbl.Parent then
+		return
+	end
+	local ok, placed = call("InfluencerService", "GetPlaced", state.Player)
+	local bestName, bestColor, bestIncome = nil, COL_GOLD, -1
+	if ok and type(placed) == "table" then
+		for _, rec in placed do
+			local okI, inc = call("InfluencerService", "GetRecordIncome", rec)
+			local income = (okI and tonumber(inc)) or 0
+			if income > bestIncome then
+				local inf = Config.Influencers[rec.Id]
+				if inf then
+					bestIncome = income
+					bestName = inf.Name
+					local r = Config.Rarities[inf.Rarity]
+					bestColor = r and r.Color or COL_GOLD
+					if rec.Mutation and rec.Mutation ~= "Normal" then
+						bestName = rec.Mutation .. " " .. bestName
+					end
+				end
+			end
+		end
+	end
+	lbl.Text = bestName or "Your influencer here!"
+	lbl.TextColor3 = bestColor
+end
+
+local function turretTick(state: PlayerState)
+	local head = state.TurretHead
+	if not head or not head.Parent then
+		return
+	end
+	local owner = state.Player
+	local plot = state.Info.Plot
+	local now = os.clock()
+	for _, p in Players:GetPlayers() do
+		if p ~= owner then
+			local root = aliveRoot(p)
+			if root and (state.TurretCooldown[p] or 0) <= now then
+				local inPlot = PlotService.GetPlotAt(root.Position)
+				if inPlot == plot then
+					local okC, carrying = call("StealService", "IsCarrying", p)
+					if okC and carrying == true then
+						state.TurretCooldown[p] = now + 2
+						local from = head.Position + Vector3.new(0, 0.5, 0)
+						head.CFrame = CFrame.lookAt(head.Position, Vector3.new(root.Position.X, head.Position.Y, root.Position.Z))
+						laser(from, root.Position)
+						call("CombatService", "Knock", p, owner)
+						notify(p, "⚡ ZAPPED by an Anti-Thief Turret!", COL_BAD, 3)
+					end
+				end
+			end
+		end
+	end
+	for p in state.TurretCooldown do
+		if p.Parent ~= Players then
+			state.TurretCooldown[p] = nil
+		end
+	end
+end
+
+local function tickState(state: PlayerState)
+	local player = state.Player
+	local info = state.Info
+	local now = os.time()
+	state.Tick += 1
+
+	-- lock expiry
+	local locked = now < state.LockedUntil
+	if state.LockVisual ~= locked then
+		state.LockVisual = locked
+		setLockVisual(info, locked)
+		updateLockAttributes(state)
+		if not locked then
+			notify(player, "🔓 Your base is now unlocked!", COL_BAD, 3)
+		end
+		push(player)
+	end
+
+	-- shield
+	local shieldLeft = shieldRemaining(player)
+	info.Shield.Transparency = shieldLeft > 0 and 0.2 or 1
+	info.Plot:SetAttribute("ShieldUntil", shieldLeft > 0 and (now + shieldLeft) or nil)
+
+	-- status line over the entrance
+	if info.StatusLabel then
+		local parts = { player.DisplayName }
+		if locked then
+			table.insert(parts, string.format("🔒 %ds", state.LockedUntil - now))
+		end
+		if shieldLeft > 0 then
+			table.insert(parts, "🛡️ " .. fmtTime(shieldLeft))
+		end
+		info.StatusLabel.Text = table.concat(parts, "  ")
+		info.StatusLabel.TextColor3 = locked and Color3.fromRGB(255, 90, 110) or (shieldLeft > 0 and COL_CYAN or Color3.new(1, 1, 1))
+	end
+
+	-- buttons & collector
+	local data = getData(player)
+	if data then
+		local cash = tonumber(data.Cash) or 0
+		for id, btn in state.Buttons do
+			local def = Config.Buildings[id]
+			if def and btn.Parent then
+				updateButtonColor(btn, cash >= def.Price)
+			end
+		end
+		if info.CollectorLabel then
+			info.CollectorLabel.Text = "$" .. Config.FormatNumber(tonumber(data.Pending) or 0)
+		end
+	end
+
+	-- ExtraSlots pass may arrive asynchronously
+	if state.Tick % 3 == 0 then
+		local extra = hasPass(player, "ExtraSlots")
+		if extra ~= state.HasExtra then
+			refreshSlots(state)
+			PlotService.SlotsChanged:Fire(player)
+			push(player)
+		end
+	end
+	if state.Tick % 5 == 1 then
+		updateBillboard(state)
+	end
+	turretTick(state)
+end
+
+----------------------------------------------------------------------
+-- Lifecycle
+----------------------------------------------------------------------
+function PlotService:Init()
+	Remotes.Event("ToggleLock").OnServerEvent:Connect(function(player)
+		PlotService.ToggleLock(player)
+	end)
+	Remotes.Event("CollectCash").OnServerEvent:Connect(function(player)
+		local s = states[player]
+		if not s then
+			return
+		end
+		local clock = os.clock()
+		if clock - s.LastCollect < 0.3 then
+			return
+		end
+		s.LastCollect = clock
+		local allowed = hasPass(player, "AutoCollect")
+		if not allowed then
+			local collector = s.Info.Plot:FindFirstChild("Collector")
+			local root = aliveRoot(player)
+			if root and collector and collector:IsA("BasePart") then
+				allowed = (root.Position - collector.Position).Magnitude <= COLLECT_RANGE
+			end
+		end
+		if allowed then
+			call("InfluencerService", "Collect", player)
+		else
+			notify(player, "Go to the collector pad in your base to collect!", COL_BAD, 3)
+		end
+	end)
+end
+
+local function getPlotModels(): { Model }
+	local ok, list = call("MapService", "GetPlotModels")
+	if ok and type(list) == "table" and #list > 0 then
+		return list
+	end
+	local folder = workspace:WaitForChild("Plots", 30)
+	local res = {}
+	if folder then
+		for _, m in folder:GetChildren() do
+			if m:IsA("Model") then
+				table.insert(res, m)
+			end
+		end
+	end
+	return res
+end
+
+function PlotService:Start()
+	local models = getPlotModels()
+	for _, plot in models do
+		local ok, info = pcall(setupPlot, plot)
+		if ok and info then
+			table.insert(plotInfos, info)
+			infoByPlot[plot] = info
+		elseif not ok then
+			warn("[PlotService] setupPlot failed for " .. plot.Name .. ": " .. tostring(info))
+		end
+	end
+	table.sort(plotInfos, function(a, b)
+		return a.Index < b.Index
+	end)
+	if #plotInfos == 0 then
+		warn("[PlotService] no plots found")
+	end
+
+	local ds = Registry.DataService
+	if type(ds) == "table" and type(ds.Loaded) == "table" then
+		ds.Loaded:Connect(function(player)
+			assign(player)
+		end)
+	end
+	Players.PlayerAdded:Connect(function(player)
+		local ok, data = call("DataService", "WaitFor", player)
+		if ok and data then
+			assign(player)
+		end
+	end)
+	Players.PlayerRemoving:Connect(free)
+	for _, player in Players:GetPlayers() do
+		task.spawn(function()
+			local ok, data = call("DataService", "WaitFor", player)
+			if ok and data then
+				assign(player)
+			end
+		end)
+	end
+
+	local ms = Registry.MonetizationService
+	if type(ms) == "table" and type(ms.PassGranted) == "table" then
+		ms.PassGranted:Connect(function(player, key)
+			local s = states[player]
+			if s and key == "ExtraSlots" then
+				refreshSlots(s)
+				PlotService.SlotsChanged:Fire(player)
+				push(player)
+			end
+		end)
+	end
+
+	while true do
+		task.wait(1)
+		for player, state in states do
+			if player.Parent ~= Players then
+				free(player)
+			else
+				local ok, err = pcall(tickState, state)
+				if not ok then
+					warn("[PlotService] tick error: " .. tostring(err))
+				end
+			end
+		end
+	end
+end
+
+return PlotService

@@ -1,0 +1,1148 @@
+-- InfluencerService (agent D)
+-- Dochód z influencerów, modele NPC na slotach działki, zbieranie kasy i sprzedaż.
+-- Publiczne funkcje działają zarówno jako InfluencerService.X(...) jak i InfluencerService:X(...).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+local Registry = require(script.Parent.Parent.Registry)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local InfluencerService = {}
+
+type Record = { Uid: string, Id: string, Mutation: string }
+
+local DEFAULT_SKIN = Color3.fromRGB(255, 205, 160)
+local SELL_SECONDS = 60
+local SELL_MIN = 10
+local SELL_COOLDOWN = 0.3
+local PUSH_INTERVAL = 1
+local GREEN = Color3.fromRGB(90, 230, 120)
+
+local MUTATIONS: { [string]: any } = {}
+for _, m in Config.Mutations do
+	MUTATIONS[m.Name] = m
+end
+
+-- stan
+local plotModels: { [Player]: { [string]: { Model: Model, Slot: number, Key: string, Tweens: { Tween } } } } = {}
+local lastPush: { [Player]: number } = {}
+local pushQueued: { [Player]: boolean } = {}
+local lastSell: { [Player]: number } = {}
+
+-- animowane elementy (słabe klucze – zniszczone instancje znikają same)
+local rainbowItems: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local liveLabels: { [Instance]: { Views: number, Rate: number, Rec: TextLabel?, ViewsLabel: TextLabel } } =
+	setmetatable({}, { __mode = "k" }) :: any
+local animParts: { [Model]: { Bob: { BasePart }, Arm: BasePart? } } = setmetatable({}, { __mode = "k" }) :: any
+
+local NotifyEvent: RemoteEvent? = nil
+
+----------------------------------------------------------------------
+-- Pomocnicze
+----------------------------------------------------------------------
+-- pozwala wołać zarówno kropką jak i dwukropkiem
+local function strip(...: any): ...any
+	if (...) == InfluencerService then
+		return select(2, ...)
+	end
+	return ...
+end
+
+-- Woła funkcję innego serwisu niezależnie od tego, czy zdefiniowano ją kropką, czy dwukropkiem.
+-- expected = liczba argumentów bez self.
+local function svcCall(svcName: string, fnName: string, expected: number, ...: any): (boolean, any)
+	local svc = Registry[svcName]
+	if not svc then
+		return false, nil
+	end
+	local fn = svc[fnName]
+	if type(fn) ~= "function" then
+		return false, nil
+	end
+	local useSelf = true
+	local okInfo, nparams, variadic = pcall(debug.info, fn, "a")
+	if okInfo and type(nparams) == "number" then
+		if nparams == expected and not (variadic and nparams == 0) then
+			useSelf = false
+		elseif nparams == 0 and variadic then
+			useSelf = true
+		elseif nparams < expected then
+			useSelf = false
+		end
+	end
+	local ok, res
+	if useSelf then
+		ok, res = pcall(fn, svc, ...)
+	else
+		ok, res = pcall(fn, ...)
+	end
+	if not ok then
+		warn(("[InfluencerService] %s.%s failed: %s"):format(svcName, fnName, tostring(res)))
+	end
+	return ok, res
+end
+
+local function getData(player: Player): any
+	local ok, data = svcCall("DataService", "Get", 1, player)
+	if ok and type(data) == "table" then
+		return data
+	end
+	return nil
+end
+
+local function notify(player: Player, text: string, color: Color3?)
+	if NotifyEvent and player.Parent then
+		NotifyEvent:FireClient(player, text, color, 3)
+	end
+end
+
+local function push(player: Player)
+	if not player.Parent then
+		return
+	end
+	lastPush[player] = os.clock()
+	pushQueued[player] = nil
+	svcCall("DataService", "Push", 1, player)
+end
+
+local function pushThrottled(player: Player)
+	local now = os.clock()
+	local last = lastPush[player] or 0
+	if now - last >= PUSH_INTERVAL then
+		push(player)
+	elseif not pushQueued[player] then
+		pushQueued[player] = true
+		task.delay(PUSH_INTERVAL - (now - last), function()
+			if pushQueued[player] then
+				push(player)
+			end
+		end)
+	end
+end
+
+local function mutationOf(name: string?): any
+	return MUTATIONS[name or "Normal"] or MUTATIONS.Normal
+end
+
+local function toHex(c: Color3): string
+	return c:ToHex()
+end
+
+local function darken(c: Color3, f: number): Color3
+	return Color3.new(c.R * f, c.G * f, c.B * f)
+end
+
+local function hashString(s: string): number
+	local h = 7
+	for i = 1, #s do
+		h = (h * 31 + string.byte(s, i)) % 1000003
+	end
+	return h
+end
+
+----------------------------------------------------------------------
+-- Matematyka dochodu
+----------------------------------------------------------------------
+function InfluencerService.GetRecordIncome(...: any): number
+	local record = strip(...)
+	if type(record) ~= "table" then
+		return 0
+	end
+	local inf = Config.Influencers[record.Id]
+	if not inf then
+		return 0
+	end
+	return inf.Income * mutationOf(record.Mutation).Mult
+end
+
+local function getSlotCount(player: Player): number
+	local ok, n = svcCall("PlotService", "GetSlotCount", 1, player)
+	if ok and type(n) == "number" then
+		return n
+	end
+	return Config.Game.BaseSlots
+end
+
+local function sortedRecords(data: any): { Record }
+	local out = {}
+	if type(data) ~= "table" or type(data.Influencers) ~= "table" then
+		return out
+	end
+	for _, rec in data.Influencers do
+		if type(rec) == "table" and Config.Influencers[rec.Id] then
+			table.insert(out, rec)
+		end
+	end
+	table.sort(out, function(a, b)
+		local ia, ib = InfluencerService.GetRecordIncome(a), InfluencerService.GetRecordIncome(b)
+		if ia ~= ib then
+			return ia > ib
+		end
+		return tostring(a.Uid) < tostring(b.Uid)
+	end)
+	return out
+end
+
+-- pierwsze N (N = liczba slotów) najlepszych – reszta "w magazynie"
+function InfluencerService.GetPlaced(...: any): { Record }
+	local player = strip(...)
+	local data = getData(player)
+	if not data then
+		return {}
+	end
+	local all = sortedRecords(data)
+	local n = getSlotCount(player)
+	local out = {}
+	for i = 1, math.min(n, #all) do
+		out[i] = all[i]
+	end
+	return out
+end
+
+function InfluencerService.GetStored(...: any): { Record }
+	local player = strip(...)
+	local data = getData(player)
+	if not data then
+		return {}
+	end
+	local all = sortedRecords(data)
+	local n = getSlotCount(player)
+	local out = {}
+	for i = n + 1, #all do
+		table.insert(out, all[i])
+	end
+	return out
+end
+
+function InfluencerService.IsPlaced(...: any): boolean
+	local player, uid = strip(...)
+	for _, rec in InfluencerService.GetPlaced(player) do
+		if rec.Uid == uid then
+			return true
+		end
+	end
+	return false
+end
+
+function InfluencerService.GetBaseIncome(...: any): number
+	local player = strip(...)
+	local sum = 0
+	for _, rec in InfluencerService.GetPlaced(player) do
+		sum += InfluencerService.GetRecordIncome(rec)
+	end
+	return sum
+end
+
+function InfluencerService.GetIncomePerSecond(...: any): number
+	local player = strip(...)
+	local base = InfluencerService.GetBaseIncome(player)
+	if base <= 0 then
+		return 0
+	end
+	local bonus = 0
+	local okB, b = svcCall("PlotService", "GetIncomeBonus", 1, player)
+	if okB and type(b) == "number" then
+		bonus = b
+	end
+	local mult = 1
+	local okM, m = svcCall("MonetizationService", "GetIncomeMultiplier", 1, player)
+	if okM and type(m) == "number" then
+		mult = m
+	end
+	return base * (1 + bonus) * mult
+end
+
+----------------------------------------------------------------------
+-- Budowa modelu
+----------------------------------------------------------------------
+local function newPart(model: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CastShadow = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = model
+	return p
+end
+
+local function corner(parent: Instance, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(radius, 0)
+	c.Parent = parent
+end
+
+local function frame(parent: Instance, pos: UDim2, size: UDim2, color: Color3, round: number?): Frame
+	local f = Instance.new("Frame")
+	f.Position = pos
+	f.Size = size
+	f.BackgroundColor3 = color
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	if round then
+		corner(f, round)
+	end
+	return f
+end
+
+local function buildFace(head: BasePart, inf: any, rarityOrder: number)
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = "Face"
+	sg.Face = Enum.NormalId.Front
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 50
+	sg.LightInfluence = 1
+	sg.CanvasSize = Vector2.new(100, 100)
+	sg.Parent = head
+
+	local secret = inf.Rarity == "Secret"
+	local eyeColor = secret and Color3.fromRGB(255, 30, 30) or Color3.fromRGB(25, 25, 35)
+	-- oczy
+	for _, x in { 0.27, 0.59 } do
+		local eye = frame(sg, UDim2.fromScale(x, 0.34), UDim2.fromScale(0.14, 0.2), eyeColor, 0.5)
+		frame(eye, UDim2.fromScale(0.15, 0.12), UDim2.fromScale(0.4, 0.3), Color3.new(1, 1, 1), 0.5)
+	end
+	-- okulary dla Legendary+ (poza Secret, który ma świecące oczy)
+	if rarityOrder >= 5 and not secret then
+		frame(sg, UDim2.fromScale(0.18, 0.33), UDim2.fromScale(0.64, 0.07), Color3.fromRGB(15, 15, 15))
+		frame(sg, UDim2.fromScale(0.2, 0.35), UDim2.fromScale(0.27, 0.19), Color3.fromRGB(15, 15, 15), 0.3)
+		frame(sg, UDim2.fromScale(0.53, 0.35), UDim2.fromScale(0.27, 0.19), Color3.fromRGB(15, 15, 15), 0.3)
+		frame(sg, UDim2.fromScale(0.25, 0.38), UDim2.fromScale(0.08, 0.05), Color3.fromRGB(200, 200, 255), 0.5)
+	end
+	-- rumieńce
+	for _, x in { 0.14, 0.72 } do
+		local b = frame(sg, UDim2.fromScale(x, 0.56), UDim2.fromScale(0.14, 0.08), Color3.fromRGB(255, 130, 150), 0.5)
+		b.BackgroundTransparency = 0.35
+	end
+	-- uśmiech (otwarta buzia)
+	local mouth = frame(sg, UDim2.fromScale(0.36, 0.62), UDim2.fromScale(0.28, 0.16), Color3.fromRGB(120, 20, 40), 0.5)
+	frame(mouth, UDim2.fromScale(0.15, 0.0), UDim2.fromScale(0.7, 0.35), Color3.new(1, 1, 1), 0.3)
+end
+
+-- czapki – wszystkie części trafiają do listy bob (ruszają się razem z głową)
+local function buildHat(model: Model, hat: string?, headCF: CFrame, color: Color3, bob: { BasePart }, hairColor: Color3)
+	local top = headCF * CFrame.new(0, 1, 0) -- górna powierzchnia głowy
+	local function add(p: BasePart)
+		table.insert(bob, p)
+	end
+	if hat == nil then
+		-- fryzura
+		add(newPart(model, "Hair", Vector3.new(2.1, 0.5, 2.1), top * CFrame.new(0, 0.1, 0.05), hairColor))
+		add(newPart(model, "HairBack", Vector3.new(2.1, 1.1, 0.4), headCF * CFrame.new(0, 0.3, 0.9), hairColor))
+		add(newPart(model, "Fringe", Vector3.new(1.4, 0.35, 0.3), top * CFrame.new(-0.3, -0.2, -0.95) * CFrame.Angles(0, 0, math.rad(-12)), hairColor))
+	elseif hat == "Cap" then
+		local c = darken(color, 0.8)
+		add(newPart(model, "CapDome", Vector3.new(2.15, 0.6, 2.15), top * CFrame.new(0, 0.2, 0), c))
+		add(newPart(model, "CapBrim", Vector3.new(1.9, 0.15, 1.1), top * CFrame.new(0, 0, -1.45), c))
+		add(newPart(model, "CapButton", Vector3.new(0.3, 0.15, 0.3), top * CFrame.new(0, 0.55, 0), Color3.new(1, 1, 1)))
+	elseif hat == "Crown" then
+		local gold = Color3.fromRGB(255, 200, 40)
+		add(newPart(model, "CrownBand", Vector3.new(2.1, 0.45, 2.1), top * CFrame.new(0, 0.2, 0), gold, Enum.Material.Foil))
+		for _, off in { Vector3.new(-0.8, 0, -0.8), Vector3.new(0.8, 0, -0.8), Vector3.new(-0.8, 0, 0.8), Vector3.new(0.8, 0, 0.8), Vector3.new(0, 0, -0.85) } do
+			add(newPart(model, "CrownSpike", Vector3.new(0.4, 0.55, 0.4), top * CFrame.new(off.X, 0.65, off.Z) * CFrame.Angles(0, math.rad(45), 0), gold, Enum.Material.Foil))
+		end
+		add(newPart(model, "CrownGem", Vector3.new(0.35, 0.35, 0.1), top * CFrame.new(0, 0.2, -1.08), Color3.fromRGB(255, 40, 90), Enum.Material.Neon))
+	elseif hat == "Headset" then
+		local dark = Color3.fromRGB(30, 30, 35)
+		add(newPart(model, "HeadsetBand", Vector3.new(2.4, 0.25, 0.45), top * CFrame.new(0, 0.12, 0), dark))
+		for _, x in { -1, 1 } do
+			add(newPart(model, "HeadsetSide", Vector3.new(0.25, 0.9, 0.45), headCF * CFrame.new(x * 1.12, 0.6, 0), dark))
+			add(newPart(model, "EarCup", Vector3.new(0.35, 0.8, 0.8), headCF * CFrame.new(x * 1.15, 0, 0), color))
+		end
+		add(newPart(model, "Mic", Vector3.new(0.12, 0.12, 1.0), headCF * CFrame.new(-1.15, -0.3, -0.5), dark))
+		add(newPart(model, "MicTip", Vector3.new(0.25, 0.25, 0.25), headCF * CFrame.new(-1.0, -0.35, -1.0), Color3.fromRGB(255, 60, 60), Enum.Material.Neon))
+	elseif hat == "Halo" then
+		local halo = newPart(model, "Halo", Vector3.new(0.15, 2.0, 2.0), top * CFrame.new(0, 0.8, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 240, 140), Enum.Material.Neon)
+		halo.Shape = Enum.PartType.Cylinder
+		halo.Transparency = 0.15
+		halo.CastShadow = false
+		add(halo)
+		local inner = newPart(model, "HaloInner", Vector3.new(0.17, 1.4, 1.4), halo.CFrame, Color3.fromRGB(255, 255, 230), Enum.Material.Neon)
+		inner.Shape = Enum.PartType.Cylinder
+		inner.Transparency = 0.6
+		inner.CastShadow = false
+		add(inner)
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 240, 160)
+		light.Range = 8
+		light.Brightness = 1.2
+		light.Parent = halo
+	elseif hat == "Horns" then
+		local red = Color3.fromRGB(170, 20, 20)
+		for _, x in { -1, 1 } do
+			local base = newPart(model, "HornBase", Vector3.new(0.45, 0.5, 0.45), top * CFrame.new(x * 0.65, 0.2, 0) * CFrame.Angles(0, 0, math.rad(-x * 15)), red)
+			add(base)
+			add(newPart(model, "HornTip", Vector3.new(0.3, 0.5, 0.3), base.CFrame * CFrame.new(x * 0.12, 0.45, 0) * CFrame.Angles(0, 0, math.rad(-x * 20)), Color3.fromRGB(230, 40, 30)))
+		end
+	elseif hat == "Beanie" then
+		local c = darken(color, 0.85)
+		add(newPart(model, "Beanie", Vector3.new(2.18, 0.8, 2.18), top * CFrame.new(0, 0.15, 0), c, Enum.Material.Fabric))
+		add(newPart(model, "BeanieRim", Vector3.new(2.25, 0.3, 2.25), top * CFrame.new(0, -0.15, 0), darken(c, 0.75), Enum.Material.Fabric))
+		local pom = newPart(model, "PomPom", Vector3.new(0.6, 0.6, 0.6), top * CFrame.new(0, 0.75, 0), Color3.new(1, 1, 1), Enum.Material.Fabric)
+		pom.Shape = Enum.PartType.Ball
+		add(pom)
+	elseif hat == "TopHat" then
+		local black = Color3.fromRGB(20, 20, 25)
+		add(newPart(model, "HatBrim", Vector3.new(2.7, 0.15, 2.7), top * CFrame.new(0, 0.05, 0), black))
+		add(newPart(model, "HatTop", Vector3.new(1.7, 1.5, 1.7), top * CFrame.new(0, 0.85, 0), black))
+		add(newPart(model, "HatBand", Vector3.new(1.75, 0.3, 1.75), top * CFrame.new(0, 0.3, 0), color))
+	end
+end
+
+local function buildCameraProp(model: Model)
+	local prop = Instance.new("Model")
+	prop.Name = "CameraProp"
+	local dark = Color3.fromRGB(35, 35, 40)
+	local base = CFrame.new(0, 0, -4) -- przed postacią (postać patrzy w -Z)
+	local headY = 3.4
+	for i = 0, 2 do
+		local a = math.rad(i * 120 + 90)
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local foot = base.Position + dir * 0.9
+		local topP = base.Position + Vector3.new(0, headY, 0)
+		local mid = (foot + topP) / 2
+		local len = (topP - foot).Magnitude
+		newPart(prop, "TripodLeg", Vector3.new(0.12, 0.12, len), CFrame.lookAt(mid, topP), dark, Enum.Material.Metal)
+	end
+	local mount = newPart(prop, "Mount", Vector3.new(0.35, 0.3, 0.35), base * CFrame.new(0, headY + 0.1, 0), dark, Enum.Material.Metal)
+	-- telefon: ekran od strony widzów (-Z), obiektyw w stronę postaci (+Z)
+	local phoneCF = mount.CFrame * CFrame.new(0, 0.7, 0)
+	newPart(prop, "Phone", Vector3.new(0.7, 1.2, 0.12), phoneCF, Color3.fromRGB(20, 20, 25))
+	local screen = newPart(prop, "Screen", Vector3.new(0.6, 1.05, 0.02), phoneCF * CFrame.new(0, 0, -0.07), Color3.fromRGB(80, 170, 255), Enum.Material.Neon)
+	screen.Transparency = 0.1
+	newPart(prop, "Lens", Vector3.new(0.18, 0.18, 0.05), phoneCF * CFrame.new(0.18, 0.4, 0.08), Color3.fromRGB(10, 10, 10), Enum.Material.Glass)
+	newPart(prop, "RecDot", Vector3.new(0.1, 0.1, 0.03), phoneCF * CFrame.new(-0.2, 0.42, -0.085), Color3.fromRGB(255, 30, 30), Enum.Material.Neon)
+	-- lampka pierścieniowa za telefonem
+	local ring = newPart(prop, "RingLight", Vector3.new(0.08, 1.7, 1.7), phoneCF * CFrame.new(0, 0, 0.12) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 250, 235), Enum.Material.Neon)
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Transparency = 0.35
+	ring.CastShadow = false
+	local light = Instance.new("SpotLight")
+	light.Face = Enum.NormalId.Left -- oś cylindra (X) skierowana do postaci
+	light.Range = 10
+	light.Brightness = 1.5
+	light.Angle = 70
+	light.Color = Color3.fromRGB(255, 245, 230)
+	light.Parent = ring
+	prop.Parent = model
+end
+
+local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: any, rarity: any, extraY: number)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "InfluencerBillboard"
+	bb.Adornee = head
+	bb.Size = UDim2.fromOffset(210, 96)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.2 + extraY, 0)
+	bb.LightInfluence = 0
+	bb.MaxDistance = 70
+	bb.AlwaysOnTop = false
+	bb.Parent = model
+
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	layout.Padding = UDim.new(0, 1)
+	layout.Parent = bb
+
+	local function label(name: string, order: number, height: number, text: string, color: Color3, font: Enum.Font): TextLabel
+		local l = Instance.new("TextLabel")
+		l.Name = name
+		l.LayoutOrder = order
+		l.Size = UDim2.new(1, 0, 0, height)
+		l.BackgroundTransparency = 1
+		l.Text = text
+		l.TextColor3 = color
+		l.TextScaled = true
+		l.Font = font
+		l.RichText = true
+		l.Parent = bb
+		local s = Instance.new("UIStroke")
+		s.Thickness = 2
+		s.Color = Color3.new(0, 0, 0)
+		s.Parent = l
+		return l
+	end
+
+	local nameLabel = label("NameLabel", 1, 28, inf.Name, rarity.Color, Enum.Font.FredokaOne)
+	if inf.Rarity == "Secret" then
+		local s = nameLabel:FindFirstChildOfClass("UIStroke")
+		if s then
+			s.Color = Color3.new(1, 1, 1)
+		end
+	end
+
+	local info = `<font color="#{toHex(rarity.Color)}">{string.upper(rarity.Name)}</font>`
+	if mutation.Name ~= "Normal" then
+		local mc = mutation.Color or Color3.new(1, 1, 1)
+		info ..= ` • <font color="#{toHex(mc)}">{string.upper(mutation.Name)}</font>`
+	end
+	local infoLabel = label("InfoLabel", 2, 18, info, Color3.new(1, 1, 1), Enum.Font.GothamBold)
+	if inf.Rarity == "Secret" then
+		infoLabel.Text = `<font color="#ffffff">SECRET</font>` .. (mutation.Name ~= "Normal" and ` • <font color="#{toHex(mutation.Color or Color3.new(1, 1, 1))}">{string.upper(mutation.Name)}</font>` or "")
+	end
+	label("IncomeLabel", 3, 22, "$" .. Config.FormatNumber(inf.Income * mutation.Mult) .. "/s", GREEN, Enum.Font.FredokaOne)
+
+	local row = Instance.new("Frame")
+	row.Name = "LiveRow"
+	row.LayoutOrder = 4
+	row.Size = UDim2.new(1, 0, 0, 16)
+	row.BackgroundTransparency = 1
+	row.Parent = bb
+	local rowLayout = Instance.new("UIListLayout")
+	rowLayout.FillDirection = Enum.FillDirection.Horizontal
+	rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	rowLayout.Padding = UDim.new(0, 6)
+	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	rowLayout.Parent = row
+
+	local function pill(name: string, order: number, width: number, text: string, bg: Color3): TextLabel
+		local l = Instance.new("TextLabel")
+		l.Name = name
+		l.LayoutOrder = order
+		l.Size = UDim2.new(0, width, 1, 0)
+		l.BackgroundColor3 = bg
+		l.BackgroundTransparency = 0.15
+		l.Text = text
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.TextScaled = true
+		l.Font = Enum.Font.GothamBlack
+		l.Parent = row
+		corner(l, 0.4)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 4)
+		pad.PaddingRight = UDim.new(0, 4)
+		pad.PaddingTop = UDim.new(0, 1)
+		pad.PaddingBottom = UDim.new(0, 1)
+		pad.Parent = l
+		return l
+	end
+	local rec = pill("RecLabel", 1, 50, "● REC", Color3.fromRGB(220, 30, 40))
+	local rng = Random.new(hashString(inf.Id) + math.floor(os.clock() * 1000))
+	local order = rarity.Order or 1
+	local views = math.floor(rng:NextNumber(0.3, 1) * (10 ^ (order + 1)))
+	local viewsLabel = pill("ViewsLabel", 2, 90, "👁 " .. Config.FormatNumber(views) .. " views", Color3.fromRGB(25, 25, 35))
+	liveLabels[viewsLabel] = { Views = views, Rate = (order * order) * 2 + 1, Rec = rec, ViewsLabel = viewsLabel }
+end
+
+local function addMutationVisuals(model: Model, root: BasePart, torso: BasePart, mutation: any)
+	if mutation.Name == "Normal" then
+		return
+	end
+	local color = mutation.Color or Color3.new(1, 1, 1)
+	local hl = Instance.new("Highlight")
+	hl.Name = "MutationHighlight"
+	hl.FillColor = color
+	hl.OutlineColor = color
+	hl.FillTransparency = 0.65
+	hl.OutlineTransparency = 0.1
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Adornee = model
+	hl.Parent = model
+
+	if mutation.Name == "Gold" then
+		torso.Material = Enum.Material.Foil
+	elseif mutation.Name == "Diamond" then
+		torso.Material = Enum.Material.Glass
+		torso.Reflectance = 0.2
+	end
+
+	if mutation.Name == "Galaxy" or mutation.Name == "Rainbow" then
+		local pe = Instance.new("ParticleEmitter")
+		pe.Name = "MutationSparkles"
+		pe.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
+		pe.LightEmission = 1
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+		pe.Lifetime = NumberRange.new(0.8, 1.5)
+		pe.Rate = 12
+		pe.Speed = NumberRange.new(0.5, 1.5)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Acceleration = Vector3.new(0, 1.5, 0)
+		pe.Rotation = NumberRange.new(0, 360)
+		pe.RotSpeed = NumberRange.new(-90, 90)
+		pe.Shape = Enum.ParticleEmitterShape.Box
+		pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		pe.Parent = root
+		local light = Instance.new("PointLight")
+		light.Name = "MutationLight"
+		light.Color = color
+		light.Range = 10
+		light.Brightness = 1.5
+		light.Parent = root
+		if mutation.Name == "Rainbow" then
+			rainbowItems[hl] = true
+			rainbowItems[pe] = true
+			rainbowItems[light] = true
+		end
+	end
+end
+
+-- Buduje model influencera (stopy w początku układu, patrzy w -Z / LookVector pivota).
+-- opts.Prop = true dodaje statyw z telefonem przed postacią (używane na działce).
+function InfluencerService.BuildInfluencerModel(...: any): Model
+	local id, mutationName, opts = strip(...)
+	opts = type(opts) == "table" and opts or {}
+	local inf = Config.Influencers[id] or Config.InfluencerList[1]
+	local mutation = mutationOf(mutationName)
+	local rarity = Config.Rarities[inf.Rarity] or Config.Rarities.Common
+	local shirt = inf.Color
+	local skin = inf.Skin or DEFAULT_SKIN
+	local pants = darken(shirt, 0.45)
+	local hairColors = {
+		Color3.fromRGB(60, 40, 25),
+		Color3.fromRGB(25, 20, 20),
+		Color3.fromRGB(230, 190, 90),
+		Color3.fromRGB(170, 70, 30),
+		Color3.fromRGB(240, 120, 200),
+		Color3.fromRGB(80, 160, 255),
+	}
+	local hairColor = hairColors[(hashString(inf.Id) % #hairColors) + 1]
+
+	local model = Instance.new("Model")
+	model.Name = inf.Name
+	model:SetAttribute("InfluencerId", inf.Id)
+	model:SetAttribute("Mutation", mutation.Name)
+
+	local root = newPart(model, "Root", Vector3.new(2, 2, 1), CFrame.new(0, 3, 0), Color3.new(1, 1, 1))
+	root.Transparency = 1
+	root.CastShadow = false
+	model.PrimaryPart = root
+	root.PivotOffset = CFrame.new(0, -3, 0) -- pivot na wysokości stóp
+
+	newPart(model, "LeftLeg", Vector3.new(1, 2, 1), CFrame.new(-0.5, 1, 0), pants)
+	newPart(model, "RightLeg", Vector3.new(1, 2, 1), CFrame.new(0.5, 1, 0), pants)
+	-- buty
+	newPart(model, "LeftShoe", Vector3.new(1.02, 0.35, 1.15), CFrame.new(-0.5, 0.175, -0.07), Color3.fromRGB(245, 245, 245))
+	newPart(model, "RightShoe", Vector3.new(1.02, 0.35, 1.15), CFrame.new(0.5, 0.175, -0.07), Color3.fromRGB(245, 245, 245))
+	local torso = newPart(model, "Torso", Vector3.new(2, 2, 1), CFrame.new(0, 3, 0), shirt)
+	-- logo na koszulce
+	newPart(model, "ShirtLogo", Vector3.new(0.7, 0.7, 0.05), CFrame.new(0, 3.25, -0.52), darken(shirt, 0.6)).CastShadow = false
+	newPart(model, "LeftArm", Vector3.new(1, 2, 1), CFrame.new(-1.5, 3, 0), shirt)
+	local rightArm = newPart(model, "RightArm", Vector3.new(1, 2, 1), CFrame.new(1.5, 3, 0), shirt)
+	newPart(model, "LeftHand", Vector3.new(0.9, 0.5, 0.9), CFrame.new(-1.5, 1.95, 0), skin)
+	local headCF = CFrame.new(0, 5, 0)
+	local head = newPart(model, "Head", Vector3.new(2, 2, 2), headCF, skin)
+
+	local bob: { BasePart } = { head }
+	buildFace(head, inf, rarity.Order or 1)
+	buildHat(model, inf.Hat, headCF, shirt, bob, hairColor)
+
+	-- najwyższy punkt (do pozycji billboardu)
+	local extraY = 0
+	if inf.Hat == "TopHat" then
+		extraY = 1.5
+	elseif inf.Hat == "Halo" or inf.Hat == "Crown" or inf.Hat == "Horns" then
+		extraY = 0.9
+	elseif inf.Hat == "Beanie" then
+		extraY = 0.6
+	end
+
+	addMutationVisuals(model, root, torso, mutation)
+	buildBillboard(model, head, inf, mutation, rarity, extraY)
+
+	if opts.Prop then
+		buildCameraProp(model)
+	end
+
+	animParts[model] = { Bob = bob, Arm = rightArm }
+	return model
+end
+
+----------------------------------------------------------------------
+-- Animacje (TweenService na zakotwiczonych częściach – tylko głowa+czapka i prawa ręka)
+----------------------------------------------------------------------
+local function startAnimation(model: Model, seed: number): { Tween }
+	local tweens = {}
+	local info = animParts[model]
+	if not info then
+		return tweens
+	end
+	local rng = Random.new(seed)
+	local period = rng:NextNumber(0.45, 0.65)
+	local ti = TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, rng:NextNumber(0, 0.4))
+	local up = model:GetPivot().UpVector * 0.25
+	for _, p in info.Bob do
+		local t = TweenService:Create(p, ti, { CFrame = p.CFrame + up })
+		t:Play()
+		table.insert(tweens, t)
+	end
+	local arm = info.Arm
+	if arm then
+		local shoulder = arm.CFrame * CFrame.new(0, 1, 0)
+		local target = shoulder * CFrame.Angles(math.rad(rng:NextNumber(55, 80)), 0, math.rad(-10)) * CFrame.new(0, -1, 0)
+		local armTi = TweenInfo.new(period * 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+		local t = TweenService:Create(arm, armTi, { CFrame = target })
+		t:Play()
+		table.insert(tweens, t)
+	end
+	return tweens
+end
+
+local function cancelTweens(entry: any)
+	for _, t in entry.Tweens do
+		t:Cancel()
+	end
+	table.clear(entry.Tweens)
+end
+
+----------------------------------------------------------------------
+-- Modele na działce
+----------------------------------------------------------------------
+local function clearPlayerModels(player: Player)
+	local map = plotModels[player]
+	if not map then
+		return
+	end
+	for _, entry in map do
+		cancelTweens(entry)
+		if entry.Model then
+			entry.Model:Destroy()
+		end
+	end
+	plotModels[player] = nil
+end
+
+function InfluencerService.RefreshPlot(...: any)
+	local player = strip(...)
+	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return
+	end
+	if not player.Parent then
+		clearPlayerModels(player)
+		return
+	end
+	local okPlot, plot = svcCall("PlotService", "GetPlot", 1, player)
+	if not okPlot or typeof(plot) ~= "Instance" then
+		clearPlayerModels(player)
+		return
+	end
+	local folder = plot:FindFirstChild("Influencers")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "Influencers"
+		folder.Parent = plot
+	end
+	local okSlots, slots = svcCall("PlotService", "GetSlotCFrames", 1, player)
+	if not okSlots or type(slots) ~= "table" then
+		slots = {}
+	end
+
+	local placed = InfluencerService.GetPlaced(player)
+	local map = plotModels[player]
+	if not map then
+		map = {}
+		plotModels[player] = map
+	end
+
+	local keep: { [string]: boolean } = {}
+	for i, rec in placed do
+		local cf = slots[i]
+		if typeof(cf) ~= "CFrame" then
+			continue -- brak slotu fizycznego (nie powinno się zdarzyć)
+		end
+		local key = `{rec.Id}|{rec.Mutation}|{i}|{tostring(cf)}|{folder:GetFullName()}`
+		local entry = map[rec.Uid]
+		if entry and (entry.Key ~= key or not entry.Model.Parent) then
+			cancelTweens(entry)
+			entry.Model:Destroy()
+			map[rec.Uid] = nil
+			entry = nil
+		end
+		if not entry then
+			local model = InfluencerService.BuildInfluencerModel(rec.Id, rec.Mutation, { Prop = true })
+			model.Name = "Influencer_" .. rec.Uid
+			model:SetAttribute("OwnerUserId", player.UserId)
+			model:SetAttribute("Uid", rec.Uid)
+			model:SetAttribute("InfluencerId", rec.Id)
+			model:SetAttribute("SlotIndex", i)
+			model:PivotTo(cf)
+
+			local inf = Config.Influencers[rec.Id]
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.Name = "StealPrompt"
+			prompt.ActionText = "Steal"
+			prompt.ObjectText = inf and inf.Name or rec.Id
+			prompt.HoldDuration = Config.Game.StealHoldTime
+			prompt.MaxActivationDistance = 8
+			prompt.RequiresLineOfSight = false
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.Parent = model.PrimaryPart
+
+			model.Parent = folder
+			local newEntry = { Model = model, Slot = i, Key = key, Tweens = {} :: { Tween } }
+			newEntry.Tweens = startAnimation(model, hashString(rec.Uid))
+			map[rec.Uid] = newEntry
+		end
+		keep[rec.Uid] = true
+	end
+
+	for uid, entry in map do
+		if not keep[uid] then
+			cancelTweens(entry)
+			entry.Model:Destroy()
+			map[uid] = nil
+		end
+	end
+	-- sprzątanie obcych modeli w folderze (np. po przebudowie działki)
+	for _, child in folder:GetChildren() do
+		local uid = child:GetAttribute("Uid")
+		if not uid or not map[uid] or map[uid].Model ~= child then
+			child:Destroy()
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Dodawanie / usuwanie
+----------------------------------------------------------------------
+local function afterChange(player: Player)
+	task.spawn(InfluencerService.RefreshPlot, player)
+	push(player)
+end
+
+function InfluencerService.AddInfluencer(...: any): Record?
+	local player, id, mutation = strip(...)
+	local data = getData(player)
+	if not data or not Config.Influencers[id] then
+		warn("[InfluencerService] AddInfluencer failed", player, id)
+		return nil
+	end
+	if type(mutation) ~= "string" or not MUTATIONS[mutation] then
+		mutation = "Normal"
+	end
+	local okUid, uid = svcCall("DataService", "NewUid", 0)
+	if not okUid or type(uid) ~= "string" then
+		uid = game:GetService("HttpService"):GenerateGUID(false)
+	end
+	data.Influencers = data.Influencers or {}
+	local record = { Uid = uid, Id = id, Mutation = mutation }
+	data.Influencers[uid] = record
+	afterChange(player)
+	return record
+end
+
+function InfluencerService.AddRecord(...: any)
+	local player, record = strip(...)
+	local data = getData(player)
+	if not data or type(record) ~= "table" or not Config.Influencers[record.Id] then
+		return false
+	end
+	data.Influencers = data.Influencers or {}
+	local uid = record.Uid
+	if type(uid) ~= "string" or data.Influencers[uid] then
+		local okUid, newUid = svcCall("DataService", "NewUid", 0)
+		uid = (okUid and type(newUid) == "string") and newUid or game:GetService("HttpService"):GenerateGUID(false)
+	end
+	local mutation = MUTATIONS[record.Mutation] and record.Mutation or "Normal"
+	data.Influencers[uid] = { Uid = uid, Id = record.Id, Mutation = mutation }
+	afterChange(player)
+	return true
+end
+
+function InfluencerService.RemoveInfluencer(...: any): Record?
+	local player, uid = strip(...)
+	local data = getData(player)
+	if not data or type(uid) ~= "string" or type(data.Influencers) ~= "table" then
+		return nil
+	end
+	local record = data.Influencers[uid]
+	if not record then
+		return nil
+	end
+	data.Influencers[uid] = nil
+	-- natychmiast usuń model (żeby prompt nie zadziałał drugi raz)
+	local map = plotModels[player]
+	if map and map[uid] then
+		cancelTweens(map[uid])
+		map[uid].Model:Destroy()
+		map[uid] = nil
+	end
+	afterChange(player)
+	return { Uid = record.Uid, Id = record.Id, Mutation = record.Mutation }
+end
+
+----------------------------------------------------------------------
+-- Zbieranie
+----------------------------------------------------------------------
+local function cashBurst(player: Player, amount: number)
+	local okPlot, plot = svcCall("PlotService", "GetPlot", 1, player)
+	local pos: Vector3? = nil
+	if okPlot and typeof(plot) == "Instance" then
+		local collector = plot:FindFirstChild("Collector", true)
+		if collector and collector:IsA("BasePart") then
+			pos = collector.Position + Vector3.new(0, 1, 0)
+		end
+	end
+	if not pos then
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			pos = hrp.Position
+		end
+	end
+	if not pos then
+		return
+	end
+	local anchor = Instance.new("Part")
+	anchor.Name = "CashBurst"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanTouch = false
+	anchor.CanQuery = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(4, 1, 4)
+	anchor.CFrame = CFrame.new(pos)
+	anchor.Parent = workspace
+
+	local pe = Instance.new("ParticleEmitter")
+	pe.Color = ColorSequence.new(Color3.fromRGB(255, 215, 60), Color3.fromRGB(120, 255, 120))
+	pe.LightEmission = 0.6
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0.2) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.8, 0), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(0.8, 1.3)
+	pe.Speed = NumberRange.new(14, 22)
+	pe.SpreadAngle = Vector2.new(35, 35)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Acceleration = Vector3.new(0, -35, 0)
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-300, 300)
+	pe.Rate = 0
+	pe.Parent = anchor
+	pe:Emit(math.clamp(math.floor(math.log10(math.max(amount, 1)) * 8), 10, 60))
+
+	local snd = Instance.new("Sound")
+	snd.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+	snd.Volume = 0.8
+	snd.PlaybackSpeed = 1.2
+	snd.RollOffMaxDistance = 80
+	snd.Parent = anchor
+	snd:Play()
+
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(200, 50)
+	bb.StudsOffset = Vector3.new(0, 2, 0)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.MaxDistance = 100
+	bb.Parent = anchor
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.fromScale(1, 1)
+	l.BackgroundTransparency = 1
+	l.Text = "+$" .. Config.FormatNumber(amount)
+	l.TextColor3 = GREEN
+	l.TextScaled = true
+	l.Font = Enum.Font.FredokaOne
+	l.Parent = bb
+	local s = Instance.new("UIStroke")
+	s.Thickness = 2.5
+	s.Parent = l
+	TweenService:Create(bb, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 7, 0) }):Play()
+	TweenService:Create(l, TweenInfo.new(0.6, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.8), { TextTransparency = 1 }):Play()
+	TweenService:Create(s, TweenInfo.new(0.6, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.8), { Transparency = 1 }):Play()
+	Debris:AddItem(anchor, 2)
+end
+
+function InfluencerService.Collect(...: any): number
+	local player = strip(...)
+	local data = getData(player)
+	if not data then
+		return 0
+	end
+	local amount = tonumber(data.Pending) or 0
+	if amount < 1 then
+		return 0
+	end
+	amount = math.floor(amount)
+	data.Pending = (tonumber(data.Pending) or 0) - amount
+	data.Cash = (tonumber(data.Cash) or 0) + amount
+	task.spawn(cashBurst, player, amount)
+	push(player)
+	return amount
+end
+
+----------------------------------------------------------------------
+-- Sprzedaż
+----------------------------------------------------------------------
+function InfluencerService.GetSellValue(...: any): number
+	local record = strip(...)
+	return math.max(SELL_MIN, math.floor(InfluencerService.GetRecordIncome(record) * SELL_SECONDS))
+end
+
+function InfluencerService.Sell(...: any): number?
+	local player, uid = strip(...)
+	if type(uid) ~= "string" or #uid > 80 then
+		return nil
+	end
+	local now = os.clock()
+	if lastSell[player] and now - lastSell[player] < SELL_COOLDOWN then
+		return nil
+	end
+	lastSell[player] = now
+	local data = getData(player)
+	if not data or type(data.Influencers) ~= "table" or not data.Influencers[uid] then
+		return nil
+	end
+	local refund = InfluencerService.GetSellValue(data.Influencers[uid])
+	local record = InfluencerService.RemoveInfluencer(player, uid)
+	if not record then
+		return nil
+	end
+	data.Cash = (tonumber(data.Cash) or 0) + refund
+	local inf = Config.Influencers[record.Id]
+	notify(player, `Sold {inf and inf.Name or record.Id} for ${Config.FormatNumber(refund)}`, GREEN)
+	push(player)
+	return refund
+end
+
+----------------------------------------------------------------------
+-- Pętle
+----------------------------------------------------------------------
+local function incomeTick(dt: number)
+	for _, player in Players:GetPlayers() do
+		local data = getData(player)
+		if data then
+			local ips = InfluencerService.GetIncomePerSecond(player)
+			if ips > 0 then
+				local amount = ips * dt
+				local okPass, auto = svcCall("MonetizationService", "HasPass", 2, player, "AutoCollect")
+				if okPass and auto == true then
+					data.Cash = (tonumber(data.Cash) or 0) + amount
+				else
+					data.Pending = (tonumber(data.Pending) or 0) + amount
+				end
+				data.TotalEarned = (tonumber(data.TotalEarned) or 0) + amount
+				pushThrottled(player)
+			end
+		end
+	end
+end
+
+local function liveLabelTick(blink: boolean, updateViews: boolean)
+	for key, st in liveLabels do
+		if not key.Parent then
+			liveLabels[key] = nil
+			continue
+		end
+		if st.Rec then
+			st.Rec.TextTransparency = blink and 0.6 or 0
+		end
+		if updateViews then
+			st.Views += math.random(1, 5) * st.Rate
+			st.ViewsLabel.Text = "👁 " .. Config.FormatNumber(st.Views) .. " views"
+		end
+	end
+end
+
+local function rainbowTick(t: number)
+	local c = Color3.fromHSV((t * 0.15) % 1, 0.85, 1)
+	for item in rainbowItems do
+		if not item.Parent then
+			rainbowItems[item] = nil
+		elseif item:IsA("Highlight") then
+			item.FillColor = c
+			item.OutlineColor = c
+		elseif item:IsA("ParticleEmitter") then
+			item.Color = ColorSequence.new(c, Color3.new(1, 1, 1))
+		elseif item:IsA("PointLight") then
+			item.Color = c
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Init / Start
+----------------------------------------------------------------------
+function InfluencerService:Init()
+	NotifyEvent = Remotes.Event("Notify")
+	Remotes.Event("SellInfluencer").OnServerEvent:Connect(function(player: Player, uid: any)
+		if type(uid) ~= "string" then
+			return
+		end
+		InfluencerService.Sell(player, uid)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		clearPlayerModels(player)
+		lastPush[player] = nil
+		pushQueued[player] = nil
+		lastSell[player] = nil
+	end)
+end
+
+function InfluencerService:Start()
+	local plotSvc = Registry.PlotService
+	if plotSvc then
+		for _, sigName in { "PlotAssigned", "SlotsChanged" } do
+			local sig = plotSvc[sigName]
+			if type(sig) == "table" and sig.Connect then
+				sig:Connect(function(player)
+					task.wait() -- pozwól PlotService skończyć budowę slotów
+					InfluencerService.RefreshPlot(player)
+				end)
+			end
+		end
+	end
+	local monSvc = Registry.MonetizationService
+	if monSvc and type(monSvc.PassGranted) == "table" and monSvc.PassGranted.Connect then
+		monSvc.PassGranted:Connect(function(player, key)
+			if key == "ExtraSlots" then
+				task.wait(0.2)
+				InfluencerService.RefreshPlot(player)
+			end
+		end)
+	end
+
+	-- dla graczy, którzy już mają działkę (gdyby sygnał przeszedł przed Start)
+	task.delay(2, function()
+		for _, player in Players:GetPlayers() do
+			if not plotModels[player] then
+				InfluencerService.RefreshPlot(player)
+			end
+		end
+	end)
+
+	-- animacje billboardów / tęczy
+	task.spawn(function()
+		local blink = false
+		local n = 0
+		while true do
+			task.wait(0.5)
+			blink = not blink
+			n += 1
+			liveLabelTick(blink, n % 4 == 0)
+		end
+	end)
+	task.spawn(function()
+		local t0 = os.clock()
+		while true do
+			task.wait(0.15)
+			rainbowTick(os.clock() - t0)
+		end
+	end)
+
+	-- dochód
+	local tick = Config.Game.IncomeTick or 1
+	local last = os.clock()
+	while true do
+		task.wait(tick)
+		local now = os.clock()
+		local dt = math.min(now - last, tick * 3)
+		last = now
+		local ok, err = pcall(incomeTick, dt)
+		if not ok then
+			warn("[InfluencerService] income tick error: " .. tostring(err))
+		end
+	end
+end
+
+return InfluencerService

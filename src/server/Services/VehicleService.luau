@@ -1,0 +1,1087 @@
+-- VehicleService (agent H)
+-- Pojazdy budowane w całości z Partów: ciężkie podwozie + VehicleSeat, 4 koła (cylindry)
+-- na HingeConstraint (Motor, napęd na 4 koła), przednie koła skręcane przez zwrotnice
+-- (HingeConstraint Servo). Sterowanie liczone na serwerze w Heartbeat z seat.ThrottleFloat/SteerFloat.
+--
+-- Fizyka (ważne):
+--  * Podwozie jest ustawione tak, że LookVector = przód auta, oś X = prawa strona.
+--  * Koła: Shape = Cylinder -> oś cylindra = X części. Koło ma tę samą orientację co podwozie,
+--    więc oś obrotu = prawa strona auta. Attachmenty z domyślną orientacją (Axis = X).
+--  * Reguła prawej dłoni: dodatnie AngularVelocity wokół +X toczy auto DO TYŁU,
+--    więc jazda do przodu = AngularVelocity ujemne (-throttle * MaxSpeed / r).
+--  * Serwo skrętu: oś = góra (+Y); dodatni kąt = skręt w lewo, więc TargetAngle = -SteerFloat * kąt.
+--  * Cała masa w podwoziu na wysokości osi (nisko), karoseria Massless, koła z wysokim tarciem.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Registry = require(script.Parent.Parent.Registry)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local VehicleService = {}
+
+----------------------------------------------------------------------
+-- Stałe
+----------------------------------------------------------------------
+local SPAWN_COOLDOWN = 5
+local SPAWN_DISTANCE = 10
+local EMPTY_DESPAWN = 120
+local RAM_SPEED = 25
+local RAM_DEBOUNCE = 1.5
+local FLIP_TIME = 2
+local TARGET_ACCEL = 40 -- studs/s^2 przy pełnym momencie -> z tego liczona masa podwozia
+local COAST_BRAKE = 0.08 -- ułamek momentu gdy gaz puszczony (hamowanie silnikiem)
+local PARK_BRAKE = 0.6 -- gdy nikt nie siedzi
+
+local GREEN = Color3.fromRGB(90, 230, 120)
+local RED = Color3.fromRGB(255, 90, 90)
+local YELLOW = Color3.fromRGB(255, 210, 80)
+
+-- Wymiary podwozia / kół per typ budowy
+local SPECS = {
+	scooter = { WheelR = 0.9, WheelW = 0.7, CW = 2.6, CH = 0.6, CL = 5.4, Base = 4.2 },
+	car = { WheelR = 1.4, WheelW = 1.1, CW = 4.4, CH = 1.0, CL = 9.6, Base = 6.8 },
+	sports = { WheelR = 1.35, WheelW = 1.3, CW = 4.8, CH = 0.9, CL = 10, Base = 7 },
+	van = { WheelR = 1.7, WheelW = 1.3, CW = 5.2, CH = 1.2, CL = 12, Base = 8.6 },
+	monster = { WheelR = 2.8, WheelW = 2.0, CW = 5.0, CH = 1.2, CL = 11, Base = 7.8 },
+}
+
+local function styleFor(v: any): string
+	if v.Id == "monster" then
+		return "monster"
+	elseif v.Id == "sports" or v.Id == "rocket" then
+		return "sports"
+	elseif v.Size == "Small" then
+		return "scooter"
+	elseif v.Size == "Large" then
+		return "van"
+	end
+	return "car"
+end
+
+----------------------------------------------------------------------
+-- Stan
+----------------------------------------------------------------------
+type VState = {
+	Model: Model,
+	Owner: Player,
+	Def: any,
+	Spec: any,
+	Chassis: BasePart,
+	Seat: VehicleSeat,
+	Motors: { HingeConstraint },
+	Steers: { HingeConstraint },
+	Downforce: VectorForce,
+	TailLights: { BasePart },
+	Mass: number,
+	EmptySince: number?,
+	FlipSince: number?,
+	LastRamCheck: number,
+	RamHits: { [Player]: number },
+	DriverOwned: Player?,
+	Conns: { RBXScriptConnection },
+}
+
+local vehicles: { [Player]: VState } = {}
+local lastSpawn: { [Player]: number } = {}
+local vehiclesFolder: Folder
+
+----------------------------------------------------------------------
+-- Pomocnicze: bezpieczne wołanie innych serwisów (dot lub colon)
+----------------------------------------------------------------------
+local function callSvc(svcName: string, fnName: string, ...: any): any
+	local s = Registry[svcName]
+	if type(s) ~= "table" then
+		return nil
+	end
+	local f = s[fnName]
+	if type(f) ~= "function" then
+		return nil
+	end
+	local n = select("#", ...)
+	local okInfo, arity = pcall(debug.info, f, "a")
+	local ok, res
+	if okInfo and type(arity) == "number" and arity == n + 1 then
+		ok, res = pcall(f, s, ...)
+	else
+		ok, res = pcall(f, ...)
+	end
+	if not ok then
+		warn(("[VehicleService] %s.%s failed: %s"):format(svcName, fnName, tostring(res)))
+		return nil
+	end
+	return res
+end
+
+local notifyEvent: RemoteEvent? = nil
+local function notify(player: Player, text: string, color: Color3?)
+	if notifyEvent then
+		notifyEvent:FireClient(player, text, color, 3)
+	end
+end
+
+local function getHumanoid(player: Player): (Humanoid?, BasePart?)
+	local char = player.Character
+	if not char then
+		return nil, nil
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hum or hum.Health <= 0 then
+		return nil, nil
+	end
+	return hum, root
+end
+
+local function ownsVehicle(player: Player, v: any): boolean
+	if v.GamePass then
+		if callSvc("MonetizationService", "HasPass", player, v.GamePass) == true then
+			return true
+		end
+	end
+	local data = callSvc("DataService", "Get", player)
+	if data and type(data.Vehicles) == "table" and data.Vehicles[v.Id] then
+		return true
+	end
+	-- darmowe auta bez gamepassa (scooter) zawsze dostępne
+	if not v.GamePass and (v.Price or 0) <= 0 then
+		return true
+	end
+	return false
+end
+
+----------------------------------------------------------------------
+-- Budowanie
+----------------------------------------------------------------------
+local function physProps(density: number, friction: number, elasticity: number, fw: number?, ew: number?)
+	return PhysicalProperties.new(math.clamp(density, 0.01, 100), friction, elasticity, fw or 1, ew or 1)
+end
+
+type Builder = {
+	Model: Model,
+	Chassis: BasePart,
+	CF: CFrame,
+	Collidable: { BasePart },
+	TailLights: { BasePart },
+}
+
+-- Część karoserii przyspawana do podwozia (Massless). localCF względem podwozia.
+local function addPart(b: Builder, name: string, size: Vector3, localCF: CFrame, color: Color3, material: Enum.Material?, opts: any?): BasePart
+	opts = opts or {}
+	local p: BasePart
+	if opts.Wedge then
+		p = Instance.new("WedgePart")
+	else
+		local pp = Instance.new("Part")
+		if opts.Shape then
+			pp.Shape = opts.Shape
+		end
+		p = pp
+	end
+	p.Name = name
+	p.Size = size
+	p.CFrame = b.CF * localCF
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Anchored = false
+	p.Massless = true
+	p.CanCollide = opts.Collide == true
+	p.CanQuery = opts.Collide == true
+	p.CanTouch = true
+	p.CustomPhysicalProperties = physProps(0.1, 0.3, 0)
+	if opts.Transparency then
+		p.Transparency = opts.Transparency
+	end
+	p.Parent = b.Model
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = b.Chassis
+	w.Part1 = p
+	w.Parent = p
+	if opts.Collide then
+		table.insert(b.Collidable, p)
+	end
+	return p
+end
+
+local function addHeadlight(b: Builder, localPos: Vector3, size: Vector3)
+	local p = addPart(b, "Headlight", size, CFrame.new(localPos), Color3.fromRGB(255, 250, 220), Enum.Material.Neon)
+	local spot = Instance.new("SpotLight")
+	spot.Face = Enum.NormalId.Front -- -Z części = przód auta
+	spot.Brightness = 4
+	spot.Range = 45
+	spot.Angle = 70
+	spot.Color = Color3.fromRGB(255, 245, 220)
+	spot.Shadows = false
+	spot.Parent = p
+end
+
+local function addTailLight(b: Builder, localPos: Vector3, size: Vector3)
+	local p = addPart(b, "TailLight", size, CFrame.new(localPos), Color3.fromRGB(200, 20, 20), Enum.Material.Neon)
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 30, 30)
+	light.Brightness = 0.6
+	light.Range = 6
+	light.Parent = p
+	table.insert(b.TailLights, p)
+end
+
+local function darker(c: Color3, k: number): Color3
+	return Color3.new(c.R * k, c.G * k, c.B * k)
+end
+
+local GLASS = Color3.fromRGB(150, 200, 230)
+local DARK = Color3.fromRGB(30, 30, 35)
+
+-- Karoserie. y=0 to środek podwozia (= wysokość osi kół). top = CH/2.
+local function buildBody(b: Builder, style: string, v: any, spec: any)
+	local col: Color3 = v.Color
+	local top = spec.CH / 2
+	local hl = spec.CL / 2
+
+	if style == "scooter" then
+		-- deska + kolumna kierownicy + kierownica + błotnik, mini-wózek wystylizowany na hulajnogę
+		addPart(b, "Deck", Vector3.new(spec.CW - 0.2, 0.25, spec.CL - 0.4), CFrame.new(0, top + 0.125, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
+		addPart(b, "DeckGrip", Vector3.new(spec.CW - 0.6, 0.06, spec.CL - 1.6), CFrame.new(0, top + 0.28, 0.4), DARK, Enum.Material.Fabric)
+		local stemZ = -hl + 0.5
+		addPart(b, "Stem", Vector3.new(0.45, 3.6, 0.45), CFrame.new(0, top + 1.9, stemZ) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(70, 70, 80), Enum.Material.Metal)
+		addPart(b, "Handlebar", Vector3.new(3.2, 0.3, 0.3), CFrame.new(0, top + 3.6, stemZ + 0.35), Color3.fromRGB(70, 70, 80), Enum.Material.Metal)
+		addPart(b, "GripL", Vector3.new(0.6, 0.4, 0.4), CFrame.new(-1.5, top + 3.6, stemZ + 0.35), DARK)
+		addPart(b, "GripR", Vector3.new(0.6, 0.4, 0.4), CFrame.new(1.5, top + 3.6, stemZ + 0.35), DARK)
+		addPart(b, "FrontPlate", Vector3.new(1.4, 1.2, 0.3), CFrame.new(0, top + 0.9, stemZ - 0.3), col)
+		addHeadlight(b, Vector3.new(0, top + 2.6, stemZ - 0.45), Vector3.new(0.7, 0.5, 0.2))
+		addPart(b, "RearFender", Vector3.new(spec.CW - 0.4, 0.2, 1.2), CFrame.new(0, top + 0.6, hl - 0.5), col)
+		addTailLight(b, Vector3.new(0, top + 0.45, hl - 0.05), Vector3.new(1.2, 0.25, 0.15))
+		-- neonowy pasek pod deską
+		addPart(b, "UnderGlow", Vector3.new(0.15, 0.1, spec.CL - 1), CFrame.new(-(spec.CW / 2 - 0.15), 0, 0), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
+		addPart(b, "UnderGlow2", Vector3.new(0.15, 0.1, spec.CL - 1), CFrame.new(spec.CW / 2 - 0.15, 0, 0), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
+		return CFrame.new(0, top + 0.8, 0.9) -- pozycja siedzenia
+	elseif style == "car" then
+		local bw = spec.CW + 0.3
+		addPart(b, "Body", Vector3.new(bw, 1.4, spec.CL + 0.6), CFrame.new(0, top + 0.7, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
+		-- błotniki (kosmetyczne, nie kolidują z kołami)
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.35, spec.WheelR * 2 + 0.5), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.35, sz * spec.Base / 2), col)
+			end
+		end
+		-- kabina hatchback: dach + szyby
+		local cabZ = 0.9
+		addPart(b, "Glass", Vector3.new(bw - 0.4, 2.8, 4.6), CFrame.new(0, top + 1.4 + 1.4, cabZ), GLASS, Enum.Material.Glass, { Transparency = 0.55 })
+		addPart(b, "Roof", Vector3.new(bw - 0.3, 0.3, 4.8), CFrame.new(0, top + 1.4 + 2.95, cabZ), col)
+		addPart(b, "Windshield", Vector3.new(bw - 0.4, 2.8, 1.6), CFrame.new(0, top + 1.4 + 1.4, cabZ - 3.1), GLASS, Enum.Material.Glass, { Wedge = true, Transparency = 0.5 })
+		for _, sx in { -1, 1 } do
+			addPart(b, "Pillar", Vector3.new(0.25, 2.8, 0.3), CFrame.new(sx * (bw / 2 - 0.25), top + 1.4 + 1.4, cabZ + 2.3), darker(col, 0.7))
+		end
+		addPart(b, "Bumper", Vector3.new(bw, 0.5, 0.4), CFrame.new(0, top + 0.1, -hl - 0.4), DARK)
+		addPart(b, "RearBumper", Vector3.new(bw, 0.5, 0.4), CFrame.new(0, top + 0.1, hl + 0.4), DARK)
+		addPart(b, "Grille", Vector3.new(2, 0.6, 0.1), CFrame.new(0, top + 0.7, -hl - 0.33), DARK)
+		for _, sx in { -1, 1 } do
+			addHeadlight(b, Vector3.new(sx * (bw / 2 - 0.6), top + 0.95, -hl - 0.32), Vector3.new(0.9, 0.45, 0.15))
+			addTailLight(b, Vector3.new(sx * (bw / 2 - 0.5), top + 0.95, hl + 0.32), Vector3.new(0.8, 0.45, 0.15))
+		end
+		-- "vlog" kamerka na dachu
+		addPart(b, "RoofCam", Vector3.new(0.6, 0.5, 0.8), CFrame.new(0.8, top + 1.4 + 3.35, cabZ - 1.5), DARK)
+		addPart(b, "RecDot", Vector3.new(0.15, 0.15, 0.05), CFrame.new(0.8, top + 1.4 + 3.4, cabZ - 1.93), Color3.fromRGB(255, 0, 0), Enum.Material.Neon)
+		return CFrame.new(0, top + 1.3, cabZ)
+	elseif style == "sports" then
+		local bw = spec.CW + 0.4
+		addPart(b, "Body", Vector3.new(bw, 1.1, spec.CL + 0.8), CFrame.new(0, top + 0.55, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
+		addPart(b, "Hood", Vector3.new(bw - 0.2, 0.6, 3.6), CFrame.new(0, top + 1.4, -hl + 1.6), col, Enum.Material.SmoothPlastic, { Wedge = true })
+		addPart(b, "Windshield", Vector3.new(bw - 0.8, 1.3, 1.8), CFrame.new(0, top + 1.75, -0.6), GLASS, Enum.Material.Glass, { Wedge = true, Transparency = 0.45 })
+		addPart(b, "RearDeck", Vector3.new(bw - 0.2, 0.5, 3.4), CFrame.new(0, top + 1.35, hl - 1.6), darker(col, 0.85))
+		for _, sx in { -1, 1 } do
+			addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.3, spec.WheelR * 2 + 0.6), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.3, -spec.Base / 2), col)
+			addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.3, spec.WheelR * 2 + 0.6), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.3, spec.Base / 2), col)
+			addPart(b, "WingPost", Vector3.new(0.25, 0.9, 0.25), CFrame.new(sx * 1.4, top + 2.0, hl - 0.4), DARK)
+			addPart(b, "SideStripe", Vector3.new(0.05, 0.25, spec.CL - 1), CFrame.new(sx * (bw / 2 + 0.03), top + 0.6, 0), Color3.new(1, 1, 1), Enum.Material.Neon)
+			addHeadlight(b, Vector3.new(sx * (bw / 2 - 0.7), top + 0.85, -hl - 0.42), Vector3.new(1.1, 0.3, 0.15))
+			addTailLight(b, Vector3.new(sx * (bw / 2 - 0.7), top + 0.85, hl + 0.42), Vector3.new(1.3, 0.3, 0.15))
+		end
+		addPart(b, "Wing", Vector3.new(bw, 0.2, 1.1), CFrame.new(0, top + 2.5, hl - 0.4), DARK)
+		if v.Id == "rocket" then
+			for _, sx in { -1, 1 } do
+				local booster = addPart(b, "Booster", Vector3.new(2.4, 1, 1), CFrame.new(sx * 1.1, top + 1.0, hl + 0.9) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(80, 80, 90), Enum.Material.Metal, { Shape = Enum.PartType.Cylinder })
+				local flame = addPart(b, "Flame", Vector3.new(0.6, 0.8, 0.8), CFrame.new(sx * 1.1, top + 1.0, hl + 2.2) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 140, 40), Enum.Material.Neon, { Shape = Enum.PartType.Cylinder })
+				local fire = Instance.new("Fire")
+				fire.Size = 3
+				fire.Heat = 0
+				fire.Color = Color3.fromRGB(255, 120, 30)
+				fire.SecondaryColor = Color3.fromRGB(255, 0, 180)
+				fire.Parent = flame
+				local _ = booster
+			end
+			local sp = Instance.new("Sparkles")
+			sp.SparkleColor = col
+			sp.Parent = b.Chassis
+		end
+		return CFrame.new(0, top + 1.3, 0.6)
+	elseif style == "van" then
+		local bw = spec.CW + 0.4
+		-- część ładunkowa (pudło) od z=-1.6 do tyłu
+		local boxFront = -1.8
+		local boxLen = (hl + 0.3) - boxFront
+		addPart(b, "Floor", Vector3.new(bw, 0.8, spec.CL + 0.6), CFrame.new(0, top + 0.4, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
+		addPart(b, "Cargo", Vector3.new(bw, 4.6, boxLen), CFrame.new(0, top + 0.8 + 2.3, boxFront + boxLen / 2), col, Enum.Material.SmoothPlastic, { Collide = true })
+		-- kabina z przodu
+		local cabLen = boxFront - (-hl - 0.3)
+		addPart(b, "Hood", Vector3.new(bw, 1.2, 1.8), CFrame.new(0, top + 0.8 + 0.6, -hl + 0.6), col)
+		addPart(b, "Windshield", Vector3.new(bw - 0.2, 3.0, cabLen - 1.6), CFrame.new(0, top + 0.8 + 1.2 + 1.5, boxFront - (cabLen - 1.6) / 2), GLASS, Enum.Material.Glass, { Wedge = true, Transparency = 0.5 })
+		addPart(b, "Stripe", Vector3.new(bw + 0.06, 0.6, boxLen - 0.6), CFrame.new(0, top + 2.6, boxFront + boxLen / 2), Color3.fromRGB(255, 70, 160), Enum.Material.Neon)
+		addPart(b, "Stripe2", Vector3.new(bw + 0.06, 0.25, boxLen - 0.6), CFrame.new(0, top + 3.4, boxFront + boxLen / 2), Color3.fromRGB(80, 200, 255), Enum.Material.Neon)
+		addPart(b, "RoofRack", Vector3.new(bw - 0.6, 0.2, boxLen - 1), CFrame.new(0, top + 5.55, boxFront + boxLen / 2), DARK)
+		addPart(b, "Bumper", Vector3.new(bw, 0.6, 0.4), CFrame.new(0, top + 0.3, -hl - 0.5), DARK)
+		addPart(b, "RearBumper", Vector3.new(bw, 0.6, 0.4), CFrame.new(0, top + 0.3, hl + 0.5), DARK)
+		for _, sx in { -1, 1 } do
+			addHeadlight(b, Vector3.new(sx * (bw / 2 - 0.6), top + 1.5, -hl - 0.32), Vector3.new(0.9, 0.6, 0.15))
+			addTailLight(b, Vector3.new(sx * (bw / 2 - 0.4), top + 1.6, hl + 0.32), Vector3.new(0.5, 1.2, 0.15))
+			addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.35, spec.WheelR * 2 + 0.5), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.35, -spec.Base / 2), col)
+			addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.35, spec.WheelR * 2 + 0.5), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.35, spec.Base / 2), col)
+		end
+		return CFrame.new(0, top + 1.3, boxFront - 1.3)
+	else -- monster
+		local bw = spec.CW + 0.6
+		local lift = 1.2
+		addPart(b, "Frame", Vector3.new(spec.CW - 0.6, lift, spec.CL - 1), CFrame.new(0, top + lift / 2, 0), DARK, Enum.Material.Metal)
+		local by = top + lift
+		addPart(b, "Body", Vector3.new(bw, 1.4, spec.CL + 0.6), CFrame.new(0, by + 0.7, 0), v.Color, Enum.Material.SmoothPlastic, { Collide = true })
+		addPart(b, "Cab", Vector3.new(bw - 0.4, 0.4, 4), CFrame.new(0, by + 1.4 + 2.2, -0.6), v.Color)
+		addPart(b, "CabGlass", Vector3.new(bw - 0.5, 2.0, 3.8), CFrame.new(0, by + 1.4 + 1.0, -0.6), GLASS, Enum.Material.Glass, { Transparency = 0.55 })
+		addPart(b, "BedRail", Vector3.new(bw, 0.6, 4), CFrame.new(0, by + 1.7, hl - 1.8), darker(col, 0.8))
+		addPart(b, "LightBar", Vector3.new(bw - 1, 0.35, 0.35), CFrame.new(0, by + 1.4 + 2.6, -2.2), DARK)
+		for i = -2, 2 do
+			addHeadlight(b, Vector3.new(i * 0.9, by + 1.4 + 2.6, -2.4), Vector3.new(0.5, 0.3, 0.1))
+		end
+		for _, sx in { -1, 1 } do
+			addTailLight(b, Vector3.new(sx * (bw / 2 - 0.5), by + 0.9, hl + 0.32), Vector3.new(0.7, 0.5, 0.15))
+			addPart(b, "Flame", Vector3.new(0.05, 0.6, spec.CL - 2), CFrame.new(sx * (bw / 2 + 0.03), by + 0.7, 0), Color3.fromRGB(255, 140, 0), Enum.Material.Neon)
+		end
+		addPart(b, "Bumper", Vector3.new(bw, 0.7, 0.6), CFrame.new(0, by + 0.2, -hl - 0.6), Color3.fromRGB(80, 80, 90), Enum.Material.Metal)
+		return CFrame.new(0, by + 1.7, -0.6)
+	end
+end
+
+local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
+	local style = styleFor(v)
+	local spec = SPECS[style]
+	local model = Instance.new("Model")
+	model.Name = ("%s_%s"):format(owner.Name, v.Id)
+	model:SetAttribute("OwnerUserId", owner.UserId)
+	model:SetAttribute("VehicleId", v.Id)
+	model:SetAttribute("OwnerName", owner.Name)
+
+	local torque = v.Torque or 3000
+	local r = spec.WheelR
+	-- masa podwozia dobrana tak, żeby przyspieszenie przy pełnym momencie ~TARGET_ACCEL
+	local chassisMass = math.clamp(torque * 4 / r / TARGET_ACCEL, 120, 900)
+	local wheelMass = chassisMass * 0.06
+
+	local chassis = Instance.new("Part")
+	chassis.Name = "Chassis"
+	chassis.Size = Vector3.new(spec.CW, spec.CH, spec.CL)
+	chassis.CFrame = cf
+	chassis.Color = Color3.fromRGB(40, 40, 45)
+	chassis.Material = Enum.Material.Metal
+	chassis.TopSurface = Enum.SurfaceType.Smooth
+	chassis.BottomSurface = Enum.SurfaceType.Smooth
+	chassis.Anchored = false
+	chassis.CanCollide = true
+	local vol = spec.CW * spec.CH * spec.CL
+	chassis.CustomPhysicalProperties = physProps(chassisMass / vol, 0.3, 0, 1, 1)
+	chassis.Parent = model
+	model.PrimaryPart = chassis
+
+	local b: Builder = { Model = model, Chassis = chassis, CF = cf, Collidable = { chassis }, TailLights = {} }
+
+	local seatCF = buildBody(b, style, v, spec)
+
+	local seat = Instance.new("VehicleSeat")
+	seat.Name = "DriverSeat"
+	seat.Size = Vector3.new(2, 0.6, 2)
+	seat.CFrame = cf * seatCF
+	seat.Color = DARK
+	seat.Material = Enum.Material.Fabric
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.Anchored = false
+	seat.Massless = true
+	seat.CanCollide = false
+	seat.MaxSpeed = v.MaxSpeed or 50 -- tylko dla HUD; jazdę liczy serwer
+	seat.Torque = 0
+	seat.TurnSpeed = 0
+	seat.HeadsUpDisplay = true
+	seat.CustomPhysicalProperties = physProps(0.1, 0.3, 0)
+	seat.Parent = model
+	local sw = Instance.new("WeldConstraint")
+	sw.Part0 = chassis
+	sw.Part1 = seat
+	sw.Parent = seat
+
+	-- Koła
+	local motors: { HingeConstraint } = {}
+	local steers: { HingeConstraint } = {}
+	local wheels: { BasePart } = {}
+	local wx = spec.CW / 2 + spec.WheelW / 2 + 0.25
+	local wz = spec.Base / 2
+	local tireColor = Color3.fromRGB(25, 25, 28)
+	local rimColor = (style == "sports") and Color3.fromRGB(30, 30, 30) or Color3.fromRGB(200, 200, 205)
+	local wheelVol = math.pi * r * r * spec.WheelW
+
+	for _, def in { { "FL", -1, -1, true }, { "FR", 1, -1, true }, { "RL", -1, 1, false }, { "RR", 1, 1, false } } do
+		local name, sx, sz, front = def[1], def[2], def[3], def[4]
+		local localPos = Vector3.new(sx * wx, 0, sz * wz)
+		local wcf = cf * CFrame.new(localPos) -- ta sama orientacja co podwozie: oś cylindra (X) = prawa strona auta
+
+		local wheel = Instance.new("Part")
+		wheel.Name = "Wheel" .. name
+		wheel.Shape = Enum.PartType.Cylinder
+		wheel.Size = Vector3.new(spec.WheelW, r * 2, r * 2)
+		wheel.CFrame = wcf
+		wheel.Color = tireColor
+		wheel.Material = Enum.Material.Rubber
+		wheel.TopSurface = Enum.SurfaceType.Smooth
+		wheel.BottomSurface = Enum.SurfaceType.Smooth
+		wheel.Anchored = false
+		wheel.CanCollide = true
+		wheel.CustomPhysicalProperties = physProps(wheelMass / wheelVol, 2, 0, 100, 100)
+		wheel.Parent = model
+		table.insert(wheels, wheel)
+
+		local rim = Instance.new("Part")
+		rim.Name = "Rim"
+		rim.Shape = Enum.PartType.Cylinder
+		rim.Size = Vector3.new(spec.WheelW + 0.08, r * 1.1, r * 1.1)
+		rim.CFrame = wcf
+		rim.Color = rimColor
+		rim.Material = Enum.Material.Metal
+		rim.Anchored = false
+		rim.Massless = true
+		rim.CanCollide = false
+		rim.CanQuery = false
+		rim.Parent = model
+		local rw = Instance.new("WeldConstraint")
+		rw.Part0 = wheel
+		rw.Part1 = rim
+		rw.Parent = rim
+		-- szprycha żeby było widać obrót koła
+		local spoke = Instance.new("Part")
+		spoke.Name = "Spoke"
+		spoke.Size = Vector3.new(spec.WheelW + 0.12, r * 1.0, 0.25)
+		spoke.CFrame = wcf
+		spoke.Color = v.Color
+		spoke.Material = Enum.Material.SmoothPlastic
+		spoke.Anchored = false
+		spoke.Massless = true
+		spoke.CanCollide = false
+		spoke.CanQuery = false
+		spoke.Parent = model
+		local spw = Instance.new("WeldConstraint")
+		spw.Part0 = wheel
+		spw.Part1 = spoke
+		spw.Parent = spoke
+
+		local wheelAtt = Instance.new("Attachment")
+		wheelAtt.Name = "AxleAtt"
+		wheelAtt.Parent = wheel -- domyślna orientacja: Axis = X koła
+
+		local mount: BasePart = chassis
+		if front then
+			-- zwrotnica: mała niewidoczna część w środku koła, obracana serwem wokół osi pionowej
+			local knuckle = Instance.new("Part")
+			knuckle.Name = "Knuckle" .. name
+			knuckle.Size = Vector3.new(0.4, 0.4, 0.4)
+			knuckle.CFrame = wcf
+			knuckle.Transparency = 1
+			knuckle.Anchored = false
+			knuckle.CanCollide = false
+			knuckle.CanQuery = false
+			knuckle.CanTouch = false
+			knuckle.CustomPhysicalProperties = physProps((wheelMass * 0.3) / 0.064, 0.3, 0)
+			knuckle.Parent = model
+
+			local up = Vector3.new(0, 1, 0)
+			local side = Vector3.new(1, 0, 0)
+			local cAtt = Instance.new("Attachment")
+			cAtt.Name = "SteerAtt" .. name
+			cAtt.CFrame = CFrame.fromMatrix(localPos, up, side) -- oś X attachmentu = góra
+			cAtt.Parent = chassis
+			local kAtt = Instance.new("Attachment")
+			kAtt.Name = "SteerAtt"
+			kAtt.CFrame = CFrame.fromMatrix(Vector3.zero, up, side)
+			kAtt.Parent = knuckle
+
+			local steer = Instance.new("HingeConstraint")
+			steer.Name = "Steer" .. name
+			steer.Attachment0 = cAtt
+			steer.Attachment1 = kAtt
+			steer.ActuatorType = Enum.ActuatorType.Servo
+			steer.AngularSpeed = 5
+			steer.ServoMaxTorque = chassisMass * 2000
+			steer.TargetAngle = 0
+			steer.LimitsEnabled = true
+			steer.LowerAngle = -40
+			steer.UpperAngle = 40
+			steer.Parent = knuckle
+			table.insert(steers, steer)
+			mount = knuckle
+		end
+
+		local mountAtt = Instance.new("Attachment")
+		mountAtt.Name = "Axle" .. name
+		if mount == chassis then
+			mountAtt.Position = localPos
+		end
+		mountAtt.Parent = mount -- domyślna orientacja = oś X (prawa strona)
+
+		local motor = Instance.new("HingeConstraint")
+		motor.Name = "Motor" .. name
+		motor.Attachment0 = mountAtt
+		motor.Attachment1 = wheelAtt
+		motor.ActuatorType = Enum.ActuatorType.Motor
+		motor.MotorMaxTorque = torque * PARK_BRAKE
+		motor.MotorMaxAcceleration = math.huge
+		motor.AngularVelocity = 0
+		motor.Parent = wheel
+		table.insert(motors, motor)
+	end
+
+	-- koła nie kolidują z własną karoserią
+	for _, w in wheels do
+		for _, p in b.Collidable do
+			local nc = Instance.new("NoCollisionConstraint")
+			nc.Part0 = w
+			nc.Part1 = p
+			nc.Parent = w
+		end
+	end
+
+	-- docisk (tylko na ziemi, rośnie z prędkością) – stabilność w zakrętach
+	local cAttCenter = Instance.new("Attachment")
+	cAttCenter.Name = "CenterAtt"
+	cAttCenter.Parent = chassis
+	local df = Instance.new("VectorForce")
+	df.Name = "Downforce"
+	df.Attachment0 = cAttCenter
+	df.RelativeTo = Enum.ActuatorRelativeTo.World
+	df.ApplyAtCenterOfMass = true
+	df.Force = Vector3.zero
+	df.Parent = chassis
+
+	local state: VState = {
+		Model = model,
+		Owner = owner,
+		Def = v,
+		Spec = spec,
+		Chassis = chassis,
+		Seat = seat,
+		Motors = motors,
+		Steers = steers,
+		Downforce = df,
+		TailLights = b.TailLights,
+		Mass = chassisMass + wheelMass * 4,
+		EmptySince = os.clock(),
+		FlipSince = nil,
+		LastRamCheck = 0,
+		RamHits = {},
+		DriverOwned = nil,
+		Conns = {},
+	}
+	return state
+end
+
+----------------------------------------------------------------------
+-- Network ownership
+----------------------------------------------------------------------
+local function setOwnership(st: VState, player: Player?)
+	if st.DriverOwned == player then
+		return
+	end
+	st.DriverOwned = player
+	for _, d in st.Model:GetDescendants() do
+		if d:IsA("BasePart") and not d.Anchored then
+			pcall(function()
+				d:SetNetworkOwner(player)
+			end)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Usuwanie
+----------------------------------------------------------------------
+local function destroyVehicle(player: Player)
+	local st = vehicles[player]
+	if not st then
+		return
+	end
+	vehicles[player] = nil
+	for _, c in st.Conns do
+		c:Disconnect()
+	end
+	local occ = st.Seat.Occupant
+	if occ then
+		occ.Sit = false
+	end
+	st.Model:Destroy()
+end
+
+----------------------------------------------------------------------
+-- Sterowanie (Heartbeat)
+----------------------------------------------------------------------
+local function occupantPlayer(st: VState): Player?
+	local hum = st.Seat.Occupant
+	if not hum or not hum.Parent then
+		return nil
+	end
+	return Players:GetPlayerFromCharacter(hum.Parent)
+end
+
+local function flipUpright(st: VState)
+	local ch = st.Chassis
+	local pos = ch.Position
+	local look = ch.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.1 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	local target = CFrame.lookAt(pos + Vector3.new(0, st.Spec.WheelR + 3, 0), pos + Vector3.new(0, st.Spec.WheelR + 3, 0) + flat.Unit)
+	st.Model:PivotTo(target)
+	for _, d in st.Model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.AssemblyLinearVelocity = Vector3.zero
+			d.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+end
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = false
+rayParams.RespectCanCollide = true
+
+local function checkRam(st: VState, driver: Player)
+	local now = os.clock()
+	if now - st.LastRamCheck < 0.1 then
+		return
+	end
+	st.LastRamCheck = now
+	local ch = st.Chassis
+	local spec = st.Spec
+	local op = OverlapParams.new()
+	op.FilterType = Enum.RaycastFilterType.Exclude
+	local excl: { Instance } = { st.Model }
+	if driver.Character then
+		table.insert(excl, driver.Character)
+	end
+	op.FilterDescendantsInstances = excl
+	local size = Vector3.new(spec.CW + spec.WheelW * 2 + 2, spec.WheelR * 2 + 4, spec.CL + 3)
+	local parts = workspace:GetPartBoundsInBox(ch.CFrame * CFrame.new(0, 1, 0), size, op)
+	local seen: { [Player]: boolean } = {}
+	for _, p in parts do
+		local model = p:FindFirstAncestorOfClass("Model")
+		while model and not model:FindFirstChildOfClass("Humanoid") do
+			model = model.Parent and model.Parent:FindFirstAncestorOfClass("Model") or nil
+		end
+		if model then
+			local victim = Players:GetPlayerFromCharacter(model)
+			if victim and victim ~= driver and not seen[victim] then
+				seen[victim] = true
+				local hum = model:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 and hum.SeatPart == nil then
+					local last = st.RamHits[victim]
+					if not last or now - last > RAM_DEBOUNCE then
+						st.RamHits[victim] = now
+						local vroot = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+						if vroot then
+							-- lekki odrzut w kierunku jazdy (Knock zrobi resztę)
+							local dir = ch.AssemblyLinearVelocity
+							pcall(function()
+								vroot.AssemblyLinearVelocity = dir * 0.6 + Vector3.new(0, 35, 0)
+							end)
+						end
+						task.spawn(callSvc, "CombatService", "Knock", victim, driver)
+					end
+				end
+			end
+		end
+	end
+end
+
+local function stepVehicle(st: VState, dt: number)
+	local ch = st.Chassis
+	if not ch.Parent or not st.Seat.Parent then
+		destroyVehicle(st.Owner)
+		return
+	end
+	local v = st.Def
+	local spec = st.Spec
+	local r = spec.WheelR
+	local torque = v.Torque or 3000
+	local maxSpeed = v.MaxSpeed or 50
+
+	local driver = occupantPlayer(st)
+	local now = os.clock()
+
+	-- fall-out-of-world
+	if ch.Position.Y < workspace.FallenPartsDestroyHeight + 50 then
+		destroyVehicle(st.Owner)
+		return
+	end
+
+	local vel = ch.AssemblyLinearVelocity
+	local cf = ch.CFrame
+	local speed = vel:Dot(cf.LookVector) -- >0 do przodu
+	local absSpeed = vel.Magnitude
+
+	local throttle, steer = 0, 0
+	if driver then
+		st.EmptySince = nil
+		setOwnership(st, driver)
+		throttle = st.Seat.ThrottleFloat
+		steer = st.Seat.SteerFloat
+	else
+		if not st.EmptySince then
+			st.EmptySince = now
+		end
+		setOwnership(st, nil)
+		if now - (st.EmptySince :: number) > EMPTY_DESPAWN then
+			destroyVehicle(st.Owner)
+			return
+		end
+	end
+
+	-- napęd 4x4
+	local braking = false
+	for _, m in st.Motors do
+		if throttle ~= 0 then
+			m.AngularVelocity = -throttle * maxSpeed / r
+			m.MotorMaxTorque = torque
+			if (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2) then
+				braking = true
+			end
+		else
+			m.AngularVelocity = 0
+			m.MotorMaxTorque = torque * (driver and COAST_BRAKE or PARK_BRAKE)
+		end
+	end
+
+	-- skręt (mniejszy kąt przy dużej prędkości)
+	local frac = math.clamp(math.abs(speed) / maxSpeed, 0, 1)
+	local maxAngle = 34 - 20 * frac
+	for _, s in st.Steers do
+		s.TargetAngle = -steer * maxAngle
+	end
+
+	-- światła stopu
+	for _, t in st.TailLights do
+		local l = t:FindFirstChildOfClass("PointLight")
+		if l then
+			l.Brightness = braking and 3 or 0.6
+		end
+	end
+
+	-- docisk tylko gdy koła na ziemi
+	rayParams.FilterDescendantsInstances = { st.Model, driver and driver.Character or st.Model }
+	local hit = workspace:Raycast(ch.Position, -cf.UpVector * (r + 1.5), rayParams)
+	if hit and cf.UpVector.Y > 0.5 then
+		local mass = ch.AssemblyMass + st.Mass * 0.2
+		st.Downforce.Force = Vector3.new(0, -math.min(absSpeed, 90) * mass * 1.2, 0)
+	else
+		st.Downforce.Force = Vector3.zero
+	end
+
+	-- auto-flip
+	if cf.UpVector.Y < 0.25 then
+		if not st.FlipSince then
+			st.FlipSince = now
+		elseif now - st.FlipSince > FLIP_TIME and absSpeed < 15 then
+			st.FlipSince = nil
+			setOwnership(st, nil)
+			flipUpright(st)
+		end
+	else
+		st.FlipSince = nil
+	end
+
+	-- taranowanie
+	if driver and absSpeed > RAM_SPEED then
+		checkRam(st, driver)
+	end
+end
+
+----------------------------------------------------------------------
+-- Spawn
+----------------------------------------------------------------------
+local function groundAt(pos: Vector3, exclude: { Instance }): number?
+	rayParams.FilterDescendantsInstances = exclude
+	local res = workspace:Raycast(pos + Vector3.new(0, 8, 0), Vector3.new(0, -60, 0), rayParams)
+	if res then
+		return res.Position.Y
+	end
+	return nil
+end
+
+local function findSpawnCFrame(player: Player, root: BasePart, spec: any): CFrame?
+	local exclude: { Instance } = { vehiclesFolder }
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(exclude, p.Character)
+		end
+	end
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.1 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	flat = flat.Unit
+	local right = flat:Cross(Vector3.yAxis)
+	local candidates = {
+		root.Position + flat * SPAWN_DISTANCE,
+		root.Position + right * SPAWN_DISTANCE,
+		root.Position - right * SPAWN_DISTANCE,
+		root.Position - flat * SPAWN_DISTANCE,
+		root.Position + flat * (SPAWN_DISTANCE * 0.5),
+		root.Position,
+	}
+	local op = OverlapParams.new()
+	op.FilterType = Enum.RaycastFilterType.Exclude
+	op.FilterDescendantsInstances = exclude
+	op.RespectCanCollide = true
+	local box = Vector3.new(spec.CW + spec.WheelW * 2 + 1, 4, spec.CL + 1)
+	for i, pos in candidates do
+		local gy = groundAt(pos, exclude)
+		if gy then
+			local center = Vector3.new(pos.X, gy + spec.WheelR + 0.25, pos.Z)
+			local cf = CFrame.lookAt(center, center + flat)
+			local blocked = workspace:GetPartBoundsInBox(cf * CFrame.new(0, 2.5, 0), box, op)
+			if #blocked == 0 or i == #candidates then
+				return cf
+			end
+		end
+	end
+	-- fallback: plot Spawn
+	local plot = callSvc("PlotService", "GetPlot", player)
+	if plot then
+		local sp = plot:FindFirstChild("Spawn")
+		if sp and sp:IsA("BasePart") then
+			local center = sp.Position + Vector3.new(0, sp.Size.Y / 2 + spec.WheelR + 0.25, 0)
+			local l = sp.CFrame.LookVector
+			local f = Vector3.new(l.X, 0, l.Z)
+			if f.Magnitude < 0.1 then
+				f = Vector3.new(0, 0, -1)
+			end
+			return CFrame.lookAt(center, center + f.Unit)
+		end
+	end
+	return nil
+end
+
+function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
+	if player == (VehicleService :: any) then
+		return nil
+	end
+	local v = Config.Vehicles[vehicleId]
+	if not v then
+		return nil
+	end
+	if not callSvc("DataService", "Get", player) then
+		notify(player, "Data still loading...", YELLOW)
+		return nil
+	end
+	if not ownsVehicle(player, v) then
+		notify(player, ("You don't own %s!"):format(v.Name), RED)
+		return nil
+	end
+	if callSvc("StealService", "IsCarrying", player) == true then
+		notify(player, "Can't drive while carrying a stolen influencer!", RED)
+		return nil
+	end
+	local now = os.clock()
+	local last = lastSpawn[player]
+	if last and now - last < SPAWN_COOLDOWN then
+		notify(player, ("Wait %.1fs before spawning again"):format(SPAWN_COOLDOWN - (now - last)), YELLOW)
+		return nil
+	end
+	local hum, root = getHumanoid(player)
+	if not hum or not root then
+		return nil
+	end
+	lastSpawn[player] = now
+
+	-- usuń poprzedni pojazd
+	if hum.SeatPart then
+		hum.Sit = false
+	end
+	destroyVehicle(player)
+
+	local spec = SPECS[styleFor(v)]
+	local cf = findSpawnCFrame(player, root, spec)
+	if not cf then
+		notify(player, "No space to spawn a vehicle here", RED)
+		return nil
+	end
+
+	local st = buildVehicle(v, cf, player)
+	st.Model.Parent = vehiclesFolder
+	vehicles[player] = st
+
+	-- tylko właściciel może prowadzić; niosący łup nie może siedzieć
+	table.insert(
+		st.Conns,
+		st.Seat:GetPropertyChangedSignal("Occupant"):Connect(function()
+			local occ = st.Seat.Occupant
+			if not occ then
+				return
+			end
+			local p = occ.Parent and Players:GetPlayerFromCharacter(occ.Parent)
+			if p ~= st.Owner or callSvc("StealService", "IsCarrying", p) == true then
+				task.defer(function()
+					local weld = st.Seat:FindFirstChild("SeatWeld")
+					if weld then
+						weld:Destroy()
+					end
+					occ.Sit = false
+					occ.Jump = true
+				end)
+			end
+		end)
+	)
+
+	setOwnership(st, player)
+	task.defer(function()
+		if vehicles[player] ~= st then
+			return
+		end
+		local h = getHumanoid(player)
+		if h and st.Seat.Parent then
+			st.Seat:Sit(h)
+		end
+	end)
+	notify(player, ("%s spawned!"):format(v.Name), GREEN)
+	return st.Model
+end
+
+function VehicleService.BuyVehicle(player: Player, vehicleId: string): boolean
+	if player == (VehicleService :: any) then
+		return false
+	end
+	local v = Config.Vehicles[vehicleId]
+	if not v then
+		return false
+	end
+	local data = callSvc("DataService", "Get", player)
+	if not data then
+		return false
+	end
+	if ownsVehicle(player, v) then
+		notify(player, ("You already own %s"):format(v.Name), YELLOW)
+		return false
+	end
+	if v.GamePass then
+		notify(player, ("%s is a Game Pass vehicle - check the Store!"):format(v.Name), YELLOW)
+		return false
+	end
+	if v.RequiresGarage and callSvc("PlotService", "HasBuildingKind", player, "Garage") ~= true then
+		notify(player, "Build a Garage on your plot first!", RED)
+		return false
+	end
+	local price = v.Price or 0
+	if price > 0 and callSvc("DataService", "SpendCash", player, price) ~= true then
+		notify(player, "Not enough cash!", RED)
+		return false
+	end
+	data = callSvc("DataService", "Get", player)
+	if data then
+		if type(data.Vehicles) ~= "table" then
+			data.Vehicles = {}
+		end
+		data.Vehicles[v.Id] = true
+	end
+	callSvc("DataService", "Push", player)
+	notify(player, ("Bought %s! Spawn it from the Garage menu."):format(v.Name), GREEN)
+	return true
+end
+
+function VehicleService.GetVehicle(player: Player, maybePlayer: Player?): Model?
+	if player == (VehicleService :: any) then
+		player = maybePlayer :: Player
+	end
+	local st = vehicles[player]
+	return st and st.Model or nil
+end
+
+function VehicleService.DespawnVehicle(player: Player, maybePlayer: Player?)
+	if player == (VehicleService :: any) then
+		player = maybePlayer :: Player
+	end
+	destroyVehicle(player)
+end
+
+----------------------------------------------------------------------
+-- Init / Start
+----------------------------------------------------------------------
+function VehicleService:Init()
+	vehiclesFolder = workspace:FindFirstChild("Vehicles") :: Folder
+	if not vehiclesFolder then
+		vehiclesFolder = Instance.new("Folder")
+		vehiclesFolder.Name = "Vehicles"
+		vehiclesFolder.Parent = workspace
+	end
+	notifyEvent = Remotes.Event("Notify")
+
+	Remotes.Event("SpawnVehicle").OnServerEvent:Connect(function(player, vehicleId)
+		if type(vehicleId) ~= "string" or #vehicleId > 64 then
+			return
+		end
+		VehicleService.SpawnVehicle(player, vehicleId)
+	end)
+	Remotes.Event("BuyVehicle").OnServerEvent:Connect(function(player, vehicleId)
+		if type(vehicleId) ~= "string" or #vehicleId > 64 then
+			return
+		end
+		VehicleService.BuyVehicle(player, vehicleId)
+	end)
+
+	local function hookCharacter(player: Player, char: Model)
+		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+		if hum then
+			hum.Died:Connect(function()
+				destroyVehicle(player)
+			end)
+		end
+	end
+	local function onPlayer(player: Player)
+		player.CharacterAdded:Connect(function(char)
+			hookCharacter(player, char)
+		end)
+		player.CharacterRemoving:Connect(function()
+			destroyVehicle(player)
+		end)
+		if player.Character then
+			task.spawn(hookCharacter, player, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, p in Players:GetPlayers() do
+		onPlayer(p)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		destroyVehicle(player)
+		lastSpawn[player] = nil
+	end)
+end
+
+function VehicleService:Start()
+	RunService.Heartbeat:Connect(function(dt)
+		for _, st in vehicles do
+			local ok, err = pcall(stepVehicle, st, dt)
+			if not ok then
+				warn("[VehicleService] step error: " .. tostring(err))
+			end
+		end
+	end)
+end
+
+return VehicleService

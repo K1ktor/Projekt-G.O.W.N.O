@@ -1,0 +1,357 @@
+--!strict
+-- Influencer Crates: Steal & Stream
+-- Cała zawartość gry w jednym miejscu: influencerzy, skrzynki, budynki, auta, bronie, monetyzacja.
+-- Zmieniaj liczby tutaj, kod reszty gry czyta wszystko z tego pliku.
+
+local Config = {}
+
+----------------------------------------------------------------------
+-- Ogólne ustawienia gry
+----------------------------------------------------------------------
+Config.Game = {
+	StartCash = 150,
+	MaxPlots = 8,
+	BaseSlots = 3, -- sloty na start (bez budynków)
+	OfflineCapSeconds = 2 * 60 * 60,
+	OfflineIncomeRate = 0.5, -- offline zarabia 50%
+	IncomeTick = 1, -- co ile sekund nalicza się dochód
+	MapCrateMax = 14, -- ile skrzynek naraz leży na mapie
+	MapCrateRespawn = 6, -- co ile sekund nowa skrzynka
+	StealHoldTime = 2,
+	StealCarrySpeed = 11,
+	NormalWalkSpeed = 20,
+	LockDuration = 60,
+	LockCooldown = 45,
+	NewPlayerShieldSeconds = 10 * 60,
+	KnockdownSeconds = 2.5,
+	SellRefund = 0.25, -- sprzedaż influencera = 25% wartości skrzynki x dochód
+	AnnounceRarityOrder = 5, -- Legendary i wyżej ogłaszane na serwerze
+	RebirthBaseCost = 1_000_000,
+	RebirthMultiplierStep = 0.5, -- +50% dochodu za rebirth
+}
+
+----------------------------------------------------------------------
+-- Rzadkości
+----------------------------------------------------------------------
+export type Rarity = {
+	Name: string,
+	Order: number,
+	Color: Color3,
+}
+
+Config.Rarities = {
+	Common = { Name = "Common", Order = 1, Color = Color3.fromRGB(190, 190, 190) },
+	Uncommon = { Name = "Uncommon", Order = 2, Color = Color3.fromRGB(90, 220, 90) },
+	Rare = { Name = "Rare", Order = 3, Color = Color3.fromRGB(70, 150, 255) },
+	Epic = { Name = "Epic", Order = 4, Color = Color3.fromRGB(180, 80, 255) },
+	Legendary = { Name = "Legendary", Order = 5, Color = Color3.fromRGB(255, 180, 30) },
+	Mythic = { Name = "Mythic", Order = 6, Color = Color3.fromRGB(255, 60, 90) },
+	Godly = { Name = "Godly", Order = 7, Color = Color3.fromRGB(255, 255, 120) },
+	Secret = { Name = "Secret", Order = 8, Color = Color3.fromRGB(20, 20, 20) },
+} :: { [string]: Rarity }
+
+Config.RarityList = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Godly", "Secret" }
+
+----------------------------------------------------------------------
+-- Mutacje (mnożą dochód)
+----------------------------------------------------------------------
+Config.Mutations = {
+	{ Name = "Normal", Mult = 1, Weight = 1000, Color = nil },
+	{ Name = "Gold", Mult = 2, Weight = 60, Color = Color3.fromRGB(255, 200, 40) },
+	{ Name = "Diamond", Mult = 3, Weight = 25, Color = Color3.fromRGB(120, 230, 255) },
+	{ Name = "Galaxy", Mult = 5, Weight = 8, Color = Color3.fromRGB(120, 60, 220) },
+	{ Name = "Rainbow", Mult = 10, Weight = 2, Color = Color3.fromRGB(255, 80, 200) },
+}
+
+----------------------------------------------------------------------
+-- Influencerzy
+-- Tags: "brainrot", "block", "space", "parody" - używane przez skrzynki tematyczne.
+-- Postacie "parody" to fikcyjne parodie, NIE prawdziwe osoby. Jeśli moderacja
+-- Robloxa się przyczepi, wystarczy zmienić Name tutaj.
+----------------------------------------------------------------------
+export type Influencer = {
+	Id: string,
+	Name: string,
+	Rarity: string,
+	Income: number, -- $ na sekundę
+	Color: Color3, -- kolor koszulki
+	Skin: Color3?,
+	Hat: string?, -- "Cap" | "Crown" | "Headset" | "Halo" | "Horns" | "Beanie" | "TopHat" | nil
+	Quote: string,
+	Tags: { string },
+}
+
+local function C(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
+end
+
+local list: { Influencer } = {
+	-- COMMON
+	{ Id = "noob_vlogger", Name = "Noob Vlogger", Rarity = "Common", Income = 1, Color = C(255, 230, 0), Hat = nil, Quote = "Smash that like button!", Tags = {} },
+	{ Id = "mukbang_marty", Name = "Mukbang Marty", Rarity = "Common", Income = 2, Color = C(255, 140, 60), Hat = "Cap", Quote = "*mlask mlask*", Tags = {} },
+	{ Id = "sad_streamer", Name = "Sad Streamer", Rarity = "Common", Income = 2, Color = C(90, 90, 140), Hat = "Beanie", Quote = "0 viewers again...", Tags = {} },
+	{ Id = "unboxing_ula", Name = "Unboxing Ula", Rarity = "Common", Income = 3, Color = C(255, 150, 200), Hat = nil, Quote = "What's in the box?!", Tags = {} },
+	{ Id = "reaction_ricky", Name = "Reaction Ricky", Rarity = "Common", Income = 3, Color = C(200, 60, 60), Hat = "Headset", Quote = "NO WAY BRO", Tags = {} },
+	{ Id = "lag_lord_leo", Name = "Lag Lord Leo", Rarity = "Common", Income = 4, Color = C(60, 60, 60), Hat = "Headset", Quote = "It was lag I swear", Tags = {} },
+	{ Id = "default_dan", Name = "Default Dance Dan", Rarity = "Common", Income = 4, Color = C(80, 160, 255), Hat = nil, Quote = "*does the default*", Tags = {} },
+	{ Id = "blocky_mateusz", Name = "Blocky Mateusz", Rarity = "Common", Income = 5, Color = C(90, 170, 60), Hat = nil, Quote = "Day 1 of punching trees", Tags = { "block" } },
+	{ Id = "npc_norbert", Name = "NPC Norbert", Rarity = "Common", Income = 5, Color = C(150, 150, 150), Hat = nil, Quote = "Ice cream so good", Tags = { "brainrot" } },
+
+	-- UNCOMMON
+	{ Id = "gym_bro_brody", Name = "Gym Bro Brody", Rarity = "Uncommon", Income = 7, Color = C(30, 30, 30), Hat = "Cap", Quote = "Do you even lift?", Tags = {} },
+	{ Id = "prank_pete", Name = "Prank Patrol Pete", Rarity = "Uncommon", Income = 8, Color = C(255, 90, 0), Hat = "Cap", Quote = "IT'S JUST A PRANK", Tags = {} },
+	{ Id = "makeup_maja", Name = "Makeup Maja", Rarity = "Uncommon", Income = 9, Color = C(255, 100, 170), Hat = nil, Quote = "Get ready with me", Tags = {} },
+	{ Id = "speedrun_szymon", Name = "Speedrun Szymon", Rarity = "Uncommon", Income = 10, Color = C(0, 200, 120), Hat = "Headset", Quote = "Any% world record", Tags = {} },
+	{ Id = "lofi_leon", Name = "Lofi Leon", Rarity = "Uncommon", Income = 11, Color = C(140, 110, 200), Hat = "Headset", Quote = "beats to study to", Tags = {} },
+	{ Id = "dad_joke_darek", Name = "Dad Joke Darek", Rarity = "Uncommon", Income = 12, Color = C(110, 140, 90), Hat = "Cap", Quote = "Hi hungry, I'm dad", Tags = {} },
+	{ Id = "creeper_kid", Name = "Creeper Kid", Rarity = "Uncommon", Income = 13, Color = C(60, 200, 60), Hat = nil, Quote = "Sssss... boom", Tags = { "block" } },
+	{ Id = "fortnut_frankie", Name = "Fortnut Frankie", Rarity = "Uncommon", Income = 14, Color = C(60, 120, 255), Hat = "Beanie", Quote = "Where we dropping?", Tags = {} },
+
+	-- RARE
+	{ Id = "rizz_lord", Name = "Rizz Lord", Rarity = "Rare", Income = 18, Color = C(200, 0, 120), Hat = "Crown", Quote = "Unspoken rizz", Tags = { "brainrot" } },
+	{ Id = "skibidi_dancer", Name = "Skibidi Dancer", Rarity = "Rare", Income = 20, Color = C(240, 240, 240), Hat = nil, Quote = "Dop dop yes yes", Tags = { "brainrot" } },
+	{ Id = "mewing_master", Name = "Mewing Master", Rarity = "Rare", Income = 22, Color = C(40, 40, 80), Hat = nil, Quote = "*jawline intensifies*", Tags = { "brainrot" } },
+	{ Id = "ohio_kid", Name = "Ohio Kid", Rarity = "Rare", Income = 24, Color = C(180, 30, 30), Hat = "Cap", Quote = "Only in Ohio", Tags = { "brainrot" } },
+	{ Id = "aura_farmer", Name = "Aura Farmer", Rarity = "Rare", Income = 26, Color = C(255, 240, 150), Hat = "Halo", Quote = "+1000 aura", Tags = { "brainrot" } },
+	{ Id = "bedrock_builder", Name = "Bedrock Builder", Rarity = "Rare", Income = 28, Color = C(70, 70, 70), Hat = nil, Quote = "Unbreakable build", Tags = { "block" } },
+	{ Id = "astro_ola", Name = "Astro Ola", Rarity = "Rare", Income = 30, Color = C(220, 220, 255), Hat = "Halo", Quote = "Streaming from orbit", Tags = { "space" } },
+	{ Id = "tech_tomek", Name = "Tech Tomek", Rarity = "Rare", Income = 32, Color = C(40, 40, 40), Hat = nil, Quote = "Unboxing the new phone", Tags = {} },
+	{ Id = "fryz", Name = "Fryz", Rarity = "Rare", Income = 35, Color = C(255, 210, 0), Hat = "Cap", Quote = "Ekipa assemble!", Tags = { "parody" } },
+
+	-- EPIC
+	{ Id = "crypto_chad", Name = "Crypto Chad", Rarity = "Epic", Income = 55, Color = C(255, 170, 0), Hat = "TopHat", Quote = "To the moon!", Tags = {} },
+	{ Id = "asmr_whisperer", Name = "ASMR Whisperer", Rarity = "Epic", Income = 60, Color = C(200, 180, 255), Hat = "Headset", Quote = "*tap tap tap*", Tags = {} },
+	{ Id = "fanum_taxman", Name = "Fanum Taxman", Rarity = "Epic", Income = 65, Color = C(0, 120, 60), Hat = "Cap", Quote = "Taxing your fries", Tags = { "brainrot", "parody" } },
+	{ Id = "adin_toss", Name = "Adin Toss", Rarity = "Epic", Income = 70, Color = C(30, 30, 30), Hat = "Cap", Quote = "Chat is this real?", Tags = { "parody" } },
+	{ Id = "jinxy", Name = "Jinxy", Rarity = "Epic", Income = 75, Color = C(250, 250, 250), Hat = "Headset", Quote = "*screams in tactical*", Tags = { "parody" } },
+	{ Id = "case_uh", Name = "CaseUh", Rarity = "Epic", Income = 80, Color = C(120, 80, 50), Hat = "Headset", Quote = "Where's the snacks?", Tags = { "parody" } },
+	{ Id = "duke_menace", Name = "Duke Menace", Rarity = "Epic", Income = 85, Color = C(40, 40, 60), Hat = "Beanie", Quote = "Dog, that's crazy", Tags = { "parody" } },
+	{ Id = "pokimain", Name = "Pokimain", Rarity = "Epic", Income = 90, Color = C(255, 170, 200), Hat = "Headset", Quote = "Hi chat!", Tags = { "parody" } },
+	{ Id = "blovek", Name = "Blovek", Rarity = "Epic", Income = 95, Color = C(255, 80, 80), Hat = "Beanie", Quote = "Siemanko!", Tags = { "parody", "block" } },
+	{ Id = "rezzi", Name = "Rezzi", Rarity = "Epic", Income = 100, Color = C(80, 200, 255), Hat = "Headset", Quote = "No to gramy!", Tags = { "parody" } },
+	{ Id = "comet_kasia", Name = "Comet Kasia", Rarity = "Epic", Income = 110, Color = C(60, 40, 140), Hat = "Halo", Quote = "Live from Saturn", Tags = { "space" } },
+
+	-- LEGENDARY
+	{ Id = "sigma_guru", Name = "Sigma Grindset Guru", Rarity = "Legendary", Income = 180, Color = C(20, 20, 20), Hat = "TopHat", Quote = "Wake up at 3AM", Tags = { "brainrot" } },
+	{ Id = "drip_duchess", Name = "Drip Duchess", Rarity = "Legendary", Income = 200, Color = C(120, 220, 255), Hat = "Crown", Quote = "Drip too hard", Tags = {} },
+	{ Id = "kai_cenot", Name = "Kai Cenot", Rarity = "Legendary", Income = 230, Color = C(220, 30, 30), Hat = "Beanie", Quote = "W CHAT!", Tags = { "parody" } },
+	{ Id = "ishowspeedo", Name = "IShowSpeedo", Rarity = "Legendary", Income = 260, Color = C(255, 255, 255), Hat = nil, Quote = "SEWEYYY!", Tags = { "parody" } },
+	{ Id = "ninjo", Name = "Ninjo", Rarity = "Legendary", Income = 290, Color = C(255, 230, 0), Hat = "Headset", Quote = "Let's get it!", Tags = { "parody" } },
+	{ Id = "markiplyer", Name = "Markiplyer", Rarity = "Legendary", Income = 320, Color = C(200, 0, 0), Hat = nil, Quote = "Hello everybody!", Tags = { "parody" } },
+	{ Id = "ksy", Name = "KSY", Rarity = "Legendary", Income = 350, Color = C(40, 40, 40), Hat = "Cap", Quote = "Thick of it!", Tags = { "parody" } },
+	{ Id = "logan_pawl", Name = "Logan Pawl", Rarity = "Legendary", Income = 380, Color = C(0, 160, 255), Hat = nil, Quote = "Maverick!", Tags = { "parody" } },
+	{ Id = "nebula_nate", Name = "Nebula Nate", Rarity = "Legendary", Income = 400, Color = C(90, 0, 160), Hat = "Halo", Quote = "Aura from another galaxy", Tags = { "space" } },
+	{ Id = "redstone_wizard", Name = "Redstone Wizard", Rarity = "Legendary", Income = 420, Color = C(200, 20, 20), Hat = "TopHat", Quote = "It's a 1-tick pulse", Tags = { "block" } },
+
+	-- MYTHIC
+	{ Id = "xqz_jucer", Name = "xQz Jucer", Rarity = "Mythic", Income = 700, Color = C(255, 255, 255), Hat = "Headset", Quote = "JUICE! NEXT!", Tags = { "parody" } },
+	{ Id = "pewdiepew", Name = "PewDiePew", Rarity = "Mythic", Income = 800, Color = C(0, 0, 0), Hat = "Headset", Quote = "Brofist!", Tags = { "parody" } },
+	{ Id = "dreem", Name = "Dreem", Rarity = "Mythic", Income = 900, Color = C(100, 255, 100), Hat = nil, Quote = "Manhunt time", Tags = { "parody", "block" } },
+	{ Id = "ohio_overlord", Name = "Ohio Overlord", Rarity = "Mythic", Income = 1000, Color = C(120, 0, 0), Hat = "Horns", Quote = "Ohio is my kingdom", Tags = { "brainrot" } },
+	{ Id = "aura_emperor", Name = "Aura Emperor", Rarity = "Mythic", Income = 1150, Color = C(255, 215, 0), Hat = "Crown", Quote = "Infinite aura", Tags = { "brainrot" } },
+	{ Id = "black_hole_bartek", Name = "Black Hole Bartek", Rarity = "Mythic", Income = 1300, Color = C(10, 10, 30), Hat = "Halo", Quote = "I absorb views", Tags = { "space" } },
+
+	-- GODLY
+	{ Id = "mrfeast", Name = "MrFeast", Rarity = "Godly", Income = 2500, Color = C(80, 170, 255), Hat = nil, Quote = "Last to leave wins $1,000,000", Tags = { "parody" } },
+	{ Id = "prime_twins", Name = "Prime Hydra Twins", Rarity = "Godly", Income = 3000, Color = C(255, 60, 160), Hat = "Cap", Quote = "Stay hydrated!", Tags = { "parody" } },
+	{ Id = "the_algorithm", Name = "The Algorithm", Rarity = "Godly", Income = 3800, Color = C(0, 255, 200), Hat = "Halo", Quote = "I decide what goes viral", Tags = { "space" } },
+	{ Id = "herobrine_jr", Name = "Herobrain Jr.", Rarity = "Godly", Income = 4200, Color = C(60, 120, 200), Hat = nil, Quote = "...", Tags = { "block" } },
+
+	-- SECRET
+	{ Id = "brainrot_prime", Name = "Brainrot Prime", Rarity = "Secret", Income = 9000, Color = C(255, 0, 255), Hat = "Crown", Quote = "Skibidi sigma rizz Ohio", Tags = { "brainrot" } },
+	{ Id = "bedrock_god", Name = "Bedrock God", Rarity = "Secret", Income = 11000, Color = C(30, 30, 30), Hat = "Crown", Quote = "You cannot break me", Tags = { "block" } },
+	{ Id = "galaxy_creator", Name = "Galaxy Creator", Rarity = "Secret", Income = 13000, Color = C(20, 0, 60), Hat = "Halo", Quote = "Let there be content", Tags = { "space" } },
+	{ Id = "admin_abuser", Name = "Admin Abuser", Rarity = "Secret", Income = 20000, Color = C(255, 0, 0), Hat = "Horns", Quote = ";kick all", Tags = {} },
+}
+
+Config.InfluencerList = list
+Config.Influencers = {} :: { [string]: Influencer }
+for _, inf in list do
+	Config.Influencers[inf.Id] = inf
+end
+
+----------------------------------------------------------------------
+-- Skrzynki
+-- Odds: wagi rzadkości (nie muszą sumować się do 100).
+-- Tags: jeśli ustawione, losuje tylko influencerów z tym tagiem (gdy rzadkość
+--       nie ma nikogo z tagiem, bierze dowolnego z tej rzadkości).
+-- MutationBoost: mnoży wagi mutacji innych niż Normal.
+-- MapSpawnWeight: >0 = może pojawić się na mapie za darmo.
+-- RobuxProduct: klucz z Config.Products - skrzynka tylko za Robux.
+----------------------------------------------------------------------
+export type Crate = {
+	Id: string,
+	Name: string,
+	Price: number,
+	Color: Color3,
+	Odds: { [string]: number },
+	Tags: { string }?,
+	MutationBoost: number?,
+	MapSpawnWeight: number?,
+	RobuxProduct: string?,
+	Order: number,
+}
+
+Config.CrateList = {
+	{ Id = "cardboard", Name = "Cardboard Crate", Order = 1, Price = 50, Color = C(170, 130, 80), MapSpawnWeight = 60,
+		Odds = { Common = 85, Uncommon = 14, Rare = 1 } },
+	{ Id = "basic", Name = "Basic Crate", Order = 2, Price = 250, Color = C(200, 200, 200), MapSpawnWeight = 25,
+		Odds = { Common = 65, Uncommon = 27, Rare = 7, Epic = 1 } },
+	{ Id = "silver", Name = "Silver Crate", Order = 3, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
+		Odds = { Common = 35, Uncommon = 38, Rare = 20, Epic = 6, Legendary = 1 } },
+	{ Id = "gold", Name = "Gold Crate", Order = 4, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
+		Odds = { Common = 10, Uncommon = 25, Rare = 37, Epic = 21, Legendary = 6, Mythic = 1 } },
+	{ Id = "neon", Name = "Neon Crate", Order = 5, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
+		Odds = { Uncommon = 15, Rare = 40, Epic = 32, Legendary = 11, Mythic = 2 }, MutationBoost = 2 },
+	{ Id = "brainrot", Name = "Brainrot Crate", Order = 6, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
+		Odds = { Common = 5, Rare = 45, Epic = 25, Legendary = 18, Mythic = 6, Secret = 1 } },
+	{ Id = "bedrock", Name = "Bedrock Crate", Order = 7, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
+		Odds = { Uncommon = 10, Rare = 30, Epic = 30, Legendary = 20, Mythic = 7, Godly = 2.5, Secret = 0.5 } },
+	{ Id = "diamond", Name = "Diamond Crate", Order = 8, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
+		Odds = { Rare = 20, Epic = 40, Legendary = 27, Mythic = 10, Godly = 3 } },
+	{ Id = "galaxy", Name = "Galaxy Crate", Order = 9, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
+		Odds = { Epic = 30, Legendary = 38, Mythic = 22, Godly = 8, Secret = 2 } },
+	{ Id = "influencer", Name = "Influencer Crate", Order = 10, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
+		Odds = { Epic = 20, Legendary = 45, Mythic = 25, Godly = 10 } },
+	{ Id = "void", Name = "Void Crate", Order = 11, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
+		Odds = { Legendary = 40, Mythic = 35, Godly = 20, Secret = 5 } },
+	{ Id = "viral", Name = "Viral Crate", Order = 12, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 5,
+		Odds = { Epic = 30, Legendary = 40, Mythic = 20, Godly = 8, Secret = 2 } },
+} :: { Crate }
+
+Config.Crates = {} :: { [string]: Crate }
+for _, crate in Config.CrateList do
+	Config.Crates[crate.Id] = crate
+end
+
+----------------------------------------------------------------------
+-- Budynki tycoona (przyciski na działce)
+-- Kind:
+--   "Slot"   = studio nagrań, +Slots slotów na influencerów
+--   "Income" = +IncomeBonus do mnożnika dochodu (0.1 = +10%)
+--   "Lock"   = brama z zamkiem; LockDuration nadpisuje Config.Game.LockDuration
+--   "Garage" = odblokowuje kupowanie aut
+--   "Armory" = odblokowuje kupowanie broni
+--   "Turret" = automatycznie przewraca złodziei w bazie
+--   "Offline"= +OfflineBonus sekund limitu offline
+--   "Decor"  = tylko wygląd/prestiż
+-- Requires: Id budynku, który musi być kupiony wcześniej (przycisk pojawia się dopiero wtedy).
+-- Offset: pozycja względem środka działki (studs), Size: rozmiar budynku.
+----------------------------------------------------------------------
+export type Building = {
+	Id: string,
+	Name: string,
+	Price: number,
+	Kind: string,
+	Requires: string?,
+	Slots: number?,
+	IncomeBonus: number?,
+	LockDuration: number?,
+	OfflineBonus: number?,
+	Color: Color3,
+	Offset: Vector3,
+	Size: Vector3,
+}
+
+Config.BuildingList = {
+	{ Id = "studio1", Name = "Studio #1", Price = 100, Kind = "Slot", Slots = 2, Color = C(240, 240, 255), Offset = Vector3.new(-18, 0, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "gate1", Name = "Gate + Lock", Price = 300, Kind = "Lock", LockDuration = 30, Requires = "studio1", Color = C(80, 80, 90), Offset = Vector3.new(0, 0, 30), Size = Vector3.new(24, 12, 2) },
+	{ Id = "ringlight1", Name = "Ring Light Tower", Price = 750, Kind = "Income", IncomeBonus = 0.1, Requires = "studio1", Color = C(255, 255, 200), Offset = Vector3.new(22, 0, 22), Size = Vector3.new(4, 16, 4) },
+	{ Id = "studio2", Name = "Studio #2", Price = 1_500, Kind = "Slot", Slots = 2, Requires = "studio1", Color = C(220, 240, 255), Offset = Vector3.new(0, 0, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "armory", Name = "Armory", Price = 2_500, Kind = "Armory", Requires = "studio1", Color = C(120, 60, 60), Offset = Vector3.new(-22, 0, 14), Size = Vector3.new(10, 9, 10) },
+	{ Id = "garage", Name = "Garage", Price = 5_000, Kind = "Garage", Requires = "studio2", Color = C(60, 60, 70), Offset = Vector3.new(22, 0, 8), Size = Vector3.new(12, 9, 14) },
+	{ Id = "studio3", Name = "Studio #3", Price = 8_000, Kind = "Slot", Slots = 2, Requires = "studio2", Color = C(200, 230, 255), Offset = Vector3.new(18, 0, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "ringlight2", Name = "Ring Light Tower Lv2", Price = 12_000, Kind = "Income", IncomeBonus = 0.15, Requires = "ringlight1", Color = C(255, 255, 150), Offset = Vector3.new(-26, 0, 26), Size = Vector3.new(4, 20, 4) },
+	{ Id = "gate2", Name = "Reinforced Gate", Price = 20_000, Kind = "Lock", LockDuration = 60, Requires = "gate1", Color = C(50, 50, 60), Offset = Vector3.new(0, 0, 31), Size = Vector3.new(24, 14, 3) },
+	{ Id = "server_room", Name = "Algorithm Server Room", Price = 40_000, Kind = "Income", IncomeBonus = 0.25, Requires = "studio3", Color = C(30, 30, 50), Offset = Vector3.new(-10, 0, 8), Size = Vector3.new(10, 8, 8) },
+	{ Id = "studio4", Name = "Studio Floor 2", Price = 75_000, Kind = "Slot", Slots = 3, Requires = "studio3", Color = C(180, 220, 255), Offset = Vector3.new(-18, 10, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "billboard", Name = "Billboard", Price = 100_000, Kind = "Decor", Requires = "studio3", Color = C(255, 100, 0), Offset = Vector3.new(0, 0, -28), Size = Vector3.new(24, 14, 1) },
+	{ Id = "turret", Name = "Anti-Thief Turret", Price = 200_000, Kind = "Turret", Requires = "gate2", Color = C(150, 30, 30), Offset = Vector3.new(14, 0, 28), Size = Vector3.new(4, 8, 4) },
+	{ Id = "studio5", Name = "Studio Floor 2B", Price = 350_000, Kind = "Slot", Slots = 3, Requires = "studio4", Color = C(160, 210, 255), Offset = Vector3.new(0, 10, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "cloud", Name = "Cloud Backup", Price = 500_000, Kind = "Offline", OfflineBonus = 4 * 3600, Requires = "server_room", Color = C(220, 220, 255), Offset = Vector3.new(10, 0, 8), Size = Vector3.new(8, 8, 8) },
+	{ Id = "ringlight3", Name = "Mega Ring Light", Price = 1_000_000, Kind = "Income", IncomeBonus = 0.5, Requires = "ringlight2", Color = C(255, 255, 100), Offset = Vector3.new(26, 0, -26), Size = Vector3.new(6, 26, 6) },
+	{ Id = "studio6", Name = "Penthouse Studio", Price = 2_500_000, Kind = "Slot", Slots = 4, Requires = "studio5", Color = C(255, 215, 120), Offset = Vector3.new(18, 10, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "gate3", Name = "Laser Gate", Price = 5_000_000, Kind = "Lock", LockDuration = 120, Requires = "gate2", Color = C(255, 0, 60), Offset = Vector3.new(0, 0, 32), Size = Vector3.new(24, 16, 1) },
+} :: { Building }
+
+Config.Buildings = {} :: { [string]: Building }
+for _, b in Config.BuildingList do
+	Config.Buildings[b.Id] = b
+end
+
+----------------------------------------------------------------------
+-- Auta
+-- RequiresGarage: trzeba mieć budynek Kind="Garage".
+----------------------------------------------------------------------
+Config.VehicleList = {
+	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false },
+	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true },
+	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true },
+	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 110, Torque = 7_000, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true },
+	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true },
+	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 140, Torque = 10_000, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar" },
+}
+Config.Vehicles = {}
+for _, v in Config.VehicleList do
+	Config.Vehicles[v.Id] = v
+end
+
+----------------------------------------------------------------------
+-- Bronie (nie zabijają - przewracają i wypuszczają niesionego influencera)
+----------------------------------------------------------------------
+Config.WeaponList = {
+	{ Id = "selfie_stick", Name = "Selfie Stick", Price = 0, Type = "Melee", Range = 8, Cooldown = 0.8, Knock = true, RequiresArmory = false },
+	{ Id = "ring_blaster", Name = "Ring Light Blaster", Price = 4_000, Type = "Ranged", Range = 120, Cooldown = 1.2, Knock = true, RequiresArmory = true },
+	{ Id = "viral_bomb", Name = "Viral Bomb", Price = 30_000, Type = "Explosive", Range = 80, Radius = 14, Cooldown = 6, Knock = true, RequiresArmory = true },
+	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Range = 10, Cooldown = 0.6, Knock = true, Radius = 8, RequiresArmory = false, GamePass = "BanHammer" },
+}
+Config.Weapons = {}
+for _, w in Config.WeaponList do
+	Config.Weapons[w.Id] = w
+end
+
+----------------------------------------------------------------------
+-- Monetyzacja
+-- Wpisz prawdziwe ID po utworzeniu gamepassów / produktów na create.roblox.com.
+-- Gdy Id = 0 i gra działa w Studio, zakup jest symulowany (do testów).
+----------------------------------------------------------------------
+Config.GamePasses = {
+	VIP = { Id = 0, Name = "VIP", Price = 299, Description = "x1.5 income, golden name, VIP lounge" },
+	DoubleCash = { Id = 0, Name = "x2 Cash", Price = 399, Description = "Double all income forever" },
+	ExtraSlots = { Id = 0, Name = "+5 Slots", Price = 199, Description = "5 more influencer slots" },
+	AutoCollect = { Id = 0, Name = "Auto Collect", Price = 149, Description = "Cash goes straight to your wallet" },
+	Luck = { Id = 0, Name = "x2 Luck", Price = 499, Description = "Better odds in every crate" },
+	RocketCar = { Id = 0, Name = "Viral Rocket Car", Price = 349, Description = "Fastest car in the game" },
+	BanHammer = { Id = 0, Name = "Ban Hammer", Price = 249, Description = "Area knockback weapon" },
+}
+
+Config.Products = {
+	ViralCrate = { Id = 0, Name = "Viral Crate", Price = 99, Kind = "Crate", Crate = "viral" },
+	CashSmall = { Id = 0, Name = "Cash Pack S", Price = 49, Kind = "CashScaled", Seconds = 600 }, -- = 10 min dochodu (min 5000)
+	CashLarge = { Id = 0, Name = "Cash Pack L", Price = 249, Kind = "CashScaled", Seconds = 3600 }, -- = 1h dochodu (min 50000)
+	Shield = { Id = 0, Name = "Base Shield 15 min", Price = 29, Kind = "Shield", Seconds = 900 },
+	SkipLock = { Id = 0, Name = "Skip Lock Cooldown", Price = 19, Kind = "SkipLock" },
+	ViralHour = { Id = 0, Name = "Server Viral Hour (x2 for everyone)", Price = 199, Kind = "ServerBoost", Seconds = 600 },
+}
+
+Config.PassIncomeMult = { VIP = 1.5, DoubleCash = 2 }
+Config.LuckPassMult = 2 -- mnoży wagi rzadkości od Epic w górę
+
+----------------------------------------------------------------------
+-- Pomocnicze
+----------------------------------------------------------------------
+function Config.FormatNumber(n: number): string
+	local suffixes = { "", "K", "M", "B", "T", "Qa", "Qi" }
+	local i = 1
+	local v = n
+	while math.abs(v) >= 1000 and i < #suffixes do
+		v /= 1000
+		i += 1
+	end
+	if i == 1 then
+		return tostring(math.floor(v))
+	end
+	return (string.format("%.1f%s", v, suffixes[i]):gsub("%.0([A-Za-z])", "%1"))
+end
+
+return Config

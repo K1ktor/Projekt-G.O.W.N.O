@@ -1,0 +1,236 @@
+-- Client entry: builds the ScreenGui, inits UI modules, wires remotes and keybinds.
+-- All game logic lives on the server; the client is UI + input only.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local Signal = require(Shared:WaitForChild("Signal"))
+
+local UI = script.Parent:WaitForChild("UI")
+local Theme = require(UI:WaitForChild("Theme"))
+local Effects = require(UI:WaitForChild("Effects"))
+local Notifications = require(UI:WaitForChild("Notifications"))
+local HUD = require(UI:WaitForChild("HUD"))
+local CrateShop = require(UI:WaitForChild("CrateShop"))
+local CrateOpening = require(UI:WaitForChild("CrateOpening"))
+local Inventory = require(UI:WaitForChild("Inventory"))
+local Garage = require(UI:WaitForChild("Garage"))
+local Weapons = require(UI:WaitForChild("Weapons"))
+local Store = require(UI:WaitForChild("Store"))
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+----------------------------------------------------------------------
+-- ScreenGui
+----------------------------------------------------------------------
+local old = playerGui:FindFirstChild("InfluencerCratesUI")
+if old then
+	old:Destroy()
+end
+local gui = Instance.new("ScreenGui")
+gui.Name = "InfluencerCratesUI"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 5
+gui.Parent = playerGui
+
+----------------------------------------------------------------------
+-- Shared client context passed to every UI module
+----------------------------------------------------------------------
+local ctx: any = {
+	Config = Config,
+	Theme = Theme,
+	Effects = Effects,
+	Gui = gui,
+	Snapshot = nil,
+	SnapshotChanged = Signal.new(),
+	Panels = {},
+	LastVehicle = nil,
+}
+
+function ctx.Fire(name: string, ...: any)
+	local args = table.pack(...)
+	task.spawn(function()
+		local ok, err = pcall(function()
+			Remotes.Event(name):FireServer(table.unpack(args, 1, args.n))
+		end)
+		if not ok then
+			warn("[Client] FireServer failed", name, err)
+		end
+	end)
+end
+
+function ctx.RegisterPanel(name: string, panel: any)
+	ctx.Panels[name] = panel
+end
+
+function ctx.CloseAll(except: string?)
+	for name, p in ctx.Panels do
+		if name ~= except and p.IsOpen then
+			p:Close()
+		end
+	end
+end
+
+function ctx.OpenPanel(name: string)
+	local p = ctx.Panels[name]
+	if not p then
+		return
+	end
+	if ctx.IsOpeningCrate and ctx.IsOpeningCrate() then
+		return
+	end
+	ctx.CloseAll(name)
+	p:Open()
+end
+
+function ctx.TogglePanel(name: string)
+	local p = ctx.Panels[name]
+	if not p then
+		return
+	end
+	if p.IsOpen then
+		p:Close()
+	else
+		ctx.OpenPanel(name)
+	end
+end
+
+function ctx.HasBuildingKind(kind: string): boolean
+	local s = ctx.Snapshot
+	if not s or type(s.Buildings) ~= "table" then
+		return false
+	end
+	for id, owned in s.Buildings do
+		local b = Config.Buildings[id]
+		if owned and b and b.Kind == kind then
+			return true
+		end
+	end
+	return false
+end
+
+-- fallbacks (overwritten by modules during Init)
+ctx.Toast = function(text: string)
+	print("[Toast]", text)
+end
+ctx.Announce = ctx.Toast
+ctx.Confirm = function(_t, _x, _y, _c, onYes)
+	onYes()
+end
+ctx.SpawnLastVehicle = function() end
+
+----------------------------------------------------------------------
+-- Init modules (each isolated so one failure doesn't kill the UI)
+----------------------------------------------------------------------
+local modules = {
+	{ "Effects", Effects },
+	{ "Notifications", Notifications },
+	{ "HUD", HUD },
+	{ "CrateShop", CrateShop },
+	{ "CrateOpening", CrateOpening },
+	{ "Inventory", Inventory },
+	{ "Garage", Garage },
+	{ "Weapons", Weapons },
+	{ "Store", Store },
+}
+for _, m in modules do
+	local ok, err = pcall(m[2].Init, ctx)
+	if not ok then
+		warn("[Client] UI module failed to init:", m[1], err)
+	end
+end
+
+----------------------------------------------------------------------
+-- Snapshot handling
+----------------------------------------------------------------------
+local function applySnapshot(s: any)
+	if type(s) ~= "table" then
+		return
+	end
+	ctx.Snapshot = s
+	ctx.SnapshotChanged:Fire(s)
+end
+
+----------------------------------------------------------------------
+-- Remotes (server -> client)
+----------------------------------------------------------------------
+local function onEvent(name: string, fn: (...any) -> ())
+	task.spawn(function()
+		local ev = Remotes.Event(name)
+		ev.OnClientEvent:Connect(function(...)
+			local ok, err = pcall(fn, ...)
+			if not ok then
+				warn("[Client] handler error", name, err)
+			end
+		end)
+	end)
+end
+
+onEvent("DataUpdate", applySnapshot)
+
+onEvent("Notify", function(text: string, color: Color3?, duration: number?)
+	ctx.Toast(tostring(text), if typeof(color) == "Color3" then color else nil, if type(duration) == "number" then duration else nil)
+end)
+
+onEvent("Announce", function(text: string, color: Color3?)
+	ctx.Announce(tostring(text), if typeof(color) == "Color3" then color else nil)
+end)
+
+onEvent("CrateOpened", function(crateId: string, result: any, reelIds: { string }?)
+	CrateOpening.Play(crateId, if type(result) == "table" then result else {}, if type(reelIds) == "table" then reelIds else nil)
+end)
+
+onEvent("StealAlert", function(thiefName: string, influencerName: string)
+	Notifications.StealAlert(tostring(thiefName), tostring(influencerName))
+end)
+
+onEvent("Knocked", function(seconds: number?)
+	Effects.Knocked(if type(seconds) == "number" then seconds else Config.Game.KnockdownSeconds)
+end)
+
+-- initial snapshot (retry until data is loaded on the server)
+task.spawn(function()
+	local fn = Remotes.Function("GetSnapshot")
+	for _ = 1, 30 do
+		if ctx.Snapshot then
+			return
+		end
+		local ok, s = pcall(function()
+			return fn:InvokeServer()
+		end)
+		if ok and type(s) == "table" then
+			if not ctx.Snapshot then
+				applySnapshot(s)
+			end
+			return
+		end
+		task.wait(1)
+	end
+end)
+
+----------------------------------------------------------------------
+-- Keybinds
+----------------------------------------------------------------------
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed or UserInputService:GetFocusedTextBox() then
+		return
+	end
+	local key = input.KeyCode
+	if key == Enum.KeyCode.C then
+		ctx.TogglePanel("Crates")
+	elseif key == Enum.KeyCode.I then
+		ctx.TogglePanel("Inventory")
+	elseif key == Enum.KeyCode.G then
+		ctx.TogglePanel("Garage")
+	elseif key == Enum.KeyCode.L then
+		HUD.ToggleLock()
+	elseif key == Enum.KeyCode.F then
+		ctx.SpawnLastVehicle()
+	end
+end)

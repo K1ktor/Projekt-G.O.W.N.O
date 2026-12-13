@@ -1,0 +1,44 @@
+-- Punkt startowy serwera: ładuje wszystkie serwisy, potem Init() i Start() w ustalonej kolejności.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Registry = require(script.Parent.Registry)
+
+Remotes.Init()
+
+local ORDER = {
+	"DataService",
+	"MonetizationService",
+	"MapService",
+	"PlotService",
+	"InfluencerService",
+	"CrateService",
+	"StealService",
+	"CombatService",
+	"VehicleService",
+	"EventService",
+}
+
+for _, name in ORDER do
+	local mod = script.Parent.Services:FindFirstChild(name)
+	if mod then
+		Registry[name] = require(mod)
+	else
+		warn("[Main] Missing service " .. name)
+	end
+end
+
+for _, name in ORDER do
+	local s = Registry[name]
+	if s and s.Init then
+		s:Init()
+	end
+end
+for _, name in ORDER do
+	local s = Registry[name]
+	if s and s.Start then
+		task.spawn(function()
+			s:Start()
+		end)
+	end
+end
+print("[InfluencerCrates] server ready")

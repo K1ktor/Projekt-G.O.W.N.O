@@ -1,0 +1,383 @@
+-- Notifications: toast stack, announcement banner, steal alert, confirm dialog.
+local Players = game:GetService("Players")
+
+local Theme = require(script.Parent.Theme)
+
+local Notifications = {}
+
+local ctx: any
+local toastHolder: Frame
+local bannerHolder: Frame
+local stealFrame: Frame
+local stealLabel: TextLabel
+local vignette: Frame
+local confirmHolder: Frame
+
+local announceQueue: { { text: string, color: Color3? } } = {}
+local announcing = false
+
+----------------------------------------------------------------------
+-- Toasts
+----------------------------------------------------------------------
+local toastCounter = 0
+local function nextToastOrder(): number
+	toastCounter += 1
+	return toastCounter
+end
+
+function Notifications.Toast(text: string, color: Color3?, duration: number?)
+	local accent = color or Theme.Colors.Purple
+	local toast: Frame = Theme.new("Frame", {
+		Name = "Toast",
+		BackgroundColor3 = Theme.Colors.Bg,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 0.05,
+		LayoutOrder = nextToastOrder(),
+		Parent = toastHolder,
+	})
+	Theme.Corner(toast, 14)
+	local stroke = Theme.Stroke(toast, accent, 3)
+	local bar = Theme.new("Frame", {
+		BackgroundColor3 = accent,
+		Size = UDim2.new(0, 8, 1, 0),
+		BorderSizePixel = 0,
+		Parent = toast,
+	})
+	Theme.Corner(bar, 4)
+	local lbl = Theme.Label({
+		Text = text,
+		TextSize = 20,
+		Font = Theme.Font,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.new(1, -30, 0, 0),
+		Position = UDim2.fromOffset(20, 0),
+		Parent = toast,
+	})
+	Theme.new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = toast })
+	local sc = Theme.new("UIScale", { Scale = 0.5, Parent = toast })
+	Theme.Tween(sc, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+
+	-- cap number of toasts
+	local toasts = {}
+	for _, c in toastHolder:GetChildren() do
+		if c:IsA("Frame") then
+			table.insert(toasts, c)
+		end
+	end
+	if #toasts > 5 then
+		table.sort(toasts, function(a, b)
+			return a.LayoutOrder < b.LayoutOrder
+		end)
+		toasts[1]:Destroy()
+	end
+
+	task.delay(duration or 4, function()
+		if not toast.Parent then
+			return
+		end
+		Theme.Tween(lbl, 0.3, { TextTransparency = 1, TextStrokeTransparency = 1 })
+		Theme.Tween(toast, 0.3, { BackgroundTransparency = 1 })
+		Theme.Tween(bar, 0.3, { BackgroundTransparency = 1 })
+		Theme.Tween(stroke, 0.3, { Transparency = 1 })
+		task.wait(0.32)
+		toast:Destroy()
+	end)
+end
+
+----------------------------------------------------------------------
+-- Announcement banner (server-wide)
+----------------------------------------------------------------------
+local function showNextAnnouncement()
+	if announcing then
+		return
+	end
+	local item = table.remove(announceQueue, 1)
+	if not item then
+		return
+	end
+	announcing = true
+	local color = item.color or Theme.Colors.Yellow
+
+	local banner: Frame = Theme.new("Frame", {
+		Name = "Banner",
+		BackgroundColor3 = color,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, -140),
+		Size = UDim2.fromOffset(820, 76),
+		Parent = bannerHolder,
+	})
+	Theme.Corner(banner, 20)
+	Theme.Stroke(banner, Theme.Colors.Dark, 5)
+	local grad = Theme.new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Theme.Darken(color, 0.25)),
+			ColorSequenceKeypoint.new(0.5, Theme.Lighten(color, 0.35)),
+			ColorSequenceKeypoint.new(1, Theme.Darken(color, 0.25)),
+		}),
+		Parent = banner,
+	})
+	Theme.Label({
+		Text = "📢 " .. item.text,
+		TextSize = 28,
+		TextStrokeTransparency = 0,
+		Size = UDim2.new(1, -30, 1, 0),
+		Position = UDim2.fromOffset(15, 0),
+		Parent = banner,
+	})
+	Theme.PlaySound("Ping", 0.6, 0.8)
+	Theme.Tween(banner, 0.45, { Position = UDim2.new(0.5, 0, 0, 0) }, Enum.EasingStyle.Back)
+
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < 5 do
+			grad.Offset = Vector2.new(math.sin((os.clock() - t0) * 3) * 0.4, 0)
+			task.wait()
+		end
+		local t = Theme.Tween(banner, 0.35, { Position = UDim2.new(0.5, 0, 0, -140) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		t.Completed:Wait()
+		banner:Destroy()
+		announcing = false
+		showNextAnnouncement()
+	end)
+end
+
+function Notifications.Announce(text: string, color: Color3?)
+	if #announceQueue > 6 then
+		table.remove(announceQueue, 1)
+	end
+	table.insert(announceQueue, { text = text, color = color })
+	showNextAnnouncement()
+end
+
+----------------------------------------------------------------------
+-- Steal alert (red flashing)
+----------------------------------------------------------------------
+local stealToken = 0
+local function markThief(thiefName: string, seconds: number)
+	local thief = Players:FindFirstChild(thiefName)
+	if not thief or not thief:IsA("Player") then
+		return
+	end
+	local char = thief.Character
+	local head = char and char:FindFirstChild("Head")
+	if not head then
+		return
+	end
+	local old = head:FindFirstChild("ThiefMarker")
+	if old then
+		old:Destroy()
+	end
+	local bb = Theme.new("BillboardGui", {
+		Name = "ThiefMarker",
+		Size = UDim2.fromOffset(160, 70),
+		StudsOffset = Vector3.new(0, 4.5, 0),
+		AlwaysOnTop = true,
+		MaxDistance = 1000,
+		Parent = head,
+	})
+	local lbl = Theme.Label({
+		Text = "🔻 THIEF 🔻",
+		TextSize = 30,
+		TextColor3 = Theme.Colors.Red,
+		TextStrokeTransparency = 0,
+		Size = UDim2.fromScale(1, 1),
+		Parent = bb,
+	})
+	task.spawn(function()
+		local t0 = os.clock()
+		while bb.Parent and os.clock() - t0 < seconds do
+			lbl.TextTransparency = (math.sin(os.clock() * 10) + 1) * 0.25
+			task.wait()
+		end
+		bb:Destroy()
+	end)
+end
+
+function Notifications.StealAlert(thiefName: string, influencerName: string)
+	stealToken += 1
+	local token = stealToken
+	stealLabel.Text = string.format("🚨 %s IS STEALING YOUR %s! 🚨\nStop them before they reach their base!", string.upper(thiefName or "?"), string.upper(influencerName or "influencer"))
+	stealFrame.Visible = true
+	vignette.Visible = true
+	markThief(thiefName, 30)
+	Theme.PlaySound("Alarm", 0.8, 0.6)
+	task.spawn(function()
+		local t0 = os.clock()
+		local lastBeep = 0
+		while os.clock() - t0 < 6 and token == stealToken do
+			local t = os.clock() - t0
+			local a = (math.sin(t * 12) + 1) / 2
+			stealFrame.BackgroundColor3 = Color3.fromRGB(200, 0, 30):Lerp(Color3.fromRGB(255, 70, 70), a)
+			vignette.BackgroundTransparency = 0.6 + a * 0.3
+			if t - lastBeep > 0.6 then
+				lastBeep = t
+				Theme.PlaySound("Alarm", 0.5, 0.6)
+			end
+			task.wait()
+		end
+		if token == stealToken then
+			stealFrame.Visible = false
+			vignette.Visible = false
+		end
+	end)
+end
+
+----------------------------------------------------------------------
+-- Confirm dialog
+----------------------------------------------------------------------
+function Notifications.Confirm(title: string, text: string, yesText: string?, yesColor: Color3?, onYes: () -> ())
+	local oldBox = confirmHolder:FindFirstChild("Box")
+	if oldBox then
+		oldBox:Destroy()
+	end
+	confirmHolder.Visible = true
+	local box = Theme.new("Frame", {
+		Name = "Box",
+		BackgroundColor3 = Theme.Colors.Bg,
+		Size = UDim2.fromScale(1, 1),
+		Parent = confirmHolder,
+	})
+	Theme.Corner(box, 20)
+	Theme.Stroke(box, Theme.Colors.Dark, 5)
+	Theme.Gradient(box, Theme.Colors.BgLight, Theme.Colors.Bg, 90)
+	local pop = Theme.new("UIScale", { Scale = 0.6, Parent = box })
+	Theme.Tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+	Theme.Label({
+		Text = title,
+		TextSize = 34,
+		TextColor3 = Theme.Colors.Yellow,
+		TextStrokeTransparency = 0,
+		Position = UDim2.fromOffset(0, 18),
+		Size = UDim2.new(1, 0, 0, 40),
+		Parent = box,
+	})
+	Theme.Label({
+		Text = text,
+		TextSize = 22,
+		Font = Theme.FontBody,
+		Position = UDim2.fromOffset(20, 70),
+		Size = UDim2.new(1, -40, 0, 130),
+		TextYAlignment = Enum.TextYAlignment.Center,
+		Parent = box,
+	})
+	local function close()
+		confirmHolder.Visible = false
+		box:Destroy()
+	end
+	Theme.Button({
+		Text = "CANCEL",
+		Color = Theme.Colors.Grey,
+		Size = UDim2.fromOffset(200, 60),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(0.5, -10, 1, -20),
+		TextSize = 26,
+		Parent = box,
+		Callback = close,
+	})
+	Theme.Button({
+		Text = yesText or "YES",
+		Color = yesColor or Theme.Colors.Green,
+		Size = UDim2.fromOffset(200, 60),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0.5, 10, 1, -20),
+		TextSize = 26,
+		Parent = box,
+		Callback = function()
+			close()
+			onYes()
+		end,
+	})
+end
+
+----------------------------------------------------------------------
+function Notifications.Init(c: any)
+	ctx = c
+	local gui = ctx.Gui
+
+	toastHolder = Theme.new("Frame", {
+		Name = "Toasts",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -16, 1, -110),
+		Size = UDim2.fromOffset(380, 420),
+		ZIndex = 60,
+		Parent = gui,
+	})
+	local layout = Theme.List(toastHolder, 8)
+	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	Theme.AutoScale(toastHolder)
+
+	bannerHolder = Theme.new("Frame", {
+		Name = "Announcements",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 150),
+		Size = UDim2.fromOffset(820, 90),
+		ZIndex = 70,
+		Parent = gui,
+	})
+	Theme.AutoScale(bannerHolder, 820, nil)
+
+	vignette = Theme.new("Frame", {
+		Name = "StealVignette",
+		BackgroundColor3 = Color3.fromRGB(255, 0, 30),
+		BackgroundTransparency = 0.8,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		ZIndex = 50,
+		Parent = gui,
+	})
+	-- hollow center look: gradient transparency
+	Theme.new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.25, 0.9),
+			NumberSequenceKeypoint.new(0.75, 0.9),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+		Parent = vignette,
+	})
+
+	stealFrame = Theme.new("Frame", {
+		Name = "StealAlert",
+		BackgroundColor3 = Theme.Colors.Red,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 240),
+		Size = UDim2.fromOffset(760, 100),
+		Visible = false,
+		ZIndex = 75,
+		Parent = gui,
+	})
+	Theme.Corner(stealFrame, 20)
+	Theme.Stroke(stealFrame, Color3.new(1, 1, 1), 5)
+	Theme.AutoScale(stealFrame, 760, nil)
+	stealLabel = Theme.Label({
+		Text = "",
+		TextSize = 28,
+		TextStrokeTransparency = 0,
+		Size = UDim2.new(1, -20, 1, 0),
+		Position = UDim2.fromOffset(10, 0),
+		ZIndex = 76,
+		Parent = stealFrame,
+	})
+
+	confirmHolder = Theme.new("Frame", {
+		Name = "Confirm",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(520, 300),
+		Visible = false,
+		ZIndex = 85,
+		Parent = gui,
+	})
+	Theme.AutoScale(confirmHolder, 520, 300)
+
+	ctx.Toast = Notifications.Toast
+	ctx.Announce = Notifications.Announce
+	ctx.Confirm = Notifications.Confirm
+end
+
+return Notifications

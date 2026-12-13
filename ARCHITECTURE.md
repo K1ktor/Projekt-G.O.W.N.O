@@ -1,0 +1,134 @@
+# Influencer Crates – architecture contract (READ FULLY BEFORE CODING)
+
+Rojo project. Root: `/mnt/project-files/influencer-crates/`.
+- `src/shared` -> `ReplicatedStorage.Shared` (Config, Remotes, Signal) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
+- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its ORDER list, stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in task.spawn).
+- `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/`.
+- File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
+
+Rules for every service module:
+```lua
+local Registry = require(script.Parent.Parent.Registry)
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local Remotes = require(game:GetService("ReplicatedStorage").Shared.Remotes)
+local Svc = {}
+function Svc:Init() end   -- connect remotes, create folders. Other services may be not Init-ed yet: don't call them here except DataService.Get.
+function Svc:Start() end  -- loops, spawning
+return Svc
+```
+Access other services ONLY at runtime via `Registry.DataService` etc. (never at top-level require). Everything built from code (Instance.new parts) — no external assets/meshes/IDs needed, game must run in an empty baseplate place. Use `--!strict` optional. Validate all client input on the server (types, ownership, distance, cooldowns, money).
+Syntax check every file: `/tmp/luaubin/luau-compile --binary FILE > /dev/null` (luau-analyze lacks Roblox types, ignore its type errors). Write ONLY your own files.
+
+## Shared
+- `Config` — see `src/shared/Config.luau` (Game, Rarities, RarityList, Mutations, InfluencerList/Influencers, CrateList/Crates, BuildingList/Buildings, VehicleList/Vehicles, WeaponList/Weapons, GamePasses, Products, PassIncomeMult, LuckPassMult, FormatNumber).
+- `Remotes` — `Remotes.Event(name)` / `Remotes.Function(name)`; names & args documented in `src/shared/Remotes.luau`.
+- `Signal.new()` with `:Connect/:Fire/:Once/:Wait`.
+
+## Player data (owned by DataService)
+```lua
+data = {
+  Cash = 150, TotalEarned = 0, Pending = 0,     -- Pending = uncollected money sitting in base collector
+  Rebirths = 0,
+  Influencers = { [uid] = { Uid = "abc", Id = "rizz_lord", Mutation = "Normal" } },  -- all owned (placed or stored)
+  Buildings = { [buildingId] = true },
+  Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
+  Stats = { CratesOpened = 0, Steals = 0, TimesRobbed = 0 },
+  LastOnline = os.time(), JoinTime = os.time(),   -- JoinTime not saved (session)
+  FirstJoin = os.time(),
+  ShieldUntil = 0,
+}
+```
+PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fields:
+`IncomePerSecond`, `SlotCount`, `PlotIndex`, `Passes = {VIP=true,...}`, `LockedUntil`, `LockReadyAt`, `ServerBoostUntil`, `RebirthCost`, `IncomeMultiplier`.
+
+## Service APIs (exact names – implement yours, call others' freely)
+
+### DataService (agent A)
+- `Get(player) -> data?` (nil until loaded) ; `WaitFor(player) -> data`
+- `AddCash(player, n)` ; `SpendCash(player, n) -> boolean`
+- `NewUid() -> string`
+- `Push(player)` — builds snapshot (asks PlotService/InfluencerService/MonetizationService for computed fields, pcall-safe if missing), fires `DataUpdate`, updates leaderstats (`Cash` as formatted string value? -> use NumberValue "Cash" and IntValue "Rebirths").
+- `Loaded: Signal(player, data)` ; `Removing: Signal(player, data)` (fired before save on leave)
+- Saves with DataStoreService "InfluencerCrates_v1", autosave 60s, BindToClose. In Studio without API access: pcall and continue with fresh data.
+- Handles `GetSnapshot` RemoteFunction and `Rebirth` remote (cost Config.Game.RebirthBaseCost * (Rebirths+1); resets Cash, Buildings, Influencers, Vehicles except scooter; Rebirths+=1; then `PlotService.RebuildPlot(player)` and `InfluencerService.RefreshPlot(player)`).
+- Offline income on load: `min(now-LastOnline, cap) * InfluencerService.GetIncomePerSecond(player) * OfflineIncomeRate` added to Pending (do it in Start/after plot assigned: listen PlotService.PlotAssigned).
+
+### MonetizationService (agent A)
+- `HasPass(player, key) -> boolean` (cached; Studio + Id 0 => false unless simulated purchase this session)
+- `GetIncomeMultiplier(player) -> number` (VIP, DoubleCash, ServerBoost x2 from EventService, rebirth multiplier 1 + Rebirths*RebirthMultiplierStep)
+- `PassesSnapshot(player) -> {[key]=true}`
+- Handles `PromptPurchase` remote: if Id==0 and RunService:IsStudio() => simulate grant immediately (Notify "[TEST] ..."); else MarketplaceService prompt. ProcessReceipt for Products: ViralCrate -> `CrateService.OpenCrate(player, "viral", true)`; CashScaled -> AddCash(max(min, ips*Seconds)); Shield -> data.ShieldUntil = now+Seconds; SkipLock -> `PlotService.ResetLockCooldown(player)`; ServerBoost -> `EventService.StartServerBoost(seconds, player.Name)`.
+- `PassGranted: Signal(player, key)` (for RocketCar/BanHammer/ExtraSlots refresh).
+
+### MapService (agent B)
+- Builds whole map at Init into `workspace.Map`: big city ground (~ 900x900), roads grid, sidewalks, some buildings/props (decor, simple), central spawn plaza with SpawnLocation, a "Crate Shop" area at plaza with 12 display pedestals (one per crate, ProximityPrompt? NO — client UI opens shop; put a Part named "ShopZone" and a billboard "CRATE SHOP"), ramps & jumps for cars, explosive barrels spots, lighting/atmosphere.
+- 8 plots in a ring around the plaza: `workspace.Plots.Plot1..Plot8`, each Model with PrimaryPart `Base` (Part 80x1x80 anchored), attribute `Index`. Plot faces the plaza (front = +Z in plot local space toward center; use CFrame.lookAt). Plot children: `Base`, `Sign` (part with SurfaceGui showing owner name — PlotService fills), `Spawn` (Part where owner spawns), `Collector` (pad, 6x1x6 green, local offset (0,0.5,20)), `Entrance` (invisible zone at gate line, local Z=30).
+- `GetPlotModels() -> {Model}` ; `GetCrateSpawnPoints() -> {Vector3}` (≥60 points on roads/sidewalks/off-plots) ; `GetRandomRoadPoint() -> Vector3` ; `GetPlazaCFrame() -> CFrame`.
+
+### PlotService (agent C — tycoon)
+- Assigns a free plot on join (after DataService.Loaded), sets `plot:SetAttribute("OwnerUserId", id)`, `OwnerName`, teleports/sets respawn at `Spawn`. Frees on leave (clears built stuff + influencer models).
+- Tycoon: for every Config.Building whose Requires is satisfied & not owned, a button pad (neon part w/ BillboardGui name+price) at building Offset on the plot; touching (by owner only, debounce) buys with SpendCash and builds the building with a nice tween-rise animation from simple parts (studio = room with walls/roof/ring lights/desk; ring light = pole + neon torus-ish ring; gate = wall + barrier; turret; billboard shows best influencer name). Buildings with Slots create slot pads inside them (named `Slot`, attribute `SlotIndex`). Base slots (Config.Game.BaseSlots) exist on the bare plot floor from start.
+- `GetPlot(player) -> Model?` ; `GetPlotOwner(plot) -> Player?` ; `GetSlotCount(player) -> number` (base + buildings + ExtraSlots pass 5) ; `GetSlotCFrames(player) -> {CFrame}` ordered by slot index (where influencer stands; must exist even for pass slots — put extra pass slots on a VIP stage) ; `IsInPlot(player, position) -> boolean` (inside own plot bounds) ; `GetPlotAt(position) -> (Model?, Player?)`
+- `GetIncomeBonus(player) -> number` (sum of IncomeBonus, e.g. 0.25) ; `GetLockDuration(player) -> number` (0 if no gate) ; `HasBuildingKind(player, kind) -> boolean`
+- Lock: `ToggleLock` remote -> if gate owned & cooldown ready: locked for duration, a translucent force-field wall at Entrance becomes CanCollide for non-owners (simplest: make barrier part CanCollide=true and use collision groups or just block everyone; owner can pass via a CollisionGroup "OwnerOf<n>"? keep it simple: barrier blocks everyone but owner is teleported inside if he touches it). `IsLocked(player) -> boolean`, `ResetLockCooldown(player)`, `IsShielded(player) -> boolean` (ShieldUntil or new-player shield).
+- `PlotAssigned: Signal(player, plot)` ; `SlotsChanged: Signal(player)` (fire on building purchase that adds slots / pass)
+- `RebuildPlot(player)` (clear and rebuild from data.Buildings).
+- Collector pad: touching by owner -> `InfluencerService.Collect(player)`. Also handle `CollectCash` remote (must be within 30 studs of collector OR has AutoCollect).
+- Turret building: every 1s, if a non-owner carrying a stolen influencer (`StealService.IsCarrying(p)`) is in plot, `CombatService.Knock(p, ownerPlayer)` with a laser beam visual.
+- Push data after changes.
+
+### InfluencerService (agent D — income + NPC models)
+- `AddInfluencer(player, id, mutation?) -> record` (creates uid, stores in data.Influencers, refreshes plot, Push)
+- `AddRecord(player, record)` (used by steal: keep same Uid/Id/Mutation) ; `RemoveInfluencer(player, uid) -> record?`
+- `GetPlaced(player) -> {record}` first N by best income where N = SlotCount; the rest are "stored" (not earning, shown in inventory).
+- `GetIncomePerSecond(player) -> number` = sum placed (Income * mutation mult) * (1 + PlotService.GetIncomeBonus) * MonetizationService.GetIncomeMultiplier ; `GetRecordIncome(record) -> number`
+- Income loop every Config.Game.IncomeTick: data.Pending += ips (or Cash directly if AutoCollect pass), TotalEarned; Push throttled (max 1/s).
+- `Collect(player)` moves Pending -> Cash with a cash-burst effect + sound.
+- `RefreshPlot(player)` rebuilds influencer models on slots: build a blocky R6-style character from Parts (torso colored Color, skin head, hat by Hat field, mutation = Highlight/sparkles colored), BillboardGui above: name (rarity color), rarity, mutation, "$X/s", little animated "🎥 REC" & view counter ticking. Idle bob/dance animation via TweenService on client-less server (or simple CFrame sway). Model attributes: `OwnerUserId`, `Uid`, `InfluencerId`. Each model gets a ProximityPrompt named `StealPrompt` (ActionText "Steal", HoldDuration Config.Game.StealHoldTime, MaxActivationDistance 8, RequiresLineOfSight false) parented to HumanoidRootPart-like `Root` part. Models parented to `plot.Influencers` folder.
+- `BuildInfluencerModel(id, mutation) -> Model` (public — used by StealService for carry visual, CrateService for map display).
+- `Sell(player, uid)` via SellInfluencer remote: refund = Income*mutMult*60 (1 min of income) (min 10).
+
+### CrateService (agent E — crates)
+- Map crates: every Config.Game.MapCrateRespawn up to MapCrateMax, spawn a crate (weighted by MapSpawnWeight) at MapService.GetCrateSpawnPoints random free point: Model of parts (box colored crate.Color, neon edges, BillboardGui name, PointLight, bobbing+spin). Touched by player character OR by a vehicle (model with attribute `OwnerUserId` touching) -> that player opens it for free (OpenCrate(player, id, true)). Despawn after 120s.
+- `BuyCrate` remote: validate crate exists, not RobuxProduct, SpendCash(price) -> OpenCrate.
+- `OpenCrate(player, crateId, free:boolean) -> record` : roll rarity by Odds (Luck pass: multiply weights of rarities with Order>=4 by Config.LuckPassMult), pick influencer of that rarity matching crate Tags (fallback any of rarity; if rarity empty fallback down), roll mutation (non-Normal weights * MutationBoost), `InfluencerService.AddInfluencer`, Stats.CratesOpened+=1, fire `CrateOpened` with reelIds (30 ids rolled from same crate, winner at index 25), Announce when rarity Order >= AnnounceRarityOrder ("Wiktor pulled MYTHIC xQz Jucer from Galaxy Crate!").
+- `Roll(crateId, player?) -> (influencerId, mutation)` public.
+
+### StealService (agent F)
+- Listens ProximityPromptService.PromptTriggered for prompts named `StealPrompt`. Validates: thief ≠ owner, owner not locked-blocked (thief must already be inside), owner not shielded (`PlotService.IsShielded`), thief not already carrying, thief not knocked. Then `InfluencerService.RemoveInfluencer(owner, uid)`; thief carries a visual model (BuildInfluencerModel) welded above head; WalkSpeed = StealCarrySpeed; thief cannot sit in vehicles while carrying (Humanoid.Seated -> jump out); red Highlight on thief; `StealAlert` to owner; Notify all nearby.
+- Delivery: Heartbeat check — when thief `PlotService.IsInPlot(thief, pos)` -> `InfluencerService.AddRecord(thief, record)`; Stats; Announce for Legendary+.
+- Fail: `Drop(thief)` (called by CombatService on knock, on death, on leave) returns record to original owner (AddRecord) if owner still in game, else to thief? -> to owner's data if still loaded, else drop lost -> give back to thief? Decide: if owner left, thief keeps it on delivery; on drop with owner gone it is lost-and-respawns as a free map crate pickup? Simplest: give back to owner if present, else thief keeps nothing (record discarded).
+- `IsCarrying(player) -> boolean` ; `GetCarried(player) -> record?` ; `Drop(player)`.
+- Timeout: carrying longer than 90s -> Drop.
+
+### CombatService (agent G — weapons)
+- On character spawn: give Tools for owned weapons (data.Weapons + gamepass weapons). Tools built from parts (Handle etc.). Client LocalScript inside tool? NO — tools are server-created; client firing handled in `src/client` (agent I) via `WeaponFire` remote: client detects Tool.Activated on tools with attribute `WeaponId`, sends mouse hit position.
+- Server `WeaponFire`: validate owns weapon, cooldown, range. Melee: hit players within Range in front (dot>0.3). Ranged: raycast from head to target, beam visual (Beam/neon part tween). Explosive: projectile lob -> Explosion (BlastPressure 0, DestroyJointRadiusPercent 0) + custom knock in Radius + particles + barrels chain. Knock = `Knock(target, attacker)`.
+- `Knock(player, attacker?)`: Humanoid PlatformStand/ragdoll-ish fling + `Knocked` remote; if `StealService.IsCarrying` -> `StealService.Drop`. Knock immunity 3s after.
+- `BuyWeapon` remote: requires Armory building if RequiresArmory; price; give tool immediately.
+- Explosive barrels: MapService places Parts named `ExplosiveBarrel` in `workspace.Map.Barrels`; CombatService makes them explode when hit by weapon/vehicle at speed >30 (respawn 30s), knocking players in radius.
+
+### VehicleService (agent H)
+- `SpawnVehicle` remote: owns vehicle (or pass), Garage requirement if RequiresGarage when buying (spawning owned ok), not carrying stolen influencer, cooldown 5s; destroys previous vehicle of that player; spawns in front of player (or at plot Spawn) and seats him.
+- Car built fully from parts: chassis, body by Size, 4 wheels (cylinders) with HingeConstraint Motor + steering with HingeConstraint Servo on front, VehicleSeat; drive script = server Heartbeat reading VehicleSeat.ThrottleFloat/SteerFloat (works without client code). Set network ownership to driver. Model attribute `OwnerUserId`, `VehicleId`. Headlights, color by Config. Must actually drive on flat ground; tune for stability (low CenterOfMass: heavy chassis, CustomPhysicalProperties).
+- Ramming: chassis Touched other player's humanoid at speed > 25 -> `CombatService.Knock(victim, driver)`.
+- `BuyVehicle` remote: price, Garage check -> data.Vehicles[id]=true.
+- `GetVehicle(player) -> Model?`. Clean up on leave/death.
+
+### EventService (agent B, with map)
+- Every 5 min rotating event: "Supply Drop" (golden crate falls from sky with a beacon at random road point: spawn via `CrateService.SpawnMapCrate(crateId, position)` with gold/neon/diamond), "Viral Hour" (server x2 income 2 min), "Crate Rain" (20 cardboard/basic crates). Announce each.
+- `StartServerBoost(seconds, byName)`, `GetServerBoostMult() -> number`, `GetServerBoostUntil() -> number`.
+- (CrateService must expose `SpawnMapCrate(crateId, position) -> Model`.)
+
+### Client (agent I — UI, everything in src/client)
+- `Main.client.luau`: requires UI modules, listens `DataUpdate` (keeps latest snapshot), `Notify`, `Announce`, `CrateOpened`, `StealAlert`, `Knocked`.
+- HUD: cash (big, animated count-up), income/s, pending, buttons left side: Crates, Inventory, Garage, Weapons, Store(Robux), Rebirth; Lock button with cooldown timer; event/boost timer.
+- Crate shop: grid of 12 crate cards (color, name, price, odds table per rarity, "BUY"). Robux crate -> PromptPurchase("Product","ViralCrate").
+- Crate opening: CS:GO-style horizontal reel animation with reelIds, slows down, lands on index 25, rarity flash + sound (use rbxasset sounds or none), result card with name/rarity/mutation/income.
+- Inventory: list of owned influencers (placed vs stored), sell button.
+- Garage: vehicles list, buy / spawn. Weapons: list, buy.
+- Store: game passes & products with PromptPurchase.
+- Tool firing: for any Tool with attribute `WeaponId` equipped -> on Activated FireServer("WeaponFire", id, mouse.Hit.Position).
+- Steal alert banner with arrow/text; knock = screen shake/blur.
+- Modern style: UICorner, UIStroke, gradients, scale-aware (UIScale for mobile), works on mobile (buttons sized), no images required (text/emoji only).
+- Stage notes: client is UI only; all logic on server.

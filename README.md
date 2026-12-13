@@ -1,0 +1,26 @@
+# Influencer Crates: Steal & Stream (Projekt G.O.W.N.O)
+
+Multiplayerowy tycoon na Robloxa: zbierasz skrzynki, losujesz fikcyjnych influencerów, oni w bazie nagrywają rolki i zarabiają kasę. Budujesz bazę (studia, Ring Lighty, bramy), jeździsz autami, strzelasz i kradniesz influencerów innym graczom.
+
+## Jak odpalić (Windows + Roblox Studio)
+
+1. Zainstaluj Rojo 7.x (`aftman`/`rokit` albo plik exe z https://github.com/rojo-rbx/rojo/releases) i plugin Rojo w Studio.
+2. W folderze repo: `rojo serve`
+3. W Roblox Studio otwórz pusty **Baseplate**, w zakładce Plugins kliknij **Rojo → Connect**.
+4. Wciśnij **Play**. Mapa, bazy i całe UI budują się z kodu.
+5. Żeby DataStore działał w Studio: Game Settings → Security → **Enable Studio Access to API Services** (opublikuj grę najpierw).
+
+## Struktura
+
+- `src/shared/Config.luau` – CAŁA zawartość: influencerzy, skrzynki, szanse, budynki, auta, bronie, ceny, ID gamepassów.
+- `src/server/Services/` – logika serwera (dane, mapa, baza, skrzynki, dochód, kradzież, walka, auta, eventy, monetyzacja).
+- `src/client/` – UI i sterowanie.
+- `ARCHITECTURE.md` – kontrakt między modułami.
+
+## Monetyzacja
+
+Utwórz gamepassy i developer products na create.roblox.com i wpisz ich ID w `Config.GamePasses` / `Config.Products`. Dopóki ID = 0, w Studio zakupy są symulowane do testów.
+
+## Sterowanie
+
+C – skrzynki, I – ekwipunek, G – garaż, L – zamek bazy, F – przywołaj auto, E (przytrzymaj) – kradzież.

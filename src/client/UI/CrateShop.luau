@@ -1,0 +1,263 @@
+-- Crate shop: grid of all crates with odds per rarity, BUY / Robux.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Theme = require(script.Parent.Theme)
+
+local CrateShop = {}
+
+local ctx: any
+local panel: any
+local cards: { [string]: { buy: TextButton, odds: Frame, crate: any } } = {}
+
+-- Returns ordered { {rarity, percent} } for a crate, optionally with the Luck pass applied.
+function CrateShop.ComputeOdds(crate: any, luck: boolean?): { { rarity: string, percent: number } }
+	local total = 0
+	local weights = {}
+	for _, rarity in Config.RarityList do
+		local w = crate.Odds[rarity]
+		if w and w > 0 then
+			if luck and Config.Rarities[rarity].Order >= 4 then
+				w *= Config.LuckPassMult
+			end
+			weights[rarity] = w
+			total += w
+		end
+	end
+	local out = {}
+	for _, rarity in Config.RarityList do
+		local w = weights[rarity]
+		if w then
+			table.insert(out, { rarity = rarity, percent = w / total * 100 })
+		end
+	end
+	return out
+end
+
+local function formatPercent(p: number): string
+	if p >= 10 then
+		return string.format("%.0f%%", p)
+	elseif p >= 1 then
+		return (string.format("%.1f%%", p):gsub("%.0%%", "%%"))
+	end
+	return (string.format("%.2f%%", p):gsub("0+%%$", "%%"))
+end
+
+local function fillOdds(oddsFrame: Frame, crate: any, luck: boolean)
+	for _, c in oddsFrame:GetChildren() do
+		if c:IsA("Frame") then
+			c:Destroy()
+		end
+	end
+	for i, entry in CrateShop.ComputeOdds(crate, luck) do
+		local row = Theme.new("Frame", {
+			BackgroundColor3 = Theme.Colors.Dark,
+			BackgroundTransparency = 0.45,
+			Size = UDim2.new(1, 0, 0, 20),
+			LayoutOrder = i,
+			Parent = oddsFrame,
+		})
+		Theme.Corner(row, 6)
+		local dot = Theme.new("Frame", {
+			BackgroundColor3 = Theme.RarityBg(entry.rarity),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 5, 0.5, 0),
+			Size = UDim2.fromOffset(10, 10),
+			Parent = row,
+		})
+		Theme.Corner(dot, 5)
+		if entry.rarity == "Secret" then
+			Theme.Stroke(dot, Color3.new(1, 1, 1), 1)
+		end
+		Theme.Label({
+			Text = entry.rarity,
+			TextSize = 14,
+			Font = Theme.FontBody,
+			TextColor3 = Theme.RarityColor(entry.rarity),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromOffset(20, 0),
+			Size = UDim2.new(0.6, -20, 1, 0),
+			Parent = row,
+		})
+		Theme.Label({
+			Text = formatPercent(entry.percent),
+			TextSize = 14,
+			Font = Theme.FontBody,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Position = UDim2.new(0.6, 0, 0, 0),
+			Size = UDim2.new(0.4, -6, 1, 0),
+			Parent = row,
+		})
+	end
+end
+
+local function priceText(crate: any): string
+	if crate.RobuxProduct then
+		local prod = Config.Products[crate.RobuxProduct]
+		return "R$ " .. tostring(prod and prod.Price or "?")
+	end
+	return "BUY " .. Theme.Money(crate.Price)
+end
+
+function CrateShop.Buy(crate: any)
+	if crate.RobuxProduct then
+		ctx.Fire("PromptPurchase", "Product", crate.RobuxProduct)
+		return
+	end
+	local s = ctx.Snapshot
+	if s and (s.Cash or 0) < crate.Price then
+		ctx.Toast("Not enough cash! You need " .. Theme.Money(crate.Price - (s.Cash or 0)) .. " more.", Theme.Colors.Red)
+		return
+	end
+	ctx.Fire("BuyCrate", crate.Id)
+	panel:Close()
+end
+
+local function makeCard(parent: Instance, crate: any)
+	local card = Theme.new("Frame", {
+		Name = crate.Id,
+		BackgroundColor3 = Theme.Colors.Card,
+		LayoutOrder = crate.Order or 0,
+		Parent = parent,
+	})
+	Theme.Corner(card, 18)
+	local stroke = Theme.Stroke(card, Theme.Lighten(crate.Color, 0.1), 4)
+	Theme.Gradient(card, Theme.Colors.CardLight, Theme.Colors.Bg, 90)
+	if crate.RobuxProduct then
+		stroke.Color = Theme.Colors.Yellow
+	end
+
+	-- crate "box" icon
+	local box = Theme.new("Frame", {
+		BackgroundColor3 = crate.Color,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 12),
+		Size = UDim2.fromOffset(78, 78),
+		Rotation = -6,
+		Parent = card,
+	})
+	Theme.Corner(box, 14)
+	Theme.Stroke(box, Theme.Colors.Dark, 3)
+	Theme.Gradient(box, Theme.Lighten(crate.Color, 0.35), Theme.Darken(crate.Color, 0.3), 45)
+	Theme.new("Frame", {
+		BackgroundColor3 = Theme.Lighten(crate.Color, 0.6),
+		BackgroundTransparency = 0.2,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, 0, 0, 12),
+		BorderSizePixel = 0,
+		Parent = box,
+	})
+	Theme.Label({
+		Text = if crate.RobuxProduct then "⭐" else "?",
+		TextSize = 40,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Parent = box,
+	})
+
+	Theme.Label({
+		Text = crate.Name,
+		TextSize = 21,
+		TextStrokeTransparency = 0,
+		TextColor3 = Theme.Lighten(crate.Color, 0.4),
+		Position = UDim2.fromOffset(6, 96),
+		Size = UDim2.new(1, -12, 0, 26),
+		Parent = card,
+	})
+	local tags = {}
+	if crate.Tags then
+		for _, t in crate.Tags do
+			table.insert(tags, string.upper(t))
+		end
+	end
+	if crate.MutationBoost then
+		table.insert(tags, "MUTATION x" .. tostring(crate.MutationBoost))
+	end
+	if crate.MapSpawnWeight and crate.MapSpawnWeight > 0 then
+		table.insert(tags, "FREE ON MAP")
+	end
+	Theme.Label({
+		Text = if #tags > 0 then table.concat(tags, " • ") else " ",
+		TextSize = 13,
+		Font = Theme.FontBody,
+		TextColor3 = Theme.Colors.Yellow,
+		Position = UDim2.fromOffset(6, 122),
+		Size = UDim2.new(1, -12, 0, 16),
+		Parent = card,
+	})
+
+	local odds = Theme.new("Frame", {
+		Name = "Odds",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(10, 142),
+		Size = UDim2.new(1, -20, 0, 160),
+		Parent = card,
+	})
+	Theme.List(odds, 3)
+
+	local buy = Theme.Button({
+		Text = priceText(crate),
+		Color = if crate.RobuxProduct then Theme.Colors.Robux else Theme.Colors.Green,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -10),
+		Size = UDim2.new(1, -20, 0, 50),
+		TextSize = 22,
+		Parent = card,
+		Callback = function()
+			CrateShop.Buy(crate)
+		end,
+	})
+	cards[crate.Id] = { buy = buy, odds = odds, crate = crate }
+end
+
+local function refresh()
+	local s = ctx.Snapshot
+	local luck = s and s.Passes and s.Passes.Luck or false
+	for _, entry in cards do
+		fillOdds(entry.odds, entry.crate, luck and true or false)
+		if not entry.crate.RobuxProduct then
+			local afford = s and (s.Cash or 0) >= entry.crate.Price
+			Theme.SetButtonColor(entry.buy, if afford then Theme.Colors.Green else Theme.Colors.Grey)
+		end
+	end
+	if luck then
+		panel.Title.Text = "📦 CRATE SHOP  (🍀 x2 LUCK ACTIVE)"
+	else
+		panel.Title.Text = "📦 CRATE SHOP"
+	end
+end
+
+function CrateShop.Init(c: any)
+	ctx = c
+	panel = Theme.Panel(ctx.Gui, { Title = "📦 CRATE SHOP", Color = Theme.Colors.Orange, Width = 1000, Height = 640 })
+	ctx.RegisterPanel("Crates", panel)
+
+	local scroller = Theme.Scroller(panel.Content)
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(220, 380),
+		CellPadding = UDim2.fromOffset(14, 14),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Parent = scroller,
+	})
+	local list = table.clone(Config.CrateList)
+	table.sort(list, function(a, b)
+		return (a.Order or 0) < (b.Order or 0)
+	end)
+	for _, crate in list do
+		makeCard(scroller, crate)
+	end
+
+	table.insert(panel.OnOpen, refresh)
+	ctx.SnapshotChanged:Connect(function()
+		if panel.IsOpen then
+			refresh()
+		end
+	end)
+	refresh()
+end
+
+return CrateShop

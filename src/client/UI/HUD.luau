@@ -1,0 +1,448 @@
+-- HUD: cash (count-up), income/s, pending + collect, menu buttons, lock, rebirth, boost/shield timers.
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Theme = require(script.Parent.Theme)
+
+local HUD = {}
+
+local ctx: any
+local displayedCash = 0
+local targetCash = 0
+local lastCash: number? = nil
+
+local cashLabel: TextLabel
+local cashPill: Frame
+local incomeLabel: TextLabel
+local pendingLabel: TextLabel
+local collectBtn: TextButton
+local boostPill: Frame
+local boostLabel: TextLabel
+local shieldPill: Frame
+local shieldLabel: TextLabel
+local lockBtn: TextButton
+local lockSub: TextLabel
+local rebirthBtn: TextButton
+local carBtn: TextButton
+
+local function snapshot(): any
+	return ctx.Snapshot
+end
+
+----------------------------------------------------------------------
+-- Building blocks
+----------------------------------------------------------------------
+local function pill(parent: Instance, color: Color3, size: UDim2, order: number?): Frame
+	local f = Theme.new("Frame", {
+		BackgroundColor3 = color,
+		Size = size,
+		LayoutOrder = order or 0,
+		Parent = parent,
+	})
+	Theme.Corner(f, 18)
+	Theme.Stroke(f, Theme.Colors.Dark, 4)
+	Theme.Gradient(f, Theme.Lighten(color, 0.2), Theme.Darken(color, 0.2), 90)
+	return f
+end
+
+local function menuButton(parent: Instance, emoji: string, label: string, key: string?, color: Color3, order: number, cb: () -> ()): TextButton
+	local b = Theme.Button({
+		Text = "",
+		Color = color,
+		Size = UDim2.fromOffset(86, 86),
+		Radius = 20,
+		LayoutOrder = order,
+		Parent = parent,
+		Callback = cb,
+	})
+	b.Name = label
+	Theme.Label({
+		Text = emoji,
+		TextSize = 38,
+		TextStrokeTransparency = 1,
+		Position = UDim2.fromOffset(0, 4),
+		Size = UDim2.new(1, 0, 0, 46),
+		Parent = b,
+	})
+	Theme.Label({
+		Name = "Caption",
+		Text = label,
+		TextSize = 17,
+		TextStrokeTransparency = 0,
+		Position = UDim2.new(0, 0, 1, -32),
+		Size = UDim2.new(1, 0, 0, 26),
+		Parent = b,
+	})
+	if key then
+		local k = Theme.new("Frame", {
+			BackgroundColor3 = Theme.Colors.Dark,
+			Size = UDim2.fromOffset(26, 26),
+			Position = UDim2.new(1, -16, 0, -8),
+			Parent = b,
+		})
+		Theme.Corner(k, 8)
+		Theme.Stroke(k, Color3.new(1, 1, 1), 2)
+		Theme.Label({ Text = key, TextSize = 16, Size = UDim2.fromScale(1, 1), Parent = k })
+	end
+	return b
+end
+
+----------------------------------------------------------------------
+-- Actions
+----------------------------------------------------------------------
+function HUD.ToggleLock()
+	local s = snapshot()
+	if not s then
+		return
+	end
+	if not ctx.HasBuildingKind("Lock") then
+		ctx.Toast("🔒 Build a Gate on your plot first to lock your base!", Theme.Colors.Orange)
+		return
+	end
+	local now = Theme.Now()
+	if (s.LockedUntil or 0) > now then
+		ctx.Toast("Your base is already locked!", Theme.Colors.Green)
+		return
+	end
+	if (s.LockReadyAt or 0) > now then
+		ctx.Toast("Lock is on cooldown: " .. Theme.Time((s.LockReadyAt or 0) - now), Theme.Colors.Orange)
+		return
+	end
+	ctx.Fire("ToggleLock")
+end
+
+function HUD.Rebirth()
+	local s = snapshot()
+	if not s then
+		return
+	end
+	local rebirths = s.Rebirths or 0
+	local cost = s.RebirthCost or Config.Game.RebirthBaseCost * (rebirths + 1)
+	if (s.Cash or 0) < cost then
+		ctx.Toast("♻️ You need " .. Theme.Money(cost) .. " to Rebirth!", Theme.Colors.Orange)
+		return
+	end
+	local newMult = 1 + (rebirths + 1) * Config.Game.RebirthMultiplierStep
+	ctx.Confirm(
+		"REBIRTH?",
+		string.format(
+			"Costs %s. Resets your cash, buildings, influencers and cars.\nYou get a PERMANENT x%s income multiplier!",
+			Theme.Money(cost),
+			tostring(newMult)
+		),
+		"REBIRTH!",
+		Theme.Colors.Pink,
+		function()
+			ctx.Fire("Rebirth")
+		end
+	)
+end
+
+function HUD.Collect()
+	local s = snapshot()
+	if s and s.Passes and s.Passes.AutoCollect then
+		ctx.Toast("Auto Collect is on — cash goes straight to your wallet!", Theme.Colors.Green)
+		return
+	end
+	if s and (s.Pending or 0) <= 0 then
+		ctx.Toast("Nothing to collect yet. Get more influencers!", Theme.Colors.Grey)
+		return
+	end
+	ctx.Fire("CollectCash")
+end
+
+----------------------------------------------------------------------
+function HUD.Init(c: any)
+	ctx = c
+	local gui = ctx.Gui
+
+	------------------------------------------------------------------ top bar
+	local top = Theme.new("Frame", {
+		Name = "TopBar",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 8),
+		Size = UDim2.fromOffset(640, 140),
+		Parent = gui,
+	})
+	Theme.AutoScale(top, 640, nil)
+	local topRow = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 84),
+		Parent = top,
+	})
+	Theme.List(topRow, 12, true, Enum.HorizontalAlignment.Center)
+
+	cashPill = pill(topRow, Theme.Colors.Green, UDim2.fromOffset(330, 80), 1)
+	local cashIcon = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.Yellow,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 10, 0.5, 0),
+		Size = UDim2.fromOffset(58, 58),
+		Parent = cashPill,
+	})
+	Theme.Corner(cashIcon, 29)
+	Theme.Stroke(cashIcon, Theme.Colors.Dark, 3)
+	Theme.Label({ Text = "$", TextSize = 40, TextColor3 = Theme.Colors.GreenDark, TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = cashIcon })
+	cashLabel = Theme.Label({
+		Name = "Cash",
+		Text = "$0",
+		TextSize = 44,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(78, 2),
+		Size = UDim2.new(1, -86, 0, 50),
+		Parent = cashPill,
+	})
+	incomeLabel = Theme.Label({
+		Name = "Income",
+		Text = "+$0/s",
+		TextSize = 20,
+		TextColor3 = Color3.fromRGB(230, 255, 200),
+		TextStrokeTransparency = 0.2,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(80, 48),
+		Size = UDim2.new(1, -86, 0, 24),
+		Parent = cashPill,
+	})
+
+	local pendingPill = pill(topRow, Theme.Colors.Purple, UDim2.fromOffset(270, 80), 2)
+	Theme.Label({
+		Text = "💰 PENDING",
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(14, 6),
+		Size = UDim2.new(0, 130, 0, 20),
+		Parent = pendingPill,
+	})
+	pendingLabel = Theme.Label({
+		Name = "Pending",
+		Text = "$0",
+		TextSize = 32,
+		TextStrokeTransparency = 0,
+		TextColor3 = Theme.Colors.Yellow,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(14, 28),
+		Size = UDim2.new(0, 130, 0, 40),
+		Parent = pendingPill,
+	})
+	collectBtn = Theme.Button({
+		Text = "COLLECT",
+		Color = Theme.Colors.Yellow,
+		TextColor = Theme.Colors.White,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(112, 58),
+		TextSize = 20,
+		Parent = pendingPill,
+		Callback = HUD.Collect,
+	})
+
+	-- status row (boost / shield)
+	local statusRow = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 92),
+		Size = UDim2.new(1, 0, 0, 40),
+		Parent = top,
+	})
+	Theme.List(statusRow, 10, true, Enum.HorizontalAlignment.Center)
+	boostPill = pill(statusRow, Theme.Colors.Orange, UDim2.fromOffset(300, 38), 1)
+	boostPill.Visible = false
+	boostLabel = Theme.Label({ Text = "", TextSize = 20, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, 1), Parent = boostPill })
+	shieldPill = pill(statusRow, Theme.Colors.Cyan, UDim2.fromOffset(220, 38), 2)
+	shieldPill.Visible = false
+	shieldLabel = Theme.Label({ Text = "", TextSize = 20, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, 1), Parent = shieldPill })
+
+	------------------------------------------------------------------ left menu
+	local left = Theme.new("Frame", {
+		Name = "Menu",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 14, 0.5, 20),
+		Size = UDim2.fromOffset(190, 400),
+		Parent = gui,
+	})
+	Theme.AutoScale(left, nil, 470)
+	local grid = Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(86, 86),
+		CellPadding = UDim2.fromOffset(12, 14),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		FillDirectionMaxCells = 2,
+		Parent = left,
+	})
+	grid.VerticalAlignment = Enum.VerticalAlignment.Center
+	menuButton(left, "📦", "Crates", "C", Theme.Colors.Orange, 1, function()
+		ctx.TogglePanel("Crates")
+	end)
+	menuButton(left, "🎒", "Inventory", "I", Theme.Colors.Blue, 2, function()
+		ctx.TogglePanel("Inventory")
+	end)
+	menuButton(left, "🚗", "Garage", "G", Theme.Colors.Cyan, 3, function()
+		ctx.TogglePanel("Garage")
+	end)
+	menuButton(left, "⚔️", "Weapons", nil, Theme.Colors.Red, 4, function()
+		ctx.TogglePanel("Weapons")
+	end)
+	menuButton(left, "💎", "Store", nil, Theme.Colors.Robux, 5, function()
+		ctx.TogglePanel("Store")
+	end)
+	rebirthBtn = menuButton(left, "♻️", "Rebirth", nil, Theme.Colors.Pink, 6, HUD.Rebirth)
+
+	------------------------------------------------------------------ right side (lock + car)
+	local right = Theme.new("Frame", {
+		Name = "RightButtons",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.42, 0),
+		Size = UDim2.fromOffset(150, 260),
+		Parent = gui,
+	})
+	Theme.AutoScale(right, nil, 400)
+	Theme.List(right, 12, false, Enum.HorizontalAlignment.Right)
+
+	lockBtn = Theme.Button({
+		Text = "",
+		Color = Theme.Colors.Green,
+		Size = UDim2.fromOffset(150, 110),
+		Radius = 22,
+		LayoutOrder = 1,
+		Parent = right,
+		Callback = HUD.ToggleLock,
+	})
+	Theme.Label({ Name = "Icon", Text = "🔒", TextSize = 40, TextStrokeTransparency = 1, Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 46), Parent = lockBtn })
+	lockSub = Theme.Label({
+		Name = "Status",
+		Text = "LOCK (L)",
+		TextSize = 20,
+		TextStrokeTransparency = 0,
+		Position = UDim2.new(0, 4, 1, -54),
+		Size = UDim2.new(1, -8, 0, 48),
+		Parent = lockBtn,
+	})
+
+	carBtn = Theme.Button({
+		Text = "",
+		Color = Theme.Colors.Blue,
+		Size = UDim2.fromOffset(150, 80),
+		Radius = 22,
+		LayoutOrder = 2,
+		Parent = right,
+		Callback = function()
+			ctx.SpawnLastVehicle()
+		end,
+	})
+	Theme.Label({ Text = "🚗", TextSize = 34, TextStrokeTransparency = 1, Position = UDim2.fromOffset(0, 2), Size = UDim2.new(1, 0, 0, 42), Parent = carBtn })
+	Theme.Label({ Text = "SPAWN CAR (F)", TextSize = 16, TextStrokeTransparency = 0, Position = UDim2.new(0, 0, 1, -32), Size = UDim2.new(1, 0, 0, 26), Parent = carBtn })
+
+	------------------------------------------------------------------ updates
+	ctx.SnapshotChanged:Connect(function(s)
+		targetCash = s.Cash or 0
+		if lastCash and targetCash > lastCash then
+			local delta = targetCash - lastCash
+			if delta >= 1 then
+				ctx.Effects.FloatText("+" .. Theme.Money(delta), Theme.Colors.Cash, UDim2.new(0.5, 0, 0, 120))
+				local sc = cashPill:FindFirstChild("Bump") :: UIScale?
+				if not sc then
+					sc = Theme.new("UIScale", { Name = "Bump", Parent = cashPill })
+				end
+				if sc then
+					sc.Scale = 1.08
+					Theme.Tween(sc, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+				end
+			end
+		elseif lastCash == nil then
+			displayedCash = targetCash
+		end
+		lastCash = targetCash
+		incomeLabel.Text = "+" .. Theme.Money(s.IncomePerSecond or 0) .. "/s"
+		if s.IncomeMultiplier and s.IncomeMultiplier > 1 then
+			incomeLabel.Text ..= string.format("  (x%s)", (string.format("%.2f", s.IncomeMultiplier):gsub("%.?0+$", "")))
+		end
+		pendingLabel.Text = Theme.Money(s.Pending or 0)
+		if s.Passes and s.Passes.AutoCollect then
+			collectBtn.Text = "AUTO ✓"
+			Theme.SetButtonColor(collectBtn, Theme.Colors.Green)
+		else
+			collectBtn.Text = "COLLECT"
+			Theme.SetButtonColor(collectBtn, if (s.Pending or 0) > 0 then Theme.Colors.Yellow else Theme.Colors.Grey)
+		end
+		local cost = s.RebirthCost or Config.Game.RebirthBaseCost * ((s.Rebirths or 0) + 1)
+		local cap = rebirthBtn:FindFirstChild("Caption") :: TextLabel?
+		if cap then
+			cap.Text = Theme.Money(cost)
+			cap.TextColor3 = if (s.Cash or 0) >= cost then Theme.Colors.Yellow else Theme.Colors.White
+		end
+	end)
+
+	RunService.RenderStepped:Connect(function(dt)
+		if displayedCash ~= targetCash then
+			local diff = targetCash - displayedCash
+			if math.abs(diff) < 1 then
+				displayedCash = targetCash
+			else
+				displayedCash += diff * math.min(1, dt * 7)
+				if math.abs(targetCash - displayedCash) < 1 then
+					displayedCash = targetCash
+				end
+			end
+			cashLabel.Text = Theme.Money(math.floor(displayedCash + 0.5))
+		end
+	end)
+
+	-- timers (4x per second)
+	task.spawn(function()
+		while true do
+			local s = snapshot()
+			if s then
+				local now = Theme.Now()
+				-- server boost
+				local boostLeft = (s.ServerBoostUntil or 0) - now
+				if boostLeft > 0 then
+					boostPill.Visible = true
+					boostLabel.Text = "🔥 VIRAL HOUR x2 CASH  " .. Theme.Time(boostLeft)
+				else
+					boostPill.Visible = false
+				end
+				-- shield
+				local shieldLeft = (s.ShieldUntil or 0) - now
+				if shieldLeft > 0 then
+					shieldPill.Visible = true
+					shieldLabel.Text = "🛡️ SHIELD " .. Theme.Time(shieldLeft)
+				else
+					shieldPill.Visible = false
+				end
+				-- lock
+				local icon = lockBtn:FindFirstChild("Icon") :: TextLabel?
+				if not ctx.HasBuildingKind("Lock") then
+					Theme.SetButtonColor(lockBtn, Theme.Colors.Grey)
+					lockSub.Text = "NEED GATE"
+					if icon then
+						icon.Text = "🔓"
+					end
+				elseif (s.LockedUntil or 0) > now then
+					Theme.SetButtonColor(lockBtn, Theme.Colors.Green)
+					lockSub.Text = "LOCKED " .. Theme.Time((s.LockedUntil or 0) - now)
+					if icon then
+						icon.Text = "🔒"
+					end
+				elseif (s.LockReadyAt or 0) > now then
+					Theme.SetButtonColor(lockBtn, Theme.Colors.Grey)
+					lockSub.Text = "READY IN " .. Theme.Time((s.LockReadyAt or 0) - now)
+					if icon then
+						icon.Text = "⏳"
+					end
+				else
+					Theme.SetButtonColor(lockBtn, Theme.Colors.Orange)
+					lockSub.Text = "LOCK BASE (L)"
+					if icon then
+						icon.Text = "🔓"
+					end
+				end
+			end
+			task.wait(0.25)
+		end
+	end)
+end
+
+return HUD

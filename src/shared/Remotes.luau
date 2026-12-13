@@ -1,0 +1,78 @@
+--!strict
+-- Wszystkie RemoteEventy/RemoteFunctiony w jednym miejscu.
+-- Serwer tworzy je w ReplicatedStorage.Remotes, klient na nie czeka.
+-- Użycie: local Remotes = require(ReplicatedStorage.Shared.Remotes)
+--         Remotes.Event("BuyCrate"):FireServer("gold")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Remotes = {}
+
+-- NAZWA = kierunek: argumenty
+Remotes.EventNames = {
+	-- serwer -> klient
+	"DataUpdate", -- (snapshot: PlayerSnapshot) pełny stan gracza po każdej zmianie
+	"Notify", -- (text: string, color: Color3?, duration: number?)
+	"Announce", -- (text: string, color: Color3?) wielki baner dla wszystkich
+	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation}, reelIds: {string}) reelIds = 30 id do animacji ruletki, wygrany na pozycji 25
+	"StealAlert", -- (thiefName: string, influencerName: string) do okradanego
+	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
+	-- klient -> serwer
+	"BuyCrate", -- (crateId: string)
+	"CollectCash", -- ()
+	"SellInfluencer", -- (uid: string)
+	"ToggleLock", -- ()
+	"BuyVehicle", -- (vehicleId: string)
+	"SpawnVehicle", -- (vehicleId: string)
+	"BuyWeapon", -- (weaponId: string)
+	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
+	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
+	"Rebirth", -- ()
+}
+
+Remotes.FunctionNames = {
+	"GetSnapshot", -- () -> PlayerSnapshot
+}
+
+local function folder(): Folder
+	if RunService:IsServer() then
+		local f = ReplicatedStorage:FindFirstChild("Remotes") :: Folder?
+		if not f then
+			local nf = Instance.new("Folder")
+			nf.Name = "Remotes"
+			nf.Parent = ReplicatedStorage
+			f = nf
+		end
+		return f :: Folder
+	end
+	return ReplicatedStorage:WaitForChild("Remotes") :: Folder
+end
+
+function Remotes.Init()
+	assert(RunService:IsServer(), "Remotes.Init only on server")
+	local f = folder()
+	for _, name in Remotes.EventNames do
+		if not f:FindFirstChild(name) then
+			local e = Instance.new("RemoteEvent")
+			e.Name = name
+			e.Parent = f
+		end
+	end
+	for _, name in Remotes.FunctionNames do
+		if not f:FindFirstChild(name) then
+			local e = Instance.new("RemoteFunction")
+			e.Name = name
+			e.Parent = f
+		end
+	end
+end
+
+function Remotes.Event(name: string): RemoteEvent
+	return folder():WaitForChild(name) :: RemoteEvent
+end
+
+function Remotes.Function(name: string): RemoteFunction
+	return folder():WaitForChild(name) :: RemoteFunction
+end
+
+return Remotes
