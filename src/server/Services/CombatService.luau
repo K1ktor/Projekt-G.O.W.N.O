@@ -32,6 +32,7 @@ local cooldowns: { [Player]: { [string]: number } } = {}
 local lastFire: { [Player]: number } = {}
 local knockedUntil: { [Player]: number } = {}
 local immuneUntil: { [Player]: number } = {}
+local safeNoticeAt: { [Player]: number } = {}
 
 local fxFolder: Folder
 local barrelTemplates: { [Instance]: { Template: Instance, CFrame: CFrame, Parent: Instance } } = {}
@@ -113,6 +114,33 @@ local function fxPart(props: { [string]: any }): Part
 	end
 	p.Parent = fx()
 	return p
+end
+
+-- 3D sound at a world position (everyone nearby hears it). Built-in rbxasset sounds only.
+local SFX = {
+	Swing = "rbxasset://sounds/swordlunge.wav",
+	Hit = "rbxasset://sounds/swordslash.wav",
+	Shot = "rbxasset://sounds/Rocket shot.wav",
+	Bonk = "rbxasset://sounds/collide.wav",
+}
+local function sfx(position: Vector3, id: string, volume: number?, pitch: number?)
+	local holder = Instance.new("Part")
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.Position = position
+	local s = Instance.new("Sound")
+	s.SoundId = SFX[id] or id
+	s.Volume = volume or 0.8
+	s.PlaybackSpeed = (pitch or 1) * (0.94 + math.random() * 0.12)
+	s.RollOffMaxDistance = 140
+	s.Parent = holder
+	holder.Parent = fx()
+	s:Play()
+	Debris:AddItem(holder, 3)
 end
 
 local function tween(inst: Instance, t: number, goal: { [string]: any }, style: Enum.EasingStyle?)
@@ -424,6 +452,10 @@ function CombatService.Knock(...: any): boolean
 	if attacker ~= target and not carrying then
 		local _, inPlot = svc("PlotService", "IsInPlot", target, root.Position)
 		if inPlot == true then
+			if attacker and (safeNoticeAt[attacker] or 0) < now then
+				safeNoticeAt[attacker] = now + 2.5
+				notify(attacker, "🛡️ " .. target.DisplayName .. " is safe inside their base!", Color3.fromRGB(120, 200, 255))
+			end
 			return false
 		end
 	end
@@ -470,6 +502,8 @@ function CombatService.Knock(...: any): boolean
 	root.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), math.random(-4, 4), math.random(-8, 8))
 
 	knockVisual(root)
+	sfx(root.Position, "Hit", 1, 0.9)
+	sfx(root.Position, "Bonk", 0.7, 0.8)
 	pcall(function()
 		Remotes.Event("Knocked"):FireClient(target, seconds)
 	end)
@@ -729,6 +763,7 @@ local function doMelee(player: Player, w: any, tool: Tool, root: BasePart, targe
 	local flat = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z)
 	local look = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
 	swingTool(tool, if w.Id == "ban_hammer" then -80 else -60)
+	sfx(root.Position, "Swing", 0.6, if w.Id == "ban_hammer" then 0.7 else 1.15)
 	local range = w.Range + 1.5 -- small latency slack
 	local area = w.Radius
 	local hitAny = false
@@ -820,6 +855,7 @@ local function doRanged(player: Player, w: any, tool: Tool, char: Model, targetP
 	})
 	tween(flash, 0.2, { Size = Vector3.new(2.2, 2.2, 2.2), Transparency = 1 })
 	Debris:AddItem(flash, 0.3)
+	sfx(start, "Shot", 0.6, 1.6)
 	local impact = fxPart({
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.new(0.8, 0.8, 0.8),
@@ -1038,6 +1074,7 @@ function CombatService:Init()
 		lastFire[p] = nil
 		knockedUntil[p] = nil
 		immuneUntil[p] = nil
+		safeNoticeAt[p] = nil
 	end)
 end
 
