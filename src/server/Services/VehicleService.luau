@@ -35,7 +35,11 @@ local TARGET_ACCEL = 40 -- studs/s^2 przy pełnym momencie -> z tego liczona mas
 local COAST_BRAKE = 0.08 -- ułamek momentu gdy gaz puszczony (hamowanie silnikiem)
 local PARK_BRAKE = 0.6 -- gdy nikt nie siedzi
 local MAX_SPEED_CAP = 120 -- twardy limit prędkości (rocket 140 był niestabilny)
-local MOTOR_ACCEL_MULT = 2.5 -- limit przyspieszenia kątowego silnika = TARGET_ACCEL * mult / r
+local MOTOR_ACCEL_MULT = 2.5 -- limit przyspieszenia kątowego silnika = accel * mult / r
+local REVERSE_MULT = 0.4 -- wsteczny: ułamek MaxSpeed (pełna prędkość do tyłu = niesterowalne)
+local REVERSE_MIN = 18 -- studs/s, żeby hulajnoga też dała radę cofnąć
+local BRAKE_MULT = 2.2 -- hamowanie (gaz w przeciwną stronę) mocniejsze niż przyspieszanie
+local DRIVER_MASS_MARGIN = 1.1 -- zapas momentu na masę kierowcy
 -- Sterowanie
 local STEER_DEADZONE = 0.12 -- analog (pad/mobile) – szum przy środku = 0
 local STEER_RATE_IN = 4 -- jak szybko koła skręcają (pełny skręt / s)
@@ -91,6 +95,7 @@ type VState = {
 	Stabilizer: AngularVelocity,
 	StabTorque: number,
 	MaxSpeed: number,
+	DriveTorque: number,
 	SteerCur: number,
 	DownCur: number,
 	TailLights: { BasePart },
@@ -392,14 +397,17 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	model:SetAttribute("VehicleId", v.Id)
 	model:SetAttribute("OwnerName", owner.Name)
 
-	local torque = v.Torque or 3000
 	local r = spec.WheelR
-	-- masa podwozia dobrana tak, żeby przyspieszenie przy pełnym momencie ~TARGET_ACCEL
-	local chassisMass = math.clamp(torque * 4 / r / TARGET_ACCEL, 120, 900)
+	-- masa podwozia rośnie z Torque (cięższe auto = mocniej taranuje), ale samo
+	-- przyspieszenie bierze się z v.Accel – każde auto ma inny "kop".
+	local chassisMass = math.clamp((v.Torque or 3000) * 4 / r / TARGET_ACCEL, 120, 900)
 	-- lekkie koła: mniejszy efekt żyroskopowy (ciężkie koła kręcące się ~100 rad/s
 	-- zamieniały każde przechylenie na wybicie w bok)
 	local wheelMass = chassisMass * 0.04
 	local maxSpeed = math.min(v.MaxSpeed or 50, MAX_SPEED_CAP)
+	local accel = v.Accel or TARGET_ACCEL
+	-- moment na koło: F = m * a rozłożone na 4 koła, M = F * r
+	local torque = accel * (chassisMass * 1.16) * DRIVER_MASS_MARGIN * r / 4
 
 	local chassis = Instance.new("Part")
 	chassis.Name = "Chassis"
@@ -565,7 +573,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		motor.Attachment1 = wheelAtt
 		motor.ActuatorType = Enum.ActuatorType.Motor
 		motor.MotorMaxTorque = torque * PARK_BRAKE
-		motor.MotorMaxAcceleration = TARGET_ACCEL * MOTOR_ACCEL_MULT / r
+		motor.MotorMaxAcceleration = accel * BRAKE_MULT * MOTOR_ACCEL_MULT / r
 		motor.AngularVelocity = 0
 		motor.Parent = wheel
 		table.insert(motors, motor)
@@ -619,6 +627,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		Stabilizer = stab,
 		StabTorque = yawInertia * STAB_ANG_ACCEL,
 		MaxSpeed = maxSpeed,
+		DriveTorque = torque,
 		SteerCur = 0,
 		DownCur = 0,
 		TailLights = b.TailLights,
@@ -757,10 +766,9 @@ local function stepVehicle(st: VState, dt: number)
 		destroyVehicle(st.Owner)
 		return
 	end
-	local v = st.Def
 	local spec = st.Spec
 	local r = spec.WheelR
-	local torque = v.Torque or 3000
+	local torque = st.DriveTorque
 	local maxSpeed = st.MaxSpeed
 
 	local driver = occupantPlayer(st)
@@ -804,12 +812,18 @@ local function stepVehicle(st: VState, dt: number)
 	-- napęd 4x4
 	local braking = false
 	for _, m in st.Motors do
-		if throttle ~= 0 then
+		if (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2) then
+			-- gaz przeciwnie do ruchu = hamulec (mocny), a dopiero po zatrzymaniu wsteczny
+			braking = true
+			m.AngularVelocity = 0
+			m.MotorMaxTorque = torque * BRAKE_MULT
+		elseif throttle > 0 then
 			m.AngularVelocity = -throttle * maxSpeed / r
 			m.MotorMaxTorque = torque
-			if (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2) then
-				braking = true
-			end
+		elseif throttle < 0 then
+			local revSpeed = math.max(maxSpeed * REVERSE_MULT, REVERSE_MIN)
+			m.AngularVelocity = -throttle * revSpeed / r
+			m.MotorMaxTorque = torque
 		else
 			m.AngularVelocity = 0
 			m.MotorMaxTorque = torque * (driver and COAST_BRAKE or PARK_BRAKE)
