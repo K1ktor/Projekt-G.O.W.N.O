@@ -317,7 +317,7 @@ local function crosswalk(center: Vector3, dir: Vector3, width: number)
 	for i = 0, n - 1 do
 		local off = (i - (n - 1) / 2) * 4.5
 		local c = center + perp * off
-		strip(folders.Markings, c - u * 3.5, c + u * 3.5, 2.2, 0.1, ROAD_TOP + 0.06, WHITE, decorOpts({ Name = "Crosswalk" }))
+		strip(folders.Markings, c - u * 3.5, c + u * 3.5, 2.2, 0.1, ROAD_TOP + 0.09, WHITE, decorOpts({ Name = "Crosswalk" }))
 	end
 end
 
@@ -363,8 +363,8 @@ local function lamp(pos: Vector3, toward: Vector3, withLight: boolean?)
 	local head = P(folders.Props, Vector3.new(1.8, 0.6, 2.4), CFrame.lookAt(headPos, headPos + u), LAMP_HEAD, decorOpts({ Name = "LampHead", Material = Enum.Material.Neon }))
 	if withLight then
 		local l = Instance.new("PointLight")
-		l.Range = 22
-		l.Brightness = 1.2
+		l.Range = 18
+		l.Brightness = 0.7
 		l.Color = LAMP_HEAD
 		l.Parent = head
 	end
@@ -525,7 +525,7 @@ local function buildPlaza()
 			child:Destroy()
 		end
 	end
-	local spawn = newPart("SpawnLocation", f, Vector3.new(12, 1, 12), CFrame.new(SPAWN_POS), rgb(120, 230, 255), { Name = "PlazaSpawn", Material = Enum.Material.Neon }) :: any
+	local spawn = newPart("SpawnLocation", f, Vector3.new(12, 1, 12), CFrame.new(SPAWN_POS), rgb(120, 230, 255), { Name = "PlazaSpawn" }) :: any
 	spawn.Neutral = true
 	spawn.Duration = 3
 	spawn.AllowTeamChangeOnTouch = false
@@ -580,7 +580,7 @@ local function buildShop()
 		local gp = Vector3.new(S.X + rel.X, S.Y, S.Z + rel.Z)
 		Cyl(f, gp + Vector3.new(0, 1.5, 0), 3, 6, rgb(245, 245, 255), { Name = "Pedestal" })
 		Cyl(f, gp + Vector3.new(0, 3.1, 0), 0.2, 6.4, crate.Color, decorOpts({ Name = "PedestalRing", Material = Enum.Material.Neon }))
-		local box = P(f, Vector3.new(3.6, 3.6, 3.6), CFrame.new(gp + Vector3.new(0, 5.2, 0)) * CFrame.Angles(0, math.rad(45), 0), crate.Color, { Name = "DisplayCrate", Material = if crate.Order >= 5 then Enum.Material.Neon else Enum.Material.SmoothPlastic })
+		local box = P(f, Vector3.new(3.6, 3.6, 3.6), CFrame.new(gp + Vector3.new(0, 5.2, 0)) * CFrame.Angles(0, math.rad(45), 0), crate.Color, { Name = "DisplayCrate", Material = Enum.Material.SmoothPlastic, Reflectance = if crate.Order >= 5 then 0.15 else 0 })
 		box:SetAttribute("CrateId", crate.Id)
 		local g = Instance.new("BillboardGui")
 		g.Size = UDim2.fromScale(8, 2.6)
@@ -651,13 +651,13 @@ local function buildPlot(i: number)
 	local wallColor = accent:Lerp(WHITE, 0.2)
 	P(walls, Vector3.new(PLOT_SIZE, WALL_HEIGHT, 1), cf * CFrame.new(0, wy, -PLOT_HALF + 0.5), wallColor, wallOpts())
 	for _, sx in { -1, 1 } do
-		-- side walls from Z=-40 to Z=30
-		P(walls, Vector3.new(1, WALL_HEIGHT, 70), cf * CFrame.new(sx * (PLOT_HALF - 0.5), wy, -5), wallColor, wallOpts())
-		-- front walls from |X|=15 to 40 at Z=30
-		P(walls, Vector3.new(25, WALL_HEIGHT, 1), cf * CFrame.new(sx * 27.5, wy, 30), wallColor, wallOpts())
-		-- neon rails
-		P(walls, Vector3.new(1.2, 0.6, 70), cf * CFrame.new(sx * (PLOT_HALF - 0.5), 0.5 + WALL_HEIGHT + 0.3, -5), accent, decorOpts({ Name = "Rail", Material = Enum.Material.Neon }))
-		P(walls, Vector3.new(25, 0.6, 1.2), cf * CFrame.new(sx * 27.5, 0.5 + WALL_HEIGHT + 0.3, 30), accent, decorOpts({ Name = "Rail", Material = Enum.Material.Neon }))
+		-- side walls from Z=-39 to Z=30.5 (fit between back wall and the front walls' ends -> no coplanar faces)
+		P(walls, Vector3.new(1, WALL_HEIGHT, 69.5), cf * CFrame.new(sx * (PLOT_HALF - 0.5), wy, -4.25), wallColor, wallOpts())
+		-- front walls from |X|=15 to 39 at Z=30
+		P(walls, Vector3.new(24, WALL_HEIGHT, 1), cf * CFrame.new(sx * 27, wy, 30), wallColor, wallOpts())
+		-- neon rails (side rails slightly lower than back/front rails so overlapping corners never share a face)
+		P(walls, Vector3.new(1.2, 0.6, 70), cf * CFrame.new(sx * (PLOT_HALF - 0.5), 0.5 + WALL_HEIGHT + 0.25, -5), accent, decorOpts({ Name = "Rail", Material = Enum.Material.Neon }))
+		P(walls, Vector3.new(24, 0.6, 1.2), cf * CFrame.new(sx * 27, 0.5 + WALL_HEIGHT + 0.3, 30), accent, decorOpts({ Name = "Rail", Material = Enum.Material.Neon }))
 		-- arch pillars (X = +-13.5, 3 wide) so the gate opening is X in [-12, 12]
 		P(walls, Vector3.new(3, 22, 3), cf * CFrame.new(sx * 13.5, 0.5 + 11, 30), accent:Lerp(Color3.new(0, 0, 0), 0.2), { Name = "Pillar" })
 	end
@@ -692,7 +692,7 @@ local function buildPlot(i: number)
 	pad.Parent = owner
 
 	-- owner spawn pad (between collector and gate)
-	P(model, Vector3.new(6, 0.2, 4), cf * CFrame.new(0, 0.6, 26), WHITE, { Name = "Spawn", Transparency = 0.6, CanCollide = false, CanQuery = false, CanTouch = false })
+	P(model, Vector3.new(6, 0.2, 4), cf * CFrame.new(0, 0.8, 26), WHITE, { Name = "Spawn", Transparency = 0.6, CanCollide = false, CanQuery = false, CanTouch = false })
 
 	-- cash collector pad
 	P(model, Vector3.new(6, 1, 6), cf * CFrame.new(0, 0.5, 20), rgb(40, 220, 90), { Name = "Collector", Material = Enum.Material.Neon })
@@ -754,12 +754,13 @@ end
 
 local function setupLighting()
 	Lighting.ClockTime = 14.5
-	Lighting.Brightness = 2.4
-	Lighting.Ambient = rgb(110, 105, 130)
-	Lighting.OutdoorAmbient = rgb(150, 145, 170)
+	Lighting.Brightness = 2
+	Lighting.Ambient = rgb(95, 95, 110)
+	Lighting.OutdoorAmbient = rgb(128, 126, 142)
 	Lighting.GlobalShadows = true
-	Lighting.EnvironmentDiffuseScale = 0.5
-	Lighting.EnvironmentSpecularScale = 0.5
+	Lighting.EnvironmentDiffuseScale = 0.35
+	Lighting.EnvironmentSpecularScale = 0.25
+	Lighting.ExposureCompensation = -0.2
 	pcall(function()
 		Lighting.ShadowSoftness = 0.3
 	end)
@@ -769,22 +770,23 @@ local function setupLighting()
 	atm.Offset = 0.15
 	atm.Color = rgb(210, 200, 255)
 	atm.Decay = rgb(255, 170, 200)
-	atm.Glare = 0.3
-	atm.Haze = 1.2
+	atm.Glare = 0
+	atm.Haze = 0.8
 
 	local cc = findOrCreate("ColorCorrectionEffect", Lighting)
-	cc.Saturation = 0.25
-	cc.Contrast = 0.08
-	cc.Brightness = 0.02
+	cc.Saturation = 0.15
+	cc.Contrast = 0.04
+	cc.Brightness = 0
 	cc.TintColor = rgb(255, 250, 250)
 
 	local bloom = findOrCreate("BloomEffect", Lighting)
-	bloom.Intensity = 0.7
-	bloom.Size = 26
-	bloom.Threshold = 1.4
+	-- subtle bloom: only the brightest neon glows a little (no washed-out halos around lights)
+	bloom.Intensity = 0.25
+	bloom.Size = 14
+	bloom.Threshold = 2
 
 	local rays = findOrCreate("SunRaysEffect", Lighting)
-	rays.Intensity = 0.06
+	rays.Intensity = 0.02
 	rays.Spread = 0.8
 end
 

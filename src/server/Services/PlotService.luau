@@ -240,7 +240,7 @@ local function surfaceText(part: BasePart, face: Enum.NormalId, text: string, co
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 30
 	sg.LightInfluence = 0
-	sg.Brightness = 1.5
+	sg.Brightness = 1
 	sg.Parent = part
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(1, 1)
@@ -392,7 +392,7 @@ end
 local function laser(from: Vector3, to: Vector3)
 	local dist = (to - from).Magnitude
 	local beam = ghost(mk(workspace, "TurretLaser", Vector3.new(0.35, 0.35, dist), CFrame.lookAt((from + to) / 2, to), COL_BAD, NEON))
-	light(beam, COL_BAD, 10, 3)
+	light(beam, COL_BAD, 10, 1.5)
 	TweenService:Create(beam, TweenInfo.new(0.35), { Transparency = 1, Size = Vector3.new(0.05, 0.05, dist) }):Play()
 	Debris:AddItem(beam, 0.4)
 	local hit = ghost(mk(workspace, "LaserHit", Vector3.new(1, 1, 1), CFrame.new(to), COL_BAD, NEON, Enum.PartType.Ball))
@@ -450,14 +450,17 @@ local function buildStudio(def: any, origin: CFrame, model: Model): Built
 	local function at(x: number, y: number, z: number): CFrame
 		return origin * CFrame.new(x, y, z)
 	end
-	local wall = def.Color
+	-- walls slightly toned down from the (near-white) def colour so the interior is not blown out
+	local wall = def.Color:Lerp(Color3.fromRGB(120, 125, 140), 0.3)
 	local trim = (def.Id == "studio6") and COL_GOLD or (def.Offset.Y > 0 and COL_CYAN or COL_PINK)
 	mk(model, "Floor", Vector3.new(W, 0.4, D), at(0, 0.2, 0), Color3.fromRGB(60, 55, 75), Enum.Material.WoodPlanks)
 	mk(model, "BackWall", Vector3.new(W, H, 0.6), at(0, H / 2, -D / 2 + 0.3), wall)
-	mk(model, "LeftWall", Vector3.new(0.6, H, D), at(-W / 2 + 0.3, H / 2, 0), wall)
-	mk(model, "RightWall", Vector3.new(0.6, H, D), at(W / 2 - 0.3, H / 2, 0), wall)
-	mk(model, "Roof", Vector3.new(W + 0.6, 0.6, D + 0.6), at(0, H - 0.3, 0), wall:Lerp(Color3.new(0, 0, 0), 0.25))
-	local header = mk(model, "Header", Vector3.new(W, 1.6, 0.6), at(0, H - 1.4, D / 2 - 0.3), wall:Lerp(Color3.new(0, 0, 0), 0.6))
+	-- side walls start behind the back wall's inner face (no overlapping coplanar faces)
+	mk(model, "LeftWall", Vector3.new(0.6, H, D - 0.6), at(-W / 2 + 0.3, H / 2, 0.3), wall)
+	mk(model, "RightWall", Vector3.new(0.6, H, D - 0.6), at(W / 2 - 0.3, H / 2, 0.3), wall)
+	-- roof top sits 0.08 above the wall tops (was exactly coplanar -> flicker)
+	mk(model, "Roof", Vector3.new(W + 0.6, 0.6, D + 0.6), at(0, H - 0.22, 0), wall:Lerp(Color3.new(0, 0, 0), 0.25))
+	local header = mk(model, "Header", Vector3.new(W - 1.2, 1.6, 0.6), at(0, H - 1.4, D / 2 - 0.3), wall:Lerp(Color3.new(0, 0, 0), 0.6))
 	surfaceText(header, FRONT_FACE, "● ON AIR  " .. string.upper(def.Name), Color3.fromRGB(255, 70, 70))
 	-- neon frame around the open front
 	mk(model, "TrimL", Vector3.new(0.35, H, 0.35), at(-W / 2 + 0.2, H / 2, D / 2 + 0.1), trim, NEON)
@@ -471,17 +474,17 @@ local function buildStudio(def: any, origin: CFrame, model: Model): Built
 	-- desk + monitor + mic
 	mk(model, "Desk", Vector3.new(W * 0.45, 0.3, 1.4), at(0, 2.6, -D / 2 + 1.6), Color3.fromRGB(30, 30, 35))
 	mk(model, "DeskLeg", Vector3.new(W * 0.45, 2.3, 0.3), at(0, 1.35, -D / 2 + 1.1), Color3.fromRGB(30, 30, 35))
-	local screen = mk(model, "Monitor", Vector3.new(2.6, 1.6, 0.2), at(-1.2, 3.6, -D / 2 + 1.2), Color3.fromRGB(60, 160, 255), NEON)
+	local screen = mk(model, "Monitor", Vector3.new(2.6, 1.6, 0.2), at(-1.2, 3.6, -D / 2 + 1.2), Color3.fromRGB(70, 150, 230), SMOOTH)
 	surfaceText(screen, FRONT_FACE, "LIVE", Color3.new(1, 1, 1))
-	mk(model, "Monitor2", Vector3.new(2.6, 1.6, 0.2), at(1.6, 3.6, -D / 2 + 1.2), Color3.fromRGB(255, 80, 160), NEON)
+	mk(model, "Monitor2", Vector3.new(2.6, 1.6, 0.2), at(1.6, 3.6, -D / 2 + 1.2), Color3.fromRGB(220, 90, 160), SMOOTH)
 	-- two mini ring lights
 	for _, sx in { -1, 1 } do
 		local base = at(sx * (W / 2 - 1.5), 0.4, -D / 2 + 2)
 		cylinderUp(model, "RLPole", 0.25, 4.2, base, Color3.fromRGB(30, 30, 30))
 		ring(model, base * CFrame.new(0, 5, 0) * CFrame.Angles(0, sx * -0.5, 0), 0.9, 0.2, Color3.fromRGB(255, 250, 220), 10)
 	end
-	local lamp = ghost(mk(model, "Lamp", Vector3.new(2, 0.2, 2), at(0, H - 0.65, 0), Color3.fromRGB(255, 250, 230), NEON))
-	light(lamp, Color3.fromRGB(255, 240, 220), 16, 1.5)
+	local lamp = ghost(mk(model, "Lamp", Vector3.new(2, 0.2, 2), at(0, H - 0.65, 0), Color3.fromRGB(235, 230, 215), SMOOTH))
+	light(lamp, Color3.fromRGB(255, 240, 220), 12, 0.55)
 
 	local pads = {}
 	local n = def.Slots or 0
@@ -508,12 +511,12 @@ local function buildRingLight(def: any, origin: CFrame, model: Model): Built
 	core.Transparency = 0.4
 	local spot = Instance.new("SpotLight")
 	spot.Face = FRONT_FACE
-	spot.Range = 40
-	spot.Angle = 70
-	spot.Brightness = 4
+	spot.Range = 22
+	spot.Angle = 60
+	spot.Brightness = 0.9
 	spot.Color = col
 	spot.Parent = core
-	light(core, col, 18, 1.5)
+	light(core, col, 12, 0.6)
 	local tag = billboard(core, model, Vector2.new(6, 1.5), R + 2.5, 70)
 	label(tag, string.format("+%d%% INCOME", math.floor((def.IncomeBonus or 0) * 100 + 0.5)), COL_OK, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
 	return { Model = model, Pads = {} }
@@ -528,9 +531,10 @@ local function buildGate(def: any, origin: CFrame, model: Model): Built
 		mk(model, "Pillar", Vector3.new(2, H, D), origin * CFrame.new(sx * (W / 2 - 1), H / 2, 0), col, Enum.Material.Metal)
 		mk(model, "PillarNeon", Vector3.new(0.4, H - 1, 0.4), origin * CFrame.new(sx * (W / 2 - 1), H / 2, D / 2 + 0.1), accent, NEON)
 		local cap = mk(model, "Cap", Vector3.new(1.4, 1.4, 1.4), origin * CFrame.new(sx * (W / 2 - 1), H + 0.7, 0), accent, NEON, Enum.PartType.Ball)
-		light(cap, accent, 12, 1.5)
+		light(cap, accent, 10, 0.7)
 	end
-	local beam = mk(model, "Beam", Vector3.new(W, 1.8, D), origin * CFrame.new(0, H - 0.9, 0), col, Enum.Material.Metal)
+	-- beam spans only between the pillars (sharing their outer/top faces caused z-fighting)
+	local beam = mk(model, "Beam", Vector3.new(W - 4, 1.8, D - 0.2), origin * CFrame.new(0, H - 1, 0), col, Enum.Material.Metal)
 	surfaceText(beam, FRONT_FACE, "🔒 " .. string.upper(def.Name), accent)
 	if def.Id == "gate3" then
 		for i = 1, 5 do
@@ -550,9 +554,11 @@ local function shell(model: Model, origin: CFrame, W: number, H: number, D: numb
 	end
 	mk(model, "Floor", Vector3.new(W, 0.4, D), at(0, 0.2, 0), Color3.fromRGB(50, 50, 55), Enum.Material.Concrete)
 	mk(model, "BackWall", Vector3.new(W, H, 0.6), at(0, H / 2, -D / 2 + 0.3), color, material)
-	mk(model, "LeftWall", Vector3.new(0.6, H, D), at(-W / 2 + 0.3, H / 2, 0), color, material)
-	mk(model, "RightWall", Vector3.new(0.6, H, D), at(W / 2 - 0.3, H / 2, 0), color, material)
-	mk(model, "Roof", Vector3.new(W + 0.8, 0.6, D + 0.8), at(0, H - 0.3, 0), color:Lerp(Color3.new(0, 0, 0), 0.35), material)
+	-- side walls fit between the back wall and the front pieces (no overlapping coplanar faces)
+	mk(model, "LeftWall", Vector3.new(0.6, H, D - 1.2), at(-W / 2 + 0.3, H / 2, 0), color, material)
+	mk(model, "RightWall", Vector3.new(0.6, H, D - 1.2), at(W / 2 - 0.3, H / 2, 0), color, material)
+	-- roof top 0.08 above the wall tops (was coplanar)
+	mk(model, "Roof", Vector3.new(W + 0.8, 0.6, D + 0.8), at(0, H - 0.22, 0), color:Lerp(Color3.new(0, 0, 0), 0.35), material)
 	local side = (W - doorW) / 2
 	if side > 0.05 then
 		mk(model, "FrontL", Vector3.new(side, H, 0.6), at(-W / 2 + side / 2, H / 2, D / 2 - 0.3), color, material)
@@ -577,10 +583,10 @@ local function buildGarage(def: any, origin: CFrame, model: Model): Built
 	-- hazard stripes on the floor at the door
 	for i = -4, 4 do
 		local c = (i % 2 == 0) and COL_GOLD or Color3.fromRGB(20, 20, 20)
-		ghost(mk(model, "Stripe", Vector3.new((W - 3) / 9, 0.05, 1), origin * CFrame.new(i * (W - 3) / 9, 0.43, D / 2 - 1), c))
+		ghost(mk(model, "Stripe", Vector3.new((W - 3) / 9, 0.06, 1), origin * CFrame.new(i * (W - 3) / 9, 0.45, D / 2 - 1), c))
 	end
 	local lamp = ghost(mk(model, "Lamp", Vector3.new(W - 4, 0.2, 0.5), origin * CFrame.new(0, H - 0.7, 0), Color3.new(1, 1, 1), NEON))
-	light(lamp, Color3.new(1, 1, 1), 16, 1.2)
+	light(lamp, Color3.new(1, 1, 1), 12, 0.6)
 	mk(model, "Toolbox", Vector3.new(2, 2.5, 1.2), origin * CFrame.new(-W / 2 + 1.6, 1.65, -D / 2 + 1.2), Color3.fromRGB(200, 30, 30))
 	mk(model, "Tire", Vector3.new(1, 2.4, 2.4), origin * CFrame.new(W / 2 - 1.6, 1.6, -D / 2 + 1.8), Color3.fromRGB(25, 25, 25), SMOOTH, Enum.PartType.Cylinder)
 	return { Model = model, Pads = {} }
@@ -599,7 +605,7 @@ local function buildArmory(def: any, origin: CFrame, model: Model): Built
 		mk(model, "Crate", Vector3.new(1.8, 1.8, 1.8), origin * CFrame.new(sx * (W / 2 - 1.6), 1.3, D / 2 - 2.5), Color3.fromRGB(90, 110, 60), Enum.Material.Wood)
 	end
 	local lamp = ghost(mk(model, "Lamp", Vector3.new(1.4, 0.2, 1.4), origin * CFrame.new(0, H - 0.7, 0), Color3.fromRGB(255, 120, 80), NEON))
-	light(lamp, Color3.fromRGB(255, 140, 100), 14, 1.2)
+	light(lamp, Color3.fromRGB(255, 140, 100), 10, 0.6)
 	return { Model = model, Pads = {} }
 end
 
@@ -639,7 +645,7 @@ local function buildCloud(def: any, origin: CFrame, model: Model): Built
 		ghost(mk(model, "Cloud", Vector3.new(b[4], b[4], b[4]), origin * CFrame.new(b[1], cy + b[2], b[3]), Color3.fromRGB(245, 248, 255), SMOOTH, Enum.PartType.Ball))
 	end
 	local core = ghost(mk(model, "Core", Vector3.new(1, 1, 1), origin * CFrame.new(0, cy, 0), COL_CYAN, NEON, Enum.PartType.Ball))
-	light(core, COL_CYAN, 16, 2)
+	light(core, COL_CYAN, 12, 0.8)
 	local tag = billboard(core, model, Vector2.new(6, 1.5), 3.5, 70)
 	label(tag, "☁️ CLOUD BACKUP", COL_CYAN, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
 	return { Model = model, Pads = {} }
@@ -660,7 +666,7 @@ local function buildBillboard(def: any, origin: CFrame, model: Model): Built
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 25
 	sg.LightInfluence = 0
-	sg.Brightness = 2
+	sg.Brightness = 1.1
 	sg.Parent = board
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
@@ -677,9 +683,9 @@ local function buildBillboard(def: any, origin: CFrame, model: Model): Built
 		local spot = ghost(mk(model, "Spot", Vector3.new(1, 1, 1), origin * CFrame.new(sx * W / 3, bottom - 0.5, 3), Color3.new(1, 1, 1), NEON, Enum.PartType.Ball))
 		local sl = Instance.new("SpotLight")
 		sl.Face = Enum.NormalId.Top
-		sl.Range = 20
-		sl.Angle = 60
-		sl.Brightness = 3
+		sl.Range = 16
+		sl.Angle = 55
+		sl.Brightness = 1
 		sl.Parent = spot
 	end
 	ghost(mk(model, "TopNeon", Vector3.new(W + 1, 0.4, 0.4), origin * CFrame.new(0, top + 0.7, 0.1), COL_PINK, NEON))
@@ -689,12 +695,12 @@ end
 local function buildTurret(def: any, origin: CFrame, model: Model): Built
 	local H = def.Size.Y
 	cylinderUp(model, "Base", def.Size.X + 1, 1, origin, Color3.fromRGB(40, 40, 45), Enum.Material.DiamondPlate)
-	cylinderUp(model, "Glow", def.Size.X + 1.3, 0.3, origin * CFrame.new(0, 0.7, 0), COL_BAD, NEON)
+	cylinderUp(model, "Glow", def.Size.X + 1.3, 0.3, origin * CFrame.new(0, 0.55, 0), COL_BAD, NEON)
 	cylinderUp(model, "Column", 1.6, H - 2.5, origin * CFrame.new(0, 1, 0), def.Color, Enum.Material.Metal)
 	local head = mk(model, "Head", Vector3.new(3, 3, 3), origin * CFrame.new(0, H - 1, 0), Color3.fromRGB(50, 50, 55), Enum.Material.Metal, Enum.PartType.Ball)
 	mk(model, "Barrel", Vector3.new(0.6, 0.6, 3), origin * CFrame.new(0, H - 1, 2), Color3.fromRGB(30, 30, 30), Enum.Material.Metal)
 	local eye = ghost(mk(model, "Eye", Vector3.new(0.7, 0.7, 0.7), origin * CFrame.new(0, H - 0.6, 1.4), COL_BAD, NEON, Enum.PartType.Ball))
-	light(eye, COL_BAD, 10, 2)
+	light(eye, COL_BAD, 8, 0.8)
 	local tag = billboard(head, model, Vector2.new(6, 1.2), 2.8, 60)
 	label(tag, "🛡️ ANTI-THIEF TURRET", COL_BAD, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
 	return { Model = model, Pads = {}, TurretHead = head }
@@ -788,19 +794,26 @@ local function setupPlot(plot: Model): PlotInfo?
 		end
 	end
 
-	-- glowing paths: main path from the entrance to the base slots, cross path in front of the studios
+	-- glowing paths: main path from the entrance to the base slots, cross path in front of the studios.
+	-- Every overlapping flat layer has its own top height (local Y above the Base top), >= 0.04 apart,
+	-- so no two visible faces are coplanar (that was the flickering):
+	--   tiles 0.10 | CrossPath 0.18 | Path 0.22 | CrossGlow 0.26 | PathArrow 0.27 | PathGlow 0.30
+	--   BaseStageGlow 0.34 | BaseStage 0.40 | Map spawn pad 0.40 (x +-3, outside PathGlow) | button rims 0.40
 	local pathLen = hz + 6
 	local pz = (hz + (-6)) / 2
-	mk(decor, "Path", Vector3.new(8, 0.12, pathLen), L(0, 0.11, pz), Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
+	local function flat(name: string, size: Vector3, x: number, top: number, z: number, color: Color3, material: Enum.Material): BasePart
+		return mk(decor, name, size, L(x, top - size.Y / 2, z), color, material)
+	end
+	flat("Path", Vector3.new(8, 0.14, pathLen), 0, 0.22, pz, Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
 	for _, sx in { -1, 1 } do
-		ghost(mk(decor, "PathGlow", Vector3.new(0.35, 0.14, pathLen), L(sx * 4.1, 0.12, pz), COL_CYAN, NEON))
+		ghost(flat("PathGlow", Vector3.new(0.35, 0.18, pathLen), sx * 4.1, 0.30, pz, COL_CYAN, NEON))
 	end
 	for i = 0, math.floor(pathLen / 6) - 1 do
-		ghost(mk(decor, "PathArrow", Vector3.new(2.4, 0.13, 0.5), L(0, 0.13, hz - 3 - i * 6), COL_PINK, NEON))
+		ghost(flat("PathArrow", Vector3.new(2.4, 0.14, 0.5), 0, 0.27, hz - 3 - i * 6, COL_PINK, NEON))
 	end
-	mk(decor, "CrossPath", Vector3.new(60, 0.12, 3.6), L(0, 0.11, -4), Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
+	flat("CrossPath", Vector3.new(60, 0.12, 3.6), 0, 0.18, -4, Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
 	for _, sz in { -1, 1 } do
-		ghost(mk(decor, "CrossGlow", Vector3.new(60, 0.14, 0.3), L(0, 0.12, -4 + sz * 1.9), COL_PINK, NEON))
+		ghost(flat("CrossGlow", Vector3.new(60, 0.16, 0.3), 0, 0.26, -4 + sz * 1.9, COL_PINK, NEON))
 	end
 
 	-- perimeter fence with an opening at the entrance line
@@ -823,11 +836,36 @@ local function setupPlot(plot: Model): PlotInfo?
 
 	-- entrance arch with owner name
 	local archH = 22
-	for _, sx in { -1, 1 } do
-		mk(decor, "ArchPost", Vector3.new(2, archH, 2), L(sx * (GATE_OPENING / 2 + 1), archH / 2, ez), Color3.fromRGB(25, 25, 32), Enum.Material.Metal)
-		ghost(mk(decor, "ArchGlow", Vector3.new(0.4, archH - 1, 0.4), L(sx * (GATE_OPENING / 2 + 1), archH / 2, ez + 1.05), COL_CYAN, NEON))
+	-- MapService already builds 3x3 arch pillars at X = +-13.5; an own post at the same spot shared
+	-- faces with them (inner side + top) and flickered, so reuse the map pillars when they exist.
+	local mapWalls = plot:FindFirstChild("Walls")
+	local mapPillar = mapWalls and mapWalls:FindFirstChild("Pillar")
+	local postX = GATE_OPENING / 2 + 1
+	local postD = 2
+	if mapPillar and mapPillar:IsA("BasePart") then
+		postX = math.abs(frame:PointToObjectSpace(mapPillar.Position).X)
+		postD = mapPillar.Size.Z
 	end
-	local header = mk(decor, "ArchSign", Vector3.new(GATE_OPENING + 4, 3.5, 1.2), L(0, archH - 1.75, ez), Color3.fromRGB(20, 15, 30), Enum.Material.Metal)
+	for _, sx in { -1, 1 } do
+		if not (mapPillar and mapPillar:IsA("BasePart")) then
+			mk(decor, "ArchPost", Vector3.new(2, archH, 2), L(sx * postX, archH / 2, ez), Color3.fromRGB(25, 25, 32), Enum.Material.Metal)
+		end
+		ghost(mk(decor, "ArchGlow", Vector3.new(0.4, archH - 1, 0.4), L(sx * postX, archH / 2, ez + postD / 2 + 0.05), COL_CYAN, NEON))
+	end
+	-- top at archH - 0.1 so it does not share the top face with the arch pillars
+	local header = mk(decor, "ArchSign", Vector3.new(GATE_OPENING + 4, 3.5, 1.2), L(0, archH - 1.85, ez), Color3.fromRGB(20, 15, 30), Enum.Material.Metal)
+	-- the map's own owner sign sits inside this arch sign (faces 0.1 apart -> flicker); hide it,
+	-- the ArchSign header shows the owner name instead.
+	local mapSign = plot:FindFirstChild("Sign")
+	if mapSign and mapSign:IsA("BasePart") then
+		mapSign.Transparency = 1
+		mapSign.CastShadow = false
+		for _, g in mapSign:GetChildren() do
+			if g:IsA("SurfaceGui") then
+				g.Enabled = false
+			end
+		end
+	end
 	local headerLabel = surfaceText(header, FRONT_FACE, "FREE PLOT", Color3.new(1, 1, 1))
 	ghost(mk(decor, "ArchNeon", Vector3.new(GATE_OPENING + 4.4, 0.35, 0.35), L(0, archH + 0.2, ez + 0.4), COL_PINK, NEON))
 
@@ -863,12 +901,12 @@ local function setupPlot(plot: Model): PlotInfo?
 	-- base slots: row on the bare floor at the end of the main path
 	local basePads = {}
 	local nb = Config.Game.BaseSlots
-	local baseStage = mk(decor, "BaseStage", Vector3.new(nb * 6 + 2, 0.3, 6), L(0, 0.15, 1), Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
+	local baseStage = flat("BaseStage", Vector3.new(nb * 6 + 2, 0.4, 6), 0, 0.4, 1, Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
 	baseStage.CanQuery = false
-	ghost(mk(decor, "BaseStageGlow", Vector3.new(nb * 6 + 2.4, 0.15, 6.4), L(0, 0.1, 1), COL_PINK, NEON))
+	ghost(flat("BaseStageGlow", Vector3.new(nb * 6 + 2.4, 0.3, 6.4), 0, 0.34, 1, COL_PINK, NEON))
 	for i = 1, nb do
 		local x = (i - (nb + 1) / 2) * 6
-		local cf = L(x, 0.3, 1)
+		local cf = L(x, 0.4, 1)
 		local pad = mk(decor, "BaseSlot", Vector3.new(3.4, 0.25, 3.4), cf * CFrame.new(0, 0.125, 0), Color3.fromRGB(45, 45, 60))
 		ghost(mk(pad, "Glow", Vector3.new(3.8, 0.1, 3.8), cf * CFrame.new(0, 0.05, 0), COL_CYAN, NEON))
 		padTarget[pad] = cf * CFrame.new(0, 0.25, 0)
@@ -880,7 +918,8 @@ local function setupPlot(plot: Model): PlotInfo?
 	local vx, vz = -hx + 16, -hz + 6.5
 	local stageW = EXTRA_SLOTS * 4 + 2
 	mk(decor, "VipStage", Vector3.new(stageW, 1.2, 8), L(vx, 0.6, vz), Color3.fromRGB(40, 30, 10), Enum.Material.Marble)
-	ghost(mk(decor, "VipTrim", Vector3.new(stageW + 0.3, 0.25, 8.3), L(vx, 1.15, vz), COL_GOLD, NEON))
+	-- trim band just below the stage top (it used to cover the whole stage top with neon)
+	ghost(mk(decor, "VipTrim", Vector3.new(stageW + 0.3, 0.25, 8.3), L(vx, 1.0, vz), COL_GOLD, NEON))
 	local vipBack = mk(decor, "VipBack", Vector3.new(stageW, 7, 0.6), L(vx, 4.7, vz - 4.3), Color3.fromRGB(25, 20, 10), Enum.Material.Metal)
 	local vipLabel = surfaceText(vipBack, FRONT_FACE, "👑 VIP STAGE\n🔒 +5 Slots Pass", COL_GOLD)
 	for i = 1, EXTRA_SLOTS do
@@ -892,7 +931,7 @@ local function setupPlot(plot: Model): PlotInfo?
 	end
 	for _, sx in { -1, 1 } do
 		local post = mk(decor, "VipPillar", Vector3.new(1, 8, 1), L(vx + sx * (stageW / 2 - 0.5), 4.5, vz - 3.5), COL_GOLD, NEON)
-		light(post, COL_GOLD, 14, 1)
+		light(post, COL_GOLD, 10, 0.5)
 	end
 
 	-- corner lamp posts
@@ -901,7 +940,7 @@ local function setupPlot(plot: Model): PlotInfo?
 		local z = (c[2] > 0) and (ez - 3) or (-hz + 3)
 		cylinderUp(decor, "LampPost", 0.6, 11, L(x, 0, z), Color3.fromRGB(30, 30, 35), Enum.Material.Metal)
 		local bulb = ghost(mk(decor, "LampBulb", Vector3.new(1.6, 1.6, 1.6), L(x, 11.5, z), Color3.fromRGB(255, 240, 200), NEON, Enum.PartType.Ball))
-		light(bulb, Color3.fromRGB(255, 230, 190), 26, 1.4)
+		light(bulb, Color3.fromRGB(255, 230, 190), 20, 0.7)
 	end
 
 	-- collector decor
@@ -909,7 +948,8 @@ local function setupPlot(plot: Model): PlotInfo?
 	local collector = plot:FindFirstChild("Collector")
 	if collector and collector:IsA("BasePart") then
 		local ccf = collector.CFrame * CFrame.new(0, collector.Size.Y / 2, 0)
-		ghost(mk(decor, "CollectorRing", Vector3.new(collector.Size.X + 1.2, 0.12, collector.Size.Z + 1.2), ccf * CFrame.new(0, -0.02, 0), COL_OK, NEON))
+		-- rim just below the collector top (it used to cover the collector top 0.04 above it -> flicker)
+		ghost(mk(decor, "CollectorRing", Vector3.new(collector.Size.X + 1.2, 0.3, collector.Size.Z + 1.2), ccf * CFrame.new(0, -0.23, 0), COL_OK, NEON))
 		local cbb = billboard(collector, collector, Vector2.new(8, 3), 4, 80)
 		cbb.Name = "CollectorGui"
 		label(cbb, "💰 COLLECT", COL_OK, UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.4))
@@ -1182,13 +1222,14 @@ local function createButton(state: PlayerState, def: any): BasePart
 	local info = state.Info
 	local pos = buttonLocal(info, def)
 	local cf = info.Frame * CFrame.new(pos)
-	local btn = mk(info.Owned, "BuyButton_" .. def.Id, Vector3.new(5, 0.5, 5), cf * CFrame.new(0, 0.3, 0), COL_BAD, NEON)
+	local btn = mk(info.Owned, "BuyButton_" .. def.Id, Vector3.new(5, 0.5, 5), cf * CFrame.new(0, 0.35, 0), COL_BAD, NEON)
 	btn.CanCollide = false
 	btn:SetAttribute("BuildingId", def.Id)
 	btn:SetAttribute("Price", def.Price)
-	local rim = ghost(mk(btn, "Rim", Vector3.new(5.8, 0.3, 5.8), cf * CFrame.new(0, 0.15, 0), Color3.fromRGB(25, 25, 30), Enum.Material.Metal))
+	-- rim top at 0.40: above every floor/path/glow layer (max 0.30), below the button top (0.60)
+	local rim = ghost(mk(btn, "Rim", Vector3.new(5.8, 0.4, 5.8), cf * CFrame.new(0, 0.2, 0), Color3.fromRGB(25, 25, 30), Enum.Material.Metal))
 	rim.Name = "Rim"
-	light(btn, Color3.new(1, 1, 1), 8, 1)
+	light(btn, Color3.new(1, 1, 1), 7, 0.4)
 	local bb = billboard(btn, btn, Vector2.new(8, 3.2), 3.6, 70)
 	bb.Name = "ButtonGui"
 	local panel = Instance.new("Frame")
@@ -1300,8 +1341,8 @@ local function setLockVisual(info: PlotInfo, locked: boolean)
 			local l = Instance.new("PointLight")
 			l.Name = "LockLight"
 			l.Color = Color3.fromRGB(255, 40, 80)
-			l.Range = 18
-			l.Brightness = 2
+			l.Range = 14
+			l.Brightness = 0.9
 			l.Parent = b
 		end
 	else

@@ -34,6 +34,20 @@ local FLIP_TIME = 2
 local TARGET_ACCEL = 40 -- studs/s^2 przy pełnym momencie -> z tego liczona masa podwozia
 local COAST_BRAKE = 0.08 -- ułamek momentu gdy gaz puszczony (hamowanie silnikiem)
 local PARK_BRAKE = 0.6 -- gdy nikt nie siedzi
+local MAX_SPEED_CAP = 120 -- twardy limit prędkości (rocket 140 był niestabilny)
+local MOTOR_ACCEL_MULT = 2.5 -- limit przyspieszenia kątowego silnika = TARGET_ACCEL * mult / r
+-- Sterowanie
+local STEER_DEADZONE = 0.12 -- analog (pad/mobile) – szum przy środku = 0
+local STEER_RATE_IN = 4 -- jak szybko koła skręcają (pełny skręt / s)
+local STEER_RATE_OUT = 7 -- jak szybko wracają do zera
+local STEER_MAX_ANGLE = 34
+local STEER_MIN_ANGLE = 4 -- minimalny kąt przy maks. prędkości
+local MAX_LAT_ACCEL = 120 -- studs/s^2: z tego liczony maks. kąt skrętu przy danej prędkości
+-- Stabilizator (AngularVelocity na podwoziu, lokalnie): trzyma yaw na wartości wynikającej
+-- ze skrętu (0 gdy jedziesz prosto) i tłumi roll/pitch. Limitowany momentem.
+local STAB_ANG_ACCEL = 14 -- rad/s^2 jakie stabilizator może nadać podwoziu
+local STAB_MAX_YAW = 2.5 -- rad/s
+local DOWNFORCE_SMOOTH = 8 -- 1/s
 
 local GREEN = Color3.fromRGB(90, 230, 120)
 local RED = Color3.fromRGB(255, 90, 90)
@@ -74,6 +88,11 @@ type VState = {
 	Motors: { HingeConstraint },
 	Steers: { HingeConstraint },
 	Downforce: VectorForce,
+	Stabilizer: AngularVelocity,
+	StabTorque: number,
+	MaxSpeed: number,
+	SteerCur: number,
+	DownCur: number,
 	TailLights: { BasePart },
 	Mass: number,
 	EmptySince: number?,
@@ -377,7 +396,10 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	local r = spec.WheelR
 	-- masa podwozia dobrana tak, żeby przyspieszenie przy pełnym momencie ~TARGET_ACCEL
 	local chassisMass = math.clamp(torque * 4 / r / TARGET_ACCEL, 120, 900)
-	local wheelMass = chassisMass * 0.06
+	-- lekkie koła: mniejszy efekt żyroskopowy (ciężkie koła kręcące się ~100 rad/s
+	-- zamieniały każde przechylenie na wybicie w bok)
+	local wheelMass = chassisMass * 0.04
+	local maxSpeed = math.min(v.MaxSpeed or 50, MAX_SPEED_CAP)
 
 	local chassis = Instance.new("Part")
 	chassis.Name = "Chassis"
@@ -408,7 +430,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	seat.Anchored = false
 	seat.Massless = true
 	seat.CanCollide = false
-	seat.MaxSpeed = v.MaxSpeed or 50 -- tylko dla HUD; jazdę liczy serwer
+	seat.MaxSpeed = maxSpeed -- tylko dla HUD; jazdę liczy serwer
 	seat.Torque = 0
 	seat.TurnSpeed = 0
 	seat.HeadsUpDisplay = true
@@ -491,14 +513,16 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			-- zwrotnica: mała niewidoczna część w środku koła, obracana serwem wokół osi pionowej
 			local knuckle = Instance.new("Part")
 			knuckle.Name = "Knuckle" .. name
-			knuckle.Size = Vector3.new(0.4, 0.4, 0.4)
+			knuckle.Size = Vector3.new(0.8, 0.8, 0.8)
 			knuckle.CFrame = wcf
 			knuckle.Transparency = 1
 			knuckle.Anchored = false
 			knuckle.CanCollide = false
 			knuckle.CanQuery = false
 			knuckle.CanTouch = false
-			knuckle.CustomPhysicalProperties = physProps((wheelMass * 0.3) / 0.064, 0.3, 0)
+			knuckle.CanTouch = false
+			knuckle.Massless = false
+			knuckle.CustomPhysicalProperties = physProps((wheelMass * 0.5) / 0.512, 0.3, 0)
 			knuckle.Parent = model
 
 			local up = Vector3.new(0, 1, 0)
@@ -517,8 +541,8 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			steer.Attachment0 = cAtt
 			steer.Attachment1 = kAtt
 			steer.ActuatorType = Enum.ActuatorType.Servo
-			steer.AngularSpeed = 5
-			steer.ServoMaxTorque = chassisMass * 2000
+			steer.AngularSpeed = 6
+			steer.ServoMaxTorque = chassisMass * 800
 			steer.TargetAngle = 0
 			steer.LimitsEnabled = true
 			steer.LowerAngle = -40
@@ -541,7 +565,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		motor.Attachment1 = wheelAtt
 		motor.ActuatorType = Enum.ActuatorType.Motor
 		motor.MotorMaxTorque = torque * PARK_BRAKE
-		motor.MotorMaxAcceleration = math.huge
+		motor.MotorMaxAcceleration = TARGET_ACCEL * MOTOR_ACCEL_MULT / r
 		motor.AngularVelocity = 0
 		motor.Parent = wheel
 		table.insert(motors, motor)
@@ -569,6 +593,19 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	df.Force = Vector3.zero
 	df.Parent = chassis
 
+	-- stabilizator yaw (+ tłumienie roll/pitch). Działa lokalnie u właściciela fizyki,
+	-- serwer tylko ustawia docelowy yaw rate wynikający ze skrętu kół.
+	local totalMass = chassisMass + wheelMass * 4
+	local yawInertia = totalMass * (spec.CL * spec.CL + (spec.CW + spec.WheelW * 2) ^ 2) / 12
+	local stab = Instance.new("AngularVelocity")
+	stab.Name = "Stabilizer"
+	stab.Attachment0 = cAttCenter
+	stab.RelativeTo = Enum.ActuatorRelativeTo.Attachment0
+	stab.ReactionTorqueEnabled = false
+	stab.AngularVelocity = Vector3.zero
+	stab.MaxTorque = 0
+	stab.Parent = chassis
+
 	local state: VState = {
 		Model = model,
 		Owner = owner,
@@ -579,8 +616,13 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		Motors = motors,
 		Steers = steers,
 		Downforce = df,
+		Stabilizer = stab,
+		StabTorque = yawInertia * STAB_ANG_ACCEL,
+		MaxSpeed = maxSpeed,
+		SteerCur = 0,
+		DownCur = 0,
 		TailLights = b.TailLights,
-		Mass = chassisMass + wheelMass * 4,
+		Mass = totalMass,
 		EmptySince = os.clock(),
 		FlipSince = nil,
 		LastRamCheck = 0,
@@ -719,7 +761,7 @@ local function stepVehicle(st: VState, dt: number)
 	local spec = st.Spec
 	local r = spec.WheelR
 	local torque = v.Torque or 3000
-	local maxSpeed = v.MaxSpeed or 50
+	local maxSpeed = st.MaxSpeed
 
 	local driver = occupantPlayer(st)
 	local now = os.clock()
@@ -741,6 +783,13 @@ local function stepVehicle(st: VState, dt: number)
 		setOwnership(st, driver)
 		throttle = st.Seat.ThrottleFloat
 		steer = st.Seat.SteerFloat
+		-- deadzone dla analoga (szum gałki = losowe skręty)
+		if math.abs(steer) < STEER_DEADZONE then
+			steer = 0
+		else
+			steer = math.sign(steer) * (math.abs(steer) - STEER_DEADZONE) / (1 - STEER_DEADZONE)
+		end
+		steer = math.clamp(steer, -1, 1)
 	else
 		if not st.EmptySince then
 			st.EmptySince = now
@@ -767,11 +816,28 @@ local function stepVehicle(st: VState, dt: number)
 		end
 	end
 
-	-- skręt (mniejszy kąt przy dużej prędkości)
-	local frac = math.clamp(math.abs(speed) / maxSpeed, 0, 1)
-	local maxAngle = 34 - 20 * frac
+	-- wygładzony skręt (bez szarpnięć od tapnięcia A/D)
+	local cur = st.SteerCur
+	local rate = (steer == 0 or (cur ~= 0 and math.sign(steer) ~= math.sign(cur))) and STEER_RATE_OUT or STEER_RATE_IN
+	local diff = steer - cur
+	local stepMax = rate * dt
+	if math.abs(diff) <= stepMax then
+		cur = steer
+	else
+		cur += math.sign(diff) * stepMax
+	end
+	st.SteerCur = cur
+
+	-- kąt skrętu ograniczony przyspieszeniem bocznym: tan(kąt) = L * a / v^2
+	-- (wcześniej 14° przy 140 studs/s = ~5 rad/s obrotu od jednego tapnięcia)
+	local vAbs = math.max(math.abs(speed), 1)
+	local latAngle = math.deg(math.atan(spec.Base * MAX_LAT_ACCEL / (vAbs * vAbs)))
+	local maxAngle = math.clamp(latAngle, STEER_MIN_ANGLE, STEER_MAX_ANGLE)
+	local wheelAngle = -cur * maxAngle -- dodatni = w lewo
 	for _, s in st.Steers do
-		s.TargetAngle = -steer * maxAngle
+		if math.abs(s.TargetAngle - wheelAngle) > 0.05 or (wheelAngle == 0 and s.TargetAngle ~= 0) then
+			s.TargetAngle = wheelAngle
+		end
 	end
 
 	-- światła stopu
@@ -782,14 +848,42 @@ local function stepVehicle(st: VState, dt: number)
 		end
 	end
 
-	-- docisk tylko gdy koła na ziemi
+	-- docisk tylko gdy koła na ziemi (wygładzony – bez skokowego włącz/wyłącz na nierównościach)
 	rayParams.FilterDescendantsInstances = { st.Model, driver and driver.Character or st.Model }
-	local hit = workspace:Raycast(ch.Position, -cf.UpVector * (r + 1.5), rayParams)
-	if hit and cf.UpVector.Y > 0.5 then
+	local hit = workspace:Raycast(ch.Position, -cf.UpVector * (r + 2), rayParams)
+	local upright = cf.UpVector.Y > 0.5
+	local grounded = hit ~= nil and upright
+	local targetDown = 0
+	if grounded then
 		local mass = ch.AssemblyMass + st.Mass * 0.2
-		st.Downforce.Force = Vector3.new(0, -math.min(absSpeed, 90) * mass * 1.2, 0)
-	else
-		st.Downforce.Force = Vector3.zero
+		targetDown = math.min(absSpeed, 90) * mass * 1.2
+	end
+	local a = 1 - math.exp(-dt * DOWNFORCE_SMOOTH)
+	st.DownCur += (targetDown - st.DownCur) * a
+	if st.DownCur < 1 then
+		st.DownCur = 0
+	end
+	st.Downforce.Force = Vector3.new(0, -st.DownCur, 0)
+
+	-- stabilizator: yaw rate = kinematyka roweru (v * tan(kąt) / rozstaw osi),
+	-- czyli dokładnie to, co dają koła -> nie walczy ze skrętem, tylko zabija
+	-- losowe odbicia (szwy, krawędzie, żyroskop). W powietrzu yaw -> 0.
+	local stab = st.Stabilizer
+	if driver and upright then
+		local yawRate = 0
+		if grounded then
+			yawRate = math.clamp(speed * math.tan(math.rad(wheelAngle)) / spec.Base, -STAB_MAX_YAW, STAB_MAX_YAW)
+		end
+		local target = Vector3.new(0, yawRate, 0)
+		if (stab.AngularVelocity - target).Magnitude > 0.01 then
+			stab.AngularVelocity = target
+		end
+		if stab.MaxTorque ~= st.StabTorque then
+			stab.MaxTorque = st.StabTorque
+		end
+	elseif stab.MaxTorque ~= 0 then
+		stab.MaxTorque = 0
+		stab.AngularVelocity = Vector3.zero
 	end
 
 	-- auto-flip

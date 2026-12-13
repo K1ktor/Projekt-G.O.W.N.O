@@ -574,7 +574,7 @@ function CombatService.Explode(...: any)
 	pe.Parent = holder
 	pe:Emit(60)
 	local light = Instance.new("PointLight")
-	light.Brightness = 6
+	light.Brightness = 3
 	light.Range = radius * 2
 	light.Color = Color3.fromRGB(255, 170, 120)
 	light.Parent = holder

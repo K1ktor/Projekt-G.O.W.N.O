@@ -424,12 +424,14 @@ local function buildCameraProp(model: Model)
 	-- lampka pierścieniowa za telefonem
 	local ring = newPart(prop, "RingLight", Vector3.new(0.08, 1.7, 1.7), phoneCF * CFrame.new(0, 0, 0.12) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 250, 235), Enum.Material.Neon)
 	ring.Shape = Enum.PartType.Cylinder
-	ring.Transparency = 0.35
+	ring.Transparency = 0.5
 	ring.CastShadow = false
+	-- every placed influencer has one of these, so keep it soft (several of them in one studio
+	-- used to blow the interior out)
 	local light = Instance.new("SpotLight")
 	light.Face = Enum.NormalId.Left -- oś cylindra (X) skierowana do postaci
-	light.Range = 10
-	light.Brightness = 1.5
+	light.Range = 8
+	light.Brightness = 0.5
 	light.Angle = 70
 	light.Color = Color3.fromRGB(255, 245, 230)
 	light.Parent = ring
@@ -577,8 +579,8 @@ local function addMutationVisuals(model: Model, root: BasePart, torso: BasePart,
 		local light = Instance.new("PointLight")
 		light.Name = "MutationLight"
 		light.Color = color
-		light.Range = 10
-		light.Brightness = 1.5
+		light.Range = 8
+		light.Brightness = 0.7
 		light.Parent = root
 		if mutation.Name == "Rainbow" then
 			rainbowItems[hl] = true

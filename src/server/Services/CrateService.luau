@@ -485,8 +485,8 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 	-- światło
 	local light = Instance.new("PointLight")
 	light.Color = trimColor
-	light.Range = 14
-	light.Brightness = 2.5
+	light.Range = 12
+	light.Brightness = 1.2
 	light.Shadows = false
 	light.Parent = box
 
@@ -689,8 +689,8 @@ local function landingEffect(position: Vector3, color: Color3)
 	Debris:AddItem(wave, 1)
 
 	local att = Instance.new("Attachment")
-	att.WorldPosition = position
 	att.Parent = workspace.Terrain
+	att.WorldPosition = position
 	local dust = Instance.new("ParticleEmitter")
 	dust.Color = ColorSequence.new(Color3.fromRGB(220, 220, 220))
 	dust.Size = NumberSequence.new({
@@ -830,6 +830,11 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 	local ground = groundAt(position)
 	local model, root, _box, motor, ring = buildCrateModel(crate, isEvent)
 	local restCF = CFrame.new(ground + Vector3.new(0, HOVER_HEIGHT, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
+	local startCF = if fromSky then restCF + Vector3.new(0, 180, 0) else restCF - Vector3.new(0, 4, 0)
+	-- The model is built around the world origin. Move EVERY part (incl. the unanchored box + neon
+	-- trims that hang on joints) to the start position before parenting: otherwise clients briefly
+	-- render the glowing box/trims at (0,0,0) - the "glowing squares popping out of the map centre".
+	model:PivotTo(startCF)
 	ring.CFrame = CFrame.new(ground + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 
 	local trimColor = lighten(crate.Color, 0.35)
@@ -852,11 +857,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		Tweens = {},
 	}
 
-	if fromSky then
-		root.CFrame = restCF + Vector3.new(0, 180, 0)
-	else
-		root.CFrame = restCF - Vector3.new(0, 4, 0)
-	end
+	root.CFrame = startCF
 	model.Parent = cratesFolder
 	active[model] = info
 
