@@ -263,6 +263,7 @@ local function onPromptPurchase(player: Player, kind: any, key: any)
 	end
 	local now = os.clock()
 	if lastPrompt[player] and now - lastPrompt[player] < PROMPT_COOLDOWN then
+		notify(player, "Slow down! Try again in a second.", Color3.fromRGB(255, 200, 60), 2)
 		return
 	end
 	lastPrompt[player] = now
