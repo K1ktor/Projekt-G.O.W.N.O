@@ -1167,6 +1167,23 @@ local function groundAt(pos: Vector3, exclude: { Instance }): number?
 	return nil
 end
 
+-- Na działce auto ma patrzeć w stronę bramy (Entrance), a nie w tylną ścianę.
+local function towardEntrance(plot: any, from: Vector3): Vector3?
+	if typeof(plot) ~= "Instance" then
+		return nil
+	end
+	local ent = plot:FindFirstChild("Entrance", true)
+	if not ent or not ent:IsA("BasePart") then
+		return nil
+	end
+	local d = ent.Position - from
+	d = Vector3.new(d.X, 0, d.Z)
+	if d.Magnitude < 4 then
+		return nil
+	end
+	return d.Unit
+end
+
 local function findSpawnCFrame(player: Player, root: BasePart, spec: any): CFrame?
 	local exclude: { Instance } = { vehiclesFolder }
 	for _, p in Players:GetPlayers() do
@@ -1180,6 +1197,10 @@ local function findSpawnCFrame(player: Player, root: BasePart, spec: any): CFram
 		flat = Vector3.new(0, 0, -1)
 	end
 	flat = flat.Unit
+	local gateDir = towardEntrance(callSvc("PlotService", "GetPlotAt", root.Position), root.Position)
+	if gateDir then
+		flat = gateDir
+	end
 	local right = flat:Cross(Vector3.yAxis)
 	local candidates = {
 		root.Position + flat * SPAWN_DISTANCE,
@@ -1217,7 +1238,8 @@ local function findSpawnCFrame(player: Player, root: BasePart, spec: any): CFram
 			if f.Magnitude < 0.1 then
 				f = Vector3.new(0, 0, -1)
 			end
-			return CFrame.lookAt(center, center + f.Unit)
+			f = towardEntrance(plot, center) or f.Unit
+			return CFrame.lookAt(center, center + f)
 		end
 	end
 	return nil
