@@ -28,6 +28,10 @@ Remotes.EventNames = {
 	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
 	"Rebirth", -- ()
+	"ClaimDaily", -- () odbiera dzienną nagrodę (RewardService)
+	"ClaimPlaytime", -- (index: number) odbiera nagrodę za czas gry
+	"TutorialSkip", -- () pomija samouczek
+	"RewardsUIReady", -- () klient ma UI nagród; serwer nie odbiera ich automatycznie
 }
 
 Remotes.FunctionNames = {

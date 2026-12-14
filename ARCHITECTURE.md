@@ -120,6 +120,16 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - `StartServerBoost(seconds, byName)`, `GetServerBoostMult() -> number`, `GetServerBoostUntil() -> number`.
 - (CrateService must expose `SpawnMapCrate(crateId, position) -> Model`.)
 
+### RewardService (Behawiorysta — retention)
+- Daily reward (7-day cycle, UTC days; a missed day lowers the streak by 1, never resets it), playtime gifts (per UTC day, progress kept across sessions), guided tutorial (Config.Rewards.Tutorial, state-checked every 1s, reward per step; veterans skip), AnalyticsService onboarding funnel (step 1 = joined, step k+1 = tutorial step k) + custom events DailyClaim / PlaytimeClaim / TutorialComplete / TutorialSkip.
+- Saved state: `data.RewardState = { DailyDay, Streak, PlayDay, PlaySeconds, PlayClaimed = {["1"]=true}, TutorialStep }`.
+- Snapshot fields added via `DataService.BuildSnapshot` -> `RewardService.SnapshotFields(player)`:
+  - `Tutorial = { Id, Index, Total, Text, Reward = "$50", Target = Vector3? }` or nil when done. Ids: pickup_crate, see_influencer, collect_cash, buy_studio, buy_crate, buy_gate_lock, ride_scooter, buy_ringlight. Target nil -> point at HUD (lock/car) or let the client pick the nearest `workspace.MapCrates` child.
+  - `Daily = { Day = 1..7, Streak, CanClaim, NextClaimAt (os.time), Rewards = {[1..7] = { Text, Kind = "Cash"|"Crate", CrateId? }} }`
+  - `Playtime = { JoinedAt (effective: ServerTime - JoinedAt = seconds played today), Seconds, Claimed = {[i]=true}, Rewards = {{ Minutes, Text, Kind, CrateId? }} }`
+- Remotes (client -> server): `ClaimDaily()`, `ClaimPlaytime(index)`, `TutorialSkip()`, `RewardsUIReady()`. A client that never fires RewardsUIReady gets its rewards auto-claimed after `Config.Rewards.AutoClaimGraceSeconds` with toasts, so the feature works before the UI exists.
+- `GetTutorialStep(player) -> string?`.
+
 ### Client (agent I — UI, everything in src/client)
 - `Main.client.luau`: requires UI modules, listens `DataUpdate` (keeps latest snapshot), `Notify`, `Announce`, `CrateOpened`, `StealAlert`, `Knocked`.
 - HUD: cash (big, animated count-up), income/s, pending, buttons left side: Crates, Inventory, Garage, Weapons, Store(Robux), Rebirth; Lock button with cooldown timer; event/boost timer.
