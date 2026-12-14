@@ -465,15 +465,10 @@ local function grantOfflineIncome(player: Player)
 	end
 	data.Pending += amount
 	data.TotalEarned += amount
-	local mins = math.floor(seconds / 60)
-	notify(
-		player,
-		string.format("Welcome back! Your influencers earned $%s while you were away (%dh %dm). Collect it at your base!",
-			Config.FormatNumber(amount), mins // 60, mins % 60),
-		Color3.fromRGB(90, 255, 120),
-		7
-	)
 	DataService.Push(player)
+	-- Client (UI) shows a "while you were away" popup; seconds = real time away,
+	-- capSeconds = offline cap, amount = money added to Pending.
+	Remotes.Event("OfflineEarnings"):FireClient(player, amount, session.OfflineSeconds, offlineCap(data))
 end
 
 ----------------------------------------------------------------------
