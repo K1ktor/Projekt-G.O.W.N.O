@@ -1202,13 +1202,24 @@ end
 ----------------------------------------------------------------------
 -- Pętle
 ----------------------------------------------------------------------
+-- ułamki dochodu trzymamy w sesji, do danych trafiają tylko całe dolary
+local incomeRemainder: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+
 local function incomeTick(dt: number)
 	for _, player in Players:GetPlayers() do
 		local data = getData(player)
 		if data then
 			local ips = InfluencerService.GetIncomePerSecond(player)
 			if ips > 0 then
-				local amount = ips * dt
+				local exact = ips * dt + (incomeRemainder[player] or 0)
+				local amount = math.floor(exact)
+				incomeRemainder[player] = exact - amount
+				if amount <= 0 then
+					continue
+				end
+				-- stare zapisy mogą mieć ułamki: wyrównaj
+				data.Pending = math.floor(tonumber(data.Pending) or 0)
+				data.TotalEarned = math.floor(tonumber(data.TotalEarned) or 0)
 				local okPass, auto = svcCall("MonetizationService", "HasPass", 2, player, "AutoCollect")
 				if okPass and auto == true then
 					data.Cash = (tonumber(data.Cash) or 0) + amount
