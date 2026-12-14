@@ -33,6 +33,7 @@ VehicleService.CargoEjected = Signal.new() -- (player, items, reason, position) 
 ----------------------------------------------------------------------
 local SPAWN_COOLDOWN = 5
 local SPAWN_DISTANCE = 10
+local SEAT_DELAY = 0.6 -- s: czas na replikację nowego auta zanim posadzimy gracza
 local EMPTY_DESPAWN = 120
 local RAM_SPEED = 25
 local RAM_DEBOUNCE = 1.5
@@ -1358,7 +1359,9 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 	end
 
 	setOwnership(st, player)
-	task.defer(function()
+	-- Sit dopiero gdy auto dotrze do klienta: przy Sit w tej samej klatce klient dostaje
+	-- Seated z seatPart = nil i sterownik pojazdu się nie podpina (W nic nie robi).
+	task.delay(SEAT_DELAY, function()
 		if vehicles[player] ~= st then
 			return
 		end
