@@ -283,14 +283,16 @@ end
 -- Auta
 -- RequiresGarage: trzeba mieć budynek Kind="Garage".
 -- Accel: przyspieszenie w studs/s^2 (jak "zrywne" jest auto). Torque = tylko pasek POWER w garażu.
+-- CargoSlots: ilu kradzionych influencerów mieści paka (0/brak = nic). Trailer = ciągnie naczepę.
 -- MaxSpeed: serwer i tak tnie do 120 (powyżej fizyka się sypie).
 ----------------------------------------------------------------------
 Config.VehicleList = {
 	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Accel = 26, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false },
 	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Accel = 32, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true },
-	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Accel = 28, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true },
+	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Accel = 28, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true, CargoSlots = 3 },
+	{ Id = "getaway", Name = "Getaway Truck", Price = 120_000, MaxSpeed = 72, Torque = 9_000, Accel = 30, Color = C(70, 70, 80), Size = "Large", RequiresGarage = true, CargoSlots = 6, Trailer = true },
 	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 105, Torque = 7_000, Accel = 50, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true },
-	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Accel = 40, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true },
+	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Accel = 40, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true, CargoSlots = 2 },
 	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar" },
 }
 Config.Vehicles = {}
