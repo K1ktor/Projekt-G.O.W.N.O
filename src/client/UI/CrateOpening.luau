@@ -1,9 +1,7 @@
 -- Crate opening: CS:GO-style horizontal reel, lands on index 25, rarity flash, result card.
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
-local Lighting = game:GetService("Lighting")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Theme = require(script.Parent.Theme)
@@ -197,14 +195,14 @@ function CrateOpening.OddsText(chance: number): string
 	return "1 in " .. commas(n) .. " chance!"
 end
 
--- 0 = simple roll (cheap/free crates, low rarity), 1 = big reveal, 2 = huge, 3 = insane
-local function revealTier(crate: any, rarityOrder: number, chance: number): number
-	local premium = crate.RobuxProduct ~= nil or (crate.Price or 0) >= 15_000
+-- 0 = simple roll, 1 = big reveal (Epic), 2 = huge (Legendary), 3 = insane (Mythic+ or < 1 in 50,000).
+-- Scaled by what you pulled, not by the crate: a Common from a Gold crate stays simple.
+local function revealTier(rarityOrder: number, chance: number): number
 	local tier = 0
-	if rarityOrder >= 4 or premium then
+	if rarityOrder >= 4 then
 		tier = 1
 	end
-	if rarityOrder >= 5 or (premium and rarityOrder >= 4) or (chance > 0 and chance < 1 / 1000) then
+	if rarityOrder >= 5 or (chance > 0 and chance < 1 / 5_000) then
 		tier = 2
 	end
 	if rarityOrder >= 6 or (chance > 0 and chance < 1 / 50_000) then
@@ -231,57 +229,6 @@ local function fovPunch(amount: number, time: number)
 	Theme.Tween(cam, 0.12, { FieldOfView = base - amount }, Enum.EasingStyle.Quad)
 	task.delay(0.14, function()
 		Theme.Tween(cam, time, { FieldOfView = base }, Enum.EasingStyle.Elastic)
-	end)
-end
-
-local function worldBurst(color: Color3, tier: number)
-	-- purely visual explosions + sparkle burst around the local character (client-only)
-	local char = Players.LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root then
-		return
-	end
-	for i = 1, tier do
-		task.delay((i - 1) * 0.18, function()
-			local ex = Instance.new("Explosion")
-			ex.BlastPressure = 0
-			ex.BlastRadius = 0
-			ex.DestroyJointRadiusPercent = 0
-			ex.ExplosionType = Enum.ExplosionType.NoCraters
-			local off = Vector3.new(math.random(-8, 8), math.random(4, 9), math.random(-8, 8))
-			ex.Position = root.Position + off
-			ex.Parent = workspace
-		end)
-	end
-	local att = Instance.new("Attachment")
-	att.Parent = root
-	local pe = Instance.new("ParticleEmitter")
-	pe.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
-	pe.LightEmission = 1
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 0) })
-	pe.Speed = NumberRange.new(18, 34)
-	pe.SpreadAngle = Vector2.new(180, 180)
-	pe.Lifetime = NumberRange.new(0.8, 1.6)
-	pe.Drag = 3
-	pe.Rate = 0
-	pe.Parent = att
-	pe:Emit(40 * tier)
-	task.delay(2, function()
-		att:Destroy()
-	end)
-end
-
-local function tintScreen(color: Color3, time: number)
-	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Name = "CrateRevealTint"
-	cc.TintColor = Color3.new(1, 1, 1):Lerp(color, 0.5)
-	cc.Brightness = 0.25
-	cc.Contrast = 0.2
-	cc.Saturation = 0.3
-	cc.Parent = Lighting
-	Theme.Tween(cc, time, { TintColor = Color3.new(1, 1, 1), Brightness = 0, Contrast = 0, Saturation = 0 })
-	task.delay(time + 0.1, function()
-		cc:Destroy()
 	end)
 end
 
@@ -361,7 +308,7 @@ local function bigBanner(rarity: string, color: Color3, oddsText: string, tier: 
 		TextColor3 = color,
 		TextStrokeTransparency = 0,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 10),
+		Position = UDim2.new(0.5, 0, 0, -40),
 		Size = UDim2.fromOffset(900, 100),
 		ZIndex = 10,
 		Parent = popLayer,
@@ -417,6 +364,8 @@ local function showResult(crate: any, result: any, onDone: () -> ())
 	resultHolder.Visible = true
 	local card = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Colors.Bg,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
 		Parent = resultHolder,
 	})
@@ -615,7 +564,7 @@ local function play(entry: { crateId: string, result: any, reelIds: { string }? 
 		return center - ((index - 1) * STEP + ITEM_W / 2 + offset)
 	end
 	local startX = xFor(3, 0)
-	local endX = xFor(WIN_INDEX, (math.random() - 0.5) * (ITEM_W - 24))
+	local endX = xFor(WIN_INDEX, (math.random() - 0.5) * ITEM_W * 0.4)
 	strip.Position = UDim2.fromOffset(startX, 0)
 
 	local t0 = os.clock()
@@ -641,6 +590,9 @@ local function play(entry: { crateId: string, result: any, reelIds: { string }? 
 		RunService.RenderStepped:Wait()
 	end
 	skipBtn.Visible = false
+	-- settle so the winner sits exactly under the marker
+	local settle = Theme.Tween(strip, 0.25, { Position = UDim2.fromOffset(xFor(WIN_INDEX, 0), 0) }, Enum.EasingStyle.Quad)
+	settle.Completed:Wait()
 
 	-- winner pops OUT of the reel: a copy on the unclipped pop layer, scaled from its center
 	local winItem = strip:FindFirstChild("Item" .. WIN_INDEX) :: Frame?
@@ -649,7 +601,7 @@ local function play(entry: { crateId: string, result: any, reelIds: { string }? 
 	local rc = Theme.RarityBg(rarity)
 	local order = Theme.RarityOrder(rarity)
 	local chance = CrateOpening.Chance(crate, result.Id, result.Mutation)
-	local tier = revealTier(crate, order, chance)
+	local tier = revealTier(order, chance)
 	local center = UDim2.fromOffset(strip.Position.X.Offset + (WIN_INDEX - 1) * STEP + ITEM_W / 2, 70 + 15 + ITEM_H / 2)
 	pcall(function()
 		SoundService:SetAttribute("CrateRevealTier", tier) -- music can duck harder on big reveals
@@ -681,7 +633,7 @@ local function play(entry: { crateId: string, result: any, reelIds: { string }? 
 	end
 	local sc = Theme.new("UIScale", { Parent = popped })
 	local gsc = Theme.new("UIScale", { Scale = 0.6, Parent = glow })
-	local popScale = if tier >= 2 then 1.45 else 1.25
+	local popScale = if tier >= 2 then 1.35 else 1.25
 	Theme.Tween(sc, 0.35, { Scale = popScale }, Enum.EasingStyle.Back)
 	Theme.Tween(gsc, 0.45, { Scale = popScale + 0.1 }, Enum.EasingStyle.Back)
 	task.spawn(function()
@@ -699,12 +651,8 @@ local function play(entry: { crateId: string, result: any, reelIds: { string }? 
 		-- big reveal: flash, rays, sparks, explosions, banner with real odds; intensity by tier
 		local oddsText = CrateOpening.OddsText(chance)
 		titleLabel.Text = ""
-		Theme.Tween(overlay, 0.2, { BackgroundTransparency = 0.12 })
-		ctx.Effects.Flash(Color3.new(1, 1, 1), 0.95, 0.5 + tier * 0.15)
-		task.delay(0.08, function()
-			ctx.Effects.Flash(rc, 0.7, 0.9)
-		end)
-		tintScreen(rc, 1 + tier * 0.4)
+		-- one soft rarity-colored flash only (photosensitivity), overlay stays as is
+		ctx.Effects.Flash(rc, 0.35 + tier * 0.05, 0.8)
 		fovPunch(6 + tier * 4, 1.2)
 		ctx.Effects.Shake(0.5 + tier * 0.35, 0.8 + tier * 0.6)
 		spawnRays(center, rc, 6 + tier * 3, 260 + tier * 80)
@@ -712,7 +660,6 @@ local function play(entry: { crateId: string, result: any, reelIds: { string }? 
 			spawnRays(center, Color3.new(1, 1, 1), 4 + tier, 200 + tier * 40).Rotation = 15
 		end
 		sparks(center, rc, 20 + tier * 15)
-		worldBurst(rc, tier)
 		playRevealSound(math.max(order, 3), 0.6 + tier * 0.1)
 		bigBanner(rarity, rc, oddsText, tier)
 		ctx.Effects.Confetti(25 + tier * 25, { rc, Theme.Colors.Yellow, Theme.Colors.White })
@@ -724,14 +671,34 @@ local function play(entry: { crateId: string, result: any, reelIds: { string }? 
 		end
 		if tier >= 3 then
 			task.delay(1.1, function()
-				ctx.Effects.Flash(rc, 0.8, 0.6)
 				ctx.Effects.Shake(0.6, 2)
 				sparks(center, Color3.new(1, 1, 1), 40)
 			end)
 		end
 		task.wait(1.4 + tier * 0.5)
 	end
+	-- shrink/fade the reveal into the result card instead of a hard cut
+	Theme.Tween(sc, 0.22, { Scale = 0.2 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	Theme.Tween(gsc, 0.22, { Scale = 0.2 })
+	for _, d in popLayer:GetDescendants() do
+		if d:IsA("TextLabel") then
+			Theme.Tween(d, 0.2, { TextTransparency = 1, TextStrokeTransparency = 1 })
+		elseif d:IsA("Frame") and d.BackgroundTransparency < 1 then
+			Theme.Tween(d, 0.2, { BackgroundTransparency = 1 })
+		end
+	end
+	for _, d in stage:GetChildren() do
+		if d:IsA("GuiObject") and d ~= popLayer then
+			d.Visible = false
+		end
+	end
+	task.wait(0.22)
 	stage.Visible = false
+	for _, d in stage:GetChildren() do
+		if d:IsA("GuiObject") and d ~= popLayer and d ~= skipBtn then
+			d.Visible = true
+		end
+	end
 	popLayer.Visible = false
 	popLayer:ClearAllChildren()
 	Theme.Tween(overlay, 0.2, { BackgroundTransparency = 0.35 })

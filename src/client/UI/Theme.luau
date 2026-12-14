@@ -563,6 +563,8 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 	local frame: Frame = Theme.new("Frame", {
 		Name = "Window",
 		BackgroundColor3 = Theme.Colors.Bg,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
 		Parent = holder,
 	})

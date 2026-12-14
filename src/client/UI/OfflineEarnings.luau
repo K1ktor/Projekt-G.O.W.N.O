@@ -61,7 +61,7 @@ function OfflineEarnings.Show(amount: number, seconds: number, cap: number)
 		Parent = overlay,
 	})
 	Theme.AutoScale(holder, 560, 410, if Theme.IsCompact() then 1.15 else 1)
-	local card = Theme.new("Frame", { BackgroundColor3 = Theme.Colors.Bg, Size = UDim2.fromScale(1, 1), Parent = holder })
+	local card = Theme.new("Frame", { BackgroundColor3 = Theme.Colors.Bg, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), Parent = holder })
 	Theme.Corner(card, 24)
 	Theme.Stroke(card, Theme.Colors.Green, 6)
 	Theme.Gradient(card, Theme.Colors.BgLight, Theme.Colors.Bg, 90)
