@@ -119,6 +119,13 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - Ramming: chassis Touched other player's humanoid at speed > 25 -> `CombatService.Knock(victim, driver)`.
 - `BuyVehicle` remote: price, Garage check -> data.Vehicles[id]=true.
 - `GetVehicle(player) -> Model?`. Clean up on leave/death.
+- Cargo (stolen influencers on the vehicle; records stay owned by StealService, VehicleService only holds opaque items + visuals). Item = `{ Record = {Uid, Id, Mutation}, OwnerUserId, OwnerName }`. Capacity from `Config.Vehicles[id].CargoSlots` (getaway 6 on trailer, van 3 on roof rack, monster 2 in bed, others 0). All functions accept dot or colon call.
+  - `GetCargoCapacity(player) -> number` (0 = no vehicle / no cargo), `GetCargo(player) -> {item}` (copy).
+  - `LoadCargo(player, item) -> boolean` (false = no vehicle or full; caller keeps the item).
+  - `UnloadCargo(player) -> {item}` removes all (delivery). `RemoveCargo(player, uid) -> item?` removes one by `Record.Uid`. Neither fires CargoEjected.
+  - `CargoLoadRequested: Signal(player)` fired when the owner triggers `LoadCargoPrompt` (E, shown only while the owner has attribute `CarryingInfluencer` and there is space). StealService takes the carry and calls LoadCargo.
+  - `CargoEjected: Signal(player, items, reason, position)` fired when the vehicle is destroyed with items still on it; reason = `destroyed | despawn | respawn | driver_died | leave`. StealService decides what happens to them.
+  - Model attributes `CargoCapacity`, `CargoCount`. Delivery is StealService's job: `GetVehicle(thief)` chassis inside `PlotService.IsInPlot` -> `UnloadCargo` + AddRecord.
 
 ### EventService (agent B, with map)
 - Every 5 min rotating event: "Supply Drop" (golden crate falls from sky with a beacon at random road point: spawn via `CrateService.SpawnMapCrate(crateId, position)` with gold/neon/diamond), "Viral Hour" (server x2 income 2 min), "Crate Rain" (20 cardboard/basic crates). Announce each.
