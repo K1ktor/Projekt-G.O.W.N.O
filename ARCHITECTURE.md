@@ -51,6 +51,7 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - `Loaded: Signal(player, data)` ; `Removing: Signal(player, data)` (fired before save on leave)
 - Saves with DataStoreService "InfluencerCrates_v1", autosave 60s, BindToClose. In Studio without API access: pcall and continue with fresh data.
 - Handles `GetSnapshot` RemoteFunction and `Rebirth` remote (cost Config.Game.RebirthBaseCost * (Rebirths+1); resets Cash, Buildings, Influencers, Vehicles except scooter; Rebirths+=1; then `PlotService.RebuildPlot(player)` and `InfluencerService.RefreshPlot(player)`).
+- Offline income fires `OfflineEarnings(amount, secondsAway, capSeconds)` to the client after Push (no toast; the UI shows a popup).
 - Offline income on load: `min(now-LastOnline, cap) * InfluencerService.GetIncomePerSecond(player) * OfflineIncomeRate` added to Pending (do it in Start/after plot assigned: listen PlotService.PlotAssigned).
 
 ### MonetizationService (agent A)
