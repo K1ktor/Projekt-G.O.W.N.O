@@ -28,6 +28,8 @@ Config.Game = {
 	AnnounceRarityOrder = 5, -- Legendary i wyżej ogłaszane na serwerze
 	RebirthBaseCost = 1_000_000,
 	RebirthMultiplierStep = 0.5, -- +50% dochodu za rebirth
+	FriendBonusPerFriend = 0.1, -- +10% dochodu za każdego znajomego na tym samym serwerze
+	FriendBonusMax = 0.3, -- maks. +30%
 }
 
 ----------------------------------------------------------------------

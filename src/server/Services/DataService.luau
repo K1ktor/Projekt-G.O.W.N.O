@@ -543,6 +543,13 @@ function DataService.BuildSnapshot(player: Player): any
 	ok, v = safeGet("MonetizationService", "GetIncomeMultiplier", player)
 	snap.IncomeMultiplier = (ok and isFiniteNumber(v)) and v or 1
 
+	local okF, bonus, friendsOnline = pcall(function()
+		local m = Registry.MonetizationService
+		return m.GetFriendBonus(player)
+	end)
+	snap.FriendBonus = (okF and isFiniteNumber(bonus)) and bonus or 0
+	snap.FriendsOnline = (okF and type(friendsOnline) == "number") and friendsOnline or 0
+
 	snap.ServerTime = os.time()
 	return snap
 end
