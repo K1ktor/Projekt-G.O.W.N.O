@@ -104,7 +104,12 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 ### CombatService (agent G — weapons)
 - On character spawn: give Tools for owned weapons (data.Weapons + gamepass weapons). Tools built from parts (Handle etc.). Client LocalScript inside tool? NO — tools are server-created; client firing handled in `src/client` (agent I) via `WeaponFire` remote: client detects Tool.Activated on tools with attribute `WeaponId`, sends mouse hit position.
 - Server `WeaponFire`: validate owns weapon, cooldown, range. Melee: hit players within Range in front (dot>0.3). Ranged: raycast from head to target, beam visual (Beam/neon part tween). Explosive: projectile lob -> Explosion (BlastPressure 0, DestroyJointRadiusPercent 0) + custom knock in Radius + particles + barrels chain. Knock = `Knock(target, attacker)`.
-- `Knock(player, attacker?)`: Humanoid PlatformStand/ragdoll-ish fling + `Knocked` remote; if `StealService.IsCarrying` -> `StealService.Drop`. Knock immunity 3s after.
+- `Knock(player, attacker?, damage?) -> boolean`: for a normal player = PlatformStand/ragdoll-ish fling + `Knocked` remote, 3s immunity after; players inside their own plot can't be knocked. **Thieves (`StealService.IsCarrying`) are never knocked: they lose `damage` HP** (weapon `Config.Weapons[id].Damage`; default 40 for turret zaps and vehicle rams, which keep calling `Knock(victim, attacker)`), short stagger, no seat eject, and can die. CombatService no longer calls `StealService.Drop` itself.
+- Death + killer (contract with StealService):
+  - `CombatService.PlayerKilled : Signal(victim: Player, killer: Player?, wasCarrying: boolean)` fires on every character death (Humanoid.Died). `killer` = last player who damaged the victim as a thief within 8s (on foot, in a car, by bomb, turret owner or rammer), else nil.
+  - `CombatService.GetLastAttacker(player) -> Player?` is safe to call from StealService's own `Humanoid.Died` handler (handler order is not guaranteed, so StealService should read the killer here rather than wait for the signal).
+  - StealService decides what happens to the loot on death: influencers stolen from the killer go back to the killer's base; loot from other bases drops on the ground for pickup (Wiktor, 2026-12-14).
+- Shooting a vehicle (ranged raycast) hits its occupant: a seated thief first, else the driver. Melee/explosions use distance, so they also hit seated players.
 - `BuyWeapon` remote: requires Armory building if RequiresArmory; price; give tool immediately.
 - Explosive barrels: MapService places Parts named `ExplosiveBarrel` in `workspace.Map.Barrels`; CombatService makes them explode when hit by weapon/vehicle at speed >30 (respawn 30s), knocking players in radius.
 

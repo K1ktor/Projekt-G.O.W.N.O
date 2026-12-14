@@ -297,13 +297,13 @@ for _, v in Config.VehicleList do
 end
 
 ----------------------------------------------------------------------
--- Bronie (nie zabijają - przewracają i wypuszczają niesionego influencera)
+-- Bronie: zwykłych graczy przewracają; złodzieja z łupem ranią (Damage HP) i mogą zabić
 ----------------------------------------------------------------------
 Config.WeaponList = {
-	{ Id = "selfie_stick", Name = "Selfie Stick", Price = 0, Type = "Melee", Range = 8, Cooldown = 0.8, Knock = true, RequiresArmory = false },
-	{ Id = "ring_blaster", Name = "Ring Light Blaster", Price = 4_000, Type = "Ranged", Range = 120, Cooldown = 1.2, Knock = true, RequiresArmory = true },
-	{ Id = "viral_bomb", Name = "Viral Bomb", Price = 30_000, Type = "Explosive", Range = 80, Radius = 14, Cooldown = 6, Knock = true, RequiresArmory = true },
-	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Range = 10, Cooldown = 0.6, Knock = true, Radius = 8, RequiresArmory = false, GamePass = "BanHammer" },
+	{ Id = "selfie_stick", Name = "Selfie Stick", Price = 0, Type = "Melee", Range = 8, Cooldown = 0.8, Knock = true, Damage = 34, RequiresArmory = false },
+	{ Id = "ring_blaster", Name = "Ring Light Blaster", Price = 4_000, Type = "Ranged", Range = 120, Cooldown = 1.2, Knock = true, Damage = 40, RequiresArmory = true },
+	{ Id = "viral_bomb", Name = "Viral Bomb", Price = 30_000, Type = "Explosive", Range = 80, Radius = 14, Cooldown = 6, Knock = true, Damage = 75, RequiresArmory = true },
+	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Range = 10, Cooldown = 0.6, Knock = true, Damage = 50, Radius = 8, RequiresArmory = false, GamePass = "BanHammer" },
 }
 Config.Weapons = {}
 for _, w in Config.WeaponList do

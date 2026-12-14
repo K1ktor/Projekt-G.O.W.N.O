@@ -1,6 +1,10 @@
 -- CombatService (agent G): weapons as Tools, WeaponFire validation, knockdowns, explosive barrels.
 -- Public API (dot-call; colon-call also accepted):
---   CombatService.Knock(player, attacker?) -> boolean
+--   CombatService.Knock(player, attacker?, damage?) -> boolean
+--       Non-thieves: knocked down (fling, 2.5s). Thieves carrying loot: take `damage` HP
+--       (default THIEF_DEFAULT_DAMAGE) and can die. Returns true if the hit landed.
+--   CombatService.GetLastAttacker(player) -> Player?   (who hit them in the last KILL_CREDIT_WINDOW s)
+--   CombatService.PlayerKilled : Signal(victim, killer?, wasCarrying)  (any character death)
 --   CombatService.IsKnocked(player) -> boolean
 --   CombatService.OwnsWeapon(player, weaponId) -> boolean
 --   CombatService.GiveWeapons(player) ; CombatService.GiveWeapon(player, weaponId)
@@ -19,6 +23,7 @@ local Signal = require(ReplicatedStorage.Shared.Signal)
 
 local CombatService = {}
 CombatService.PlayerKnocked = Signal.new()
+CombatService.PlayerKilled = Signal.new()
 
 local KNOCK_IMMUNITY = 3
 local GLOBAL_FIRE_INTERVAL = 0.12 -- rate limit across all weapons
@@ -27,11 +32,17 @@ local BARREL_RADIUS = 16
 local BARREL_RESPAWN = 30
 local BARREL_VEHICLE_SPEED = 30
 local PROJECTILE_SPEED = 70
+local THIEF_DEFAULT_DAMAGE = 40 -- turret zap, vehicle ram, anything that calls Knock without damage
+local THIEF_HIT_IFRAMES = 0.2
+local KILL_CREDIT_WINDOW = 8
 
 local cooldowns: { [Player]: { [string]: number } } = {}
 local lastFire: { [Player]: number } = {}
 local knockedUntil: { [Player]: number } = {}
 local immuneUntil: { [Player]: number } = {}
+local safeNoticeAt: { [Player]: number } = {}
+local lastHit: { [Player]: { By: Player, At: number } } = {}
+local thiefHitAt: { [Player]: number } = {}
 
 local fxFolder: Folder
 local barrelTemplates: { [Instance]: { Template: Instance, CFrame: CFrame, Parent: Instance } } = {}
@@ -115,6 +126,33 @@ local function fxPart(props: { [string]: any }): Part
 	return p
 end
 
+-- 3D sound at a world position (everyone nearby hears it). Built-in rbxasset sounds only.
+local SFX = {
+	Swing = "rbxasset://sounds/swordlunge.wav",
+	Hit = "rbxasset://sounds/swordslash.wav",
+	Shot = "rbxasset://sounds/Rocket shot.wav",
+	Bonk = "rbxasset://sounds/collide.wav",
+}
+local function sfx(position: Vector3, id: string, volume: number?, pitch: number?)
+	local holder = Instance.new("Part")
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.Transparency = 1
+	holder.Size = Vector3.new(0.2, 0.2, 0.2)
+	holder.Position = position
+	local s = Instance.new("Sound")
+	s.SoundId = SFX[id] or id
+	s.Volume = volume or 0.8
+	s.PlaybackSpeed = (pitch or 1) * (0.94 + math.random() * 0.12)
+	s.RollOffMaxDistance = 140
+	s.Parent = holder
+	holder.Parent = fx()
+	s:Play()
+	Debris:AddItem(holder, 3)
+end
+
 local function tween(inst: Instance, t: number, goal: { [string]: any }, style: Enum.EasingStyle?)
 	local tw = TweenService:Create(inst, TweenInfo.new(t, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal)
 	tw:Play()
@@ -195,6 +233,7 @@ local function makeHandle(tool: Tool, size: Vector3, color: Color3, material: En
 end
 
 local builders: { [string]: (Tool) -> () } = {}
+local damageThief: (Player, Player?, Humanoid, BasePart, number?) -> boolean
 
 -- Selfie Stick: grip + long stick forward + phone clamp + phone with glowing screen
 builders.selfie_stick = function(tool)
@@ -345,6 +384,22 @@ end
 
 local function onCharacter(player: Player, char: Model)
 	task.spawn(function()
+		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+		if not hum then
+			return
+		end
+		hum.Died:Connect(function()
+			local killer = CombatService.GetLastAttacker(player)
+			local _, carrying = svc("StealService", "IsCarrying", player)
+			if killer and killer ~= player then
+				notify(killer, "💀 You took out thief " .. player.DisplayName .. "!", Color3.fromRGB(90, 220, 90))
+				notify(player, "💀 " .. killer.DisplayName .. " took you out!", Color3.fromRGB(255, 90, 90))
+			end
+			-- lastHit is only recorded for thief hits, so a killer also means they were carrying
+			CombatService.PlayerKilled:Fire(player, if killer ~= player then killer else nil, carrying == true or killer ~= nil)
+		end)
+	end)
+	task.spawn(function()
 		-- wait (max 20s) for player data so owned weapons are known
 		local deadline = os.clock() + 20
 		while os.clock() < deadline and player.Parent do
@@ -400,8 +455,76 @@ local function knockVisual(root: BasePart)
 	Debris:AddItem(ring, 0.5)
 end
 
+function CombatService.GetLastAttacker(...: any): Player?
+	local player = stripSelf(...)
+	local h = lastHit[player]
+	if h and os.clock() - h.At <= KILL_CREDIT_WINDOW and h.By.Parent then
+		return h.By
+	end
+	return nil
+end
+
+local function damageNumber(root: BasePart, amount: number)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(90, 36)
+	bb.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 3, 0)
+	bb.AlwaysOnTop = true
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundTransparency = 1
+	t.Text = "-" .. math.floor(amount + 0.5)
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.TextColor3 = Color3.fromRGB(255, 70, 70)
+	t.TextStrokeTransparency = 0
+	t.Parent = bb
+	bb.Parent = root
+	tween(bb, 0.6, { StudsOffset = bb.StudsOffset + Vector3.new(0, 2.5, 0) })
+	tween(t, 0.6, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	Debris:AddItem(bb, 0.7)
+end
+
+damageThief = function(target: Player, attacker: Player?, hum: Humanoid, root: BasePart, damage: number?): boolean
+	local now = os.clock()
+	if (thiefHitAt[target] or 0) > now then
+		return false
+	end
+	thiefHitAt[target] = now + THIEF_HIT_IFRAMES
+	if attacker then
+		lastHit[target] = { By = attacker, At = now }
+	end
+	local dmg = damage or THIEF_DEFAULT_DAMAGE
+	hum:TakeDamage(dmg)
+	damageNumber(root, dmg)
+	sfx(root.Position, "Hit", 1, 1.1)
+	-- small stagger (doesn't ragdoll, doesn't eject from seat)
+	if not hum.SeatPart then
+		local dir: Vector3? = nil
+		if attacker then
+			local _, _, aRoot = getAlive(attacker)
+			if aRoot then
+				local d = root.Position - aRoot.Position
+				d = Vector3.new(d.X, 0, d.Z)
+				if d.Magnitude > 0.05 then
+					dir = d.Unit
+				end
+			end
+		end
+		if dir then
+			root.AssemblyLinearVelocity += dir * 18 + Vector3.new(0, 8, 0)
+		end
+	end
+	if attacker and hum.Health > 0 then
+		notify(attacker, ("Hit thief %s! (%d HP left)"):format(target.DisplayName, math.max(0, math.floor(hum.Health))), Color3.fromRGB(255, 230, 60))
+	end
+	return true
+end
+
 function CombatService.Knock(...: any): boolean
-	local target, attacker = stripSelf(...)
+	local target, attacker, damage = stripSelf(...)
+	if type(damage) ~= "number" or damage ~= damage or damage <= 0 then
+		damage = nil
+	end
 	if typeof(target) ~= "Instance" or not target:IsA("Player") then
 		return false
 	end
@@ -413,17 +536,26 @@ function CombatService.Knock(...: any): boolean
 		return false
 	end
 	local now = os.clock()
+	local _, carrying = svc("StealService", "IsCarrying", target)
+	carrying = carrying == true
+
+	-- thieves carrying loot don't get knocked: they take damage and can be killed
+	if carrying and attacker ~= target then
+		return damageThief(target, attacker, hum, root, damage)
+	end
+
 	if (knockedUntil[target] or 0) > now or (immuneUntil[target] or 0) > now then
 		return false
 	end
-
-	local _, carrying = svc("StealService", "IsCarrying", target)
-	carrying = carrying == true
 
 	-- base safety: inside your own plot you can't be knocked by others, unless you're a thief carrying loot
 	if attacker ~= target and not carrying then
 		local _, inPlot = svc("PlotService", "IsInPlot", target, root.Position)
 		if inPlot == true then
+			if attacker and (safeNoticeAt[attacker] or 0) < now then
+				safeNoticeAt[attacker] = now + 2.5
+				notify(attacker, "🛡️ " .. target.DisplayName .. " is safe inside their base!", Color3.fromRGB(120, 200, 255))
+			end
 			return false
 		end
 	end
@@ -470,6 +602,8 @@ function CombatService.Knock(...: any): boolean
 	root.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), math.random(-4, 4), math.random(-8, 8))
 
 	knockVisual(root)
+	sfx(root.Position, "Hit", 1, 0.9)
+	sfx(root.Position, "Bonk", 0.7, 0.8)
 	pcall(function()
 		Remotes.Event("Knocked"):FireClient(target, seconds)
 	end)
@@ -536,7 +670,7 @@ local explodeBarrel: (Instance, Player?) -> ()
 
 -- Explosion visual + knock radius + barrel chain
 function CombatService.Explode(...: any)
-	local position, radius, attacker = stripSelf(...)
+	local position, radius, attacker, damage = stripSelf(...)
 	radius = radius or 14
 	local e = Instance.new("Explosion")
 	e.BlastPressure = 0
@@ -585,7 +719,7 @@ function CombatService.Explode(...: any)
 		if p ~= attacker then
 			local _, _, root = getAlive(p)
 			if root and (root.Position - position).Magnitude <= radius then
-				CombatService.Knock(p, attacker)
+				CombatService.Knock(p, attacker, damage)
 			end
 		end
 	end
@@ -698,6 +832,24 @@ local function playerFromPart(part: Instance): Player?
 		if p then
 			return p
 		end
+		-- shooting a car hits whoever sits in it (thief first, then the driver)
+		if model:GetAttribute("VehicleId") ~= nil then
+			local first: Player? = nil
+			for _, d in model:GetDescendants() do
+				if d:IsA("Seat") or d:IsA("VehicleSeat") then
+					local occ = d.Occupant
+					local op = occ and Players:GetPlayerFromCharacter(occ.Parent)
+					if op then
+						local _, carrying = svc("StealService", "IsCarrying", op)
+						if carrying == true then
+							return op
+						end
+						first = first or op
+					end
+				end
+			end
+			return first
+		end
 		model = model:FindFirstAncestorOfClass("Model")
 	end
 	return nil
@@ -729,6 +881,7 @@ local function doMelee(player: Player, w: any, tool: Tool, root: BasePart, targe
 	local flat = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z)
 	local look = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
 	swingTool(tool, if w.Id == "ban_hammer" then -80 else -60)
+	sfx(root.Position, "Swing", 0.6, if w.Id == "ban_hammer" then 0.7 else 1.15)
 	local range = w.Range + 1.5 -- small latency slack
 	local area = w.Radius
 	local hitAny = false
@@ -750,7 +903,7 @@ local function doMelee(player: Player, w: any, tool: Tool, root: BasePart, targe
 					hit = true
 				end
 				if hit and w.Knock then
-					if CombatService.Knock(p, player) then
+					if CombatService.Knock(p, player, w.Damage) then
 						hitAny = true
 					end
 				end
@@ -820,6 +973,7 @@ local function doRanged(player: Player, w: any, tool: Tool, char: Model, targetP
 	})
 	tween(flash, 0.2, { Size = Vector3.new(2.2, 2.2, 2.2), Transparency = 1 })
 	Debris:AddItem(flash, 0.3)
+	sfx(start, "Shot", 0.6, 1.6)
 	local impact = fxPart({
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.new(0.8, 0.8, 0.8),
@@ -832,7 +986,7 @@ local function doRanged(player: Player, w: any, tool: Tool, char: Model, targetP
 	if result then
 		local victim = playerFromPart(result.Instance)
 		if victim and victim ~= player and w.Knock then
-			CombatService.Knock(victim, player)
+			CombatService.Knock(victim, player, w.Damage)
 		end
 		local b = getBarrel(result.Instance)
 		if b then
@@ -897,7 +1051,7 @@ local function doExplosive(player: Player, w: any, char: Model, root: BasePart, 
 				explodeBarrel(b, player)
 			end
 		end
-		CombatService.Explode(pos, w.Radius or 14, player)
+		CombatService.Explode(pos, w.Radius or 14, player, w.Damage)
 	end
 	conn = RunService.Heartbeat:Connect(function()
 		local a = math.clamp((os.clock() - t0) / flight, 0, 1)
@@ -1021,6 +1175,8 @@ end
 local function onPlayer(player: Player)
 	player.CharacterAdded:Connect(function(char)
 		knockedUntil[player] = nil
+		lastHit[player] = nil
+		thiefHitAt[player] = nil
 		onCharacter(player, char)
 	end)
 	if player.Character then
@@ -1038,6 +1194,9 @@ function CombatService:Init()
 		lastFire[p] = nil
 		knockedUntil[p] = nil
 		immuneUntil[p] = nil
+		safeNoticeAt[p] = nil
+		lastHit[p] = nil
+		thiefHitAt[p] = nil
 	end)
 end
 
