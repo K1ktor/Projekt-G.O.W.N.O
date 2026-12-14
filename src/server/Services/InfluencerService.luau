@@ -1010,6 +1010,11 @@ end
 ----------------------------------------------------------------------
 -- Pętle
 ----------------------------------------------------------------------
+local cashFrac: { [Player]: number } = {}
+Players.PlayerRemoving:Connect(function(p)
+	cashFrac[p] = nil
+end)
+
 local function incomeTick(dt: number)
 	for _, player in Players:GetPlayers() do
 		local data = getData(player)
@@ -1019,7 +1024,11 @@ local function incomeTick(dt: number)
 				local amount = ips * dt
 				local okPass, auto = svcCall("MonetizationService", "HasPass", 2, player, "AutoCollect")
 				if okPass and auto == true then
-					data.Cash = (tonumber(data.Cash) or 0) + amount
+					-- keep Cash whole; carry the fraction to the next tick
+					local total = (cashFrac[player] or 0) + amount
+					local whole = math.floor(total)
+					cashFrac[player] = total - whole
+					data.Cash = math.floor(tonumber(data.Cash) or 0) + whole
 				else
 					data.Pending = (tonumber(data.Pending) or 0) + amount
 				end

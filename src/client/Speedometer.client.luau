@@ -15,7 +15,7 @@ gui.IgnoreGuiInset = true
 -- styled like the rest of the HUD (pill with gradient + dark outline), scales on mobile
 local frame = Theme.new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -24),
+	Position = UDim2.new(0.5, 0, 1, -110), -- above the tool hotbar
 	Size = UDim2.fromOffset(220, 70),
 	BackgroundColor3 = Theme.Colors.Cyan,
 	Parent = gui,
