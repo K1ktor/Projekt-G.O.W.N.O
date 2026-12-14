@@ -132,3 +132,8 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - Steal alert banner with arrow/text; knock = screen shake/blur.
 - Modern style: UICorner, UIStroke, gradients, scale-aware (UIScale for mobile), works on mobile (buttons sized), no images required (text/emoji only).
 - Stage notes: client is UI only; all logic on server.
+
+### Music (Beethoven — soundtrack only, no SFX)
+- `src/shared/MusicConfig.luau` — playlists per context (`City`, `Base`, `Drive`, `Chase`), volumes, crossfade. Only Roblox-licensed Creator Store tracks (uploader @DistrokidOfficial / @APMOfficial). Tracks that fail to load are skipped.
+- `src/client/Music.client.luau` — self-contained LocalScript: context priority Chase (player attribute `CarryingInfluencer` or recent `StealAlert`) > Drive (Humanoid.SeatPart is VehicleSeat) > Base (inside own `workspace.Plots` plot) > City; crossfade + resume position per context; ducks on `CrateOpened`, muffles on `Knocked`. Own ScreenGui `MusicUI` with 🎵 button top-right (now playing, volume, mute, skip).
+- All music plays through `SoundService.Music` (SoundGroup). Attributes `Muted` (bool) and `UserVolume` (0..1) on it are the public control surface (e.g. a future Settings panel). SFX must NOT use this group.
