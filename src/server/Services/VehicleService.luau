@@ -1238,7 +1238,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		notify(player, ("You don't own %s!"):format(v.Name), RED)
 		return nil
 	end
-	if callSvc("StealService", "IsCarrying", player) == true then
+	if callSvc("StealService", "GetCarried", player) ~= nil then
 		notify(player, "Can't drive while carrying a stolen influencer!", RED)
 		return nil
 	end
@@ -1286,7 +1286,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 				return
 			end
 			local p = occ.Parent and Players:GetPlayerFromCharacter(occ.Parent)
-			if p ~= st.Owner or callSvc("StealService", "IsCarrying", p) == true then
+			if p ~= st.Owner or callSvc("StealService", "GetCarried", p) ~= nil then
 				task.defer(function()
 					local weld = st.Seat:FindFirstChild("SeatWeld")
 					if weld then
