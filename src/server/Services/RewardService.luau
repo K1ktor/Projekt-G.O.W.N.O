@@ -44,6 +44,7 @@ type Session = {
 	LastPending: number,
 	CratesAtBuy: number?, -- CratesOpened when the player last pressed BuyCrate
 	BuyAt: number, -- os.clock() of that press
+	LastCrates: number, -- CratesOpened at the last tick (value before a BuyCrate handled earlier by CrateService)
 	Collected: boolean,
 	ClaimBusy: boolean,
 }
@@ -576,6 +577,7 @@ local function onPlayerReady(player: Player)
 		LastPending = 0,
 		CratesAtBuy = nil,
 		BuyAt = 0,
+		LastCrates = 0,
 		Collected = false,
 		ClaimBusy = false,
 	}
@@ -584,6 +586,7 @@ local function onPlayerReady(player: Player)
 	if not data then
 		return
 	end
+	session.LastCrates = cratesOpened(data)
 	local s = state(data)
 	if not tutorialDone(s) then
 		if s.TutorialStep == 1 then
@@ -635,7 +638,9 @@ function RewardService:Init()
 		local session = sessions[player]
 		local data = getData(player)
 		if session and data then
-			session.CratesAtBuy = cratesOpened(data)
+			-- CrateService's BuyCrate handler runs first and may already have counted this crate,
+			-- so use the count from the last tick (before the click), not the current one.
+			session.CratesAtBuy = math.min(session.LastCrates, cratesOpened(data))
 			session.BuyAt = os.clock()
 		end
 	end)
@@ -675,6 +680,7 @@ function RewardService:Start()
 					session.LastPending = pending
 
 					checkTutorial(player, data, session)
+					session.LastCrates = cratesOpened(data)
 
 					-- A playtime tier just became ready.
 					local tierReady = false
