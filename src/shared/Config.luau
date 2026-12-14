@@ -342,6 +342,48 @@ Config.PassIncomeMult = { VIP = 1.5, DoubleCash = 2 }
 Config.LuckPassMult = 2 -- mnoży wagi rzadkości od Epic w górę
 
 ----------------------------------------------------------------------
+-- Nagrody: daily (streak), za czas gry, samouczek (RewardService)
+-- Cash: Seconds = ile sekund dochodu gracza, Min = minimalna kwota.
+-- Daily: dzień liczony w UTC. Opuszczony dzień cofa streak o 1 (nie zeruje).
+-- Playtime: liczony per dzień (UTC), postęp nie przepada przy wyjściu z gry.
+----------------------------------------------------------------------
+Config.Rewards = {
+	-- 7-dniowy cykl; każdy kolejny cykl mnoży nagrody gotówkowe przez (1 + CycleCashBonus * cykl)
+	Daily = {
+		{ Kind = "Cash", Seconds = 300, Min = 500 },
+		{ Kind = "Cash", Seconds = 600, Min = 1_500 },
+		{ Kind = "Crate", CrateId = "silver" },
+		{ Kind = "Cash", Seconds = 1200, Min = 5_000 },
+		{ Kind = "Crate", CrateId = "gold" },
+		{ Kind = "Cash", Seconds = 1800, Min = 15_000 },
+		{ Kind = "Crate", CrateId = "neon" },
+	},
+	CycleCashBonus = 0.25,
+	Playtime = {
+		{ Minutes = 5, Kind = "Cash", Seconds = 180, Min = 300 },
+		{ Minutes = 10, Kind = "Crate", CrateId = "basic" },
+		{ Minutes = 20, Kind = "Cash", Seconds = 600, Min = 2_000 },
+		{ Minutes = 30, Kind = "Crate", CrateId = "silver" },
+		{ Minutes = 45, Kind = "Cash", Seconds = 1200, Min = 8_000 },
+		{ Minutes = 60, Kind = "Crate", CrateId = "gold" },
+	},
+	-- Gdy klient nie zgłosi UI nagród (RewardsUIReady) w tym czasie, serwer odbiera nagrody sam i pokazuje toast.
+	AutoClaimGraceSeconds = 15,
+	-- Samouczek: kroki po kolei, Reward = nagroda za krok. Gracze z TotalEarned >= VeteranEarned pomijają samouczek.
+	Tutorial = {
+		{ Id = "pickup_crate", Text = "Grab a free crate on the street!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "see_influencer", Text = "Go see your new influencer at your base!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "collect_cash", Text = "Step on the green pad to collect your cash!", Reward = { Kind = "Cash", Amount = 100 } },
+		{ Id = "buy_studio", Text = "Buy Studio #1 for more influencer slots!", Reward = { Kind = "Cash", Amount = 150 } },
+		{ Id = "buy_crate", Text = "Buy a crate in the Crate Shop!", Reward = { Kind = "Cash", Amount = 200 } },
+		{ Id = "buy_gate_lock", Text = "Buy the Gate and lock your base (L)!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "ride_scooter", Text = "Spawn your scooter (F) and take a ride!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "buy_ringlight", Text = "Buy the Ring Light Tower for +10% income!", Reward = { Kind = "Crate", CrateId = "silver" } },
+	},
+	VeteranEarned = 20_000,
+}
+
+----------------------------------------------------------------------
 -- Pomocnicze
 ----------------------------------------------------------------------
 function Config.FormatNumber(n: number): string

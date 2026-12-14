@@ -544,6 +544,14 @@ function DataService.BuildSnapshot(player: Player): any
 	ok, v = safeGet("MonetizationService", "GetIncomeMultiplier", player)
 	snap.IncomeMultiplier = (ok and isFiniteNumber(v)) and v or 1
 
+	-- Tutorial / Daily / Playtime views for the client (RewardService).
+	ok, v = safeGet("RewardService", "SnapshotFields", player)
+	if ok and type(v) == "table" then
+		for k, val in v do
+			snap[k] = val
+		end
+	end
+
 	snap.ServerTime = os.time()
 	return snap
 end
