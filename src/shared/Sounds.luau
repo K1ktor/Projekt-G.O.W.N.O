@@ -1,0 +1,336 @@
+--!nonstrict
+-- Sounds (owner: Bindziarz / sound thread). ONE place for every sound effect in the game.
+-- Music is NOT here (see Music.client.luau / MusicConfig, owner Beethoven).
+--
+-- Why asset ids: the live Roblox client ships only ~11 files in rbxasset://sounds
+-- (action_*.mp3, impact_explosion_03.mp3, impact_water.mp3, oof.ogg, ouch.ogg, volume_slider.ogg).
+-- Old paths like clickfast.wav / electronicpingshort.wav / victory.wav / swordlunge.wav are GONE and play silence.
+-- All ids below are public Creator Store audio uploaded by Roblox, Roblox Resources, Pro Sound Effects or APM
+-- (licensed for use in Roblox experiences). Swap any id here and the whole game follows.
+--
+-- API (works on server and client; every function accepts . or : call style):
+--   Sounds.Play(key, opts?)                 -- 2D (client only; on server it is ignored)
+--   Sounds.PlayAt(key, where, opts?) -> Sound? -- 3D at Vector3 / BasePart / Attachment (server = everyone nearby hears it)
+--   Sounds.Attach(key, part, opts?) -> Sound   -- looping/positional sound parented to part (caller controls :Play/:Stop)
+--   Sounds.Fix(sound)                        -- remap dead legacy rbxasset ids + put into SFX group
+--   Sounds.Group() -> SoundGroup             -- SoundService.SFX (settings panel mutes it locally)
+-- opts = { Volume?, Pitch?, MaxDistance?, Duration? (stop after N s), NoJitter? }
+local SoundService = game:GetService("SoundService")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+
+local Sounds = {}
+
+local function rbx(id: number): string
+	return "rbxassetid://" .. tostring(id)
+end
+
+-- Id, Volume (default), Pitch (default), Jitter (random pitch +-), Dist (RollOffMaxDistance), Dur (auto stop), Loop
+Sounds.Library = {
+	-- UI (Roblox official UI pack)
+	Click = { Id = rbx(15675059323), Volume = 0.5 }, -- Roblox_UI_Bright_Click
+	Tick = { Id = rbx(15675032796), Volume = 0.35 }, -- Roblox_UI_Small_Click (crate reel)
+	Hover = { Id = rbx(10066931761), Volume = 0.25 }, -- RBLX UI Hover 01
+	Select = { Id = rbx(10066968815), Volume = 0.5 }, -- RBLX UI Select 02
+	Back = { Id = rbx(10066914500), Volume = 0.5 }, -- RBLX UI Back
+	Purchase = { Id = rbx(10066947742), Volume = 0.6 }, -- RBLX UI Purchase
+	Error = { Id = rbx(10066926605), Volume = 0.45 }, -- RBLX UI Delete
+	Whoosh = { Id = rbx(15675024286), Volume = 0.45, Jitter = 0.08 }, -- Roblox_UI_Whoosh_01
+	Notify = { Id = rbx(15675055424), Volume = 0.45 }, -- Roblox_UI_Cute_Pop
+	Announce = { Id = rbx(15675043410), Volume = 0.6 }, -- Roblox_UI_Tonal_Stinger
+	Camera = { Id = rbx(10066921516), Volume = 0.5 }, -- RBLX UI Camera
+
+	-- Rewards (crate reveal tiers, unlocks, rebirth)
+	WinRare = { Id = rbx(9117885457), Volume = 0.6 }, -- Power Up Sweeteners 1
+	WinEpic = { Id = rbx(9117886786), Volume = 0.7 }, -- Power Up Sweeteners 17
+	WinLegendary = { Id = rbx(1836860398), Volume = 0.6, Dur = 4 }, -- APM "Winning Spirit" sting
+	Unlock = { Id = rbx(9117887138), Volume = 0.6 }, -- Power Up Sweeteners 3
+	Rebirth = { Id = rbx(9117888197), Volume = 0.7 }, -- Power Up Sweeteners 12
+	StealSuccess = { Id = rbx(9045298695), Volume = 0.6, Dur = 4 }, -- APM "Crack The Safe" sting
+
+	-- Money
+	Cash = { Id = rbx(9113728042), Volume = 0.7, Jitter = 0.05, Dist = 80 }, -- Cash Register 1
+	Coins = { Id = rbx(9113849492), Volume = 0.6, Jitter = 0.1, Dist = 60 }, -- Coins Or Keys Jingle 6
+
+	-- Tycoon
+	Build = { Id = rbx(9114756916), Volume = 0.6, Jitter = 0.06, Dist = 90 }, -- Hammer Nail Into Wood
+	BuildDone = { Id = rbx(9117886560), Volume = 0.6, Dist = 90 }, -- Power Up Sweeteners 15
+	Lock = { Id = rbx(9118068265), Volume = 0.6, Dist = 90 }, -- Reactor Ignition Large Electrical Zaps 3
+	Denied = { Id = rbx(9119594871), Volume = 0.5, Dist = 60 }, -- Static Zap Body Two Buzzy Impacts
+
+	-- Stealing / loot
+	StealHold = { Id = rbx(15675046931), Volume = 0.5, Dist = 40 }, -- Roblox_UI_Sweep
+	StealGrab = { Id = rbx(9116405618), Volume = 0.8, Dist = 90 }, -- Magic Poofs Short Breathy Bursts
+	Alarm = { Id = rbx(9125709757), Volume = 0.55, Dur = 2.2, Dist = 160 }, -- Neutral Zone Alarm (siren)
+	AlarmBeep = { Id = rbx(9125709757), Volume = 0.45, Dur = 0.5 }, -- same siren, short cut (UI alert loop)
+	LootDrop = { Id = rbx(9125509503), Volume = 0.8, Dist = 100 }, -- Drop Bronze Gear Giant Coin
+	LootPickup = { Id = rbx(9117885276), Volume = 0.7, Dist = 70 }, -- Power Up Sweeteners 14
+	Robbed = { Id = rbx(10066914500), Volume = 0.6, Pitch = 0.6 }, -- Back, pitched down = sad
+
+	-- Combat
+	Swing = { Id = rbx(9120728815), Volume = 0.6, Jitter = 0.1, Dist = 70 }, -- Whoosh Heavy Punches 1
+	Hit = { Id = rbx(9117969717), Volume = 0.8, Jitter = 0.1, Dist = 90 }, -- Punch Kit Beefy Hit 3
+	HeavyHit = { Id = rbx(9125672726), Volume = 0.8, Jitter = 0.06, Dist = 110 }, -- Sledge Hammer metal impact
+	Shot = { Id = rbx(9114277757), Volume = 0.55, Jitter = 0.1, Dist = 140 }, -- Electric Zaps 12
+	Zap = { Id = rbx(9120984892), Volume = 0.7, Dist = 140 }, -- Zap High Pitch Glassy (turret laser)
+	Boom = { Id = rbx(9117969584), Volume = 1, Pitch = 0.45, Dist = 220 }, -- Beefy Hit pitched way down = bass layer
+	Explosion = { Id = "rbxasset://sounds/impact_explosion_03.mp3", Volume = 0.9, Dist = 250 },
+	Oof = { Id = "rbxasset://sounds/oof.ogg", Volume = 0.7, Jitter = 0.08, Dist = 80 },
+	Ouch = { Id = "rbxasset://sounds/ouch.ogg", Volume = 0.6, Jitter = 0.08, Dist = 80 },
+	Equip = { Id = rbx(10066968815), Volume = 0.4, Pitch = 0.8 },
+
+	-- Vehicles
+	Engine = { Id = rbx(80317022777602), Volume = 0.35, Loop = true, Dist = 120, NoJitter = true }, -- Car-Engine-Loop (Roblox Resources)
+	Horn = { Id = rbx(9120382641), Volume = 0.8, Dist = 200, Dur = 1.2 }, -- Vehicle Horn 1
+	TruckHorn = { Id = rbx(9114661361), Volume = 0.9, Dist = 240, Dur = 1.4 }, -- Greyhound Bus Horn
+	Crash = { Id = rbx(9125669515), Volume = 0.8, Jitter = 0.1, Dist = 150 }, -- Metal crowbar impact
+	Skid = { Id = rbx(9126104015), Volume = 0.5, Dist = 120, Dur = 1.5 }, -- Tire Chirp short skid
+	CarSpawn = { Id = rbx(9116405618), Volume = 0.6, Pitch = 1.2, Dist = 80 }, -- Magic poof
+	CargoLoad = { Id = rbx(9117973587), Volume = 0.8, Dist = 90 }, -- Punch Wood Box 1 (thunk onto trailer)
+	CargoUnload = { Id = rbx(9113849492), Volume = 0.7, Dist = 90 }, -- coins jingle
+
+	-- Map crates
+	CratePickup = { Id = rbx(9117885276), Volume = 0.7, Dist = 100 }, -- Power Up Sweeteners 14
+	CrateHum = { Id = rbx(9125636862), Volume = 0.12, Loop = true, Dist = 45, NoJitter = true }, -- Magic Glow Constant Sizzling
+	SupplyHum = { Id = rbx(9125636862), Volume = 0.35, Loop = true, Dist = 140, NoJitter = true, Pitch = 0.8 },
+}
+
+-- Dead legacy paths -> library keys. Value can be a function(sound) -> key for context-dependent remaps.
+local function ancestorNamed(inst: Instance, names: { string }): string?
+	local node = inst.Parent
+	for _ = 1, 4 do
+		if not node then
+			return nil
+		end
+		for _, n in names do
+			if node.Name == n then
+				return n
+			end
+		end
+		node = node.Parent
+	end
+	return nil
+end
+
+Sounds.Legacy = {
+	["rbxasset://sounds/electronicpingshort.wav"] = function(s: Sound)
+		local a = ancestorNamed(s, { "BuildFX", "CashBurst", "CratePickupFX" })
+		if a == "BuildFX" then
+			return "BuildDone"
+		elseif a == "CashBurst" then
+			return "Cash"
+		elseif a == "CratePickupFX" then
+			return "CratePickup"
+		end
+		return "Notify"
+	end,
+	["rbxasset://sounds/clickfast.wav"] = "Click",
+	["rbxasset://sounds/button.wav"] = "Error",
+	["rbxasset://sounds/victory.wav"] = "WinEpic",
+	["rbxasset://sounds/swoosh.wav"] = "Whoosh",
+	["rbxasset://sounds/hit.wav"] = "Hit",
+	["rbxasset://sounds/swordlunge.wav"] = "Swing",
+	["rbxasset://sounds/swordslash.wav"] = "Hit",
+	["rbxasset://sounds/Rocket shot.wav"] = "Shot",
+	["rbxasset://sounds/collide.wav"] = "HeavyHit",
+	["rbxasset://sounds/Launching rocket.wav"] = "Shot",
+	["rbxasset://sounds/Rocket whoosh.wav"] = "Whoosh",
+	["rbxasset://sounds/glassbreak.wav"] = "Crash",
+	["rbxasset://sounds/snap.wav"] = "Click",
+	["rbxasset://sounds/unsheath.wav"] = "Equip",
+	["rbxasset://sounds/uuhhh.mp3"] = "Oof",
+}
+
+local function strip(a: any, ...: any): ...any
+	if a == Sounds then
+		return ...
+	end
+	return a, ...
+end
+
+function Sounds.Group(): SoundGroup
+	local g = SoundService:FindFirstChild("SFX")
+	if g and g:IsA("SoundGroup") then
+		return g
+	end
+	local ng = Instance.new("SoundGroup")
+	ng.Name = "SFX"
+	ng.Volume = 1
+	ng.Parent = SoundService
+	return ng
+end
+
+local function entry(key: string): any
+	local e = Sounds.Library[key]
+	if e then
+		return e
+	end
+	if type(key) == "string" and (key:find("^rbxasset") ~= nil) then
+		return { Id = key }
+	end
+	return nil
+end
+
+local function build(key: string, opts: any?): Sound?
+	local e = entry(key)
+	if not e then
+		warn("[Sounds] unknown sound key: " .. tostring(key))
+		return nil
+	end
+	opts = opts or {}
+	local s = Instance.new("Sound")
+	s.Name = "SFX_" .. tostring(key)
+	s.SoundId = e.Id
+	s.Volume = opts.Volume or e.Volume or 0.5
+	local pitch = (opts.Pitch or 1) * (e.Pitch or 1)
+	if not (e.NoJitter or opts.NoJitter) then
+		local j = e.Jitter or 0.04
+		pitch *= 1 + (math.random() * 2 - 1) * j
+	end
+	s.PlaybackSpeed = pitch
+	s.Looped = e.Loop == true
+	s.RollOffMaxDistance = opts.MaxDistance or e.Dist or 100
+	s.RollOffMinDistance = 8
+	s.RollOffMode = Enum.RollOffMode.InverseTapered
+	s.SoundGroup = Sounds.Group()
+	return s
+end
+
+local function autoClean(s: Sound, holder: Instance?, e: any, opts: any)
+	local dur = (opts and opts.Duration) or e.Dur
+	if dur then
+		task.delay(dur, function()
+			if s.Parent then
+				local t0 = s.Volume
+				for i = 1, 5 do
+					s.Volume = t0 * (1 - i / 5)
+					task.wait(0.04)
+				end
+				s:Stop()
+			end
+		end)
+	end
+	Debris:AddItem(holder or s, math.max((dur or 0) + 0.5, 6))
+end
+
+-- 2D (client only)
+function Sounds.Play(...: any): Sound?
+	local key, opts = strip(...)
+	if RunService:IsServer() then
+		return nil
+	end
+	local s = build(key, opts)
+	if not s then
+		return nil
+	end
+	s.Parent = SoundService
+	s:Play()
+	autoClean(s, nil, entry(key), opts)
+	return s
+end
+
+-- 3D at a position or instance
+function Sounds.PlayAt(...: any): Sound?
+	local key, where, opts = strip(...)
+	local s = build(key, opts)
+	if not s then
+		return nil
+	end
+	local holder: Instance? = nil
+	if typeof(where) == "Vector3" then
+		local p = Instance.new("Part")
+		p.Name = "SFXHolder"
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Transparency = 1
+		p.Size = Vector3.new(0.2, 0.2, 0.2)
+		p.Position = where
+		s.Parent = p
+		p.Parent = workspace
+		holder = p
+	elseif typeof(where) == "Instance" and (where:IsA("BasePart") or where:IsA("Attachment")) then
+		s.Parent = where
+	else
+		s:Destroy()
+		return nil
+	end
+	s:Play()
+	autoClean(s, holder, entry(key), opts)
+	return s
+end
+
+-- Persistent sound on a part (loops etc). Caller plays/stops it; it dies with the part.
+function Sounds.Attach(...: any): Sound?
+	local key, part, opts = strip(...)
+	local s = build(key, opts)
+	if not s then
+		return nil
+	end
+	s.Parent = part
+	return s
+end
+
+-- Remap a dead legacy id (in place) and route into the SFX group. Safe to call on any Sound.
+function Sounds.Fix(...: any)
+	local s = strip(...)
+	if not s or not s:IsA("Sound") then
+		return
+	end
+	if s.SoundGroup == nil and not (s.Name:find("^Music")) then
+		pcall(function()
+			s.SoundGroup = Sounds.Group()
+		end)
+	end
+	local map = Sounds.Legacy[s.SoundId]
+	if map == nil then
+		return
+	end
+	local key = if type(map) == "function" then map(s) else map
+	local e = Sounds.Library[key]
+	if e then
+		local oldVol = s.Volume
+		local wasPlaying = s.Playing
+		s.SoundId = e.Id
+		if wasPlaying then
+			-- deferred signals: the dead id may already be "playing"; restart on the new one
+			s.TimePosition = 0
+			s:Play()
+		end
+		-- keep the caller's loudness feel but cap it to the library level
+		s.Volume = math.min(oldVol, (e.Volume or 0.5) * 1.3)
+		if e.Dist and s.RollOffMaxDistance < e.Dist then
+			s.RollOffMaxDistance = e.Dist
+		end
+	end
+end
+
+-- Remap any legacy Sound that appears under root (call once per root).
+function Sounds.Watch(...: any)
+	local root = strip(...)
+	for _, d in root:GetDescendants() do
+		if d:IsA("Sound") then
+			Sounds.Fix(d)
+		end
+	end
+	root.DescendantAdded:Connect(function(d)
+		if d:IsA("Sound") then
+			Sounds.Fix(d)
+		end
+	end)
+end
+
+-- All ids (for ContentProvider preload / health check)
+function Sounds.AllIds(): { string }
+	local seen, out = {}, {}
+	for _, e in Sounds.Library do
+		if not seen[e.Id] then
+			seen[e.Id] = true
+			table.insert(out, e.Id)
+		end
+	end
+	return out
+end
+
+return Sounds

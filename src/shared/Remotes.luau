@@ -28,6 +28,7 @@ Remotes.EventNames = {
 	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
 	"Rebirth", -- ()
+	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
 }
 
 Remotes.FunctionNames = {
