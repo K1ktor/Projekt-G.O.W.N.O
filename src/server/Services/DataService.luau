@@ -175,6 +175,7 @@ local function reconcile(data: any): any
 		end
 	end
 	data.Rebirths = math.floor(data.Rebirths)
+	data.Cash = math.floor(data.Cash)
 
 	-- Influencers: keep only valid records for influencers that still exist.
 	local validMutations = {}
@@ -290,7 +291,7 @@ local function setupLeaderstats(player: Player, data: any): Folder
 
 	local cash = Instance.new("NumberValue")
 	cash.Name = "Cash"
-	cash.Value = data.Cash
+	cash.Value = math.floor(data.Cash)
 	cash.Parent = folder
 
 	local rebirths = Instance.new("IntValue")
@@ -571,7 +572,8 @@ function DataService.AddCash(player: Player, n: number)
 	if not session or not isFiniteNumber(n) or n <= 0 then
 		return
 	end
-	session.Data.Cash += n
+	-- Cash is always a whole number (multipliers can produce fractions)
+	session.Data.Cash = math.floor(session.Data.Cash + n)
 	updateLeaderstats(player, session.Data)
 	DataService.QueuePush(player)
 end
