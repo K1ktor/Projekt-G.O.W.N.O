@@ -1,0 +1,131 @@
+--!nocheck
+-- GownoSync: mirrors the repo's scripts (served by tools/studio-sync/server.py)
+-- into the open place, in Edit mode, automatically. After a git pull the
+-- new code shows up in Studio within a few seconds, no clicks needed.
+-- Acts only on places that have ServerScriptService.Server and
+-- ReplicatedStorage.Shared (i.e. this game), so other places are untouched.
+
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
+local ScriptEditorService = game:GetService("ScriptEditorService")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+
+if not RunService:IsEdit() then
+	return
+end
+
+local URL = "http://127.0.0.1:34873/state?since="
+local POLL = 2
+local lastHash = ""
+local warnedOffline = false
+
+local function isThisGame()
+	local sss = game:GetService("ServerScriptService")
+	local rs = game:GetService("ReplicatedStorage")
+	return sss:FindFirstChild("Server") ~= nil and rs:FindFirstChild("Shared") ~= nil
+end
+
+local function setSource(inst, src)
+	if inst.Source == src then
+		return false
+	end
+	local ok = pcall(function()
+		ScriptEditorService:UpdateSourceAsync(inst, function()
+			return src
+		end)
+	end)
+	if not ok then
+		inst.Source = src
+	end
+	return true
+end
+
+local changed = 0
+
+local function mirror(parent, desired)
+	local wanted = {}
+	for _, node in desired do
+		wanted[node.name] = node
+		local existing = parent:FindFirstChild(node.name)
+		if existing and existing.ClassName ~= node.class then
+			existing:Destroy()
+			existing = nil
+			changed += 1
+		end
+		if not existing then
+			existing = Instance.new(node.class)
+			existing.Name = node.name
+			existing.Parent = parent
+			changed += 1
+		end
+		if node.class == "Folder" then
+			mirror(existing, node.children or {})
+		elseif setSource(existing, node.source) then
+			changed += 1
+		end
+	end
+	for _, child in parent:GetChildren() do
+		if not wanted[child.Name] and (child:IsA("LuaSourceContainer") or child:IsA("Folder")) then
+			child:Destroy()
+			changed += 1
+		end
+	end
+end
+
+local function resolveRoot(path)
+	local inst = game:GetService(path[1])
+	for i = 2, #path do
+		local nxt = inst:FindFirstChild(path[i])
+		if not nxt then
+			nxt = Instance.new("Folder")
+			nxt.Name = path[i]
+			nxt.Parent = inst
+		end
+		inst = nxt
+	end
+	return inst
+end
+
+local function apply(roots)
+	changed = 0
+	local rec = ChangeHistoryService:TryBeginRecording("GownoSync")
+	local ok, err = pcall(function()
+		for _, root in roots do
+			mirror(resolveRoot(root.path), root.children)
+		end
+	end)
+	if rec then
+		ChangeHistoryService:FinishRecording(rec, Enum.FinishRecordingOperation.Commit)
+	end
+	if not ok then
+		warn("[GownoSync] sync error: " .. tostring(err))
+		return false
+	end
+	if changed > 0 then
+		print(("[GownoSync] Studio zaktualizowane z plików (%d zmian)"):format(changed))
+	end
+	return true
+end
+
+task.spawn(function()
+	while true do
+		if isThisGame() then
+			local ok, res = pcall(function()
+				return HttpService:GetAsync(URL .. lastHash, true)
+			end)
+			if ok then
+				warnedOffline = false
+				local data = HttpService:JSONDecode(res)
+				if data.changed and data.roots then
+					if apply(data.roots) then
+						lastHash = data.hash
+					end
+				end
+			elseif not warnedOffline then
+				warnedOffline = true
+				warn("[GownoSync] brak serwera synchronizacji (tools/studio-sync/server.py): " .. tostring(res))
+			end
+		end
+		task.wait(POLL)
+	end
+end)
