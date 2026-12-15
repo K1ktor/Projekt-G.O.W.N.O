@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
+local CrateModels = require(ReplicatedStorage.Shared.CrateModels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local CrateService = {}
@@ -255,6 +256,29 @@ local function openCrate(player: Player, crateId: string, free: boolean?): any?
 		end
 	end
 
+	-- szablon modelu do animacji otwierania u klienta (klient klonuje i animuje lokalnie)
+	pcall(function()
+		local isv = svc("InfluencerService")
+		if not (isv and isv.BuildInfluencerModel) then
+			return
+		end
+		local folder = ReplicatedStorage:FindFirstChild("CrateReveals")
+		if not folder then
+			folder = Instance.new("Folder")
+			folder.Name = "CrateReveals"
+			folder.Parent = ReplicatedStorage
+		end
+		local m = isv.BuildInfluencerModel(infId, record.Mutation or mutation)
+		for _, d in m:GetDescendants() do
+			if d:IsA("ProximityPrompt") or d:IsA("Script") then
+				d:Destroy()
+			end
+		end
+		m.Name = tostring(record.Uid)
+		m.Parent = folder
+		Debris:AddItem(m, 30)
+	end)
+
 	Remotes.Event("CrateOpened"):FireClient(player, crateId, {
 		Uid = record.Uid,
 		Id = record.Id or infId,
@@ -428,67 +452,13 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 	motor.C1 = CFrame.new()
 	motor.Parent = root
 
-	-- neonowe krawędzie (12 belek, symetryczne co 90° wokół Y)
-	local h = CRATE_SIZE / 2
-	local t = 0.32
-	local len = CRATE_SIZE + t
-	local function edge(size: Vector3, offset: Vector3)
-		local e = makePart({
-			Name = "Trim",
-			Size = size,
-			Color = trimColor,
-			Material = Enum.Material.Neon,
-			Anchored = false,
-			Massless = true,
-		})
-		e.CFrame = box.CFrame * CFrame.new(offset)
-		local w = Instance.new("WeldConstraint")
-		w.Part0 = box
-		w.Part1 = e
-		w.Parent = e
-		e.Parent = model
-	end
-	for _, a in { -h, h } do
-		for _, b in { -h, h } do
-			edge(Vector3.new(len, t, t), Vector3.new(0, a, b)) -- wzdłuż X
-			edge(Vector3.new(t, len, t), Vector3.new(a, 0, b)) -- wzdłuż Y
-			edge(Vector3.new(t, t, len), Vector3.new(a, b, 0)) -- wzdłuż Z
-		end
-	end
-	-- pas przez środek (wieczko)
-	local band = makePart({
-		Name = "Band",
-		Size = Vector3.new(CRATE_SIZE + 0.1, 0.25, CRATE_SIZE + 0.1),
-		Color = trimColor,
-		Material = Enum.Material.Neon,
-		Anchored = false,
-		Massless = true,
-	})
-	band.CFrame = box.CFrame * CFrame.new(0, 0.6, 0)
-	local bw = Instance.new("WeldConstraint")
-	bw.Part0 = box
-	bw.Part1 = band
-	bw.Parent = band
-	band.Parent = model
-
-	-- "?" na czterech bokach
-	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right } do
-		local sg = Instance.new("SurfaceGui")
-		sg.Face = face
-		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		sg.PixelsPerStud = 40
-		sg.LightInfluence = 0
-		sg.Parent = box
-		local lbl = Instance.new("TextLabel")
-		lbl.BackgroundTransparency = 1
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.Text = "?"
-		lbl.Font = Enum.Font.FredokaOne
-		lbl.TextScaled = true
-		lbl.TextColor3 = Color3.new(1, 1, 1)
-		lbl.TextStrokeTransparency = 0.3
-		lbl.Parent = sg
-	end
+	-- prawdziwy model 3D skrzynki (CrateModels), przyspawany do obracającego się Box
+	box.Transparency = 1
+	local visual = CrateModels.Build(crate.Id, CRATE_SIZE)
+	visual.Name = "Visual"
+	visual:PivotTo(box.CFrame * CFrame.new(0, -CRATE_SIZE / 2, 0))
+	CrateModels.WeldTo(visual, box)
+	visual.Parent = model
 
 	-- światło
 	local light = Instance.new("PointLight")
