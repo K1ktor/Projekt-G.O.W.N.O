@@ -59,6 +59,13 @@ local MAX_LAT_ACCEL = 120 -- studs/s^2: z tego liczony maks. kąt skrętu przy d
 local STAB_ANG_ACCEL = 14 -- rad/s^2 jakie stabilizator może nadać podwoziu
 local STAB_MAX_YAW = 2.5 -- rad/s
 local DOWNFORCE_SMOOTH = 8 -- 1/s
+-- Skoki: w powietrzu auto czuje tylko część grawitacji (dłuższy lot z rampy), a zjazd z rampy
+-- daje krótkiego kopa w górę. Na rampie nie ma docisku, żeby nie przyklejał auta do krawędzi.
+local AIR_GRAVITY = 0.55 -- ułamek grawitacji w powietrzu
+local AIR_MIN_SPEED = 15
+local RAMP_NORMAL_Y = 0.97 -- powierzchnia bardziej pochyła = rampa
+local RAMP_KICK = 0.9 -- dodatkowa siła w górę (x masa x g) zaraz po wybiciu z rampy
+local RAMP_KICK_TIME = 0.25
 
 local GREEN = Color3.fromRGB(90, 230, 120)
 local RED = Color3.fromRGB(255, 90, 90)
@@ -110,6 +117,8 @@ type VState = {
 	DriveTorque: number,
 	SteerCur: number,
 	DownCur: number,
+	OnRampAt: number,
+	KickUntil: number,
 	TailLights: { BasePart },
 	Mass: number,
 	EmptySince: number?,
@@ -846,6 +855,8 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		DriveTorque = torque,
 		SteerCur = 0,
 		DownCur = 0,
+		OnRampAt = 0,
+		KickUntil = 0,
 		TailLights = b.TailLights,
 		Mass = totalMass,
 		EmptySince = os.clock(),
@@ -1094,17 +1105,33 @@ local function stepVehicle(st: VState, dt: number)
 	local hit = workspace:Raycast(ch.Position, -cf.UpVector * (r + 2), rayParams)
 	local upright = cf.UpVector.Y > 0.5
 	local grounded = hit ~= nil and upright
+	local onRamp = grounded and hit ~= nil and hit.Normal.Y < RAMP_NORMAL_Y and vel.Y > 3
+	if onRamp then
+		st.OnRampAt = now
+	end
 	local targetDown = 0
-	if grounded then
+	if grounded and not onRamp then
 		local mass = ch.AssemblyMass + st.Mass * 0.2
 		targetDown = math.min(absSpeed, 90) * mass * 1.2
 	end
 	local a = 1 - math.exp(-dt * DOWNFORCE_SMOOTH)
 	st.DownCur += (targetDown - st.DownCur) * a
-	if st.DownCur < 1 then
+	if st.DownCur < 1 or onRamp then
 		st.DownCur = 0
 	end
-	st.Downforce.Force = Vector3.new(0, -st.DownCur, 0)
+	local lift = 0
+	if not grounded and driver and absSpeed > AIR_MIN_SPEED then
+		local g = ch.AssemblyMass * workspace.Gravity
+		lift = g * (1 - AIR_GRAVITY)
+		-- właśnie zjechał z rampy: kop w górę
+		if now - st.OnRampAt < 0.2 and st.KickUntil < st.OnRampAt then
+			st.KickUntil = now + RAMP_KICK_TIME
+		end
+		if now < st.KickUntil then
+			lift += g * RAMP_KICK
+		end
+	end
+	st.Downforce.Force = Vector3.new(0, lift - st.DownCur, 0)
 
 	-- stabilizator: yaw rate = kinematyka roweru (v * tan(kąt) / rozstaw osi),
 	-- czyli dokładnie to, co dają koła -> nie walczy ze skrętem, tylko zabija
