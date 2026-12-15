@@ -18,6 +18,7 @@ plugin in `%LOCALAPPDATA%\Roblox\Plugins`.
 
 Notes:
 - Script edits made in Studio are overwritten by the files the next time those files change. Edit code in the repo.
-- Only scripts are synced. Project `$properties` (Workspace, Lighting) still need `rojo build` for a fresh place.
+- Simple `$properties` on services (numbers, booleans, strings, e.g. `Workspace.FallenPartsDestroyHeight`) are applied too.
+  Typed values (Color3, Vector3, and so on) are not, and need `rojo build`.
 - Uninstall: delete the `GownoSync` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
   `%LOCALAPPDATA%\Roblox\Plugins\GownoSync.lua`, and `~\.gowno-sync`.

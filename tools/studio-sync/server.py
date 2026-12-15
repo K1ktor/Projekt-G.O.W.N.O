@@ -68,9 +68,18 @@ def build_state():
         project = json.load(f)
     roots = []
     collect_roots(project["tree"], [], roots)
-    body = json.dumps(roots, sort_keys=True)
+    # Simple $properties on services (e.g. Workspace.FallenPartsDestroyHeight, Lighting.ClockTime).
+    props = []
+    for key, node in project["tree"].items():
+        if key.startswith("$") or not isinstance(node, dict):
+            continue
+        simple = {k: v for k, v in node.get("$properties", {}).items()
+                  if isinstance(v, (int, float, bool, str))}
+        if simple:
+            props.append({"service": key, "properties": simple})
+    body = json.dumps([roots, props], sort_keys=True)
     h = hashlib.sha1(body.encode("utf-8")).hexdigest()
-    return h, roots, project.get("name", "")
+    return h, roots, props, project.get("name", "")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -82,10 +91,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         since = parse_qs(url.query).get("since", [""])[0]
         try:
-            h, roots, name = build_state()
+            h, roots, props, name = build_state()
             payload = {"hash": h, "project": name, "changed": since != h}
             if since != h:
                 payload["roots"] = roots
+                payload["properties"] = props
             data = json.dumps(payload).encode("utf-8")
             self.send_response(200)
         except Exception as e:  # e.g. mid-checkout; plugin just retries
