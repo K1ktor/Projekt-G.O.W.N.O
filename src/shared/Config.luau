@@ -380,14 +380,14 @@ end
 -- YawAccel/MaxYaw: bezwładność obrotu | SuspHz/SuspDamping/SuspTravel: zawieszenie
 -- RollPerG/PitchPerG: przechył/nurkowanie nadwozia | TwoWheel + LeanMax: jednoślad z pochylaniem
 Config.VehicleHandling = {
-	scooter = { TwoWheel = true, LeanMax = 26, Weight = 0.7, AccelCurve = 1.2, TopEnd = 0.25, SteerMax = 30, SteerMin = 5, LatGrip = 70, SteerIn = 2.6, SteerOut = 5, YawAccel = 10, MaxYaw = 2.2, SuspHz = 3.2, SuspTravel = 0.35, PitchPerG = 2 },
-	hatchback = { Weight = 1.0, AccelCurve = 1.6, TopEnd = 0.3, SteerMax = 32, SteerMin = 4, LatGrip = 75, SteerIn = 2.2, SteerOut = 4.5, YawAccel = 9, MaxYaw = 1.9, SuspHz = 2.8, RollPerG = 4, PitchPerG = 3 },
-	tuner = { Weight = 0.95, AccelCurve = 2.2, TopEnd = 0.4, SteerMax = 30, SteerMin = 3.5, LatGrip = 95, SteerIn = 2.6, SteerOut = 5.5, YawAccel = 11, MaxYaw = 2.1, SuspHz = 3.4, RollPerG = 2.5, PitchPerG = 2 },
-	van = { Weight = 1.5, AccelCurve = 1.2, TopEnd = 0.2, SteerMax = 30, SteerMin = 3, LatGrip = 55, SteerIn = 1.6, SteerOut = 3.5, YawAccel = 6, MaxYaw = 1.4, SuspHz = 2.3, RollPerG = 6, PitchPerG = 4 },
-	getaway = { Weight = 1.7, AccelCurve = 1.1, TopEnd = 0.2, SteerMax = 28, SteerMin = 3, LatGrip = 50, SteerIn = 1.4, SteerOut = 3.2, YawAccel = 5.5, MaxYaw = 1.3, SuspHz = 2.2, RollPerG = 6, PitchPerG = 4 },
-	sports = { Weight = 1.0, AccelCurve = 2.6, TopEnd = 0.45, SteerMax = 30, SteerMin = 3, LatGrip = 110, SteerIn = 2.8, SteerOut = 6, YawAccel = 12, MaxYaw = 2.3, SuspHz = 3.8, RollPerG = 2, PitchPerG = 1.5 },
-	monster = { Weight = 1.8, AccelCurve = 1.4, TopEnd = 0.3, SteerMax = 34, SteerMin = 4, LatGrip = 60, SteerIn = 1.8, SteerOut = 3.5, YawAccel = 6, MaxYaw = 1.6, SuspHz = 1.8, SuspTravel = 1.1, RollPerG = 7, PitchPerG = 5 },
-	rocket = { Weight = 1.1, AccelCurve = 3.0, TopEnd = 0.5, SteerMax = 28, SteerMin = 2.5, LatGrip = 115, SteerIn = 2.8, SteerOut = 6, YawAccel = 12, MaxYaw = 2.3, SuspHz = 3.8, RollPerG = 2, PitchPerG = 1.5 },
+	scooter = { TwoWheel = true, LeanMax = 15, Weight = 0.7, AccelCurve = 1.2, TopEnd = 0.25, SteerMax = 32, SteerMin = 9, LatGrip = 160, SteerIn = 3.8, SteerOut = 6, YawAccel = 16, MaxYaw = 2.8, SuspHz = 3.2, SuspTravel = 0.35, PitchPerG = 2 },
+	hatchback = { Weight = 1.0, AccelCurve = 1.6, TopEnd = 0.3, SteerMax = 34, SteerMin = 9, LatGrip = 190, SteerIn = 3.6, SteerOut = 6, YawAccel = 15, MaxYaw = 2.7, SuspHz = 2.8, RollPerG = 4, PitchPerG = 3 },
+	tuner = { Weight = 0.95, AccelCurve = 2.2, TopEnd = 0.4, SteerMax = 33, SteerMin = 9, LatGrip = 220, SteerIn = 4, SteerOut = 6.5, YawAccel = 17, MaxYaw = 2.9, SuspHz = 3.4, RollPerG = 2.5, PitchPerG = 2 },
+	van = { Weight = 1.5, AccelCurve = 1.2, TopEnd = 0.2, SteerMax = 32, SteerMin = 8, LatGrip = 160, SteerIn = 3.2, SteerOut = 5.5, YawAccel = 12, MaxYaw = 2.4, SuspHz = 2.3, RollPerG = 6, PitchPerG = 4 },
+	getaway = { Weight = 1.7, AccelCurve = 1.1, TopEnd = 0.2, SteerMax = 31, SteerMin = 8, LatGrip = 150, SteerIn = 3, SteerOut = 5, YawAccel = 11, MaxYaw = 2.3, SuspHz = 2.2, RollPerG = 6, PitchPerG = 4 },
+	sports = { Weight = 1.0, AccelCurve = 2.6, TopEnd = 0.45, SteerMax = 33, SteerMin = 9, LatGrip = 240, SteerIn = 4.2, SteerOut = 7, YawAccel = 18, MaxYaw = 3.0, SuspHz = 3.8, RollPerG = 2, PitchPerG = 1.5 },
+	monster = { Weight = 1.8, AccelCurve = 1.4, TopEnd = 0.3, SteerMax = 35, SteerMin = 9, LatGrip = 170, SteerIn = 3.2, SteerOut = 5.5, YawAccel = 12, MaxYaw = 2.5, SuspHz = 1.8, SuspTravel = 1.1, RollPerG = 7, PitchPerG = 5 },
+	rocket = { Weight = 1.1, AccelCurve = 3.0, TopEnd = 0.5, SteerMax = 32, SteerMin = 8, LatGrip = 240, SteerIn = 4.2, SteerOut = 7, YawAccel = 18, MaxYaw = 3.0, SuspHz = 3.8, RollPerG = 2, PitchPerG = 1.5 },
 }
 
 ----------------------------------------------------------------------

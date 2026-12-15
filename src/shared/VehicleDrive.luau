@@ -27,7 +27,7 @@ local C = {
 	REVERSE_MULT = 0.4, -- wsteczny: ułamek MaxSpeed
 	REVERSE_MIN = 18,
 	STEER_DEADZONE = 0.12,
-	STEER_RATE_HIGH_SPEED = 0.55, -- przy maks. prędkości kierownica kręci się wolniej (x tyle)
+	STEER_RATE_HIGH_SPEED = 0.85, -- przy maks. prędkości kierownica kręci się wolniej (x tyle)
 	DOWNFORCE_SMOOTH = 8,
 	AIR_GRAVITY = 0.55,
 	AIR_MIN_SPEED = 15,
@@ -336,7 +336,9 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	end
 	rayParams.FilterDescendantsInstances = exclude
 	local hit = workspace:Raycast(ch.Position, -cf.UpVector * (r + 2.5), rayParams)
-	local upright = cf.UpVector.Y > 0.5
+	local twoWheel = h.TwoWheel == true
+	-- jednoślad trzymamy stabilizatorem aż do ~78° przechyłu (wcześniej się wyłączał i hulajnoga leżała)
+	local upright = cf.UpVector.Y > (if twoWheel then 0.2 else 0.5)
 	local grounded = hit ~= nil and upright
 	ctx.Grounded = grounded
 	local onRamp = grounded and hit ~= nil and hit.Normal.Y < C.RAMP_NORMAL_Y and vel.Y > 3
@@ -368,7 +370,6 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 
 	-- stabilizator: yaw z kinematyki + docelowy przechył nadwozia
 	local stab = ctx.Stabilizer
-	local twoWheel = h.TwoWheel == true
 	if upright and (hasDriver or twoWheel) then
 		local yawRate = 0
 		if grounded and hasDriver then
@@ -391,9 +392,14 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 				rollTarget = -math.rad(h.RollPerG) * math.clamp(latG, -1.5, 1.5)
 			end
 			local pitchTarget = math.rad(h.PitchPerG) * math.clamp(ctx.LongAccel / g, -1.5, 1.5)
-			local gain = if twoWheel then C.ATTITUDE_GAIN * 1.4 else C.ATTITUDE_GAIN
-			rollRate = math.clamp((rollTarget - rollCur) * gain, -C.ATTITUDE_MAX_RATE, C.ATTITUDE_MAX_RATE)
-			pitchRate = math.clamp((pitchTarget - pitchCur) * gain, -C.ATTITUDE_MAX_RATE, C.ATTITUDE_MAX_RATE)
+			local gain = if twoWheel then C.ATTITUDE_GAIN * 2 else C.ATTITUDE_GAIN
+			local maxRate = if twoWheel then C.ATTITUDE_MAX_RATE * 2 else C.ATTITUDE_MAX_RATE
+			rollRate = math.clamp((rollTarget - rollCur) * gain, -maxRate, maxRate)
+			pitchRate = math.clamp((pitchTarget - pitchCur) * gain, -maxRate, maxRate)
+		elseif twoWheel then
+			-- w powietrzu / bez gruntu pod spodem: wracaj do pionu względem świata
+			local rollCur = math.asin(math.clamp(cf.RightVector.Y, -1, 1))
+			rollRate = math.clamp(-rollCur * C.ATTITUDE_GAIN * 2, -4, 4)
 		end
 		-- osie podwozia: X = prawo (pitch), Y = góra (yaw), Z = tył (roll)
 		local target = Vector3.new(pitchRate, yawRate, rollRate)
