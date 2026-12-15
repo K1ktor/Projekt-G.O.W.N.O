@@ -20,6 +20,14 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+-- Modele Staszka (opcjonalne: jak moduł padnie, auto dostaje starą karoserię z klocków)
+local okLib, ModelLibrary = pcall(function()
+	return require(ReplicatedStorage.Shared.Models.ModelLibrary)
+end)
+if not okLib then
+	warn("[VehicleService] ModelLibrary unavailable: " .. tostring(ModelLibrary))
+	ModelLibrary = nil
+end
 
 local VehicleService = {}
 
@@ -289,6 +297,66 @@ local GLASS = Color3.fromRGB(150, 200, 230)
 local DARK = Color3.fromRGB(30, 30, 35)
 
 -- Karoserie. y=0 to środek podwozia (= wysokość osi kół). top = CH/2.
+-- Karoseria ze specyfikacji Staszka (ModelLibrary.HatchbackSpec). Spec ma koła na y=WheelR
+-- i przód w -Z, tak jak nasze podwozie, więc przesuwamy tylko o -WheelR w Y.
+-- Koła ze specu pomijamy (mamy fizyczne), na dole zostaje niewidzialny kolidujący klocek.
+local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any): CFrame
+	local top = spec.CH / 2
+	addPart(b, "BodyCollider", Vector3.new(spec.CW + 0.3, 1.4, spec.CL + 0.6), CFrame.new(0, top + 0.7, 0), v.Color, Enum.Material.SmoothPlastic, { Collide = true, Transparency = 1 })
+	for _, ps in bodySpec.parts do
+		local t = ps.t or 0
+		if ps.g == "wheel" or t >= 1 then
+			continue
+		end
+		local rot = ps.r or { 0, 0, 0 }
+		local localCF = CFrame.new(ps.p[1], ps.p[2] - spec.WheelR, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3]))
+		local size = Vector3.new(ps.size[1], ps.size[2], ps.size[3])
+		local okMat, mat = pcall(function()
+			return (Enum.Material :: any)[ps.m or "SmoothPlastic"]
+		end)
+		local opts: any = { Transparency = t }
+		if ps.s == "Wedge" then
+			opts.Wedge = true
+		elseif ps.s == "Ball" then
+			opts.Shape = Enum.PartType.Ball
+			local d = math.min(size.X, size.Y, size.Z)
+			size = Vector3.new(d, d, d)
+		elseif ps.s == "Cylinder" then
+			opts.Shape = Enum.PartType.Cylinder
+		end
+		local name = ps.n or "Part"
+		local col = Color3.fromHex(ps.c or "#a3a2a5")
+		local material = okMat and mat or Enum.Material.SmoothPlastic
+		if name:find("Headlight") then
+			addHeadlight(b, localCF.Position, size)
+		elseif name:find("Taillight") then
+			addTailLight(b, localCF.Position, size)
+		else
+			local p = addPart(b, name, size, localCF, col, material, opts)
+			if ps.m == "Glass" and t == 0 then
+				p.Transparency = 0.25
+			end
+			p.CastShadow = ps.m ~= "Neon"
+			if ps.s == "CornerWedge" or ps.s == "Ellipsoid" then
+				-- addPart nie ma tych kształtów: Ellipsoid = kula przez SpecialMesh, CornerWedge zostaje klockiem
+				if ps.s == "Ellipsoid" then
+					local m = Instance.new("SpecialMesh")
+					m.MeshType = Enum.MeshType.Sphere
+					m.Parent = p
+				end
+			end
+			if ps.light then
+				local l = Instance.new("PointLight")
+				l.Color = col
+				l.Range = ps.light.range or 8
+				l.Brightness = ps.light.brightness or 1
+				l.Parent = p
+			end
+		end
+	end
+	return CFrame.new(0, 1.5, 0.6)
+end
+
 local function buildBody(b: Builder, style: string, v: any, spec: any)
 	local col: Color3 = v.Color
 	local top = spec.CH / 2
@@ -311,6 +379,13 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 		addPart(b, "UnderGlow", Vector3.new(0.15, 0.1, spec.CL - 1), CFrame.new(-(spec.CW / 2 - 0.15), 0, 0), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
 		addPart(b, "UnderGlow2", Vector3.new(0.15, 0.1, spec.CL - 1), CFrame.new(spec.CW / 2 - 0.15, 0, 0), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
 		return CFrame.new(0, top + 0.8, 0.9) -- pozycja siedzenia
+	elseif style == "car" and ModelLibrary and v.BodyStyle then
+		local okSpec, bodySpec = pcall(ModelLibrary.HatchbackSpec, v.BodyStyle, v.Color, v.AccentColor)
+		if okSpec and type(bodySpec) == "table" and type(bodySpec.parts) == "table" then
+			return buildSpecBody(b, spec, v, bodySpec)
+		end
+		warn("[VehicleService] HatchbackSpec failed: " .. tostring(bodySpec))
+		return buildBody(b, style, setmetatable({ BodyStyle = false }, { __index = v }), spec)
 	elseif style == "car" then
 		local bw = spec.CW + 0.3
 		addPart(b, "Body", Vector3.new(bw, 1.4, spec.CL + 0.6), CFrame.new(0, top + 0.7, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
