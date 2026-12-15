@@ -9,29 +9,33 @@ gui.ResetOnSpawn = false
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
-local frame = Instance.new("Frame")
-frame.AnchorPoint = Vector2.new(0.5, 1)
-frame.Position = UDim2.new(0.5, 0, 1, -24)
-frame.Size = UDim2.fromOffset(200, 64)
-frame.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
-frame.BackgroundTransparency = 0.2
-frame.Parent = gui
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 14)
-local stroke = Instance.new("UIStroke", frame)
-stroke.Color = Color3.fromRGB(0, 255, 180)
-stroke.Thickness = 2
+local Theme = require(script.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+gui.IgnoreGuiInset = true
 
-local label = Instance.new("TextLabel")
-label.BackgroundTransparency = 1
-label.Size = UDim2.fromScale(1, 1)
-label.Font = Enum.Font.FredokaOne
-label.TextScaled = true
-label.TextColor3 = Color3.new(1, 1, 1)
-label.Text = "0 km/h"
-label.Parent = frame
-local pad = Instance.new("UIPadding", label)
-pad.PaddingTop = UDim.new(0, 8)
-pad.PaddingBottom = UDim.new(0, 8)
+-- styled like the rest of the HUD (pill with gradient + dark outline), scales on mobile
+local frame = Theme.new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -110), -- above the tool hotbar
+	Size = UDim2.fromOffset(220, 70),
+	BackgroundColor3 = Theme.Colors.Cyan,
+	Parent = gui,
+})
+Theme.Corner(frame, 18)
+Theme.Stroke(frame, Theme.Colors.Dark, 4)
+Theme.Gradient(frame, Theme.Lighten(Theme.Colors.Cyan, 0.2), Theme.Darken(Theme.Colors.Cyan, 0.35), 90)
+Theme.AutoScale(frame, 220, nil)
+
+Theme.Label({ Text = "🏎️", TextSize = 34, TextStrokeTransparency = 1, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(0, 46, 1, 0), Parent = frame })
+local label = Theme.Label({
+	Text = "0",
+	TextSize = 40,
+	TextStrokeTransparency = 0,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	Position = UDim2.fromOffset(56, 0),
+	Size = UDim2.new(1, -124, 1, 0),
+	Parent = frame,
+})
+Theme.Label({ Text = "km/h", TextSize = 20, TextStrokeTransparency = 0.2, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.new(1, -62, 0, 4), Size = UDim2.new(0, 56, 1, 0), Parent = frame })
 
 RunService.RenderStepped:Connect(function()
 	local char = player.Character
@@ -44,7 +48,7 @@ RunService.RenderStepped:Connect(function()
 		local v = root.AssemblyLinearVelocity
 		local studsPerSec = Vector3.new(v.X, 0, v.Z).Magnitude
 		-- ~0.28 m per stud -> km/h, rounded
-		label.Text = string.format("%d km/h", math.floor(studsPerSec * 0.28 * 3.6 + 0.5))
+		label.Text = string.format("%d", math.floor(studsPerSec * 0.28 * 3.6 + 0.5))
 	else
 		gui.Enabled = false
 	end

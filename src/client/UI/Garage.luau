@@ -117,6 +117,18 @@ local function makeCard(parent: Instance, v: any, order: number, maxSpeed: numbe
 	})
 	statBar(card, 142, "SPEED", v.MaxSpeed / maxSpeed, Theme.Colors.Cyan)
 	statBar(card, 162, "POWER", v.Torque / maxTorque, Theme.Colors.Orange)
+	if (v.CargoSlots or 0) > 0 then
+		-- ile kradzionych influencerów wiezie paka
+		Theme.Label({
+			Text = ("📦 x%d"):format(v.CargoSlots),
+			TextSize = 20,
+			TextStrokeTransparency = 0,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -6, 0, 4),
+			Size = UDim2.fromOffset(70, 26),
+			Parent = icon,
+		})
+	end
 
 	local status = Theme.Label({
 		Text = "",

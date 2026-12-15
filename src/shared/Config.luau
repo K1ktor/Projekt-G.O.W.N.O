@@ -26,8 +26,15 @@ Config.Game = {
 	KnockdownSeconds = 2.5,
 	SellRefund = 0.25, -- sprzedaż influencera = 25% wartości skrzynki x dochód
 	AnnounceRarityOrder = 5, -- Legendary i wyżej ogłaszane na serwerze
-	RebirthBaseCost = 1_000_000,
-	RebirthMultiplierStep = 0.5, -- +50% dochodu za rebirth
+	RebirthBaseCost = 10_000_000,
+	RebirthCostGrowth = 6, -- koszt rebirtha = Base * Growth^Rebirths (10M, 60M, 360M, 2.2B, 13B...)
+	RebirthMultiplierStep = 0.5, -- +50% dochodu za rebirth (kolekcja zostaje, resetuje się kasa i budynki)
+	FavoriteBase = 1, -- ilu ulubionych (nie do ukradzenia) na start
+	FavoritePerRebirths = 2, -- +1 ulubiony co tyle rebirthów
+	FavoriteMax = 3,
+	StealVictimShield = 60, -- sekundy tarczy dla okradzionego po udanej kradzieży
+	StealCompensationSeconds = 120, -- okradziony dostaje tyle sekund dochodu ukradzionego influencera ("ubezpieczenie")
+	StealCompensationCooldown = 600, -- max 1 rekompensata na 10 min (żeby kumple nie farmili kradzieży)
 	FriendBonusPerFriend = 0.1, -- +10% dochodu za każdego znajomego na tym samym serwerze
 	FriendBonusMax = 0.3, -- maks. +30%
 }
@@ -146,24 +153,30 @@ local list: { Influencer } = {
 	{ Id = "redstone_wizard", Name = "Redstone Wizard", Rarity = "Legendary", Income = 420, Color = C(200, 20, 20), Hat = "TopHat", Quote = "It's a 1-tick pulse", Tags = { "block" } },
 
 	-- MYTHIC
-	{ Id = "xqz_jucer", Name = "xQz Jucer", Rarity = "Mythic", Income = 700, Color = C(255, 255, 255), Hat = "Headset", Quote = "JUICE! NEXT!", Tags = { "parody" } },
-	{ Id = "pewdiepew", Name = "PewDiePew", Rarity = "Mythic", Income = 800, Color = C(0, 0, 0), Hat = "Headset", Quote = "Brofist!", Tags = { "parody" } },
-	{ Id = "dreem", Name = "Dreem", Rarity = "Mythic", Income = 900, Color = C(100, 255, 100), Hat = nil, Quote = "Manhunt time", Tags = { "parody", "block" } },
+	{ Id = "xqz_jucer", Name = "xQz Jucer", Rarity = "Mythic", Income = 1400, Color = C(255, 255, 255), Hat = "Headset", Quote = "JUICE! NEXT!", Tags = { "parody" } },
+	{ Id = "pewdiepew", Name = "PewDiePew", Rarity = "Mythic", Income = 1600, Color = C(0, 0, 0), Hat = "Headset", Quote = "Brofist!", Tags = { "parody" } },
+	{ Id = "dreem", Name = "Dreem", Rarity = "Mythic", Income = 1800, Color = C(100, 255, 100), Hat = nil, Quote = "Manhunt time", Tags = { "parody", "block" } },
 	{ Id = "ohio_overlord", Name = "Ohio Overlord", Rarity = "Mythic", Income = 1000, Color = C(120, 0, 0), Hat = "Horns", Quote = "Ohio is my kingdom", Tags = { "brainrot" } },
 	{ Id = "aura_emperor", Name = "Aura Emperor", Rarity = "Mythic", Income = 1150, Color = C(255, 215, 0), Hat = "Crown", Quote = "Infinite aura", Tags = { "brainrot" } },
 	{ Id = "black_hole_bartek", Name = "Black Hole Bartek", Rarity = "Mythic", Income = 1300, Color = C(10, 10, 30), Hat = "Halo", Quote = "I absorb views", Tags = { "space" } },
 
 	-- GODLY
-	{ Id = "mrfeast", Name = "MrFeast", Rarity = "Godly", Income = 2500, Color = C(80, 170, 255), Hat = nil, Quote = "Last to leave wins $1,000,000", Tags = { "parody" } },
-	{ Id = "prime_twins", Name = "Prime Hydra Twins", Rarity = "Godly", Income = 3000, Color = C(255, 60, 160), Hat = "Cap", Quote = "Stay hydrated!", Tags = { "parody" } },
+	{ Id = "mrfeast", Name = "MrFeast", Rarity = "Godly", Income = 4500, Color = C(80, 170, 255), Hat = nil, Quote = "Last to leave wins $1,000,000", Tags = { "parody" } },
+	{ Id = "prime_twins", Name = "Prime Hydra Twins", Rarity = "Godly", Income = 5000, Color = C(255, 60, 160), Hat = "Cap", Quote = "Stay hydrated!", Tags = { "parody" } },
 	{ Id = "the_algorithm", Name = "The Algorithm", Rarity = "Godly", Income = 3800, Color = C(0, 255, 200), Hat = "Halo", Quote = "I decide what goes viral", Tags = { "space" } },
 	{ Id = "herobrine_jr", Name = "Herobrain Jr.", Rarity = "Godly", Income = 4200, Color = C(60, 120, 200), Hat = nil, Quote = "...", Tags = { "block" } },
+	{ Id = "ludwick", Name = "Ludwick", Rarity = "Godly", Income = 5500, Color = C(230, 230, 230), Hat = "Cap", Quote = "Mogul moves only", Tags = { "parody" } },
+	{ Id = "flamingoo", Name = "Flamingoo", Rarity = "Godly", Income = 6000, Color = C(255, 120, 170), Hat = "Beanie", Quote = "Bruh. Moment.", Tags = { "parody", "block" } },
+	{ Id = "kreekkraft", Name = "Kreekkraft", Rarity = "Godly", Income = 6500, Color = C(0, 170, 255), Hat = "Headset", Quote = "Roblox news just dropped!", Tags = { "parody" } },
 
 	-- SECRET
 	{ Id = "brainrot_prime", Name = "Brainrot Prime", Rarity = "Secret", Income = 9000, Color = C(255, 0, 255), Hat = "Crown", Quote = "Skibidi sigma rizz Ohio", Tags = { "brainrot" } },
 	{ Id = "bedrock_god", Name = "Bedrock God", Rarity = "Secret", Income = 11000, Color = C(30, 30, 30), Hat = "Crown", Quote = "You cannot break me", Tags = { "block" } },
 	{ Id = "galaxy_creator", Name = "Galaxy Creator", Rarity = "Secret", Income = 13000, Color = C(20, 0, 60), Hat = "Halo", Quote = "Let there be content", Tags = { "space" } },
 	{ Id = "admin_abuser", Name = "Admin Abuser", Rarity = "Secret", Income = 20000, Color = C(255, 0, 0), Hat = "Horns", Quote = ";kick all", Tags = {} },
+	{ Id = "shroudy", Name = "Shroudy", Rarity = "Secret", Income = 16000, Color = C(30, 30, 30), Hat = "Headset", Quote = "One tap.", Tags = { "parody" } },
+	{ Id = "sykuna", Name = "Sykuna", Rarity = "Secret", Income = 18000, Color = C(150, 120, 255), Hat = nil, Quote = "Oh no... chat...", Tags = { "parody" } },
+	{ Id = "ksiondzulo", Name = "Ksiondzulo", Rarity = "Secret", Income = 25000, Color = C(255, 200, 120), Hat = "Crown", Quote = "Smacznego!", Tags = { "parody" } },
 }
 
 Config.InfluencerList = list
@@ -180,6 +193,8 @@ end
 -- MutationBoost: mnoży wagi mutacji innych niż Normal.
 -- MapSpawnWeight: >0 = może pojawić się na mapie za darmo.
 -- RobuxProduct: klucz z Config.Products - skrzynka tylko za Robux.
+-- RequiresRebirths: skrzynki endgame, kupno dopiero od N rebirthów.
+-- NoNormalMutation: drop zawsze z mutacją (Gold albo lepszą).
 ----------------------------------------------------------------------
 export type Crate = {
 	Id: string,
@@ -191,6 +206,8 @@ export type Crate = {
 	MutationBoost: number?,
 	MapSpawnWeight: number?,
 	RobuxProduct: string?,
+	RequiresRebirths: number?, -- skrzynka do kupienia dopiero od N rebirthów
+	NoNormalMutation: boolean?, -- każdy drop ma mutację (min. Gold)
 	Order: number,
 }
 
@@ -210,21 +227,56 @@ Config.CrateList = {
 	{ Id = "bedrock", Name = "Bedrock Crate", Order = 7, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
 		Odds = { Uncommon = 10, Rare = 30, Epic = 30, Legendary = 20, Mythic = 7, Godly = 2.5, Secret = 0.5 } },
 	{ Id = "diamond", Name = "Diamond Crate", Order = 8, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
-		Odds = { Rare = 20, Epic = 40, Legendary = 27, Mythic = 10, Godly = 3 } },
+		Odds = { Rare = 8, Epic = 32, Legendary = 35, Mythic = 18, Godly = 7 } },
 	{ Id = "galaxy", Name = "Galaxy Crate", Order = 9, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
 		Odds = { Epic = 30, Legendary = 38, Mythic = 22, Godly = 8, Secret = 2 } },
 	{ Id = "influencer", Name = "Influencer Crate", Order = 10, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
-		Odds = { Epic = 20, Legendary = 45, Mythic = 25, Godly = 10 } },
+		Odds = { Legendary = 30, Mythic = 42, Godly = 23, Secret = 5 } },
 	{ Id = "void", Name = "Void Crate", Order = 11, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
-		Odds = { Legendary = 40, Mythic = 35, Godly = 20, Secret = 5 } },
-	{ Id = "viral", Name = "Viral Crate", Order = 12, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 5,
-		Odds = { Epic = 30, Legendary = 40, Mythic = 20, Godly = 8, Secret = 2 } },
+		Odds = { Mythic = 30, Godly = 50, Secret = 20 } },
+	{ Id = "celebrity", Name = "Celebrity Crate", Order = 12, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
+		Odds = { Godly = 55, Secret = 45 } },
+	{ Id = "algorithm", Name = "Algorithm Crate", Order = 13, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
+		Odds = { Godly = 30, Secret = 70 } },
+	{ Id = "golden_button", Name = "Golden Play Button Crate", Order = 14, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
+		Odds = { Secret = 100 } },
+	{ Id = "viral", Name = "Viral Crate", Order = 15, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6,
+		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
 } :: { Crate }
 
 Config.Crates = {} :: { [string]: Crate }
 for _, crate in Config.CrateList do
 	Config.Crates[crate.Id] = crate
 end
+
+----------------------------------------------------------------------
+-- Indeks kolekcji
+-- Odkrycie influencera (dowolna mutacja) zostaje na zawsze: przetrwa sprzedaż,
+-- kradzież i rebirth. Skompletowany zestaw = stały bonus do dochodu.
+-- Kind "Rarity": wszyscy z tą rzadkością, "Tag": wszyscy z tym tagiem,
+-- "All": cała lista. Bonus 0.05 = +5% dochodu.
+-- MutationBonus: za każdą mutację (poza Normal) zdobytą na dowolnym influencerze
+-- licząc unikalne pary influencer+mutacja.
+----------------------------------------------------------------------
+export type IndexSet = { Key: string, Name: string, Kind: string, Value: string?, Bonus: number }
+
+Config.IndexSets = {
+	{ Key = "Common", Name = "All Common", Kind = "Rarity", Value = "Common", Bonus = 0.05 },
+	{ Key = "Uncommon", Name = "All Uncommon", Kind = "Rarity", Value = "Uncommon", Bonus = 0.05 },
+	{ Key = "Rare", Name = "All Rare", Kind = "Rarity", Value = "Rare", Bonus = 0.1 },
+	{ Key = "Epic", Name = "All Epic", Kind = "Rarity", Value = "Epic", Bonus = 0.1 },
+	{ Key = "Legendary", Name = "All Legendary", Kind = "Rarity", Value = "Legendary", Bonus = 0.15 },
+	{ Key = "Mythic", Name = "All Mythic", Kind = "Rarity", Value = "Mythic", Bonus = 0.2 },
+	{ Key = "Godly", Name = "All Godly", Kind = "Rarity", Value = "Godly", Bonus = 0.25 },
+	{ Key = "Secret", Name = "All Secret", Kind = "Rarity", Value = "Secret", Bonus = 0.5 },
+	{ Key = "brainrot", Name = "Brainrot Squad", Kind = "Tag", Value = "brainrot", Bonus = 0.1 },
+	{ Key = "block", Name = "Block Builders", Kind = "Tag", Value = "block", Bonus = 0.1 },
+	{ Key = "space", Name = "Space Crew", Kind = "Tag", Value = "space", Bonus = 0.1 },
+	{ Key = "parody", Name = "Famous Faces", Kind = "Tag", Value = "parody", Bonus = 0.15 },
+	{ Key = "All", Name = "Complete Index", Kind = "All", Bonus = 1 },
+} :: { IndexSet }
+
+Config.IndexMutationBonus = 0.002 -- +0.2% dochodu za każdą unikalną parę influencer+mutacja (poza Normal)
 
 ----------------------------------------------------------------------
 -- Budynki tycoona (przyciski na działce)
@@ -284,14 +336,18 @@ end
 ----------------------------------------------------------------------
 -- Auta
 -- RequiresGarage: trzeba mieć budynek Kind="Garage".
+-- Accel: przyspieszenie w studs/s^2 (jak "zrywne" jest auto). Torque = tylko pasek POWER w garażu.
+-- CargoSlots: ilu kradzionych influencerów mieści paka (0/brak = nic). Trailer = ciągnie naczepę.
+-- MaxSpeed: serwer i tak tnie do 120 (powyżej fizyka się sypie).
 ----------------------------------------------------------------------
 Config.VehicleList = {
-	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false },
-	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true },
-	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true },
-	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 110, Torque = 7_000, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true },
-	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true },
-	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 140, Torque = 10_000, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar" },
+	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Accel = 26, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false },
+	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Accel = 32, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true },
+	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Accel = 28, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true, CargoSlots = 3 },
+	{ Id = "getaway", Name = "Getaway Truck", Price = 120_000, MaxSpeed = 72, Torque = 9_000, Accel = 30, Color = C(70, 70, 80), Size = "Large", RequiresGarage = true, CargoSlots = 6, Trailer = true },
+	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 105, Torque = 7_000, Accel = 50, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true },
+	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Accel = 40, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true, CargoSlots = 2 },
+	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar" },
 }
 Config.Vehicles = {}
 for _, v in Config.VehicleList do
@@ -299,13 +355,13 @@ for _, v in Config.VehicleList do
 end
 
 ----------------------------------------------------------------------
--- Bronie (nie zabijają - przewracają i wypuszczają niesionego influencera)
+-- Bronie: zwykłych graczy przewracają; złodzieja z łupem ranią (Damage HP) i mogą zabić
 ----------------------------------------------------------------------
 Config.WeaponList = {
-	{ Id = "selfie_stick", Name = "Selfie Stick", Price = 0, Type = "Melee", Range = 8, Cooldown = 0.8, Knock = true, RequiresArmory = false },
-	{ Id = "ring_blaster", Name = "Ring Light Blaster", Price = 4_000, Type = "Ranged", Range = 120, Cooldown = 1.2, Knock = true, RequiresArmory = true },
-	{ Id = "viral_bomb", Name = "Viral Bomb", Price = 30_000, Type = "Explosive", Range = 80, Radius = 14, Cooldown = 6, Knock = true, RequiresArmory = true },
-	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Range = 10, Cooldown = 0.6, Knock = true, Radius = 8, RequiresArmory = false, GamePass = "BanHammer" },
+	{ Id = "selfie_stick", Name = "Selfie Stick", Price = 0, Type = "Melee", Range = 8, Cooldown = 0.8, Knock = true, Damage = 34, RequiresArmory = false },
+	{ Id = "ring_blaster", Name = "Ring Light Blaster", Price = 4_000, Type = "Ranged", Range = 120, Cooldown = 1.2, Knock = true, Damage = 40, RequiresArmory = true },
+	{ Id = "viral_bomb", Name = "Viral Bomb", Price = 30_000, Type = "Explosive", Range = 80, Radius = 14, Cooldown = 6, Knock = true, Damage = 75, RequiresArmory = true },
+	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Range = 10, Cooldown = 0.6, Knock = true, Damage = 50, Radius = 8, RequiresArmory = false, GamePass = "BanHammer" },
 }
 Config.Weapons = {}
 for _, w in Config.WeaponList do
@@ -338,6 +394,48 @@ Config.Products = {
 
 Config.PassIncomeMult = { VIP = 1.5, DoubleCash = 2 }
 Config.LuckPassMult = 2 -- mnoży wagi rzadkości od Epic w górę
+
+----------------------------------------------------------------------
+-- Nagrody: daily (streak), za czas gry, samouczek (RewardService)
+-- Cash: Seconds = ile sekund dochodu gracza, Min = minimalna kwota.
+-- Daily: dzień liczony w UTC. Opuszczony dzień cofa streak o 1 (nie zeruje).
+-- Playtime: liczony per dzień (UTC), postęp nie przepada przy wyjściu z gry.
+----------------------------------------------------------------------
+Config.Rewards = {
+	-- 7-dniowy cykl; każdy kolejny cykl mnoży nagrody gotówkowe przez (1 + CycleCashBonus * cykl)
+	Daily = {
+		{ Kind = "Cash", Seconds = 300, Min = 500 },
+		{ Kind = "Cash", Seconds = 600, Min = 1_500 },
+		{ Kind = "Crate", CrateId = "silver" },
+		{ Kind = "Cash", Seconds = 1200, Min = 5_000 },
+		{ Kind = "Crate", CrateId = "gold" },
+		{ Kind = "Cash", Seconds = 1800, Min = 15_000 },
+		{ Kind = "Crate", CrateId = "neon" },
+	},
+	CycleCashBonus = 0.25,
+	Playtime = {
+		{ Minutes = 5, Kind = "Cash", Seconds = 180, Min = 300 },
+		{ Minutes = 10, Kind = "Crate", CrateId = "basic" },
+		{ Minutes = 20, Kind = "Cash", Seconds = 600, Min = 2_000 },
+		{ Minutes = 30, Kind = "Crate", CrateId = "silver" },
+		{ Minutes = 45, Kind = "Cash", Seconds = 1200, Min = 8_000 },
+		{ Minutes = 60, Kind = "Crate", CrateId = "gold" },
+	},
+	-- Gdy klient nie zgłosi UI nagród (RewardsUIReady) w tym czasie, serwer odbiera nagrody sam i pokazuje toast.
+	AutoClaimGraceSeconds = 15,
+	-- Samouczek: kroki po kolei, Reward = nagroda za krok. Gracze z TotalEarned >= VeteranEarned pomijają samouczek.
+	Tutorial = {
+		{ Id = "pickup_crate", Text = "Grab a free crate on the street!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "see_influencer", Text = "Go see your new influencer at your base!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "collect_cash", Text = "Step on the green pad to collect your cash!", Reward = { Kind = "Cash", Amount = 100 } },
+		{ Id = "buy_studio", Text = "Buy Studio #1 for more influencer slots!", Reward = { Kind = "Cash", Amount = 150 } },
+		{ Id = "buy_crate", Text = "Buy a crate in the Crate Shop!", Reward = { Kind = "Cash", Amount = 200 } },
+		{ Id = "buy_gate_lock", Text = "Buy the Gate and lock your base (L)!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "ride_scooter", Text = "Spawn your scooter (F) and take a ride!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "buy_ringlight", Text = "Buy the Ring Light Tower for +10% income!", Reward = { Kind = "Crate", CrateId = "silver" } },
+	},
+	VeteranEarned = 20_000,
+}
 
 ----------------------------------------------------------------------
 -- Pomocnicze

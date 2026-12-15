@@ -236,16 +236,203 @@ function InfluencerService.GetBaseIncome(...: any): number
 	return sum
 end
 
+----------------------------------------------------------------------
+-- Indeks kolekcji (data.Discovered / data.DiscoveredMutations)
+----------------------------------------------------------------------
+local function setMembers(set: any): { any }
+	local out = {}
+	for _, inf in Config.InfluencerList do
+		if set.Kind == "All"
+			or (set.Kind == "Rarity" and inf.Rarity == set.Value)
+			or (set.Kind == "Tag" and table.find(inf.Tags, set.Value) ~= nil)
+		then
+			table.insert(out, inf)
+		end
+	end
+	return out
+end
+
+-- Zestawy skompletowane: { [Key] = true }
+function InfluencerService.GetCompletedSets(...: any): { [string]: boolean }
+	local player = strip(...)
+	local data = getData(player)
+	local out = {}
+	if not data or type(data.Discovered) ~= "table" then
+		return out
+	end
+	for _, set in Config.IndexSets do
+		local members = setMembers(set)
+		local done = #members > 0
+		for _, inf in members do
+			if not data.Discovered[inf.Id] then
+				done = false
+				break
+			end
+		end
+		if done then
+			out[set.Key] = true
+		end
+	end
+	return out
+end
+
+-- Stały bonus do dochodu z Indeksu (0.35 = +35%)
+function InfluencerService.GetIndexBonus(...: any): number
+	local player = strip(...)
+	local data = getData(player)
+	if not data then
+		return 0
+	end
+	local bonus = 0
+	local completed = InfluencerService.GetCompletedSets(player)
+	for _, set in Config.IndexSets do
+		if completed[set.Key] then
+			bonus += set.Bonus
+		end
+	end
+	if type(data.DiscoveredMutations) == "table" then
+		local pairCount = 0
+		for _, muts in data.DiscoveredMutations do
+			if type(muts) == "table" then
+				for name in muts do
+					if name ~= "Normal" then
+						pairCount += 1
+					end
+				end
+			end
+		end
+		bonus += pairCount * (Config.IndexMutationBonus or 0)
+	end
+	return bonus
+end
+
+function InfluencerService.GetDiscoveredCount(...: any): number
+	local player = strip(...)
+	local data = getData(player)
+	local n = 0
+	if data and type(data.Discovered) == "table" then
+		for id in data.Discovered do
+			if Config.Influencers[id] then
+				n += 1
+			end
+		end
+	end
+	return n
+end
+
+-- Zapisuje odkrycie; zwraca true, gdy to nowy influencer w Indeksie.
+local function discover(player: Player, data: any, id: string, mutation: string): boolean
+	if type(data.Discovered) ~= "table" then
+		data.Discovered = {}
+	end
+	if type(data.DiscoveredMutations) ~= "table" then
+		data.DiscoveredMutations = {}
+	end
+	local isNew = not data.Discovered[id]
+	data.Discovered[id] = true
+	local muts = data.DiscoveredMutations[id]
+	if type(muts) ~= "table" then
+		muts = {}
+		data.DiscoveredMutations[id] = muts
+	end
+	local newMutation = not muts[mutation]
+	muts[mutation] = true
+	if isNew then
+		-- które zestawy właśnie się domknęły
+		data.Discovered[id] = nil
+		local before = InfluencerService.GetCompletedSets(player)
+		data.Discovered[id] = true
+		local after = InfluencerService.GetCompletedSets(player)
+		local inf = Config.Influencers[id]
+		notify(
+			player,
+			string.format(
+				"NEW in Index: %s (%d/%d)",
+				inf and inf.Name or id,
+				InfluencerService.GetDiscoveredCount(player),
+				#Config.InfluencerList
+			),
+			Color3.fromRGB(120, 220, 255)
+		)
+		for _, set in Config.IndexSets do
+			if after[set.Key] and not before[set.Key] then
+				notify(
+					player,
+					string.format("Index set complete: %s! +%d%% income forever", set.Name, math.floor(set.Bonus * 100 + 0.5)),
+					Color3.fromRGB(255, 215, 0)
+				)
+			end
+		end
+	elseif newMutation and mutation ~= "Normal" then
+		local inf = Config.Influencers[id]
+		notify(player, string.format("New mutation badge: %s %s", mutation, inf and inf.Name or id), Color3.fromRGB(120, 220, 255))
+	end
+	return isNew
+end
+
+----------------------------------------------------------------------
+-- Ulubieni (nie do ukradzenia)
+----------------------------------------------------------------------
+function InfluencerService.GetFavoriteLimit(...: any): number
+	local player = strip(...)
+	local data = getData(player)
+	local rebirths = data and tonumber(data.Rebirths) or 0
+	local g = Config.Game
+	local n = (g.FavoriteBase or 1) + math.floor(rebirths / math.max(1, g.FavoritePerRebirths or 2))
+	return math.min(n, g.FavoriteMax or 3)
+end
+
+function InfluencerService.IsFavorite(...: any): boolean
+	local player, uid = strip(...)
+	local data = getData(player)
+	local rec = data and type(data.Influencers) == "table" and data.Influencers[uid]
+	return type(rec) == "table" and rec.Favorite == true
+end
+
+function InfluencerService.SetFavorite(...: any): boolean
+	local player, uid, on = strip(...)
+	local data = getData(player)
+	if not data or type(uid) ~= "string" or type(data.Influencers) ~= "table" then
+		return false
+	end
+	local rec = data.Influencers[uid]
+	if type(rec) ~= "table" then
+		return false
+	end
+	if on then
+		if rec.Favorite then
+			return true
+		end
+		local count = 0
+		for _, r in data.Influencers do
+			if type(r) == "table" and r.Favorite then
+				count += 1
+			end
+		end
+		local limit = InfluencerService.GetFavoriteLimit(player)
+		if count >= limit then
+			notify(player, string.format("Favorite limit reached (%d). Unfavorite someone first.", limit), Color3.fromRGB(255, 90, 90))
+			return false
+		end
+		rec.Favorite = true
+	else
+		rec.Favorite = nil
+	end
+	task.spawn(InfluencerService.RefreshPlot, player)
+	push(player)
+	return true
+end
+
 function InfluencerService.GetIncomePerSecond(...: any): number
 	local player = strip(...)
 	local base = InfluencerService.GetBaseIncome(player)
 	if base <= 0 then
 		return 0
 	end
-	local bonus = 0
+	local bonus = InfluencerService.GetIndexBonus(player)
 	local okB, b = svcCall("PlotService", "GetIncomeBonus", 1, player)
 	if okB and type(b) == "number" then
-		bonus = b
+		bonus += b
 	end
 	local mult = 1
 	local okM, m = svcCall("MonetizationService", "GetIncomeMultiplier", 1, player)
@@ -753,7 +940,7 @@ function InfluencerService.RefreshPlot(...: any)
 		if typeof(cf) ~= "CFrame" then
 			continue -- brak slotu fizycznego (nie powinno się zdarzyć)
 		end
-		local key = `{rec.Id}|{rec.Mutation}|{i}|{tostring(cf)}|{folder:GetFullName()}`
+		local key = `{rec.Id}|{rec.Mutation}|{i}|{tostring(cf)}|{folder:GetFullName()}|{rec.Favorite and "F" or ""}`
 		local entry = map[rec.Uid]
 		if entry and (entry.Key ~= key or not entry.Model.Parent) then
 			cancelTweens(entry)
@@ -770,8 +957,10 @@ function InfluencerService.RefreshPlot(...: any)
 			model:SetAttribute("SlotIndex", i)
 			model:PivotTo(cf)
 
+			model:SetAttribute("Favorite", rec.Favorite == true)
 			local inf = Config.Influencers[rec.Id]
-			local prompt = Instance.new("ProximityPrompt")
+			local prompt = if rec.Favorite then nil else Instance.new("ProximityPrompt")
+			if prompt then
 			prompt.Name = "StealPrompt"
 			prompt.ActionText = "Steal"
 			prompt.ObjectText = inf and inf.Name or rec.Id
@@ -780,6 +969,7 @@ function InfluencerService.RefreshPlot(...: any)
 			prompt.RequiresLineOfSight = false
 			prompt.KeyboardKeyCode = Enum.KeyCode.E
 			prompt.Parent = model.PrimaryPart
+			end
 
 			model.Parent = folder
 			local newEntry = { Model = model, Slot = i, Key = key, Tweens = {} :: { Tween } }
@@ -830,6 +1020,7 @@ function InfluencerService.AddInfluencer(...: any): Record?
 	data.Influencers = data.Influencers or {}
 	local record = { Uid = uid, Id = id, Mutation = mutation }
 	data.Influencers[uid] = record
+	discover(player, data, id, mutation)
 	afterChange(player)
 	return record
 end
@@ -848,6 +1039,7 @@ function InfluencerService.AddRecord(...: any)
 	end
 	local mutation = MUTATIONS[record.Mutation] and record.Mutation or "Normal"
 	data.Influencers[uid] = { Uid = uid, Id = record.Id, Mutation = mutation }
+	discover(player, data, record.Id, mutation)
 	afterChange(player)
 	return true
 end
@@ -1010,16 +1202,35 @@ end
 ----------------------------------------------------------------------
 -- Pętle
 ----------------------------------------------------------------------
+-- ułamki dochodu trzymamy w sesji, do danych trafiają tylko całe dolary
+local incomeRemainder: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local cashFrac: { [Player]: number } = {}
+Players.PlayerRemoving:Connect(function(p)
+	cashFrac[p] = nil
+end)
+
 local function incomeTick(dt: number)
 	for _, player in Players:GetPlayers() do
 		local data = getData(player)
 		if data then
 			local ips = InfluencerService.GetIncomePerSecond(player)
 			if ips > 0 then
-				local amount = ips * dt
+				local exact = ips * dt + (incomeRemainder[player] or 0)
+				local amount = math.floor(exact)
+				incomeRemainder[player] = exact - amount
+				if amount <= 0 then
+					continue
+				end
+				-- stare zapisy mogą mieć ułamki: wyrównaj
+				data.Pending = math.floor(tonumber(data.Pending) or 0)
+				data.TotalEarned = math.floor(tonumber(data.TotalEarned) or 0)
 				local okPass, auto = svcCall("MonetizationService", "HasPass", 2, player, "AutoCollect")
 				if okPass and auto == true then
-					data.Cash = (tonumber(data.Cash) or 0) + amount
+					-- keep Cash whole; carry the fraction to the next tick
+					local total = (cashFrac[player] or 0) + amount
+					local whole = math.floor(total)
+					cashFrac[player] = total - whole
+					data.Cash = math.floor(tonumber(data.Cash) or 0) + whole
 				else
 					data.Pending = (tonumber(data.Pending) or 0) + amount
 				end
@@ -1072,6 +1283,12 @@ function InfluencerService:Init()
 			return
 		end
 		InfluencerService.Sell(player, uid)
+	end)
+	Remotes.Event("SetFavorite").OnServerEvent:Connect(function(player: Player, uid: any, on: any)
+		if type(uid) ~= "string" or #uid > 80 then
+			return
+		end
+		InfluencerService.SetFavorite(player, uid, on == true)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		clearPlayerModels(player)

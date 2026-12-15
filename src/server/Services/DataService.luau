@@ -137,6 +137,8 @@ local function defaultData(): any
 		Pending = 0,
 		Rebirths = 0,
 		Influencers = {},
+		Discovered = {}, -- Indeks: [influencerId] = true (zostaje na zawsze)
+		DiscoveredMutations = {}, -- Indeks: [influencerId] = { [mutation] = true }
 		Buildings = {},
 		Vehicles = { scooter = true },
 		Weapons = { selfie_stick = true },
@@ -175,6 +177,7 @@ local function reconcile(data: any): any
 		end
 	end
 	data.Rebirths = math.floor(data.Rebirths)
+	data.Cash = math.floor(data.Cash)
 
 	-- Influencers: keep only valid records for influencers that still exist.
 	local validMutations = {}
@@ -189,10 +192,38 @@ local function reconcile(data: any): any
 				Uid = key,
 				Id = rec.Id,
 				Mutation = (type(rec.Mutation) == "string" and validMutations[rec.Mutation]) and rec.Mutation or "Normal",
+				Favorite = if rec.Favorite == true then true else nil,
 			}
 		end
 	end
 	data.Influencers = cleaned
+
+	-- Indeks: tylko istniejący influencerzy/mutacje; wszystko, co gracz ma, jest odkryte (stare zapisy).
+	local discovered = {}
+	for id, v in data.Discovered do
+		if v == true and type(id) == "string" and Config.Influencers[id] then
+			discovered[id] = true
+		end
+	end
+	local discoveredMuts = {}
+	for id, muts in data.DiscoveredMutations do
+		if type(id) == "string" and Config.Influencers[id] and type(muts) == "table" then
+			local m = {}
+			for name, v in muts do
+				if v == true and validMutations[name] then
+					m[name] = true
+				end
+			end
+			discoveredMuts[id] = m
+		end
+	end
+	for _, rec in cleaned do
+		discovered[rec.Id] = true
+		discoveredMuts[rec.Id] = discoveredMuts[rec.Id] or {}
+		discoveredMuts[rec.Id][rec.Mutation] = true
+	end
+	data.Discovered = discovered
+	data.DiscoveredMutations = discoveredMuts
 
 	-- Buildings / vehicles / weapons: drop unknown ids.
 	for id in data.Buildings do
@@ -290,7 +321,7 @@ local function setupLeaderstats(player: Player, data: any): Folder
 
 	local cash = Instance.new("NumberValue")
 	cash.Name = "Cash"
-	cash.Value = data.Cash
+	cash.Value = math.floor(data.Cash)
 	cash.Parent = folder
 
 	local rebirths = Instance.new("IntValue")
@@ -464,22 +495,17 @@ local function grantOfflineIncome(player: Player)
 	end
 	data.Pending += amount
 	data.TotalEarned += amount
-	local mins = math.floor(seconds / 60)
-	notify(
-		player,
-		string.format("Welcome back! Your influencers earned $%s while you were away (%dh %dm). Collect it at your base!",
-			Config.FormatNumber(amount), mins // 60, mins % 60),
-		Color3.fromRGB(90, 255, 120),
-		7
-	)
 	DataService.Push(player)
+	-- Client (UI) shows a "while you were away" popup; seconds = real time away,
+	-- capSeconds = offline cap, amount = money added to Pending.
+	Remotes.Event("OfflineEarnings"):FireClient(player, amount, session.OfflineSeconds, offlineCap(data))
 end
 
 ----------------------------------------------------------------------
 -- Snapshot
 ----------------------------------------------------------------------
 local function rebirthCost(data: any): number
-	return Config.Game.RebirthBaseCost * (data.Rebirths + 1)
+	return Config.Game.RebirthBaseCost * (Config.Game.RebirthCostGrowth or 1) ^ data.Rebirths
 end
 
 function DataService.BuildSnapshot(player: Player): any
@@ -543,6 +569,19 @@ function DataService.BuildSnapshot(player: Player): any
 	ok, v = safeGet("MonetizationService", "GetIncomeMultiplier", player)
 	snap.IncomeMultiplier = (ok and isFiniteNumber(v)) and v or 1
 
+	ok, v = safeGet("InfluencerService", "GetIndexBonus", player)
+	snap.IndexBonus = (ok and isFiniteNumber(v)) and v or 0
+	ok, v = safeGet("InfluencerService", "GetCompletedSets", player)
+	snap.IndexBonuses = (ok and type(v) == "table") and v or {}
+	ok, v = safeGet("InfluencerService", "GetFavoriteLimit", player)
+	snap.FavoriteLimit = (ok and type(v) == "number") and v or 1
+	-- Tutorial / Daily / Playtime views for the client (RewardService).
+	ok, v = safeGet("RewardService", "SnapshotFields", player)
+	if ok and type(v) == "table" then
+		for k, val in v do
+			snap[k] = val
+		end
+	end
 	local okF, bonus, friendsOnline = pcall(function()
 		local m = Registry.MonetizationService
 		return m.GetFriendBonus(player)
@@ -578,7 +617,8 @@ function DataService.AddCash(player: Player, n: number)
 	if not session or not isFiniteNumber(n) or n <= 0 then
 		return
 	end
-	session.Data.Cash += n
+	-- Cash is always a whole number (multipliers can produce fractions)
+	session.Data.Cash = math.floor(session.Data.Cash + n)
 	updateLeaderstats(player, session.Data)
 	DataService.QueuePush(player)
 end
@@ -672,18 +712,9 @@ local function doRebirth(player: Player)
 	data.Cash = Config.Game.StartCash
 	data.Pending = 0
 	data.Buildings = {}
-	data.Influencers = {}
-	data.Vehicles = { scooter = true }
+	-- Kolekcja (Influencers, Indeks), auta i bronie zostają; resetuje się tylko kasa i budynki.
+	-- Sloty wracają do startowych, więc zarabia tylko top N, dopóki gracz nie odbuduje studiów.
 	data.Rebirths += 1
-
-	-- Remove a spawned vehicle that may no longer be owned.
-	local okV, vehicle = safeGet("VehicleService", "GetVehicle", player)
-	if okV and typeof(vehicle) == "Instance" then
-		local vid = vehicle:GetAttribute("VehicleId")
-		if vid ~= "scooter" then
-			vehicle:Destroy()
-		end
-	end
 
 	safeCall("PlotService", "RebuildPlot", player)
 	safeCall("InfluencerService", "RefreshPlot", player)
