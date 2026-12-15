@@ -20,6 +20,13 @@ local Inventory = require(UI:WaitForChild("Inventory"))
 local Garage = require(UI:WaitForChild("Garage"))
 local Weapons = require(UI:WaitForChild("Weapons"))
 local Store = require(UI:WaitForChild("Store"))
+local Objective = require(UI:WaitForChild("Objective"))
+local Rewards = require(UI:WaitForChild("Rewards"))
+local Index = require(UI:WaitForChild("Index"))
+local Settings = require(UI:WaitForChild("Settings"))
+local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
+local ZoneLock = require(UI:WaitForChild("ZoneLock"))
+local Arena = require(UI:WaitForChild("Arena"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -138,6 +145,13 @@ local modules = {
 	{ "Garage", Garage },
 	{ "Weapons", Weapons },
 	{ "Store", Store },
+	{ "Objective", Objective },
+	{ "Rewards", Rewards },
+	{ "Index", Index },
+	{ "Settings", Settings },
+	{ "OfflineEarnings", OfflineEarnings },
+	{ "ZoneLock", ZoneLock },
+	{ "Arena", Arena },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)
@@ -186,8 +200,14 @@ onEvent("CrateOpened", function(crateId: string, result: any, reelIds: { string 
 	CrateOpening.Play(crateId, if type(result) == "table" then result else {}, if type(reelIds) == "table" then reelIds else nil)
 end)
 
-onEvent("StealAlert", function(thiefName: string, influencerName: string)
-	Notifications.StealAlert(tostring(thiefName), tostring(influencerName))
+onEvent("StealAlert", function(thiefName: string, influencerName: string, thiefUserId: number?)
+	Notifications.StealAlert(tostring(thiefName), tostring(influencerName), if type(thiefUserId) == "number" then thiefUserId else nil)
+end)
+
+onEvent("OfflineEarnings", function(amount: number, seconds: number, cap: number)
+	if type(amount) == "number" and amount > 0 then
+		OfflineEarnings.Show(amount, tonumber(seconds) or 0, tonumber(cap) or 0)
+	end
 end)
 
 onEvent("Knocked", function(seconds: number?)

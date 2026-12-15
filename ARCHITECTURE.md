@@ -29,7 +29,9 @@ Syntax check every file: `/tmp/luaubin/luau-compile --binary FILE > /dev/null` (
 data = {
   Cash = 150, TotalEarned = 0, Pending = 0,     -- Pending = uncollected money sitting in base collector
   Rebirths = 0,
-  Influencers = { [uid] = { Uid = "abc", Id = "rizz_lord", Mutation = "Normal" } },  -- all owned (placed or stored)
+  Influencers = { [uid] = { Uid = "abc", Id = "rizz_lord", Mutation = "Normal", Favorite = true? } },  -- all owned (placed or stored); Favorite = can't be stolen
+  Discovered = { [influencerId] = true },                 -- collection Index, never shrinks (survives sell, steal, rebirth)
+  DiscoveredMutations = { [influencerId] = { [mutation] = true } },
   Buildings = { [buildingId] = true },
   Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
   Stats = { CratesOpened = 0, Steals = 0, TimesRobbed = 0 },
@@ -39,7 +41,8 @@ data = {
 }
 ```
 PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fields:
-`IncomePerSecond`, `SlotCount`, `PlotIndex`, `Passes = {VIP=true,...}`, `LockedUntil`, `LockReadyAt`, `ServerBoostUntil`, `RebirthCost`, `IncomeMultiplier`.
+`IncomePerSecond`, `SlotCount`, `PlotIndex`, `Passes = {VIP=true,...}`, `LockedUntil`, `LockReadyAt`, `ServerBoostUntil`, `RebirthCost`, `IncomeMultiplier`,
+`IndexBonus` (number, 0.35 = +35% income from the Index), `IndexBonuses = {[setKey]=true}` (completed `Config.IndexSets`), `FavoriteLimit`. `FriendBonus` (0..0.3), `FriendsOnline`.
 
 ## Service APIs (exact names – implement yours, call others' freely)
 
@@ -50,13 +53,14 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - `Push(player)` — builds snapshot (asks PlotService/InfluencerService/MonetizationService for computed fields, pcall-safe if missing), fires `DataUpdate`, updates leaderstats (`Cash` as formatted string value? -> use NumberValue "Cash" and IntValue "Rebirths").
 - `Loaded: Signal(player, data)` ; `Removing: Signal(player, data)` (fired before save on leave)
 - Saves with DataStoreService "InfluencerCrates_v1", autosave 60s, BindToClose. In Studio without API access: pcall and continue with fresh data.
-- Handles `GetSnapshot` RemoteFunction and `Rebirth` remote (cost Config.Game.RebirthBaseCost * (Rebirths+1); resets Cash, Buildings, Influencers, Vehicles except scooter; Rebirths+=1; then `PlotService.RebuildPlot(player)` and `InfluencerService.RefreshPlot(player)`).
+- Handles `GetSnapshot` RemoteFunction and `Rebirth` remote (cost `RebirthBaseCost * RebirthCostGrowth ^ Rebirths`; resets only Cash, Pending and Buildings. Influencers, Index, Vehicles and Weapons stay; slots go back to base so only the top N earn until studios are rebuilt. Rebirths+=1; then `PlotService.RebuildPlot(player)` and `InfluencerService.RefreshPlot(player)`).
 - Offline income fires `OfflineEarnings(amount, secondsAway, capSeconds)` to the client after Push (no toast; the UI shows a popup).
 - Offline income on load: `min(now-LastOnline, cap) * InfluencerService.GetIncomePerSecond(player) * OfflineIncomeRate` added to Pending (do it in Start/after plot assigned: listen PlotService.PlotAssigned).
 
 ### MonetizationService (agent A)
 - `HasPass(player, key) -> boolean` (cached; Studio + Id 0 => false unless simulated purchase this session)
-- `GetIncomeMultiplier(player) -> number` (VIP, DoubleCash, ServerBoost x2 from EventService, rebirth multiplier 1 + Rebirths*RebirthMultiplierStep)
+- `GetIncomeMultiplier(player) -> number` (VIP, DoubleCash, ServerBoost x2 from EventService, rebirth multiplier 1 + Rebirths*RebirthMultiplierStep, friend bonus 1 + min(FriendsOnline*FriendBonusPerFriend, FriendBonusMax))
+- `GetFriendBonus(player) -> (bonus, friendsOnline)`; also player attributes `FriendsOnline`, `FriendBonus`
 - `PassesSnapshot(player) -> {[key]=true}`
 - Handles `PromptPurchase` remote: if Id==0 and RunService:IsStudio() => simulate grant immediately (Notify "[TEST] ..."); else MarketplaceService prompt. ProcessReceipt for Products: ViralCrate -> `CrateService.OpenCrate(player, "viral", true)`; CashScaled -> AddCash(max(min, ips*Seconds)); Shield -> data.ShieldUntil = now+Seconds; SkipLock -> `PlotService.ResetLockCooldown(player)`; ServerBoost -> `EventService.StartServerBoost(seconds, player.Name)`.
 - `PassGranted: Signal(player, key)` (for RocketCar/BanHammer/ExtraSlots refresh).
@@ -88,14 +92,30 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - `RefreshPlot(player)` rebuilds influencer models on slots: build a blocky R6-style character from Parts (torso colored Color, skin head, hat by Hat field, mutation = Highlight/sparkles colored), BillboardGui above: name (rarity color), rarity, mutation, "$X/s", little animated "🎥 REC" & view counter ticking. Idle bob/dance animation via TweenService on client-less server (or simple CFrame sway). Model attributes: `OwnerUserId`, `Uid`, `InfluencerId`. Each model gets a ProximityPrompt named `StealPrompt` (ActionText "Steal", HoldDuration Config.Game.StealHoldTime, MaxActivationDistance 8, RequiresLineOfSight false) parented to HumanoidRootPart-like `Root` part. Models parented to `plot.Influencers` folder.
 - `BuildInfluencerModel(id, mutation) -> Model` (public — used by StealService for carry visual, CrateService for map display).
 - `Sell(player, uid)` via SellInfluencer remote: refund = Income*mutMult*60 (1 min of income) (min 10).
+- Income = base * (1 + PlotService.GetIncomeBonus + GetIndexBonus) * MonetizationService.GetIncomeMultiplier.
+- Index: `GetIndexBonus(player) -> number`, `GetCompletedSets(player) -> {[key]=true}`, `GetDiscoveredCount(player)`. AddInfluencer/AddRecord mark Discovered + DiscoveredMutations and notify "NEW in Index".
+- Favorites: `SetFavorite(player, uid, on) -> boolean` (remote `SetFavorite(uid, on)`), `IsFavorite(player, uid)`, `GetFavoriteLimit(player)` (= FavoriteBase + Rebirths/FavoritePerRebirths, max FavoriteMax). Favorite models have no `StealPrompt` and attribute `Favorite=true`.
 
 ### CrateService (agent E — crates)
 - Map crates: every Config.Game.MapCrateRespawn up to MapCrateMax, spawn a crate (weighted by MapSpawnWeight) at MapService.GetCrateSpawnPoints random free point: Model of parts (box colored crate.Color, neon edges, BillboardGui name, PointLight, bobbing+spin). Touched by player character OR by a vehicle (model with attribute `OwnerUserId` touching) -> that player opens it for free (OpenCrate(player, id, true)). Despawn after 120s.
 - `BuyCrate` remote: validate crate exists, not RobuxProduct, SpendCash(price) -> OpenCrate.
 - `OpenCrate(player, crateId, free:boolean) -> record` : roll rarity by Odds (Luck pass: multiply weights of rarities with Order>=4 by Config.LuckPassMult), pick influencer of that rarity matching crate Tags (fallback any of rarity; if rarity empty fallback down), roll mutation (non-Normal weights * MutationBoost), `InfluencerService.AddInfluencer`, Stats.CratesOpened+=1, fire `CrateOpened` with reelIds (30 ids rolled from same crate, winner at index 25), Announce when rarity Order >= AnnounceRarityOrder ("Wiktor pulled MYTHIC xQz Jucer from Galaxy Crate!").
 - `Roll(crateId, player?) -> (influencerId, mutation)` public.
+- Crate models: `Shared.CrateModels.Build(crateId, size?) -> Model` (pivot = bottom center, front -Z, child Model "Lid", optional "Orbit"), used by map crates and by the client opening animation. `CrateModels.Style(id)` / `AccentColor(id)`.
+- Opening: before firing `CrateOpened`, the server puts a template influencer model at `ReplicatedStorage.CrateReveals[<uid>]` (destroyed after 30s). The client (`UI/CrateOpening`) plays the whole opening in the world in front of the player (no fullscreen overlay, panels stay usable) and shows a small result card at the bottom. `reelIds` is no longer used by the client.
+- Crate fields: `RequiresRebirths` (BuyCrate refused below it), `NoNormalMutation` (every drop has a mutation).
 
-### StealService (agent F)
+### StealService (Ochne Pixel) — current contract (overrides the original notes below)
+- A stolen record lives in exactly one place: owner data, `carried[thief]` (in hands), the thief's vehicle cargo (VehicleService), a loot pickup on the ground, or the new owner's data.
+- `IsCarrying(player)` = carrying loot in hands OR seated in own vehicle with cargo (used by CombatService: such a player takes damage and can die). `GetCarried(player) -> record?` = loot in hands only (VehicleService uses this to block sitting/spawning).
+- Cargo: listens `VehicleService.CargoLoadRequested(player)` -> takes loot from hands and `LoadCargo(player, {Record, OwnerUserId, OwnerName})`. Delivery when the vehicle is inside the thief's plot (`UnloadCargo`). Cargo older than 240s escapes home. `CargoEjected(player, items, reason, pos)`: reason `driver_died` uses `CombatService.GetLastAttacker` as killer, others return items to owners.
+- Death of a thief (own `Humanoid.Died` handler, killer = `CombatService.GetLastAttacker`): loot stolen from the killer goes straight back to the killer's base; loot from other bases drops at the death spot as `workspace.StolenLoot` models with a `LootPrompt` only the killer can use (ownership transfers on pickup); unclaimed after 30s (or killer leaves) -> back to the original owner. No killer -> everything back to owners.
+- `Drop(player, reason?, killer?)`: drops loot in hands (and cargo if seated / leaving) using the rules above.
+- On a real loss (delivery or loot taken) the victim gets `StealVictimShield` seconds of shield and "insurance" = record income * `StealCompensationSeconds` (max once per `StealCompensationCooldown`). Favorites can't be stolen.
+- Owner leaving: `DataService.Removing` hook moves every record of theirs that is in transit (hands, cargo via `VehicleService.RemoveCargo`, pickups) back into their data before save.
+- `StealAlert(thiefName, influencerName, thiefUserId)` to the victim.
+
+### StealService (agent F, original notes)
 - Listens ProximityPromptService.PromptTriggered for prompts named `StealPrompt`. Validates: thief ≠ owner, owner not locked-blocked (thief must already be inside), owner not shielded (`PlotService.IsShielded`), thief not already carrying, thief not knocked. Then `InfluencerService.RemoveInfluencer(owner, uid)`; thief carries a visual model (BuildInfluencerModel) welded above head; WalkSpeed = StealCarrySpeed; thief cannot sit in vehicles while carrying (Humanoid.Seated -> jump out); red Highlight on thief; `StealAlert` to owner; Notify all nearby.
 - Delivery: Heartbeat check — when thief `PlotService.IsInPlot(thief, pos)` -> `InfluencerService.AddRecord(thief, record)`; Stats; Announce for Legendary+.
 - Fail: `Drop(thief)` (called by CombatService on knock, on death, on leave) returns record to original owner (AddRecord) if owner still in game, else to thief? -> to owner's data if still loaded, else drop lost -> give back to thief? Decide: if owner left, thief keeps it on delivery; on drop with owner gone it is lost-and-respawns as a free map crate pickup? Simplest: give back to owner if present, else thief keeps nothing (record discarded).
@@ -113,6 +133,13 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - Shooting a vehicle (ranged raycast) hits its occupant: a seated thief first, else the driver. Melee/explosions use distance, so they also hit seated players.
 - `BuyWeapon` remote: requires Armory building if RequiresArmory; price; give tool immediately.
 - Explosive barrels: MapService places Parts named `ExplosiveBarrel` in `workspace.Map.Barrels`; CombatService makes them explode when hit by weapon/vehicle at speed >30 (respawn 30s), knocking players in radius.
+
+### ArenaService (Kim Jong-un — PvP influencer battles)
+- Pokemon-style turn battles between players' influencers. Battle math (stats from rarity + mutation + id hash, type triangle Hype > Drama > Chill > Hype, moves Hot Take / Special / Collab Guard / Swap) is in `Shared/ArenaStats.luau`; an influencer can force its type with `ArenaType = "Hype"|"Drama"|"Chill"` in Config.
+- Arena location, first found wins: `workspace.Map.Arena` with `ArenaFloor` (the zone; players standing on/above it are "in the arena") + optional `ArenaPadA` / `ArenaPadB` (where the two teams are summoned); else any BasePart tagged `ArenaZone`; else a fallback pad next to the plaza. Extra simultaneous battles are offset 30 studs along the floor's RightVector.
+- Flow: step on floor -> `ArenaState` Phase "Lobby" -> client picks up to 3 influencers (`ArenaAction("SetTeam", {uid})`, empty = 3 strongest) -> "Queue" (matches another queued player; after 15s a bot) or "Bot" -> "Battle" (12s per turn, auto Hot Take on timeout, max 40 turns) -> "Result" 6s -> back to Lobby/Out. Leaving the game or "Forfeit" loses.
+- Rewards: PvP win max(500, income/s*90) + 60 XP, PvP loss 15% of that; bot win max(150, income/s*30) at most once per 45s + 15 XP. `data.Stats.ArenaWins/ArenaLosses`.
+- API: `ArenaService.BattleEnded : Signal(winner: Player?, loser: Player?, vsBot: boolean)`, `ArenaService.IsInBattle(player) -> boolean`. Remotes: `ArenaAction` (client->server), `ArenaState` (server->client). Client UI: `src/client/UI/Arena.luau`.
 
 ### VehicleService (agent H)
 - `SpawnVehicle` remote: owns vehicle (or pass), Garage requirement if RequiresGarage when buying (spawning owned ok), not carrying stolen influencer, cooldown 5s; destroys previous vehicle of that player; spawns in front of player (or at plot Spawn) and seats him.
@@ -143,6 +170,14 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - Remotes (client -> server): `ClaimDaily()`, `ClaimPlaytime(index)`, `TutorialSkip()`, `RewardsUIReady()`. A client that never fires RewardsUIReady gets its rewards auto-claimed after `Config.Rewards.AutoClaimGraceSeconds` with toasts, so the feature works before the UI exists.
 - `GetTutorialStep(player) -> string?`.
 
+### LevelService (Behawiorysta — XP, levels, titles)
+- XP (Config.Levels.XP): online time, every new influencer by rarity (each uid once per session), buildings by price, steals, kills (1 per victim per minute), rebirths, daily/playtime/tutorial claims. Curve `Config.XPToNext(level)`, titles `Config.TitleFor(level)`, max level 100.
+- Saved: `data.Level`, `data.XP` (XP inside the current level).
+- Player attributes: `Level` (integer, set as soon as data loads) and `Title`. Map zone gates read `Level`. leaderstats gets IntValue `Level`. Nametag BillboardGui `LevelTag` on Head: "Lv 12 · Viral".
+- Snapshot fields (merged through RewardService.SnapshotFields): `Level, XP, XPToNext, Title, TitleColor`.
+- API: `AddXP(player, amount, reason?)`, `GetLevel(player)`, `GetTitle(player)`, `LevelChanged: Signal(player, new, old)`.
+- Level up: cash (2 min of income, min $200), free crate every 5 levels (Config.Levels.CrateByLevel), sparkle burst, toast, server announce for new titles from Lv 20.
+
 ### Client (agent I — UI, everything in src/client)
 - `Main.client.luau`: requires UI modules, listens `DataUpdate` (keeps latest snapshot), `Notify`, `Announce`, `CrateOpened`, `StealAlert`, `Knocked`.
 - HUD: cash (big, animated count-up), income/s, pending, buttons left side: Crates, Inventory, Garage, Weapons, Store(Robux), Rebirth; Lock button with cooldown timer; event/boost timer.
@@ -161,7 +196,23 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 Each `X.luau` generator is pure Luau: `G.build(params) -> PartSpec`; `ModelSpec.Build(spec, opts) -> (Model, groups)`
 turns a spec into Parts (no asset IDs). Use `ModelLibrary` as the entry point:
 - `ModelLibrary.Influencer(id, opts)` — influencer on a mini studio set (style "Studio na Podium"). Groups: head (bob), armR (wave/phone), body, set.
-- `ModelLibrary.Crate(crateId, opts)` — crates mixed by tier (Order 1-3 PR package, 4-8 loot chest, 9-12 mystery pod; `ModelLibrary.CrateStyle`). Groups: lid (opens, hinge at back top edge), inner (show only when opened), float (spin/bob), body.
+- `ModelLibrary.Crate(crateId, opts)` (groups.lidHinge = world CFrame of the lid hinge, attribute LidHinge = local) — crates mixed by tier (Order 1-3 PR package, 4-8 loot chest, 9-12 mystery pod; `ModelLibrary.CrateStyle`). Groups: lid (opens, hinge at back top edge), inner (show only when opened), float (spin/bob), body.
 - `ModelLibrary.HatchbackSpec("tuner"|"vlog", color, accent)` — Vlog Hatchback body; skip g=="wheel" parts and offset y by -WheelR for VehicleService.
 opts = { origin: CFrame?, anchored: boolean? (default true; false = welded to Root, massless), parent: Instance?, name: string? }.
 Model space: bottom at y=0, front = -Z. Add only; ask Staszek's thread to change model looks.
+
+### Sounds (owner: Bindziarz / sound thread) — every sound effect in the game
+- `Shared.Sounds` is the only sound library: `Sounds.Library[key] = {Id, Volume, ...}`. Play with `Sounds.Play(key, opts?)` (2D, client), `Sounds.PlayAt(key, Vector3|BasePart|Attachment, opts?)` (3D, server = everyone hears), `Sounds.Attach(key, part)` (loops). opts = `{Volume?, Pitch?, MaxDistance?, Duration?}`. Don't create `Sound` instances with raw ids in other services: add a key here (or ask the sound thread).
+- The live client ships only 11 `rbxasset://sounds` files (action_*, impact_explosion_03.mp3, impact_water.mp3, oof.ogg, ouch.ogg, volume_slider.ogg). Old paths (clickfast, electronicpingshort, victory, swordlunge, Rocket shot, collide...) are silent; `Sounds.Legacy` remaps them automatically (server `AudioService` and client `Sounds.client` watch workspace), but new code should use keys.
+- All SFX go to `SoundService.SFX` (SoundGroup); music uses `SoundService.Music`. Settings mutes them locally.
+- `AudioService` (server) hooks from outside: steal prompt hold/grab + siren, turret laser zap, explosion bass, map crate hum (supply drops louder), car spawn poof, horn (`Horn` remote, H / gamepad Y / touch button while driving), loot drop/pickup for models named `DroppedInfluencer`/`LootDrop`/`DroppedLoot` or with attribute `LootUid`, `CombatService.PlayerKilled`.
+- `Sounds.client` (client): engine loop per car (pitch from speed), crash/skid, cargo load/unload (vehicle attribute `CargoCount`), equip, knock "oof", and my-data diffs (purchase, build, unlock, rebirth, steal success, robbed, lock). Prints `[Sounds] all N sounds loaded` or lists failing ids.
+- **Sound contracts for new features** (no need to touch sound code):
+  - Server: `CollectionService:AddTag(partOrModel, "SFX:<Key>")` → everyone hears that key there once (tag auto-removed). Client-only: tag `"LSFX:<Key>"`. Or call `Sounds.PlayAt(key, pos)` directly.
+  - Keys ready: `Smash` (vehicle hits a lamp/tree), `PropFly`, `Firework`, `JumpLaunch`/`Land` (auto for every car via raycast), `CrateOpen`, `LevelUp`, `TitleUnlock`, `XP`, `ZoneEnter`, `ZoneLocked`, `BattleStart`, `Summon`, `BattleHit`, `BattleCrit`, `BattleSpecial`, `BattleFaint`, `BattleWin`, `BattleLose`. Library entries can be `Layers` combos.
+  - Snapshot fields the client reacts to automatically: `Level` up → LevelUp, `XP` up → XP tick, `Titles` count up or `Title` change → TitleUnlock. Player attribute `Zone` change → ZoneEnter; `ZoneLocked = true` → ZoneLocked. Ground loot: attribute `LootUid` → drop + pickup sounds.
+
+### Music (Beethoven — soundtrack only, no SFX)
+- `src/shared/MusicConfig.luau` — playlists per context (`City`, `Base`, `Drive`, `Chase`), volumes, crossfade. Only Roblox-licensed Creator Store tracks (uploader @DistrokidOfficial / @APMOfficial). Tracks that fail to load are skipped.
+- `src/client/Music.client.luau` — self-contained LocalScript: context priority Chase (player attribute `CarryingInfluencer` or recent `StealAlert`) > Drive (Humanoid.SeatPart is VehicleSeat) > Base (inside own `workspace.Plots` plot) > City; crossfade + resume position per context; ducks on `CrateOpened`, muffles on `Knocked`. Own ScreenGui `MusicUI` with 🎵 button top-right (now playing, volume, mute, skip).
+- All music plays through `SoundService.Music` (SoundGroup). Attributes `Muted` (bool) and `UserVolume` (0..1) on it are the public control surface (e.g. a future Settings panel). SFX must NOT use this group.

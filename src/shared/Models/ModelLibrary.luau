@@ -89,9 +89,28 @@ function ModelLibrary.CrateSpec(...)
 	})
 end
 
+-- Returns (Model, groups). groups.lidHinge = world CFrame of the lid hinge (centre of the lid's
+-- back-bottom edge, axis = model X); also stored on the model as attribute "LidHinge" (model-local CFrame).
+-- Open the lid by rotating "lid" parts about this CFrame's X axis.
 function ModelLibrary.Crate(...)
 	local crateId, opts = args(...)
-	return ModelSpec.Build(ModelLibrary.CrateSpec(crateId), opts)
+	local spec = ModelLibrary.CrateSpec(crateId)
+	local model, groups = ModelSpec.Build(spec, opts)
+	local minY, maxZ = math.huge, -math.huge
+	for _, ps in ipairs(spec.parts) do
+		if ps.g == "lid" then
+			minY = math.min(minY, ps.p[2] - ps.size[2] / 2)
+			maxZ = math.max(maxZ, ps.p[3] + ps.size[3] / 2)
+		end
+	end
+	if minY == math.huge then
+		minY, maxZ = 0, 0
+	end
+	local localHinge = CFrame.new(0, minY, maxZ)
+	local origin: CFrame = (opts and opts.origin) or CFrame.new()
+	groups.lidHinge = origin * localHinge
+	model:SetAttribute("LidHinge", localHinge)
+	return model, groups
 end
 
 -- Vlog Hatchback body. style = "tuner" | "vlog". Spec is in concept space (ground y=0, wheel centres

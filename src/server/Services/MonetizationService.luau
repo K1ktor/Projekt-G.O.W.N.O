@@ -5,7 +5,9 @@
 --
 -- Public API (both `.Fn(player)` and `:Fn(player)` work):
 --   HasPass(player, key) -> boolean
---   GetIncomeMultiplier(player) -> number
+--   GetIncomeMultiplier(player) -> number (passes, server boost, rebirths, friend bonus)
+--   GetFriendBonus(player) -> (bonus: number, friendsOnline: number)  e.g. 0.2, 2
+--   Also sets player attributes FriendsOnline (int) and FriendBonus (0..FriendBonusMax) for the UI.
 --   PassesSnapshot(player) -> {[key]=true}
 --   PassGranted: Signal(player, key)
 
@@ -39,6 +41,8 @@ local COLOR_ERR = Color3.fromRGB(255, 90, 90)
 local owned: { [Player]: { [string]: boolean } } = {}
 local lastPrompt: { [Player]: number } = {}
 local passKeyById: { [number]: string } = {}
+-- friends[a][b] = true when a and b are Roblox friends and both are in this server (symmetric).
+local friends: { [Player]: { [Player]: boolean } } = {}
 local productKeyById: { [number]: string } = {}
 
 for key, pass in Config.GamePasses do
@@ -156,6 +160,78 @@ function MonetizationService.PassesSnapshot(player: Player): { [string]: boolean
 	return out
 end
 
+----------------------------------------------------------------------
+-- Friend bonus: +FriendBonusPerFriend income per friend in this server, capped.
+-- IsFriendsWith yields (web call), so results are cached per pair on join and
+-- GetIncomeMultiplier stays cheap and non-yielding.
+----------------------------------------------------------------------
+local function friendCount(player: Player): number
+	local n = 0
+	local set = friends[player]
+	if set then
+		for other in set do
+			if other.Parent == Players then
+				n += 1
+			end
+		end
+	end
+	return n
+end
+
+function MonetizationService.GetFriendBonus(player: Player): (number, number)
+	local n = friendCount(player)
+	local per = Config.Game.FriendBonusPerFriend or 0.1
+	local cap = Config.Game.FriendBonusMax or 0.3
+	return math.min(n * per, cap), n
+end
+
+local function refreshFriendState(player: Player)
+	if player.Parent ~= Players then
+		return
+	end
+	local bonus, n = MonetizationService.GetFriendBonus(player)
+	player:SetAttribute("FriendsOnline", n)
+	player:SetAttribute("FriendBonus", bonus)
+	push(player) -- income/IncomeMultiplier in the snapshot changed
+end
+
+local function setFriends(a: Player, b: Player, value: boolean?)
+	if friends[a] then
+		friends[a][b] = value
+	end
+	if friends[b] then
+		friends[b][a] = value
+	end
+end
+
+local function checkFriendsOnJoin(player: Player)
+	friends[player] = friends[player] or {}
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			local ok, isFriend = pcall(player.IsFriendsWith, player, other.UserId)
+			if ok and isFriend and player.Parent == Players and other.Parent == Players then
+				friends[other] = friends[other] or {}
+				setFriends(player, other, true)
+				refreshFriendState(other)
+			end
+		end
+	end
+	refreshFriendState(player)
+end
+
+local function clearFriends(player: Player)
+	local set = friends[player]
+	friends[player] = nil
+	if set then
+		for other in set do
+			if friends[other] then
+				friends[other][player] = nil
+				refreshFriendState(other)
+			end
+		end
+	end
+end
+
 function MonetizationService.GetIncomeMultiplier(player: Player): number
 	local mult = 1
 	for key, passMult in Config.PassIncomeMult do
@@ -174,6 +250,8 @@ function MonetizationService.GetIncomeMultiplier(player: Player): number
 	if data then
 		mult *= 1 + (data.Rebirths or 0) * Config.Game.RebirthMultiplierStep
 	end
+
+	mult *= 1 + (MonetizationService.GetFriendBonus(player))
 	return mult
 end
 
@@ -323,12 +401,15 @@ function MonetizationService:Init()
 	Players.PlayerAdded:Connect(function(player)
 		ownedTable(player)
 		task.spawn(fetchOwnership, player)
+		task.spawn(checkFriendsOnJoin, player)
 	end)
 	for _, player in Players:GetPlayers() do
 		ownedTable(player)
 		task.spawn(fetchOwnership, player)
+		task.spawn(checkFriendsOnJoin, player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
+		clearFriends(player)
 		-- Keep the cache briefly so Removing/save handlers can still query it.
 		task.delay(5, function()
 			if player.Parent ~= Players then
@@ -358,7 +439,7 @@ function MonetizationService:Start() end
 ----------------------------------------------------------------------
 -- Allow both `.Fn(player)` and `:Fn(player)`.
 ----------------------------------------------------------------------
-for _, name in { "HasPass", "PassesSnapshot", "GetIncomeMultiplier" } do
+for _, name in { "HasPass", "PassesSnapshot", "GetIncomeMultiplier", "GetFriendBonus" } do
 	local impl = MonetizationService[name]
 	MonetizationService[name] = function(first, ...)
 		if first == MonetizationService then

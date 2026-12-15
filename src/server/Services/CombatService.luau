@@ -126,31 +126,11 @@ local function fxPart(props: { [string]: any }): Part
 	return p
 end
 
--- 3D sound at a world position (everyone nearby hears it). Built-in rbxasset sounds only.
-local SFX = {
-	Swing = "rbxasset://sounds/swordlunge.wav",
-	Hit = "rbxasset://sounds/swordslash.wav",
-	Shot = "rbxasset://sounds/Rocket shot.wav",
-	Bonk = "rbxasset://sounds/collide.wav",
-}
-local function sfx(position: Vector3, id: string, volume: number?, pitch: number?)
-	local holder = Instance.new("Part")
-	holder.Anchored = true
-	holder.CanCollide = false
-	holder.CanQuery = false
-	holder.CanTouch = false
-	holder.Transparency = 1
-	holder.Size = Vector3.new(0.2, 0.2, 0.2)
-	holder.Position = position
-	local s = Instance.new("Sound")
-	s.SoundId = SFX[id] or id
-	s.Volume = volume or 0.8
-	s.PlaybackSpeed = (pitch or 1) * (0.94 + math.random() * 0.12)
-	s.RollOffMaxDistance = 140
-	s.Parent = holder
-	holder.Parent = fx()
-	s:Play()
-	Debris:AddItem(holder, 3)
+-- 3D sound at a world position via the shared sound library (sound choices owned by Sounds.luau).
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
+local SFX_KEY = { Swing = "Swing", Hit = "Hit", Shot = "Shot", Bonk = "HeavyHit" }
+local function sfx(position: Vector3, id: string, _volume: number?, _pitch: number?)
+	pcall(Sounds.PlayAt, SFX_KEY[id] or id, position)
 end
 
 local function tween(inst: Instance, t: number, goal: { [string]: any }, style: Enum.EasingStyle?)

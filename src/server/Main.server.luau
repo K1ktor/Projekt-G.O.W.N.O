@@ -16,7 +16,10 @@ local ORDER = {
 	"CombatService",
 	"VehicleService",
 	"EventService",
+	"LevelService",
 	"RewardService",
+	"AudioService",
+	"ArenaService",
 }
 
 for _, name in ORDER do
