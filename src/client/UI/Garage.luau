@@ -44,7 +44,7 @@ local function cardPerks(v: any): (string, Color3)
 	elseif v.BodyStyle == "tuner" then
 		return "🏁 Custom Street Tuner • " .. driftHint, Theme.Colors.Cyan
 	elseif v.Id == "scooter" then
-		return "🆓 Starter Ride • Easy Handling", Theme.Colors.SubText
+		return "🛴 2-Wheel E-Scooter • Leans Into Turns", Theme.Colors.SubText
 	elseif (v.CargoSlots or 0) > 0 then
 		local tow = if v.Trailer then " + Trailer" else ""
 		return string.format("📦 %d Cargo%s • %s", v.CargoSlots, tow, driftHint), Theme.Colors.Cyan

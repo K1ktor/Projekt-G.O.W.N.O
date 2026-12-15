@@ -1,7 +1,9 @@
 -- VehicleService (agent H)
--- Pojazdy budowane w całości z Partów: ciężkie podwozie + VehicleSeat, 4 koła (cylindry)
--- na HingeConstraint (Motor, napęd na 4 koła), przednie koła skręcane przez zwrotnice
--- (HingeConstraint Servo). Sterowanie liczone na serwerze w Heartbeat z seat.ThrottleFloat/SteerFloat.
+-- Pojazdy budowane w całości z Partów: ciężkie podwozie + VehicleSeat, koła (cylindry; Kukirin
+-- = 2 koła-kule) na zawieszeniu (Prismatic + Spring) i HingeConstraint Motor, przednie koła
+-- skręcane przez zwrotnice (HingeConstraint Servo).
+-- Jazdę liczy src/shared/VehicleDrive.luau: u kierowcy (VehicleDriver.client, network ownership,
+-- atrybut DriverUserId) albo tu na serwerze, gdy auto stoi puste. Parametry: Config.VehicleHandling.
 --
 -- Fizyka (ważne):
 --  * Podwozie jest ustawione tak, że LookVector = przód auta, oś X = prawa strona.
@@ -21,6 +23,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local VehicleDrive = require(ReplicatedStorage.Shared.VehicleDrive)
 -- Modele Staszka (opcjonalne: jak moduł padnie, auto dostaje starą karoserię z klocków)
 local okLib, ModelLibrary = pcall(function()
 	return require(ReplicatedStorage.Shared.Models.ModelLibrary)
@@ -58,48 +61,20 @@ local RAM_SPEED = 25
 local RAM_DEBOUNCE = 1.5
 local FLIP_TIME = 2
 local TARGET_ACCEL = 40 -- studs/s^2 przy pełnym momencie -> z tego liczona masa podwozia
-local COAST_BRAKE = 0.08 -- ułamek momentu gdy gaz puszczony (hamowanie silnikiem)
 local PARK_BRAKE = 0.6 -- gdy nikt nie siedzi
 local MAX_SPEED_CAP = 120 -- twardy limit prędkości (rocket 140 był niestabilny)
 local MOTOR_ACCEL_MULT = 2.5 -- limit przyspieszenia kątowego silnika = accel * mult / r
-local REVERSE_MULT = 0.4 -- wsteczny: ułamek MaxSpeed (pełna prędkość do tyłu = niesterowalne)
-local REVERSE_MIN = 18 -- studs/s, żeby hulajnoga też dała radę cofnąć
-local BRAKE_MULT = 2.2 -- hamowanie (gaz w przeciwną stronę) mocniejsze niż przyspieszanie
 local DRIVER_MASS_MARGIN = 1.1 -- zapas momentu na masę kierowcy
--- Sterowanie
-local STEER_DEADZONE = 0.12 -- analog (pad/mobile) – szum przy środku = 0
-local STEER_RATE_IN = 4 -- jak szybko koła skręcają (pełny skręt / s)
-local STEER_RATE_OUT = 7 -- jak szybko wracają do zera
-local STEER_MAX_ANGLE = 34
-local STEER_MIN_ANGLE = 4 -- minimalny kąt przy maks. prędkości
-local MAX_LAT_ACCEL = 120 -- studs/s^2: z tego liczony maks. kąt skrętu przy danej prędkości
--- Stabilizator (AngularVelocity na podwoziu, lokalnie): trzyma yaw na wartości wynikającej
--- ze skrętu (0 gdy jedziesz prosto) i tłumi roll/pitch. Limitowany momentem.
-local STAB_ANG_ACCEL = 14 -- rad/s^2 jakie stabilizator może nadać podwoziu
-local STAB_MAX_YAW = 2.5 -- rad/s
-local DOWNFORCE_SMOOTH = 8 -- 1/s
--- Skoki: w powietrzu auto czuje tylko część grawitacji (dłuższy lot z rampy), a zjazd z rampy
--- daje krótkiego kopa w górę. Na rampie nie ma docisku, żeby nie przyklejał auta do krawędzi.
-local AIR_GRAVITY = 0.55 -- ułamek grawitacji w powietrzu
-local AIR_MIN_SPEED = 15
-local RAMP_NORMAL_Y = 0.97 -- powierzchnia bardziej pochyła = rampa
-local RAMP_KICK = 0.9 -- dodatkowa siła w górę (x masa x g) zaraz po wybiciu z rampy
-local RAMP_KICK_TIME = 0.25
--- Rocket Nitro Boost
+-- Rocket Nitro Boost (stan trzyma serwer, napęd liczy VehicleDrive z atrybutu NitroActive)
 local NITRO_DURATION = 3.0
 local NITRO_COOLDOWN = 7.0
-local NITRO_MAX_SPEED = 155
-local NITRO_ACCEL_MULT = 1.7
--- Drift Handbrake
-local DRIFT_ENTER_SPEED = 20
-local DRIFT_EXIT_SPEED = 15
-local DRIFT_REAR_FRICTION = 0.55
-local DRIFT_STEER_IN_MULT = 1.35
-local DRIFT_STEER_OUT_MULT = 1.2
-local DRIFT_LAT_ACCEL_MULT = 1.4
-local DRIFT_MIN_ANGLE = 7
-local DRIFT_STAB_TORQUE_MULT = 0.42
-local DRIFT_YAW_MULT = 1.32
+-- Anty-cheat: kierowca ma ownership fizyki, więc serwer pilnuje tylko prędkości poziomej
+local SPEED_SLACK = 1.35
+local SPEED_SLACK_ADD = 25
+local SPEED_VIOLATION_TIME = 0.6
+local SPEED_PENALTY_TIME = 1.5
+-- Wspólna logika jazdy (serwer + klient kierowcy)
+local DC = VehicleDrive.Constants
 
 local GREEN = Color3.fromRGB(90, 230, 120)
 local RED = Color3.fromRGB(255, 90, 90)
@@ -107,7 +82,8 @@ local YELLOW = Color3.fromRGB(255, 210, 80)
 
 -- Wymiary podwozia / kół per typ budowy
 local SPECS = {
-	scooter = { WheelR = 0.9, WheelW = 0.7, CW = 2.6, CH = 0.6, CL = 5.4, Base = 4.2 },
+	-- Kukirin: dwukołowa hulajnoga. Podwozie (=deska) tylko między kołami, koła na osi X=0.
+	scooter = { WheelR = 1.0, WheelW = 0.55, CW = 1.2, CH = 0.5, CL = 2.6, Base = 4.8 },
 	car = { WheelR = 1.4, WheelW = 1.1, CW = 4.4, CH = 1.0, CL = 9.6, Base = 6.8 },
 	sports = { WheelR = 1.35, WheelW = 1.3, CW = 4.8, CH = 0.9, CL = 10, Base = 7 },
 	van = { WheelR = 1.7, WheelW = 1.3, CW = 5.2, CH = 1.2, CL = 12, Base = 8.6 },
@@ -142,22 +118,12 @@ type VState = {
 	Spec: any,
 	Chassis: BasePart,
 	Seat: VehicleSeat,
-	Motors: { HingeConstraint },
-	Steers: { HingeConstraint },
-	Downforce: VectorForce,
-	Stabilizer: AngularVelocity,
-	StabTorque: number,
+	Drive: VehicleDrive.Ctx,
 	MaxSpeed: number,
-	DriveTorque: number,
-	MotorMaxAccel: number,
-	SteerCur: number,
-	DownCur: number,
-	OnRampAt: number,
-	KickUntil: number,
+	TwoWheel: boolean,
 	TailLights: { BasePart },
-	RearWheels: { BasePart },
-	RearWheelNormalProps: PhysicalProperties,
-	RearWheelDriftProps: PhysicalProperties,
+	SpeedViolSince: number?,
+	PenaltyUntil: number,
 	NitroActive: boolean,
 	NitroEndClock: number,
 	NitroReadyClock: number,
@@ -277,6 +243,7 @@ type Builder = {
 	NitroEmitters: { ParticleEmitter },
 	NitroTrails: { Trail },
 	NitroFires: { Fire },
+	FrontKnuckle: BasePart?,
 }
 
 -- Część karoserii przyspawana do podwozia (Massless). localCF względem podwozia.
@@ -419,25 +386,31 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 	local hl = spec.CL / 2
 
 	if style == "scooter" then
-		-- deska + kolumna kierownicy + kierownica + błotnik, mini-wózek wystylizowany na hulajnogę
-		addPart(b, "Deck", Vector3.new(spec.CW - 0.2, 0.25, spec.CL - 0.4), CFrame.new(0, top + 0.125, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
-		addPart(b, "DeckGrip", Vector3.new(spec.CW - 0.6, 0.06, spec.CL - 1.6), CFrame.new(0, top + 0.28, 0.4), DARK, Enum.Material.Fabric)
-		local stemZ = -hl + 0.5
-		addPart(b, "Stem", Vector3.new(0.45, 3.6, 0.45), CFrame.new(0, top + 1.9, stemZ) * CFrame.Angles(math.rad(-12), 0, 0), Color3.fromRGB(70, 70, 80), Enum.Material.Metal)
-		addPart(b, "Handlebar", Vector3.new(3.2, 0.3, 0.3), CFrame.new(0, top + 3.6, stemZ + 0.35), Color3.fromRGB(70, 70, 80), Enum.Material.Metal)
-		addPart(b, "GripL", Vector3.new(0.6, 0.4, 0.4), CFrame.new(-1.5, top + 3.6, stemZ + 0.35), DARK)
-		addPart(b, "GripR", Vector3.new(0.6, 0.4, 0.4), CFrame.new(1.5, top + 3.6, stemZ + 0.35), DARK)
-		addPart(b, "FrontPlate", Vector3.new(1.4, 1.2, 0.3), CFrame.new(0, top + 0.9, stemZ - 0.3), col)
-		addHeadlight(b, Vector3.new(0, top + 2.6, stemZ - 0.45), Vector3.new(0.7, 0.5, 0.2))
-		addPart(b, "RearFender", Vector3.new(spec.CW - 0.4, 0.2, 1.2), CFrame.new(0, top + 0.6, hl - 0.5), col)
-		addTailLight(b, Vector3.new(0, top + 0.45, hl - 0.05), Vector3.new(1.2, 0.25, 0.15))
-		-- neonowy pasek pod deską
-		addPart(b, "UnderGlow", Vector3.new(0.15, 0.1, spec.CL - 1), CFrame.new(-(spec.CW / 2 - 0.15), 0, 0), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
-		addPart(b, "UnderGlow2", Vector3.new(0.15, 0.1, spec.CL - 1), CFrame.new(spec.CW / 2 - 0.15, 0, 0), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
-		-- mały bagażnik z tyłu za siedzeniem na skrzynkę
-		addPart(b, "CrateRack", Vector3.new(2.0, 0.15, 1.5), CFrame.new(0, top + 0.775, hl - 0.55), DARK, Enum.Material.Metal)
-		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(0, top + 0.85, hl - 0.55) })
-		return CFrame.new(0, top + 0.8, 0.9) -- pozycja siedzenia
+		-- Kukirin: e-hulajnoga z siodełkiem. y=0 = oś kół, przód -Z. Przód (widelec, kierownica)
+		-- buduje buildScooterFront na zwrotnicy, żeby skręcał razem z kołem.
+		local wz = spec.Base / 2
+		local r = spec.WheelR
+		local metal = Color3.fromRGB(55, 55, 62)
+		addPart(b, "Deck", Vector3.new(1.4, 0.35, 3.3), CFrame.new(0, 0.05, -0.1), col, Enum.Material.SmoothPlastic, { Collide = true })
+		addPart(b, "DeckGrip", Vector3.new(1.1, 0.06, 2.7), CFrame.new(0, 0.25, -0.1), DARK, Enum.Material.Fabric)
+		addPart(b, "Battery", Vector3.new(1.0, 0.35, 2.6), CFrame.new(0, -0.3, -0.1), DARK, Enum.Material.Metal)
+		-- przód deski wznosi się do główki ramy
+		addPart(b, "Neck", Vector3.new(0.7, 0.9, 0.5), CFrame.new(0, 0.45, -1.6) * CFrame.Angles(math.rad(-20), 0, 0), col)
+		-- tylny wahacz po obu stronach koła
+		for _, sx in { -1, 1 } do
+			addPart(b, "RearArm", Vector3.new(0.18, 0.3, 1.5), CFrame.new(sx * 0.42, 0, wz - 0.75), metal, Enum.Material.Metal)
+			addPart(b, "UnderGlow", Vector3.new(0.08, 0.08, 3.0), CFrame.new(sx * 0.72, -0.12, -0.1), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
+		end
+		addPart(b, "RearFender", Vector3.new(0.75, 0.15, 1.9), CFrame.new(0, r + 0.25, wz - 0.1), col)
+		addTailLight(b, Vector3.new(0, r + 0.2, wz + 0.85), Vector3.new(0.6, 0.2, 0.12))
+		-- siodełko (Kukirin ma wersje z siedziskiem) – samo siedzisko to VehicleSeat
+		addPart(b, "SeatPost", Vector3.new(0.22, 1.5, 0.22), CFrame.new(0, 0.95, 0.7) * CFrame.Angles(math.rad(10), 0, 0), metal, Enum.Material.Metal)
+		-- bagażnik nad tylnym kołem na skrzynkę
+		addPart(b, "CrateRack", Vector3.new(1.4, 0.12, 1.3), CFrame.new(0, r + 0.45, wz - 0.1), DARK, Enum.Material.Metal)
+		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(0, r + 0.55, wz - 0.1) })
+		-- nóżka (kosmetyczna)
+		addPart(b, "Kickstand", Vector3.new(0.12, 0.12, 1.0), CFrame.new(-0.6, -0.45, 0.6) * CFrame.Angles(0, math.rad(-20), math.rad(30)), metal, Enum.Material.Metal)
+		return CFrame.new(0, 1.75, 0.6) -- siedzisko
 	elseif style == "car" and ModelLibrary and v.BodyStyle then
 		local okSpec, bodySpec = pcall(ModelLibrary.HatchbackSpec, v.BodyStyle, v.Color, v.AccentColor)
 		if okSpec and type(bodySpec) == "table" and type(bodySpec.parts) == "table" then
@@ -828,6 +801,66 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 	return trailerMass
 end
 
+-- Przód hulajnogi przyspawany do zwrotnicy (skręca z kołem). localCF względem środka przedniego koła.
+local function buildScooterFront(b: Builder, spec: any, v: any, knuckle: BasePart)
+	local r = spec.WheelR
+	local col: Color3 = v.Color
+	local metal = Color3.fromRGB(55, 55, 62)
+	local function part(name: string, size: Vector3, localCF: CFrame, color: Color3, material: Enum.Material?, opts: any?): BasePart
+		opts = opts or {}
+		local p = Instance.new("Part")
+		if opts.Shape then
+			p.Shape = opts.Shape
+		end
+		p.Name = name
+		p.Size = size
+		p.CFrame = knuckle.CFrame * localCF
+		p.Color = color
+		p.Material = material or Enum.Material.SmoothPlastic
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Anchored = false
+		p.Massless = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CustomPhysicalProperties = physProps(0.1, 0.3, 0)
+		p.Parent = b.Model
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = knuckle
+		w.Part1 = p
+		w.Parent = p
+		return p
+	end
+	-- widelec
+	for _, sx in { -1, 1 } do
+		part("Fork", Vector3.new(0.16, r + 0.9, 0.22), CFrame.new(sx * 0.4, (r + 0.9) / 2, 0), metal, Enum.Material.Metal)
+	end
+	part("FrontFender", Vector3.new(0.7, 0.15, 1.6), CFrame.new(0, r + 0.22, -0.1), col)
+	-- kolumna kierownicy pochylona do tyłu (rake ~15°)
+	local stemLen = 3.2
+	local rake = math.rad(15)
+	local stemBase = Vector3.new(0, r + 0.9, 0)
+	local stemCF = CFrame.new(stemBase) * CFrame.Angles(rake, 0, 0) * CFrame.new(0, stemLen / 2, 0)
+	part("Stem", Vector3.new(0.32, stemLen, 0.32), stemCF, metal, Enum.Material.Metal)
+	local top = stemBase + Vector3.new(0, stemLen * math.cos(rake), stemLen * math.sin(rake))
+	part("Handlebar", Vector3.new(2.6, 0.22, 0.22), CFrame.new(top), metal, Enum.Material.Metal)
+	for _, sx in { -1, 1 } do
+		part("Grip", Vector3.new(0.55, 0.3, 0.3), CFrame.new(top + Vector3.new(sx * 1.15, 0, 0)), DARK)
+	end
+	part("Display", Vector3.new(0.6, 0.08, 0.4), CFrame.new(top + Vector3.new(0, 0.12, 0.05)), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
+	-- reflektor na kolumnie
+	local lampPos = stemBase + Vector3.new(0, 1.3 * math.cos(rake), 1.3 * math.sin(rake) - 0.22)
+	local lamp = part("Headlight", Vector3.new(0.5, 0.35, 0.18), CFrame.new(lampPos), Color3.fromRGB(255, 250, 220), Enum.Material.Neon)
+	local spot = Instance.new("SpotLight")
+	spot.Face = Enum.NormalId.Front
+	spot.Brightness = 4
+	spot.Range = 40
+	spot.Angle = 70
+	spot.Color = Color3.fromRGB(255, 245, 220)
+	spot.Shadows = false
+	spot.Parent = lamp
+end
+
 local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	local style = styleFor(v)
 	local spec = SPECS[style]
@@ -840,7 +873,10 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	local r = spec.WheelR
 	-- masa podwozia rośnie z Torque (cięższe auto = mocniej taranuje), ale samo
 	-- przyspieszenie bierze się z v.Accel – każde auto ma inny "kop".
-	local chassisMass = math.clamp((v.Torque or 3000) * 4 / r / TARGET_ACCEL, 120, 900)
+	local h = VehicleDrive.GetHandling(v.Id)
+	local twoWheel = h.TwoWheel == true
+	local nWheels = if twoWheel then 2 else 4
+	local chassisMass = math.clamp((v.Torque or 3000) * 4 / r / TARGET_ACCEL, 120, 900) * (h.Weight or 1)
 	-- lekkie koła: mniejszy efekt żyroskopowy (ciężkie koła kręcące się ~100 rad/s
 	-- zamieniały każde przechylenie na wybicie w bok)
 	local wheelMass = chassisMass * 0.04
@@ -848,7 +884,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	local accel = v.Accel or TARGET_ACCEL
 	-- moment na koło: F = m * a rozłożone na 4 koła, M = F * r (z naczepą liczymy też jej masę)
 	local towMass = if v.Trailer then chassisMass * 0.3 else 0
-	local torque = accel * (chassisMass * 1.16 + towMass) * DRIVER_MASS_MARGIN * r / 4
+	local torque = accel * (chassisMass * (1 + 0.04 * nWheels) + towMass) * DRIVER_MASS_MARGIN * r / nWheels
 
 	local chassis = Instance.new("Part")
 	chassis.Name = "Chassis"
@@ -885,7 +921,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 
 	local seat = Instance.new("VehicleSeat")
 	seat.Name = "DriverSeat"
-	seat.Size = Vector3.new(2, 0.6, 2)
+	seat.Size = if style == "scooter" then Vector3.new(1.0, 0.35, 1.4) else Vector3.new(2, 0.6, 2)
 	seat.CFrame = cf * seatCF
 	seat.Color = DARK
 	seat.Material = Enum.Material.Fabric
@@ -904,7 +940,8 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	sw.Part1 = seat
 	sw.Parent = seat
 
-	-- Koła
+	-- Koła. Łańcuch na każde koło:
+	--   podwozie --Prismatic+Spring (zawieszenie)--> Strut --[Steer servo -> Knuckle]--> Motor -> koło
 	local motors: { HingeConstraint } = {}
 	local steers: { HingeConstraint } = {}
 	local wheels: { BasePart } = {}
@@ -913,32 +950,71 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	local wz = spec.Base / 2
 	local tireColor = Color3.fromRGB(25, 25, 28)
 	local rimColor = (style == "sports") and Color3.fromRGB(30, 30, 30) or Color3.fromRGB(200, 200, 205)
-	local wheelVol = math.pi * r * r * spec.WheelW
+	local wheelVol = if twoWheel then (4 / 3) * math.pi * r * r * r else math.pi * r * r * spec.WheelW
 	local rearNormalProps = physProps(wheelMass / wheelVol, 2, 0, 100, 100)
-	local rearDriftProps = physProps(wheelMass / wheelVol, DRIFT_REAR_FRICTION, 0, 100, 100)
-	local motorMaxAccel = accel * BRAKE_MULT * MOTOR_ACCEL_MULT / r
+	local motorMaxAccel = accel * (h.Brake or 2.2) * MOTOR_ACCEL_MULT / r
 
-	for _, def in { { "FL", -1, -1, true }, { "FR", 1, -1, true }, { "RL", -1, 1, false }, { "RR", 1, 1, false } } do
+	-- zawieszenie: sprężyna dobrana tak, żeby przy nominalnej geometrii niosła swój udział masy
+	local sprungPerWheel = chassisMass / nWheels
+	local omega = 2 * math.pi * (h.SuspHz or 2.8)
+	local springK = sprungPerWheel * omega * omega
+	local springC = 2 * (h.SuspDamping or 0.55) * math.sqrt(springK * sprungPerWheel)
+	local sag = sprungPerWheel * workspace.Gravity / springK
+	local travel = h.SuspTravel or 0.6
+	local SPRING_H = 2
+	local up = Vector3.new(0, 1, 0)
+	local side = Vector3.new(1, 0, 0)
+
+	local layout = if twoWheel
+		then { { "F", 0, -1, true }, { "R", 0, 1, false } }
+		else { { "FL", -1, -1, true }, { "FR", 1, -1, true }, { "RL", -1, 1, false }, { "RR", 1, 1, false } }
+	for _, def in layout do
 		local name, sx, sz, front = def[1], def[2], def[3], def[4]
 		local localPos = Vector3.new(sx * wx, 0, sz * wz)
 		local wcf = cf * CFrame.new(localPos) -- ta sama orientacja co podwozie: oś cylindra (X) = prawa strona auta
 
 		local wheel = Instance.new("Part")
 		wheel.Name = "Wheel" .. name
-		wheel.Shape = Enum.PartType.Cylinder
-		wheel.Size = Vector3.new(spec.WheelW, r * 2, r * 2)
-		wheel.CFrame = wcf
-		wheel.Color = tireColor
-		wheel.Material = Enum.Material.Rubber
 		wheel.TopSurface = Enum.SurfaceType.Smooth
 		wheel.BottomSurface = Enum.SurfaceType.Smooth
 		wheel.Anchored = false
 		wheel.CanCollide = true
+		wheel.CFrame = wcf
+		if twoWheel then
+			-- hulajnoga: kolizyjna kula (nie "staje na krawędzi" przy pochyleniu), widoczna wąska opona
+			wheel.Shape = Enum.PartType.Ball
+			wheel.Size = Vector3.new(r * 2, r * 2, r * 2)
+			wheel.Transparency = 1
+		else
+			wheel.Shape = Enum.PartType.Cylinder
+			wheel.Size = Vector3.new(spec.WheelW, r * 2, r * 2)
+			wheel.Color = tireColor
+			wheel.Material = Enum.Material.Rubber
+		end
 		wheel.CustomPhysicalProperties = rearNormalProps
 		wheel.Parent = model
 		table.insert(wheels, wheel)
 		if not front then
 			table.insert(rearWheels, wheel)
+		end
+
+		if twoWheel then
+			local tire = Instance.new("Part")
+			tire.Name = "Tire"
+			tire.Shape = Enum.PartType.Cylinder
+			tire.Size = Vector3.new(spec.WheelW, r * 2, r * 2)
+			tire.CFrame = wcf
+			tire.Color = tireColor
+			tire.Material = Enum.Material.Rubber
+			tire.Massless = true
+			tire.CanCollide = false
+			tire.CanQuery = false
+			tire.CanTouch = false
+			tire.Parent = model
+			local tw = Instance.new("WeldConstraint")
+			tw.Part0 = wheel
+			tw.Part1 = tire
+			tw.Parent = tire
 		end
 
 		local rim = Instance.new("Part")
@@ -978,7 +1054,53 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		wheelAtt.Name = "AxleAtt"
 		wheelAtt.Parent = wheel -- domyślna orientacja: Axis = X koła
 
-		local mount: BasePart = chassis
+		-- kolumna zawieszenia: niewidoczny klocek w środku koła, ślizga się w pionie względem podwozia
+		local strut = Instance.new("Part")
+		strut.Name = "Strut" .. name
+		strut.Size = Vector3.new(0.6, 0.6, 0.6)
+		strut.CFrame = wcf
+		strut.Transparency = 1
+		strut.Anchored = false
+		strut.CanCollide = false
+		strut.CanQuery = false
+		strut.CanTouch = false
+		strut.CustomPhysicalProperties = physProps((wheelMass * 0.5) / 0.216, 0.3, 0)
+		strut.Parent = model
+		local pAtt0 = Instance.new("Attachment")
+		pAtt0.Name = "SuspAtt" .. name
+		pAtt0.CFrame = CFrame.fromMatrix(localPos, up, side) -- oś X attachmentu = góra
+		pAtt0.Parent = chassis
+		local pAtt1 = Instance.new("Attachment")
+		pAtt1.Name = "SuspAtt"
+		pAtt1.CFrame = CFrame.fromMatrix(Vector3.zero, up, side)
+		pAtt1.Parent = strut
+		local slider = Instance.new("PrismaticConstraint")
+		slider.Name = "Susp" .. name
+		slider.Attachment0 = pAtt0
+		slider.Attachment1 = pAtt1
+		slider.LimitsEnabled = true
+		slider.LowerLimit = -travel
+		slider.UpperLimit = travel
+		slider.Restitution = 0
+		slider.Parent = strut
+		local sAtt0 = Instance.new("Attachment")
+		sAtt0.Name = "SpringTop" .. name
+		sAtt0.Position = localPos + Vector3.new(0, SPRING_H, 0)
+		sAtt0.Parent = chassis
+		local sAtt1 = Instance.new("Attachment")
+		sAtt1.Name = "SpringBottom"
+		sAtt1.Parent = strut
+		local spring = Instance.new("SpringConstraint")
+		spring.Name = "Spring" .. name
+		spring.Attachment0 = sAtt0
+		spring.Attachment1 = sAtt1
+		spring.Stiffness = springK
+		spring.Damping = springC
+		spring.FreeLength = SPRING_H + sag
+		spring.Visible = false
+		spring.Parent = strut
+
+		local mount: BasePart = strut
 		if front then
 			-- zwrotnica: mała niewidoczna część w środku koła, obracana serwem wokół osi pionowej
 			local knuckle = Instance.new("Part")
@@ -990,17 +1112,14 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			knuckle.CanCollide = false
 			knuckle.CanQuery = false
 			knuckle.CanTouch = false
-			knuckle.CanTouch = false
 			knuckle.Massless = false
 			knuckle.CustomPhysicalProperties = physProps((wheelMass * 0.5) / 0.512, 0.3, 0)
 			knuckle.Parent = model
 
-			local up = Vector3.new(0, 1, 0)
-			local side = Vector3.new(1, 0, 0)
 			local cAtt = Instance.new("Attachment")
 			cAtt.Name = "SteerAtt" .. name
-			cAtt.CFrame = CFrame.fromMatrix(localPos, up, side) -- oś X attachmentu = góra
-			cAtt.Parent = chassis
+			cAtt.CFrame = CFrame.fromMatrix(Vector3.zero, up, side) -- oś X attachmentu = góra
+			cAtt.Parent = strut
 			local kAtt = Instance.new("Attachment")
 			kAtt.Name = "SteerAtt"
 			kAtt.CFrame = CFrame.fromMatrix(Vector3.zero, up, side)
@@ -1020,14 +1139,14 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			steer.Parent = knuckle
 			table.insert(steers, steer)
 			mount = knuckle
+			if twoWheel then
+				b.FrontKnuckle = knuckle
+			end
 		end
 
 		local mountAtt = Instance.new("Attachment")
 		mountAtt.Name = "Axle" .. name
-		if mount == chassis then
-			mountAtt.Position = localPos
-		end
-		mountAtt.Parent = mount -- domyślna orientacja = oś X (prawa strona)
+		mountAtt.Parent = mount -- środek koła, domyślna orientacja = oś X (prawa strona)
 
 		local motor = Instance.new("HingeConstraint")
 		motor.Name = "Motor" .. name
@@ -1039,6 +1158,11 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		motor.AngularVelocity = 0
 		motor.Parent = wheel
 		table.insert(motors, motor)
+	end
+
+	-- hulajnoga: widelec + kierownica skręcają razem z przednim kołem
+	if twoWheel and b.FrontKnuckle then
+		buildScooterFront(b, spec, v, b.FrontKnuckle)
 	end
 
 	-- koła nie kolidują z własną karoserią
@@ -1085,8 +1209,9 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 
 	-- stabilizator yaw (+ tłumienie roll/pitch). Działa lokalnie u właściciela fizyki,
 	-- serwer tylko ustawia docelowy yaw rate wynikający ze skrętu kół.
-	local totalMass = chassisMass + wheelMass * 4
-	local yawInertia = totalMass * (spec.CL * spec.CL + (spec.CW + spec.WheelW * 2) ^ 2) / 12
+	local totalMass = chassisMass + wheelMass * nWheels
+	local len = math.max(spec.CL, spec.Base + r * 2)
+	local yawInertia = totalMass * (len * len + (spec.CW + spec.WheelW * 2) ^ 2) / 12
 	local stab = Instance.new("AngularVelocity")
 	stab.Name = "Stabilizer"
 	stab.Attachment0 = cAttCenter
@@ -1097,7 +1222,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	stab.Parent = chassis
 
 	local driftEmitters: { ParticleEmitter } = {}
-	if v.Id ~= "scooter" then
+	if not twoWheel then
 		model:SetAttribute("Drifting", false)
 		for _, sx in { -1, 1 } do
 			local att = Instance.new("Attachment")
@@ -1125,6 +1250,18 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		model:SetAttribute("NitroReadyAt", 0)
 	end
 
+	-- parametry dla VehicleDrive (czyta je też klient kierowcy)
+	local stabTorque = yawInertia * (h.YawAccel or 9)
+	model:SetAttribute("WheelR", r)
+	model:SetAttribute("Wheelbase", spec.Base)
+	model:SetAttribute("MaxSpeed", maxSpeed)
+	model:SetAttribute("DriveTorque", torque)
+	model:SetAttribute("MotorMaxAccel", motorMaxAccel)
+	model:SetAttribute("StabTorque", stabTorque)
+	model:SetAttribute("Mass", totalMass)
+	model:SetAttribute("TwoWheel", twoWheel)
+	model:SetAttribute("DriverUserId", 0)
+
 	local state: VState = {
 		Model = model,
 		Owner = owner,
@@ -1132,22 +1269,12 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		Spec = spec,
 		Chassis = chassis,
 		Seat = seat,
-		Motors = motors,
-		Steers = steers,
-		Downforce = df,
-		Stabilizer = stab,
-		StabTorque = yawInertia * STAB_ANG_ACCEL,
+		Drive = nil :: any, -- VehicleDrive.Bind po złożeniu modelu
 		MaxSpeed = maxSpeed,
-		DriveTorque = torque,
-		MotorMaxAccel = motorMaxAccel,
-		SteerCur = 0,
-		DownCur = 0,
-		OnRampAt = 0,
-		KickUntil = 0,
+		TwoWheel = twoWheel,
 		TailLights = b.TailLights,
-		RearWheels = rearWheels,
-		RearWheelNormalProps = rearNormalProps,
-		RearWheelDriftProps = rearDriftProps,
+		SpeedViolSince = nil,
+		PenaltyUntil = 0,
 		NitroActive = false,
 		NitroEndClock = 0,
 		NitroReadyClock = 0,
@@ -1175,6 +1302,9 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		CrateMounts = b.CrateMounts,
 		CrateTrunkMax = crateMax,
 	}
+	local drive = VehicleDrive.Bind(model)
+	assert(drive, "VehicleDrive.Bind failed for " .. tostring(v.Id))
+	state.Drive = drive
 	return state
 end
 
@@ -1186,6 +1316,8 @@ local function setOwnership(st: VState, player: Player?)
 		return
 	end
 	st.DriverOwned = player
+	-- klient kierowcy liczy jazdę tylko gdy ten atrybut = jego UserId (patrz VehicleDriver.client)
+	st.Model:SetAttribute("DriverUserId", if player then player.UserId else 0)
 	for _, d in st.Model:GetDescendants() do
 		if d:IsA("BasePart") and not d.Anchored then
 			pcall(function()
@@ -1340,18 +1472,13 @@ local function setNitroVisuals(st: VState, active: boolean)
 end
 
 local function setDriftState(st: VState, active: boolean)
+	-- tylko stan "na pokaz" (dym, atrybut dla UI/SFX). Tarcie kół zmienia VehicleDrive u właściciela fizyki.
 	if st.Drifting == active then
 		return
 	end
 	st.Drifting = active
-	if st.Def.Id ~= "scooter" then
+	if not st.TwoWheel then
 		st.Model:SetAttribute("Drifting", active)
-	end
-	local props = if active then st.RearWheelDriftProps else st.RearWheelNormalProps
-	for _, w in st.RearWheels do
-		if w.Parent then
-			w.CustomPhysicalProperties = props
-		end
 	end
 end
 
@@ -1378,21 +1505,27 @@ local function stepVehicle(st: VState, dt: number)
 	local speed = vel:Dot(cf.LookVector) -- >0 do przodu
 	local absSpeed = vel.Magnitude
 
-	local throttle, steer = 0, 0
 	if driver then
 		st.EmptySince = nil
-		setOwnership(st, driver)
-		throttle = st.Seat.ThrottleFloat
-		steer = st.Seat.SteerFloat
-		-- deadzone dla analoga (szum gałki = losowe skręty)
-		if math.abs(steer) < STEER_DEADZONE then
-			steer = 0
+		-- anty-cheat: klient ma ownership, więc pilnujemy prędkości poziomej
+		local limit = (if st.NitroActive then DC.NITRO_MAX_SPEED else st.MaxSpeed) * SPEED_SLACK + SPEED_SLACK_ADD
+		local horiz = Vector3.new(vel.X, 0, vel.Z).Magnitude
+		if horiz > limit then
+			st.SpeedViolSince = st.SpeedViolSince or now
+			if now - (st.SpeedViolSince :: number) > SPEED_VIOLATION_TIME and now >= st.PenaltyUntil then
+				st.PenaltyUntil = now + SPEED_PENALTY_TIME
+				setOwnership(st, nil)
+				local scale = limit / horiz
+				ch.AssemblyLinearVelocity = Vector3.new(vel.X * scale, vel.Y, vel.Z * scale)
+				warn(("[VehicleService] %s overspeed %.0f > %.0f, ownership reclaimed"):format(driver.Name, horiz, limit))
+			end
 		else
-			steer = math.sign(steer) * (math.abs(steer) - STEER_DEADZONE) / (1 - STEER_DEADZONE)
+			st.SpeedViolSince = nil
 		end
-		steer = math.clamp(steer, -1, 1)
+		setOwnership(st, if now < st.PenaltyUntil then nil else driver)
 	else
 		st.HandbrakeHeld = false
+		st.SpeedViolSince = nil
 		if not st.EmptySince then
 			st.EmptySince = now
 		end
@@ -1411,10 +1544,10 @@ local function stepVehicle(st: VState, dt: number)
 		setNitroVisuals(st, false)
 	end
 
-	-- Drift state hysteresis: enters above 20, exits below 15 or on seat exit/release
+	-- Drift (stan na pokaz): ta sama histereza co w VehicleDrive
 	local wantDrift = false
-	if driver and st.HandbrakeHeld and st.Def.Id ~= "scooter" then
-		if absSpeed > DRIFT_ENTER_SPEED or (st.Drifting and absSpeed >= DRIFT_EXIT_SPEED) then
+	if driver and st.HandbrakeHeld and not st.TwoWheel then
+		if absSpeed > DC.DRIFT_ENTER_SPEED or (st.Drifting and absSpeed >= DC.DRIFT_EXIT_SPEED) then
 			wantDrift = true
 		end
 	end
@@ -1422,141 +1555,36 @@ local function stepVehicle(st: VState, dt: number)
 		setDriftState(st, wantDrift)
 	end
 
-	local nitroOn = st.NitroActive
-	local maxSpeed = if nitroOn then NITRO_MAX_SPEED else st.MaxSpeed
-	local torque = st.DriveTorque * (if nitroOn then NITRO_ACCEL_MULT else 1)
-	local motorMaxAccel = st.MotorMaxAccel * (if nitroOn then NITRO_ACCEL_MULT else 1)
-
-	-- napęd 4x4
-	local braking = false
-	for _, m in st.Motors do
-		if math.abs(m.MotorMaxAcceleration - motorMaxAccel) > 0.1 then
-			m.MotorMaxAcceleration = motorMaxAccel
-		end
-		if (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2) then
-			-- gaz przeciwnie do ruchu = hamulec (mocny), a dopiero po zatrzymaniu wsteczny
-			braking = true
-			m.AngularVelocity = 0
-			m.MotorMaxTorque = torque * BRAKE_MULT
-		elseif st.HandbrakeHeld and throttle == 0 and driver then
-			braking = true
-			m.AngularVelocity = 0
-			m.MotorMaxTorque = torque * BRAKE_MULT
-		elseif throttle > 0 then
-			m.AngularVelocity = -throttle * maxSpeed / r
-			m.MotorMaxTorque = torque
-		elseif throttle < 0 then
-			local revSpeed = math.max(st.MaxSpeed * REVERSE_MULT, REVERSE_MIN)
-			m.AngularVelocity = -throttle * revSpeed / r
-			m.MotorMaxTorque = torque
-		else
-			m.AngularVelocity = 0
-			m.MotorMaxTorque = torque * (driver and COAST_BRAKE or PARK_BRAKE)
-		end
-	end
-
-	-- wygładzony skręt (bez szarpnięć od tapnięcia A/D)
-	local cur = st.SteerCur
-	local rateIn = if st.Drifting then STEER_RATE_IN * DRIFT_STEER_IN_MULT else STEER_RATE_IN
-	local rateOut = if st.Drifting then STEER_RATE_OUT * DRIFT_STEER_OUT_MULT else STEER_RATE_OUT
-	local rate = (steer == 0 or (cur ~= 0 and math.sign(steer) ~= math.sign(cur))) and rateOut or rateIn
-	local diff = steer - cur
-	local stepMax = rate * dt
-	if math.abs(diff) <= stepMax then
-		cur = steer
+	local throttle = if driver then st.Seat.ThrottleFloat else 0
+	local grounded: boolean
+	if driver and st.DriverOwned == driver then
+		-- jazdę liczy klient kierowcy (zero opóźnienia). Serwer tylko sprawdza grunt pod dym.
+		rayParams.FilterDescendantsInstances = { st.Model, driver.Character or st.Model }
+		grounded = cf.UpVector.Y > 0.5 and workspace:Raycast(ch.Position, -cf.UpVector * (r + 2.5), rayParams) ~= nil
 	else
-		cur += math.sign(diff) * stepMax
-	end
-	st.SteerCur = cur
-
-	-- kąt skrętu ograniczony przyspieszeniem bocznym: tan(kąt) = L * a / v^2
-	-- (wcześniej 14° przy 140 studs/s = ~5 rad/s obrotu od jednego tapnięcia)
-	local vAbs = math.max(math.abs(speed), 1)
-	local latAccel = if st.Drifting then MAX_LAT_ACCEL * DRIFT_LAT_ACCEL_MULT else MAX_LAT_ACCEL
-	local minAngle = if st.Drifting then DRIFT_MIN_ANGLE else STEER_MIN_ANGLE
-	local latAngle = math.deg(math.atan(spec.Base * latAccel / (vAbs * vAbs)))
-	local maxAngle = math.clamp(latAngle, minAngle, STEER_MAX_ANGLE)
-	local wheelAngle = -cur * maxAngle -- dodatni = w lewo
-	for _, s in st.Steers do
-		if math.abs(s.TargetAngle - wheelAngle) > 0.05 or (wheelAngle == 0 and s.TargetAngle ~= 0) then
-			s.TargetAngle = wheelAngle
-		end
+		VehicleDrive.Step(st.Drive, {
+			Throttle = throttle,
+			Steer = if driver then st.Seat.SteerFloat else 0,
+			Handbrake = st.HandbrakeHeld,
+			Driver = driver and driver.Character or nil,
+		}, dt)
+		grounded = st.Drive.Grounded
 	end
 
-	-- światła stopu
+	-- światła stopu (gaz przeciwnie do ruchu albo ręczny)
+	local braking = st.HandbrakeHeld or (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2)
 	for _, t in st.TailLights do
 		local l = t:FindFirstChildOfClass("PointLight")
 		if l then
-			l.Brightness = (braking or st.HandbrakeHeld) and 3 or 0.6
+			l.Brightness = braking and 3 or 0.6
 		end
 	end
-
-	-- docisk tylko gdy koła na ziemi (wygładzony – bez skokowego włącz/wyłącz na nierównościach)
-	rayParams.FilterDescendantsInstances = { st.Model, driver and driver.Character or st.Model }
-	local hit = workspace:Raycast(ch.Position, -cf.UpVector * (r + 2), rayParams)
-	local upright = cf.UpVector.Y > 0.5
-	local grounded = hit ~= nil and upright
-	local onRamp = grounded and hit ~= nil and hit.Normal.Y < RAMP_NORMAL_Y and vel.Y > 3
-	if onRamp then
-		st.OnRampAt = now
-	end
-	local targetDown = 0
-	if grounded and not onRamp then
-		local mass = ch.AssemblyMass + st.Mass * 0.2
-		targetDown = math.min(absSpeed, 90) * mass * 1.2
-	end
-	local a = 1 - math.exp(-dt * DOWNFORCE_SMOOTH)
-	st.DownCur += (targetDown - st.DownCur) * a
-	if st.DownCur < 1 or onRamp then
-		st.DownCur = 0
-	end
-	local lift = 0
-	if not grounded and driver and absSpeed > AIR_MIN_SPEED then
-		local g = ch.AssemblyMass * workspace.Gravity
-		lift = g * (1 - AIR_GRAVITY)
-		-- właśnie zjechał z rampy: kop w górę
-		if now - st.OnRampAt < 0.2 and st.KickUntil < st.OnRampAt then
-			st.KickUntil = now + RAMP_KICK_TIME
-		end
-		if now < st.KickUntil then
-			lift += g * RAMP_KICK
-		end
-	end
-	st.Downforce.Force = Vector3.new(0, lift - st.DownCur, 0)
 
 	for _, em in st.DriftEmitters do
 		local wantSmoke = st.Drifting and grounded
 		if em.Enabled ~= wantSmoke then
 			em.Enabled = wantSmoke
 		end
-	end
-
-	-- stabilizator: yaw rate = kinematyka roweru (v * tan(kąt) / rozstaw osi),
-	-- czyli dokładnie to, co dają koła -> nie walczy ze skrętem, tylko zabija
-	-- losowe odbicia (szwy, krawędzie, żyroskop). W powietrzu yaw -> 0.
-	-- Podczas driftu luzujemy moment i lekko podbijamy yaw pod kontrolowany poślizg.
-	local stab = st.Stabilizer
-	if driver and upright then
-		local yawRate = 0
-		if grounded then
-			local baseYaw = speed * math.tan(math.rad(wheelAngle)) / spec.Base
-			if st.Drifting then
-				yawRate = math.clamp(baseYaw * DRIFT_YAW_MULT, -STAB_MAX_YAW * 1.25, STAB_MAX_YAW * 1.25)
-			else
-				yawRate = math.clamp(baseYaw, -STAB_MAX_YAW, STAB_MAX_YAW)
-			end
-		end
-		local target = Vector3.new(0, yawRate, 0)
-		if (stab.AngularVelocity - target).Magnitude > 0.01 then
-			stab.AngularVelocity = target
-		end
-		local targetTorque = if st.Drifting then st.StabTorque * DRIFT_STAB_TORQUE_MULT else st.StabTorque
-		if math.abs(stab.MaxTorque - targetTorque) > 1 then
-			stab.MaxTorque = targetTorque
-		end
-	elseif stab.MaxTorque ~= 0 then
-		stab.MaxTorque = 0
-		stab.AngularVelocity = Vector3.zero
 	end
 
 	-- auto-flip
@@ -2248,7 +2276,7 @@ function VehicleService:Init()
 			end
 			CollectionService:AddTag(st.Chassis, "SFX:NitroBoost")
 		elseif action == "Handbrake" then
-			if st.Def.Id == "scooter" or st.Model:GetAttribute("VehicleId") == "scooter" then
+			if st.TwoWheel then
 				return
 			end
 			st.HandbrakeHeld = active
