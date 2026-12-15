@@ -49,6 +49,7 @@ function ModelLibrary.InfluencerSpec(...)
 		name = inf.Name,
 		rarity = inf.Rarity,
 		color = hex(inf.Color),
+		skin = if inf.Skin then hex(inf.Skin) else nil,
 		hat = inf.Hat,
 		quote = inf.Quote,
 		tags = inf.Tags or {},

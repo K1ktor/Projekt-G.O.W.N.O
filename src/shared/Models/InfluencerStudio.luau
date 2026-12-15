@@ -101,7 +101,7 @@ function G.build(P)
 	------------------------------------------------------------------ CHARACTER
 	local cz = 0.35
 	local skins = {"#F2C9A0","#E0AC7E","#C68A5E","#8D5A3B","#FFDCC0","#B87850"}
-	local skin = skins[hsh % #skins + 1]
+	local skin = P.skin or skins[hsh % #skins + 1]
 	local hairs = {"#2A1A10","#5A3A1E","#E8C060","#111111","#A0522D","#D0D0D8"}
 	local hair = hairs[(hsh//7) % #hairs + 1]
 	local shirt = col

@@ -9,6 +9,7 @@ local Debris = game:GetService("Debris")
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
 
 local InfluencerService = {}
 
@@ -777,74 +778,78 @@ local function addMutationVisuals(model: Model, root: BasePart, torso: BasePart,
 	end
 end
 
--- Buduje model influencera (stopy w początku układu, patrzy w -Z / LookVector pivota).
--- opts.Prop = true dodaje statyw z telefonem przed postacią (używane na działce).
+-- Buduje model influencera (finalny model Staszka: Shared.Models.ModelLibrary "Studio na Podium").
+-- Pivot = stopy/spód (y=0), patrzy w -Z. opts.Prop = true zostawia mini studio (scenę) pod postacią
+-- (na działce); bez Prop zostaje sama postać (niesienie, loot, paka, arena, otwieranie skrzynki).
 function InfluencerService.BuildInfluencerModel(...: any): Model
 	local id, mutationName, opts = strip(...)
 	opts = type(opts) == "table" and opts or {}
 	local inf = Config.Influencers[id] or Config.InfluencerList[1]
 	local mutation = mutationOf(mutationName)
 	local rarity = Config.Rarities[inf.Rarity] or Config.Rarities.Common
-	local shirt = inf.Color
-	local skin = inf.Skin or DEFAULT_SKIN
-	local pants = darken(shirt, 0.45)
-	local hairColors = {
-		Color3.fromRGB(60, 40, 25),
-		Color3.fromRGB(25, 20, 20),
-		Color3.fromRGB(230, 190, 90),
-		Color3.fromRGB(170, 70, 30),
-		Color3.fromRGB(240, 120, 200),
-		Color3.fromRGB(80, 160, 255),
-	}
-	local hairColor = hairColors[(hashString(inf.Id) % #hairColors) + 1]
 
-	local model = Instance.new("Model")
+	local model, groups = ModelLibrary.Influencer(inf.Id, { origin = CFrame.new() })
 	model.Name = inf.Name
 	model:SetAttribute("InfluencerId", inf.Id)
 	model:SetAttribute("Mutation", mutation.Name)
-
-	local root = newPart(model, "Root", Vector3.new(2, 2, 1), CFrame.new(0, 3, 0), Color3.new(1, 1, 1))
+	local root = model.PrimaryPart :: BasePart
 	root.Transparency = 1
 	root.CastShadow = false
-	model.PrimaryPart = root
-	root.PivotOffset = CFrame.new(0, -3, 0) -- pivot na wysokości stóp
+	root.CanTouch = false
 
-	newPart(model, "LeftLeg", Vector3.new(1, 2, 1), CFrame.new(-0.5, 1, 0), pants)
-	newPart(model, "RightLeg", Vector3.new(1, 2, 1), CFrame.new(0.5, 1, 0), pants)
-	-- buty
-	newPart(model, "LeftShoe", Vector3.new(1.02, 0.35, 1.15), CFrame.new(-0.5, 0.175, -0.07), Color3.fromRGB(245, 245, 245))
-	newPart(model, "RightShoe", Vector3.new(1.02, 0.35, 1.15), CFrame.new(0.5, 0.175, -0.07), Color3.fromRGB(245, 245, 245))
-	local torso = newPart(model, "Torso", Vector3.new(2, 2, 1), CFrame.new(0, 3, 0), shirt)
-	-- logo na koszulce
-	newPart(model, "ShirtLogo", Vector3.new(0.7, 0.7, 0.05), CFrame.new(0, 3.25, -0.52), darken(shirt, 0.6)).CastShadow = false
-	newPart(model, "LeftArm", Vector3.new(1, 2, 1), CFrame.new(-1.5, 3, 0), shirt)
-	local rightArm = newPart(model, "RightArm", Vector3.new(1, 2, 1), CFrame.new(1.5, 3, 0), shirt)
-	newPart(model, "LeftHand", Vector3.new(0.9, 0.5, 0.9), CFrame.new(-1.5, 1.95, 0), skin)
-	local headCF = CFrame.new(0, 5, 0)
-	local head = newPart(model, "Head", Vector3.new(2, 2, 2), headCF, skin)
+	-- bez sceny: usuń części grupy "set" i opuść postać na ziemię
+	if not opts.Prop and groups.set then
+		local floorY = math.huge
+		for _, p in groups.set do
+			p:Destroy()
+		end
+		groups.set = nil
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") and d ~= root then
+				floorY = math.min(floorY, d.Position.Y - d.Size.Y / 2)
+			end
+		end
+		if floorY ~= math.huge and math.abs(floorY) > 0.01 then
+			for _, d in model:GetDescendants() do
+				if d:IsA("BasePart") and d ~= root then
+					d.CFrame = d.CFrame - Vector3.new(0, floorY, 0)
+				end
+			end
+		end
+	end
 
-	local bob: { BasePart } = { head }
-	buildFace(head, inf, rarity.Order or 1)
-	buildHat(model, inf.Hat, headCF, shirt, bob, hairColor)
+	local function find(groupName: string, partName: string): BasePart?
+		local list = groups[groupName]
+		if not list then
+			return nil
+		end
+		for _, p in list do
+			if p.Name == partName and p.Parent then
+				return p
+			end
+		end
+		return list[1]
+	end
+	local head = find("head", "Head") or root
+	local torso = find("body", "Torso") or find("body", "Body") or head
 
-	-- najwyższy punkt (do pozycji billboardu)
-	local extraY = 0
-	if inf.Hat == "TopHat" then
-		extraY = 1.5
-	elseif inf.Hat == "Halo" or inf.Hat == "Crown" or inf.Hat == "Horns" then
-		extraY = 0.9
-	elseif inf.Hat == "Beanie" then
-		extraY = 0.6
+	local bob: { BasePart } = {}
+	for _, p in groups.head or {} do
+		if p.Parent then
+			table.insert(bob, p)
+		end
+	end
+	local armParts: { BasePart } = {}
+	for _, p in groups.armR or {} do
+		if p.Parent then
+			table.insert(armParts, p)
+		end
 	end
 
 	addMutationVisuals(model, root, torso, mutation)
-	buildBillboard(model, head, inf, mutation, rarity, extraY)
+	buildBillboard(model, head, inf, mutation, rarity, 0.5)
 
-	if opts.Prop then
-		buildCameraProp(model)
-	end
-
-	animParts[model] = { Bob = bob, Arm = rightArm }
+	animParts[model] = { Bob = bob, Arm = find("armR", "ArmR"), ArmParts = armParts }
 	return model
 end
 
@@ -868,12 +873,15 @@ local function startAnimation(model: Model, seed: number): { Tween }
 	end
 	local arm = info.Arm
 	if arm then
-		local shoulder = arm.CFrame * CFrame.new(0, 1, 0)
-		local target = shoulder * CFrame.Angles(math.rad(rng:NextNumber(55, 80)), 0, math.rad(-10)) * CFrame.new(0, -1, 0)
+		-- cała ręka (ramię, dłoń, telefon) obraca się wokół barku
+		local shoulder = arm.CFrame * CFrame.new(0, arm.Size.Y / 2, 0)
+		local rot = shoulder * CFrame.Angles(math.rad(rng:NextNumber(20, 35)), 0, 0) * shoulder:Inverse()
 		local armTi = TweenInfo.new(period * 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-		local t = TweenService:Create(arm, armTi, { CFrame = target })
-		t:Play()
-		table.insert(tweens, t)
+		for _, p in info.ArmParts or { arm } do
+			local t = TweenService:Create(p, armTi, { CFrame = rot * p.CFrame })
+			t:Play()
+			table.insert(tweens, t)
+		end
 	end
 	return tweens
 end

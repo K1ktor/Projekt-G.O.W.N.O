@@ -381,6 +381,8 @@ local function play(entry: Entry)
 		local orbit = model:FindFirstChild("Orbit") :: Model?
 		local lidRel = lid and lid:GetPivot() or CFrame.new()
 		local orbitRel = orbit and orbit:GetPivot() or CFrame.new()
+		local height = model:GetExtentsSize().Y
+		local lidAngle = 0
 		local glow = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Glow") :: PointLight?
 		model.Parent = worldFolder
 
@@ -427,11 +429,12 @@ local function play(entry: Entry)
 			model:PivotTo(cf)
 			spinAngle += 0.02 + u * 0.08
 			if orbit then
-				orbit:PivotTo(cf * orbitRel * CFrame.Angles(spinAngle, 0, 0))
+				orbit:PivotTo(cf * orbitRel * CFrame.new(0, math.sin(spinAngle * 2) * 0.2, 0) * CFrame.Angles(0, spinAngle, 0))
 			end
 			if lid then
 				-- wieko podskakuje coraz wyżej
-				lid:PivotTo(cf * lidRel * CFrame.new(0, math.max(0, math.sin(u * 30)) * u * 0.35, 0))
+				lidAngle = math.max(0, math.sin(u * 30)) * u * math.rad(14)
+				lid:PivotTo(cf * lidRel * CFrame.Angles(lidAngle, 0, 0))
 			end
 			-- kolory rzadkości od Common w górę, aż do wylosowanej
 			local step = math.clamp(math.floor(u * order) + 1, 1, order)
@@ -463,7 +466,8 @@ local function play(entry: Entry)
 		model:PivotTo(base)
 
 		-- 3) wybuch
-		local topCF = base * CFrame.new(0, size * 0.9, 0)
+		local topCF = base * CFrame.new(0, height * 0.85, 0)
+		CrateModels.ShowInner(model)
 		local flash = neonPart("Flash", Enum.PartType.Ball, Vector3.new(1, 1, 1), topCF, rc, 0.1)
 		TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 			Size = Vector3.new(1, 1, 1) * (6 + order * 1.5),
@@ -507,23 +511,23 @@ local function play(entry: Entry)
 		end
 
 		-- wieko odlatuje
+		-- wieko odskakuje na zawiasie (z odbiciem), premium mocniej
 		if lid then
-			local lcf = base * lidRel
-			local vel = Vector3.new((math.random() - 0.5) * 8, 22 + tier * 4, (math.random() - 0.5) * 8)
-			local rot = Vector3.new(math.random() * 8 - 4, math.random() * 8 - 4, math.random() * 8 - 4)
+			local openTo = math.rad(if tier >= 3 then 125 else 105)
+			local from = lidAngle
 			local lt0 = os.clock()
 			task.spawn(function()
 				while lid.Parent do
-					local dt = os.clock() - lt0
-					if dt > 1.2 then
+					local a = math.min((os.clock() - lt0) / 0.35, 1)
+					-- easeOutBack
+					local c1 = 1.70158
+					local e = 1 + (c1 + 1) * (a - 1) ^ 3 + c1 * (a - 1) ^ 2
+					lid:PivotTo(base * lidRel * CFrame.Angles(from + (openTo - from) * e, 0, 0))
+					if a >= 1 then
 						break
 					end
-					local p = lcf.Position + vel * dt + Vector3.new(0, -40, 0) * dt * dt / 2
-					lid:PivotTo(CFrame.new(p) * (lcf - lcf.Position) * CFrame.Angles(rot.X * dt, rot.Y * dt, rot.Z * dt))
-					setModelTransparency(lid, math.clamp((dt - 0.6) / 0.6, 0, 1))
 					RunService.RenderStepped:Wait()
 				end
-				lid:Destroy()
 			end)
 		end
 
@@ -546,7 +550,7 @@ local function play(entry: Entry)
 		end
 		showCard(crate, result, isNew)
 
-		local riseTo = size * 0.9 + 0.5
+		local riseTo = height * 0.8 + 0.5
 		t0 = os.clock()
 		while os.clock() - t0 < revealTime do
 			local tt = os.clock() - t0
@@ -555,11 +559,11 @@ local function play(entry: Entry)
 			if figure then
 				local bob = math.sin(tt * 4) * 0.25 * a
 				local spin = (1 - ease) * math.pi * 2 + math.pi -- kończy przodem do gracza
-				figure:PivotTo(base * CFrame.new(0, size * 0.3 + (riseTo - size * 0.3) * ease + bob, 0) * CFrame.Angles(0, spin, 0))
+				figure:PivotTo(base * CFrame.new(0, height * 0.3 + (riseTo - height * 0.3) * ease + bob, 0) * CFrame.Angles(0, spin, 0))
 			end
 			spinAngle += 0.03
 			if orbit then
-				orbit:PivotTo(base * orbitRel * CFrame.Angles(spinAngle, 0, 0))
+				orbit:PivotTo(base * orbitRel * CFrame.new(0, math.sin(spinAngle * 2) * 0.2, 0) * CFrame.Angles(0, spinAngle, 0))
 			end
 			RunService.RenderStepped:Wait()
 		end

@@ -162,6 +162,34 @@ local function makeCard(parent: Instance, crate: any)
 		ZIndex = 2,
 		Parent = box,
 	})
+	-- model 3D skrzynki w ViewportFrame (fallback: płaska ikonka powyżej)
+	pcall(function()
+		local CrateModels = require(ReplicatedStorage.Shared.CrateModels)
+		local vp = Instance.new("ViewportFrame")
+		vp.Name = "Crate3D"
+		vp.BackgroundTransparency = 1
+		vp.AnchorPoint = Vector2.new(0.5, 0.5)
+		vp.Position = UDim2.fromScale(0.5, 0.5)
+		vp.Size = UDim2.fromScale(1.35, 1.35)
+		vp.Ambient = Color3.fromRGB(170, 170, 180)
+		vp.LightColor = Color3.new(1, 1, 1)
+		vp.LightDirection = Vector3.new(-1, -1.5, -1)
+		vp.ZIndex = 3
+		local model = CrateModels.Build(crate.Id, 4)
+		model.Parent = vp
+		local cf, ext = model:GetBoundingBox()
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 30
+		local dist = math.max(ext.X, ext.Y, ext.Z) * 2.4
+		cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(-0.55, 0.45, -1).Unit * dist, cf.Position)
+		cam.Parent = vp
+		vp.CurrentCamera = cam
+		vp.Parent = box.Parent
+		vp.Position = box.Position + UDim2.fromOffset(0, 39)
+		vp.AnchorPoint = Vector2.new(0.5, 0.5)
+		vp.Size = UDim2.fromOffset(100, 100)
+		box.Visible = false
+	end)
 
 	Theme.Label({
 		Text = crate.Name,
