@@ -235,6 +235,7 @@ local function claimDaily(player: Player, auto: boolean)
 	session.ClaimBusy = false
 	notify(player, string.format("%sDaily reward (day %d, streak %d): %s!", auto and "🎁 " or "", idx, streak, text), GOLD, 6)
 	logCustom(player, "DailyClaim", streak)
+	call("LevelService", "AddXP", player, Config.Levels.XP.DailyClaim, "daily")
 	push(player)
 end
 
@@ -282,6 +283,7 @@ local function claimPlaytime(player: Player, index: any, auto: boolean)
 	session.ClaimBusy = false
 	notify(player, string.format("%sPlaytime gift (%d min): %s!", auto and "🎁 " or "", def.Minutes, text), CYAN, 5)
 	logCustom(player, "PlaytimeClaim", def.Minutes)
+	call("LevelService", "AddXP", player, Config.Levels.XP.PlaytimeClaim, "playtime")
 	push(player)
 end
 
@@ -519,6 +521,7 @@ local function checkTutorial(player: Player, data: any, session: Session)
 		end
 		local text = grant(player, def.Reward)
 		notify(player, string.format("✅ %s  +%s", def.Text, text), GREEN, 4)
+		call("LevelService", "AddXP", player, Config.Levels.XP.TutorialStep, "tutorial")
 		s.TutorialStep += 1
 		logFunnel(player, s.TutorialStep, def.Id) -- step 1 = "joined", tutorial step k = funnel step k+1
 		advanced = true
@@ -547,11 +550,19 @@ function RewardService.SnapshotFields(...: any): any
 		return nil
 	end
 	local s = state(data)
-	return {
+	local out = {
 		Tutorial = tutorialView(player, data, s),
 		Daily = dailyView(player, s),
 		Playtime = playtimeView(player, s),
 	}
+	-- Level / XP / Title (LevelService) ride along in the same snapshot hook.
+	local ok, lv = call("LevelService", "SnapshotFields", player)
+	if ok and type(lv) == "table" then
+		for k, v in lv do
+			out[k] = v
+		end
+	end
+	return out
 end
 
 function RewardService.GetTutorialStep(...: any): string?

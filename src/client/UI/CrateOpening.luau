@@ -167,9 +167,105 @@ local function setModelTransparency(model: Instance, alpha: number)
 end
 
 ----------------------------------------------------------------------
+-- Prawdziwe szanse ("1 in 1,234,567") z Config, tak jak losuje CrateService
+----------------------------------------------------------------------
+local function hasTag(inf: any, tags: { string }): boolean
+	for _, t in tags do
+		if inf.Tags and table.find(inf.Tags, t) then
+			return true
+		end
+	end
+	return false
+end
+
+function CrateOpening.Chance(crate: any, influencerId: string, mutation: string?): number
+	local inf = Config.Influencers[influencerId]
+	if not inf or not crate or type(crate.Odds) ~= "table" then
+		return 0
+	end
+	local s = ctx and ctx.Snapshot
+	local luck = s and s.Passes and s.Passes.Luck
+	local total, mine = 0, 0
+	for rarityName, w in crate.Odds do
+		local r = Config.Rarities[rarityName]
+		if r then
+			local weight = w * (if luck and r.Order >= 4 then (Config.LuckPassMult or 1) else 1)
+			total += weight
+			if rarityName == inf.Rarity then
+				mine = weight
+			end
+		end
+	end
+	if total <= 0 or mine <= 0 then
+		return 0
+	end
+	local pool, tagged = 0, 0
+	for _, other in Config.InfluencerList do
+		if other.Rarity == inf.Rarity then
+			pool += 1
+			if crate.Tags and #crate.Tags > 0 and hasTag(other, crate.Tags) then
+				tagged += 1
+			end
+		end
+	end
+	local pickChance
+	if tagged > 0 then
+		pickChance = if hasTag(inf, crate.Tags) then 1 / tagged else 0
+	else
+		pickChance = 1 / math.max(pool, 1)
+	end
+	local mutTotal, mutMine = 0, 0
+	for _, m in Config.Mutations do
+		local w = m.Weight * (if m.Name ~= "Normal" then (crate.MutationBoost or 1) else 1)
+		mutTotal += w
+		if m.Name == (mutation or "Normal") then
+			mutMine = w
+		end
+	end
+	local mutChance = if mutTotal > 0 then mutMine / mutTotal else 1
+	return (mine / total) * pickChance * mutChance
+end
+
+local function commas(n: number): string
+	local str = tostring(math.floor(n + 0.5))
+	local out = str:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (out:gsub("^,", ""))
+end
+
+function CrateOpening.OddsText(chance: number): string
+	if chance <= 0 then
+		return ""
+	end
+	local n = 1 / chance
+	if n < 1.5 then
+		return "Very common drop"
+	end
+	return "1 in " .. commas(n) .. " chance!"
+end
+
+local function playRevealSound(order: number, volume: number)
+	-- keys from Shared.Sounds (Bindziarz)
+	local key = if order >= 5 then "WinLegendary" elseif order == 4 then "WinEpic" elseif order == 3 then "WinRare" else "Ping"
+	Theme.PlaySound(key, volume)
+end
+
+local function fovPunch(amount: number, time: number)
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local base = cam.FieldOfView
+	Theme.Tween(cam, 0.12, { FieldOfView = base - amount }, Enum.EasingStyle.Quad)
+	task.delay(0.14, function()
+		Theme.Tween(cam, time, { FieldOfView = base }, Enum.EasingStyle.Elastic)
+	end)
+end
+
+----------------------------------------------------------------------
 -- Karta wyniku (mała, na dole, nie blokuje)
 ----------------------------------------------------------------------
 local function showCard(crate: any, result: any, isNew: boolean)
+	local chance = if crate then CrateOpening.Chance(crate, result.Id or "", result.Mutation) else 0
 	cardToken += 1
 	local token = cardToken
 	for _, ch in card:GetChildren() do
@@ -213,8 +309,9 @@ local function showCard(crate: any, result: any, isNew: boolean)
 		Size = UDim2.new(1, -textX - 10, 0, 28),
 		Parent = card,
 	})
+	local odds = if chance > 0 and chance < 0.01 then "   " .. CrateOpening.OddsText(chance) else ""
 	Theme.Label({
-		Text = "+" .. Theme.Money(Theme.RecordIncome(result)) .. "/s   from " .. (crate and crate.Name or "crate"),
+		Text = "+" .. Theme.Money(Theme.RecordIncome(result)) .. "/s" .. odds,
 		TextSize = 14,
 		TextColor3 = Theme.Colors.Green,
 		TextStrokeTransparency = 0.3,
@@ -398,10 +495,9 @@ local function play(entry: Entry)
 		if glow then
 			glow.Color = rc
 		end
+		playRevealSound(order, 0.6)
 		if order >= 5 then
-			Theme.PlaySound("Win", 0.6)
-		else
-			Theme.PlaySound("Ping", 0.6, 1 + order * 0.05)
+			fovPunch(6 + (order - 5) * 3, 0.8)
 		end
 		if ctx.Effects then
 			if order >= 5 then

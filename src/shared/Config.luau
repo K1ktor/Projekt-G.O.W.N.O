@@ -35,6 +35,8 @@ Config.Game = {
 	StealVictimShield = 60, -- sekundy tarczy dla okradzionego po udanej kradzieży
 	StealCompensationSeconds = 120, -- okradziony dostaje tyle sekund dochodu ukradzionego influencera ("ubezpieczenie")
 	StealCompensationCooldown = 600, -- max 1 rekompensata na 10 min (żeby kumple nie farmili kradzieży)
+	FriendBonusPerFriend = 0.1, -- +10% dochodu za każdego znajomego na tym samym serwerze
+	FriendBonusMax = 0.3, -- maks. +30%
 }
 
 ----------------------------------------------------------------------
@@ -434,6 +436,62 @@ Config.Rewards = {
 	},
 	VeteranEarned = 20_000,
 }
+
+----------------------------------------------------------------------
+-- Levele, XP i tytuły (LevelService)
+-- XP do następnego levelu: floor(Base + Mult * level^Exp). Lv10 ~1h gry, Lv30 ~kilkanaście h.
+-- Gracz ma atrybut "Level" (i "Title") - mapa może po nim blokować wyspy/biomy.
+----------------------------------------------------------------------
+Config.Levels = {
+	MaxLevel = 100,
+	Curve = { Base = 35, Mult = 15, Exp = 1.5 },
+	XP = {
+		OnlinePer10s = 1, -- za samo granie
+		NewInfluencerByRarity = { Common = 5, Uncommon = 10, Rare = 20, Epic = 40, Legendary = 80, Mythic = 160, Godly = 320, Secret = 640 },
+		BuildingPerLog = 10, -- budynek: 10 * log10(cena)^2 (Studio #1 = 40, Laser Gate ~450)
+		Steal = 50,
+		Kill = 25, -- za przewrócenie/wyeliminowanie innego gracza (max 1 na ofiarę na minutę)
+		Rebirth = 500,
+		DailyClaim = 100,
+		PlaytimeClaim = 25,
+		TutorialStep = 20,
+	},
+	-- Nagroda za level: kasa = max(Min, dochód/s * Seconds); co CrateEvery leveli darmowa skrzynka wg poziomu.
+	LevelUpCash = { Seconds = 120, Min = 200 },
+	CrateEvery = 5,
+	CrateByLevel = { { 1, "basic" }, { 10, "silver" }, { 20, "gold" }, { 35, "neon" }, { 50, "diamond" }, { 75, "galaxy" } },
+	-- Tytuły: od jakiego levelu (rosnąco). AnnounceFrom = od tego levelu ogłoszenie na cały serwer.
+	Titles = {
+		{ Level = 1, Name = "Nobody", Color = C(180, 180, 180) },
+		{ Level = 3, Name = "Lurker", Color = C(200, 200, 200) },
+		{ Level = 5, Name = "Newbie Streamer", Color = C(120, 220, 120) },
+		{ Level = 10, Name = "Micro Influencer", Color = C(90, 220, 90) },
+		{ Level = 15, Name = "Rising Creator", Color = C(70, 170, 255) },
+		{ Level = 20, Name = "Trending", Color = C(70, 150, 255) },
+		{ Level = 30, Name = "Viral", Color = C(180, 80, 255) },
+		{ Level = 40, Name = "Verified", Color = C(80, 200, 255) },
+		{ Level = 50, Name = "Celebrity", Color = C(255, 180, 30) },
+		{ Level = 65, Name = "Megastar", Color = C(255, 120, 30) },
+		{ Level = 80, Name = "Living Legend", Color = C(255, 60, 90) },
+		{ Level = 100, Name = "The Algorithm", Color = C(255, 255, 120) },
+	},
+	AnnounceFrom = 20,
+}
+
+function Config.XPToNext(level: number): number
+	local c = Config.Levels.Curve
+	return math.floor(c.Base + c.Mult * level ^ c.Exp)
+end
+
+function Config.TitleFor(level: number): (string, Color3)
+	local name, color = Config.Levels.Titles[1].Name, Config.Levels.Titles[1].Color
+	for _, t in Config.Levels.Titles do
+		if level >= t.Level then
+			name, color = t.Name, t.Color
+		end
+	end
+	return name, color
+end
 
 ----------------------------------------------------------------------
 -- Pomocnicze
