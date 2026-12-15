@@ -24,3 +24,11 @@ Utwórz gamepassy i developer products na create.roblox.com i wpisz ich ID w `Co
 ## Sterowanie
 
 C – skrzynki, I – ekwipunek, G – garaż, L – zamek bazy, F – przywołaj auto, E (przytrzymaj) – kradzież.
+
+## Gemini CLI
+
+Projekt jest przygotowany pod Gemini CLI: odpal `gemini` w folderze repo.
+- `GEMINI.md` – Gemini czyta to sam na starcie: opis gry, zasady, stan projektu. Główna sesja to **Ultron**.
+- `.gemini/agents/*.md` – subagenci z tymi samymi ksywkami (po jednym obszarze każdy). Ultron sam ich woła,
+  albo piszesz np. `@samochodziarz dodaj nitro do Rocketa`. Lista: `/agents`.
+- `concept-art/` – narzędzia i warianty Staszka (modele 3D z kodu).
