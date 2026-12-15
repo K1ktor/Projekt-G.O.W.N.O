@@ -105,6 +105,11 @@ function CrateShop.Buy(crate: any)
 		return
 	end
 	local s = ctx.Snapshot
+	local need = tonumber(crate.RequiresRebirths) or 0
+	if need > 0 and (s and s.Rebirths or 0) < need then
+		ctx.Toast(string.format("♻️ %s unlocks at Rebirth %d!", crate.Name, need), Theme.Colors.Pink)
+		return
+	end
 	if s and (s.Cash or 0) < crate.Price then
 		ctx.Toast("Not enough cash! You need " .. Theme.Money(crate.Price - (s.Cash or 0)) .. " more.", Theme.Colors.Red)
 		return
@@ -218,7 +223,12 @@ local function refresh()
 	local luck = s and s.Passes and s.Passes.Luck or false
 	for _, entry in cards do
 		fillOdds(entry.odds, entry.crate, luck and true or false)
-		if not entry.crate.RobuxProduct then
+		local need = tonumber(entry.crate.RequiresRebirths) or 0
+		if need > 0 and (s and s.Rebirths or 0) < need then
+			entry.buy.Text = string.format("♻️ REBIRTH %d", need)
+			Theme.SetButtonColor(entry.buy, Theme.Colors.Grey)
+		elseif not entry.crate.RobuxProduct then
+			entry.buy.Text = priceText(entry.crate)
 			local afford = s and (s.Cash or 0) >= entry.crate.Price
 			Theme.SetButtonColor(entry.buy, if afford then Theme.Colors.Green else Theme.Colors.Grey)
 		end

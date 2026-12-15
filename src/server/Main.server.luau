@@ -18,6 +18,7 @@ local ORDER = {
 	"EventService",
 	"LevelService",
 	"RewardService",
+	"AudioService",
 }
 
 for _, name in ORDER do

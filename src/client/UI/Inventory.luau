@@ -65,6 +65,38 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 	local av = Theme.Avatar(row, rec.Id, UDim2.fromOffset(60, 70), rec.Mutation)
 	av.Position = UDim2.fromOffset(12, 9)
 
+	-- Favorite star (can't be stolen). Only shown once the server supports it (FavoriteLimit).
+	local s = ctx.Snapshot
+	if s and s.FavoriteLimit ~= nil then
+		local fav = rec.Favorite == true
+		local star = Theme.Button({
+			Text = if fav then "⭐" else "☆",
+			Color = if fav then Theme.Colors.Yellow else Theme.Colors.Grey,
+			Position = UDim2.fromOffset(2, 2),
+			Size = UDim2.fromOffset(34, 34),
+			TextSize = 20,
+			Radius = 17,
+			ZIndex = 4,
+			Parent = row,
+			Callback = function()
+				if not fav then
+					local count = 0
+					for _, r in (s.Influencers or {}) do
+						if r.Favorite then
+							count += 1
+						end
+					end
+					if count >= (tonumber(s.FavoriteLimit) or 1) then
+						ctx.Toast(string.format("⭐ You can protect %d favorite%s. Unstar one first!", tonumber(s.FavoriteLimit) or 1, if (tonumber(s.FavoriteLimit) or 1) == 1 then "" else "s"), Theme.Colors.Orange)
+						return
+					end
+				end
+				ctx.Fire("SetFavorite", rec.Uid, not fav)
+			end,
+		})
+		star.Name = "Favorite"
+	end
+
 	Theme.Label({
 		Text = inf and inf.Name or rec.Id,
 		TextSize = 24,
@@ -76,6 +108,9 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 		Parent = row,
 	})
 	local sub = string.upper(rarity)
+	if rec.Favorite then
+		sub = "⭐ PROTECTED  •  " .. sub
+	end
 	if mut and mut.Name ~= "Normal" then
 		sub ..= "  •  ✨ " .. string.upper(mut.Name) .. " x" .. tostring(mut.Mult)
 	end
@@ -186,7 +221,7 @@ local function rebuild()
 	end
 	emptyLabel.Visible = shown == 0
 	if #sorted == 0 then
-		emptyLabel.Text = "No influencers yet!\nOpen crates (C) or grab free crates around the map 📦"
+		emptyLabel.Text = "No influencers yet!\nOpen crates" .. Theme.KeyHint("C") .. " or grab free crates around the map 📦"
 	elseif shown == 0 then
 		emptyLabel.Text = "Nothing here."
 	end
@@ -260,8 +295,8 @@ function Inventory.Init(c: any)
 				-- rebuild only if the set of influencers / slots changed
 				local s = ctx.Snapshot
 				local keys = {}
-				for uid in (s and s.Influencers or {}) do
-					table.insert(keys, tostring(uid))
+				for uid, r in (s and s.Influencers or {}) do
+					table.insert(keys, tostring(uid) .. (if type(r) == "table" and r.Favorite then "*" else ""))
 				end
 				table.sort(keys)
 				local key = table.concat(keys, ",") .. "|" .. tostring(s and s.SlotCount)
