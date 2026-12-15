@@ -1994,7 +1994,13 @@ local function buildWorld()
 	if bp then
 		bp:Destroy()
 	end
-	Workspace.FallenPartsDestroyHeight = FALLEN_HEIGHT
+	-- FallenPartsDestroyHeight can't be written from a game script (needs PluginOrOpenCloud);
+	-- it's set in default.project.json. Try anyway in case the capability is available.
+	if Workspace.FallenPartsDestroyHeight ~= FALLEN_HEIGHT then
+		pcall(function()
+			Workspace.FallenPartsDestroyHeight = FALLEN_HEIGHT
+		end)
+	end
 
 	setupCollisionGroups()
 	setupZones()
