@@ -445,22 +445,163 @@ local function addPad(model: Model, pads: { BasePart }, cf: CFrame, color: Color
 	table.insert(pads, pad)
 end
 
+-- Per-studio facade palette (outside look). Falls back to a darkened def colour.
+local STUDIO_STYLE: { [string]: { Facade: Color3, Accent: Color3, Material: Enum.Material } } = {
+	studio1 = { Facade = Color3.fromRGB(52, 40, 72), Accent = COL_PINK, Material = Enum.Material.Brick },
+	studio2 = { Facade = Color3.fromRGB(30, 48, 70), Accent = COL_CYAN, Material = Enum.Material.Brick },
+	studio3 = { Facade = Color3.fromRGB(72, 40, 38), Accent = Color3.fromRGB(255, 140, 40), Material = Enum.Material.Brick },
+	studio4 = { Facade = Color3.fromRGB(40, 34, 82), Accent = Color3.fromRGB(170, 90, 255), Material = Enum.Material.Concrete },
+	studio5 = { Facade = Color3.fromRGB(24, 58, 60), Accent = Color3.fromRGB(60, 255, 170), Material = Enum.Material.Concrete },
+	studio6 = { Facade = Color3.fromRGB(28, 26, 24), Accent = COL_GOLD, Material = Enum.Material.Marble },
+}
+
+local function studioStyle(def: any): { Facade: Color3, Accent: Color3, Material: Enum.Material }
+	return STUDIO_STYLE[def.Id]
+		or {
+			Facade = def.Color:Lerp(Color3.fromRGB(20, 18, 30), 0.75),
+			Accent = def.Offset.Y > 0 and COL_CYAN or COL_PINK,
+			Material = Enum.Material.Concrete,
+		}
+end
+
+-- Outer skin of a studio: coloured cladding on back + sides, a window grid with neon sills,
+-- a neon cornice, a plinth and a lit name sign on the back. Everything sits >= 0.01 outside the
+-- structural walls so no faces are coplanar (no z-fighting). The open front is left untouched.
+local function studioFacade(model: Model, def: any, origin: CFrame, W: number, H: number, D: number, style: any)
+	local function at(x: number, y: number, z: number): CFrame
+		return origin * CFrame.new(x, y, z)
+	end
+	local facade, accent, mat = style.Facade, style.Accent, style.Material
+	local CT = 0.25 -- cladding thickness
+	local cladH = H - 0.58
+	local cladY = 0.02 + cladH / 2
+	local backZ = -D / 2 - 0.02 - CT / 2
+	local sideX = W / 2 + 0.02 + CT / 2
+	local outBack = -D / 2 - 0.02 - CT -- outer face of the back cladding
+	local outSide = W / 2 + 0.02 + CT -- outer face of the side cladding
+	mk(model, "CladBack", Vector3.new(W + 0.04 + 2 * CT, cladH, CT), at(0, cladY, backZ), facade, mat)
+	for _, sx in { -1, 1 } do
+		mk(model, "CladSide", Vector3.new(CT, cladH, D), at(sx * sideX, cladY, 0), facade, mat)
+	end
+
+	-- plinth (dark base band) and neon cornice, both hugging the cladding
+	local plinthCol = facade:Lerp(Color3.new(0, 0, 0), 0.5)
+	local band = 0.2
+	mk(model, "PlinthBack", Vector3.new(W + 2 * CT + 0.44, 0.9, band), at(0, 0.47, outBack - 0.01 - band / 2), plinthCol, Enum.Material.Concrete)
+	for _, sx in { -1, 1 } do
+		mk(model, "PlinthSide", Vector3.new(band, 0.9, D), at(sx * (outSide + 0.01 + band / 2), 0.47, 0), plinthCol, Enum.Material.Concrete)
+	end
+	local cy = H - 1.0
+	ghost(mk(model, "CorniceBack", Vector3.new(W + 2 * CT + 0.44, 0.22, band), at(0, cy, outBack - 0.01 - band / 2), accent, NEON))
+	for _, sx in { -1, 1 } do
+		ghost(mk(model, "CorniceSide", Vector3.new(band, 0.22, D), at(sx * (outSide + 0.01 + band / 2), cy, 0), accent, NEON))
+	end
+
+	-- windows: dark reflective glass with a neon sill and a dark frame header
+	local glass = Color3.fromRGB(28, 36, 56)
+	local winH = math.min(3.2, H * 0.32)
+	local winY = 1.4 + winH / 2
+	local function window(cf: CFrame, w: number)
+		-- cf: window centre on the outer cladding face, looking outwards (+Z = outwards)
+		local g = mk(model, "Window", Vector3.new(w, winH, 0.12), cf * CFrame.new(0, 0, 0.07), glass, Enum.Material.Glass)
+		g.Reflectance = 0.25
+		mk(model, "WindowHead", Vector3.new(w + 0.5, 0.3, 0.3), cf * CFrame.new(0, winH / 2 + 0.15, 0.16), plinthCol, SMOOTH)
+		ghost(mk(model, "WindowSill", Vector3.new(w + 0.5, 0.18, 0.34), cf * CFrame.new(0, -winH / 2 - 0.09, 0.18), accent, NEON))
+	end
+	local nBack = W >= 12 and 3 or 2
+	local bw = math.min(2.8, (W - 2) / nBack - 1)
+	for i = 1, nBack do
+		local x = (i - (nBack + 1) / 2) * ((W - 1) / nBack)
+		window(at(x, winY, outBack) * CFrame.Angles(0, math.pi, 0), bw)
+	end
+	local nSide = D >= 9 and 2 or 1
+	local sw = math.min(2.6, (D - 2) / nSide - 0.8)
+	for _, sx in { -1, 1 } do
+		for i = 1, nSide do
+			local z = (i - (nSide + 1) / 2) * ((D - 1) / nSide)
+			window(at(sx * outSide, winY, z) * CFrame.Angles(0, sx * math.pi / 2, 0), sw)
+		end
+	end
+
+	-- lit name sign on the back facade (seen from the street behind the plot)
+	local signW = math.min(W - 2, 10)
+	local signH = 1.7
+	local signY = math.min(H - 2.2, winY + winH / 2 + 1.5)
+	local signZ = outBack - 0.01 - 0.15
+	local s = mk(model, "NameSign", Vector3.new(signW, signH, 0.3), at(0, signY, signZ), Color3.fromRGB(14, 12, 20))
+	surfaceText(s, Enum.NormalId.Front, string.upper(def.Name), accent)
+	local fz = signZ - 0.2
+	ghost(mk(model, "SignFrameT", Vector3.new(signW + 0.3, 0.15, 0.12), at(0, signY + signH / 2 + 0.08, fz), accent, NEON))
+	ghost(mk(model, "SignFrameB", Vector3.new(signW + 0.3, 0.15, 0.12), at(0, signY - signH / 2 - 0.08, fz), accent, NEON))
+	for _, sx in { -1, 1 } do
+		ghost(mk(model, "SignFrameS", Vector3.new(0.15, signH, 0.12), at(sx * (signW / 2 + 0.08), signY, fz), accent, NEON))
+	end
+
+	-- front corner fins: dark columns with a vertical neon strip, frame the open front from outside
+	for _, sx in { -1, 1 } do
+		mk(model, "Fin", Vector3.new(0.5, H - 0.6, 0.9), at(sx * (outSide - 0.25), (H - 0.6) / 2 + 0.02, D / 2 + 0.47), plinthCol, Enum.Material.Metal)
+		ghost(mk(model, "FinNeon", Vector3.new(0.16, H - 1.6, 0.16), at(sx * (outSide - 0.25), (H - 0.6) / 2 + 0.02, D / 2 + 0.95), accent, NEON))
+		-- wall sconce on each side
+		local sc = ghost(mk(model, "Sconce", Vector3.new(0.3, 0.7, 0.5), at(sx * (outSide + 0.16), H * 0.62, D / 2 - 1.3), Color3.fromRGB(255, 235, 200), NEON))
+		sc.Transparency = 0.1
+	end
+end
+
+-- Roof dressing for studios that can never get another floor on top (upper floor / penthouse).
+local function studioRoof(model: Model, def: any, origin: CFrame, W: number, H: number, D: number, style: any)
+	local function at(x: number, y: number, z: number): CFrame
+		return origin * CFrame.new(x, y, z)
+	end
+	local top = H + 0.08
+	local accent = style.Accent
+	local dark = style.Facade:Lerp(Color3.new(0, 0, 0), 0.5)
+	-- low parapet around the roof edge, neon cap
+	local pw, ph = 0.4, 0.8
+	local ex, ez = W / 2 + 0.3, D / 2 + 0.3
+	for _, sz in { -1, 1 } do
+		mk(model, "Parapet", Vector3.new(2 * ex, ph, pw), at(0, top + ph / 2, sz * (ez - pw / 2)), dark, Enum.Material.Concrete)
+		ghost(mk(model, "ParapetNeon", Vector3.new(2 * ex, 0.12, pw + 0.04), at(0, top + ph + 0.06, sz * (ez - pw / 2)), accent, NEON))
+	end
+	for _, sx in { -1, 1 } do
+		mk(model, "Parapet", Vector3.new(pw, ph, 2 * ez - 2 * pw), at(sx * (ex - pw / 2), top + ph / 2, 0), dark, Enum.Material.Concrete)
+		ghost(mk(model, "ParapetNeon", Vector3.new(pw + 0.04, 0.12, 2 * ez - 2 * pw), at(sx * (ex - pw / 2), top + ph + 0.06, 0), accent, NEON))
+	end
+	-- AC unit + antenna with a blinking-red tip
+	mk(model, "AC", Vector3.new(2.6, 1.4, 1.8), at(-W / 4, top + 0.7, -D / 4), Color3.fromRGB(170, 172, 182), Enum.Material.DiamondPlate)
+	mk(model, "ACFan", Vector3.new(1.4, 0.1, 1.4), at(-W / 4, top + 1.45, -D / 4), Color3.fromRGB(40, 40, 45), Enum.Material.Metal)
+	cylinderUp(model, "Antenna", 0.25, 5, at(W / 3, top, -D / 4), Color3.fromRGB(50, 50, 55), Enum.Material.Metal)
+	ghost(mk(model, "AntennaTip", Vector3.new(0.6, 0.6, 0.6), at(W / 3, top + 5.2, -D / 4), COL_BAD, NEON, Enum.PartType.Ball))
+	-- big rooftop sign facing the plaza
+	local label = def.Id == "studio6" and "★ PENTHOUSE ★" or "● ON AIR"
+	local signCol = def.Id == "studio6" and COL_GOLD or Color3.fromRGB(255, 50, 60)
+	local sW = math.min(W - 3, 9)
+	local postH = 1.2
+	for _, sx in { -1, 1 } do
+		mk(model, "SignPost", Vector3.new(0.3, postH, 0.3), at(sx * (sW / 2 - 0.6), top + postH / 2, D / 2 - 1.6), dark, Enum.Material.Metal)
+	end
+	local box = mk(model, "RoofSign", Vector3.new(sW, 2, 0.5), at(0, top + postH + 1, D / 2 - 1.6), Color3.fromRGB(16, 14, 20))
+	surfaceText(box, FRONT_FACE, label, signCol)
+	ghost(mk(model, "RoofSignGlow", Vector3.new(sW + 0.3, 0.18, 0.18), at(0, top + postH + 2.1, D / 2 - 1.6 + 0.2), signCol, NEON))
+	ghost(mk(model, "RoofSignGlowB", Vector3.new(sW + 0.3, 0.18, 0.18), at(0, top + postH - 0.1, D / 2 - 1.6 + 0.2), signCol, NEON))
+end
+
 local function buildStudio(def: any, origin: CFrame, model: Model): Built
 	local W, H, D = def.Size.X, def.Size.Y, def.Size.Z
 	local function at(x: number, y: number, z: number): CFrame
 		return origin * CFrame.new(x, y, z)
 	end
-	-- walls slightly toned down from the (near-white) def colour so the interior is not blown out
-	local wall = def.Color:Lerp(Color3.fromRGB(120, 125, 140), 0.3)
-	local trim = (def.Id == "studio6") and COL_GOLD or (def.Offset.Y > 0 and COL_CYAN or COL_PINK)
+	local style = studioStyle(def)
+	-- interior walls: soft muted tone (studio feel, never blown-out white)
+	local wall = def.Color:Lerp(Color3.fromRGB(58, 54, 78), 0.62)
+	local trim = style.Accent
 	mk(model, "Floor", Vector3.new(W, 0.4, D), at(0, 0.2, 0), Color3.fromRGB(60, 55, 75), Enum.Material.WoodPlanks)
 	mk(model, "BackWall", Vector3.new(W, H, 0.6), at(0, H / 2, -D / 2 + 0.3), wall)
 	-- side walls start behind the back wall's inner face (no overlapping coplanar faces)
 	mk(model, "LeftWall", Vector3.new(0.6, H, D - 0.6), at(-W / 2 + 0.3, H / 2, 0.3), wall)
 	mk(model, "RightWall", Vector3.new(0.6, H, D - 0.6), at(W / 2 - 0.3, H / 2, 0.3), wall)
 	-- roof top sits 0.08 above the wall tops (was exactly coplanar -> flicker)
-	mk(model, "Roof", Vector3.new(W + 0.6, 0.6, D + 0.6), at(0, H - 0.22, 0), wall:Lerp(Color3.new(0, 0, 0), 0.25))
-	local header = mk(model, "Header", Vector3.new(W - 1.2, 1.6, 0.6), at(0, H - 1.4, D / 2 - 0.3), wall:Lerp(Color3.new(0, 0, 0), 0.6))
+	mk(model, "Roof", Vector3.new(W + 0.6, 0.6, D + 0.6), at(0, H - 0.22, 0), style.Facade:Lerp(Color3.new(0, 0, 0), 0.4), Enum.Material.Concrete)
+	local header = mk(model, "Header", Vector3.new(W - 1.2, 1.6, 0.6), at(0, H - 1.4, D / 2 - 0.3), Color3.fromRGB(18, 16, 24))
 	surfaceText(header, FRONT_FACE, "● ON AIR  " .. string.upper(def.Name), Color3.fromRGB(255, 70, 70))
 	-- neon frame around the open front
 	mk(model, "TrimL", Vector3.new(0.35, H, 0.35), at(-W / 2 + 0.2, H / 2, D / 2 + 0.1), trim, NEON)
@@ -471,6 +612,8 @@ local function buildStudio(def: any, origin: CFrame, model: Model): Built
 		local c = (i % 2 == 0) and Color3.fromRGB(40, 40, 50) or Color3.fromRGB(70, 40, 90)
 		ghost(mk(model, "Panel", Vector3.new(1.6, 2.4, 0.2), at(i * 2.2, H * 0.55, -D / 2 + 0.7), c, Enum.Material.Fabric))
 	end
+	-- thin LED strip along the top of the back wall (inside), accent colour
+	ghost(mk(model, "LedStrip", Vector3.new(W - 1.4, 0.12, 0.12), at(0, H - 0.9, -D / 2 + 0.67), trim, NEON))
 	-- desk + monitor + mic
 	mk(model, "Desk", Vector3.new(W * 0.45, 0.3, 1.4), at(0, 2.6, -D / 2 + 1.6), Color3.fromRGB(30, 30, 35))
 	mk(model, "DeskLeg", Vector3.new(W * 0.45, 2.3, 0.3), at(0, 1.35, -D / 2 + 1.1), Color3.fromRGB(30, 30, 35))
@@ -483,8 +626,14 @@ local function buildStudio(def: any, origin: CFrame, model: Model): Built
 		cylinderUp(model, "RLPole", 0.25, 4.2, base, Color3.fromRGB(30, 30, 30))
 		ring(model, base * CFrame.new(0, 5, 0) * CFrame.Angles(0, sx * -0.5, 0), 0.9, 0.2, Color3.fromRGB(255, 250, 220), 10)
 	end
+	-- ceiling lamp: dim warm light, enough to read the room without washing it out
 	local lamp = ghost(mk(model, "Lamp", Vector3.new(2, 0.2, 2), at(0, H - 0.65, 0), Color3.fromRGB(235, 230, 215), SMOOTH))
-	light(lamp, Color3.fromRGB(255, 240, 220), 12, 0.55)
+	light(lamp, Color3.fromRGB(255, 236, 210), 12, 0.45)
+
+	studioFacade(model, def, origin, W, H, D, style)
+	if def.Offset.Y > 0 then
+		studioRoof(model, def, origin, W, H, D, style)
+	end
 
 	local pads = {}
 	local n = def.Slots or 0
