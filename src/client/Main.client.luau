@@ -25,6 +25,7 @@ local Rewards = require(UI:WaitForChild("Rewards"))
 local Index = require(UI:WaitForChild("Index"))
 local Settings = require(UI:WaitForChild("Settings"))
 local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
+local ZoneLock = require(UI:WaitForChild("ZoneLock"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -148,6 +149,7 @@ local modules = {
 	{ "Index", Index },
 	{ "Settings", Settings },
 	{ "OfflineEarnings", OfflineEarnings },
+	{ "ZoneLock", ZoneLock },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)
