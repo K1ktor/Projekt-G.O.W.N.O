@@ -1,0 +1,413 @@
+-- VehicleDrive: jeden krok jazdy auta (napęd, skręt, docisk, stabilizator, balans hulajnogi).
+-- Wspólny dla serwera i klienta:
+--  * gdy kierowca siedzi, serwer daje mu network ownership i ustawia atrybut DriverUserId,
+--    a ten krok liczy LocalScript kierowcy (VehicleDriver.client) co klatkę -> zero lagu na input;
+--  * gdy auto stoi puste, krok liczy serwer (hamulec postojowy, kickstand hulajnogi).
+-- Auto budowane jest w VehicleService; tu tylko czytamy jego części po nazwach i atrybutach.
+--
+-- Fizyka (patrz też nagłówek VehicleService):
+--  * Motor koła: AngularVelocity ujemne = jazda do przodu.
+--  * Serwo skrętu: dodatni TargetAngle = w lewo.
+--  * Stabilizer (AngularVelocity w osiach podwozia: X=prawo, Y=góra, Z=tył) ustawia:
+--      yaw  = kinematyka roweru v*tan(kąt)/rozstaw osi (limitowany "przyczepnością" LatGrip),
+--      roll/pitch = dążenie do docelowego przechyłu (auto przechyla się na zewnątrz zakrętu,
+--      nurkuje przy hamowaniu; hulajnoga pochyla się do środka zakrętu).
+--    Moment stabilizatora jest ograniczony (YawAccel), więc ciężkie auta obracają się leniwie.
+
+local Config = require(script.Parent.Config)
+
+local VehicleDrive = {}
+
+----------------------------------------------------------------------
+-- Stałe wspólne
+----------------------------------------------------------------------
+local C = {
+	COAST_BRAKE = 0.08, -- ułamek momentu gdy gaz puszczony (hamowanie silnikiem)
+	PARK_BRAKE = 0.6, -- gdy nikt nie siedzi
+	REVERSE_MULT = 0.4, -- wsteczny: ułamek MaxSpeed
+	REVERSE_MIN = 18,
+	STEER_DEADZONE = 0.12,
+	STEER_RATE_HIGH_SPEED = 0.55, -- przy maks. prędkości kierownica kręci się wolniej (x tyle)
+	DOWNFORCE_SMOOTH = 8,
+	AIR_GRAVITY = 0.55,
+	AIR_MIN_SPEED = 15,
+	RAMP_NORMAL_Y = 0.97,
+	RAMP_KICK = 0.9,
+	RAMP_KICK_TIME = 0.25,
+	NITRO_MAX_SPEED = 155,
+	NITRO_ACCEL_MULT = 1.7,
+	DRIFT_ENTER_SPEED = 20,
+	DRIFT_EXIT_SPEED = 15,
+	DRIFT_REAR_FRICTION = 0.55,
+	DRIFT_STEER_IN_MULT = 1.35,
+	DRIFT_STEER_OUT_MULT = 1.2,
+	DRIFT_LAT_ACCEL_MULT = 1.4,
+	DRIFT_MIN_ANGLE = 7,
+	DRIFT_STAB_TORQUE_MULT = 0.42,
+	DRIFT_YAW_MULT = 1.32,
+	ATTITUDE_GAIN = 7, -- 1/s: jak szybko nadwozie dochodzi do docelowego przechyłu
+	ATTITUDE_MAX_RATE = 2.2, -- rad/s
+	LONG_ACCEL_SMOOTH = 6, -- 1/s: wygładzanie przyspieszenia wzdłużnego (dla nurkowania)
+}
+VehicleDrive.Constants = C
+
+-- Domyślne parametry prowadzenia. Per auto nadpisuje Config.VehicleHandling[Id].
+local DEFAULT_HANDLING = {
+	Weight = 1.0, -- mnożnik masy (cięższe = mocniej taranuje, trudniej je zepchnąć)
+	AccelCurve = 1.6, -- kształt krzywej: wysoki = mocno do końca, niski = szybko słabnie
+	TopEnd = 0.3, -- ułamek momentu przy prędkości maks.
+	Brake = 2.2, -- hamowanie względem przyspieszania
+	SteerMax = 32, -- stopnie, przy małej prędkości
+	SteerMin = 4, -- stopnie, przy maks. prędkości
+	LatGrip = 80, -- studs/s^2 maks. przyspieszenie boczne -> ogranicza skręt przy prędkości
+	SteerIn = 2.2, -- pełny skręt / s
+	SteerOut = 4.5, -- powrót kierownicy / s
+	YawAccel = 7, -- rad/s^2: jak szybko auto zaczyna się obracać (bezwładność)
+	MaxYaw = 1.9, -- rad/s
+	SuspHz = 2.8, -- częstotliwość zawieszenia (niżej = bardziej miękko)
+	SuspDamping = 0.55, -- współczynnik tłumienia (0.3 buja, 1 = bez bujania)
+	SuspTravel = 0.6, -- studs skoku w górę/dół
+	RollPerG = 4, -- stopnie przechyłu na 1 g przeciążenia bocznego (na zewnątrz)
+	PitchPerG = 3, -- stopnie nurkowania/przysiadu na 1 g
+	TwoWheel = false,
+	LeanMax = 28, -- tylko TwoWheel: maks. pochylenie w zakręcie
+}
+VehicleDrive.DefaultHandling = DEFAULT_HANDLING
+
+function VehicleDrive.GetHandling(vehicleId: string?): { [string]: any }
+	local out = table.clone(DEFAULT_HANDLING)
+	local per = Config.VehicleHandling and vehicleId and Config.VehicleHandling[vehicleId]
+	if type(per) == "table" then
+		for k, v in per do
+			out[k] = v
+		end
+	end
+	return out
+end
+
+----------------------------------------------------------------------
+-- Bind: znajdź części auta zbudowanego przez VehicleService
+----------------------------------------------------------------------
+export type Ctx = {
+	Model: Model,
+	Chassis: BasePart,
+	Seat: VehicleSeat,
+	Motors: { HingeConstraint },
+	Steers: { HingeConstraint },
+	Downforce: VectorForce,
+	Stabilizer: AngularVelocity,
+	RearWheels: { BasePart },
+	RearNormalProps: PhysicalProperties?,
+	RearDriftProps: PhysicalProperties?,
+	H: { [string]: any },
+	WheelR: number,
+	Base: number,
+	MaxSpeed: number,
+	DriveTorque: number,
+	MotorMaxAccel: number,
+	StabTorque: number,
+	Mass: number,
+	CanDrift: boolean,
+	-- stan
+	SteerCur: number,
+	DownCur: number,
+	OnRampAt: number,
+	KickUntil: number,
+	Drifting: boolean,
+	LastSpeed: number,
+	LongAccel: number,
+	Braking: boolean,
+	Grounded: boolean,
+}
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.IgnoreWater = false
+rayParams.RespectCanCollide = true
+
+function VehicleDrive.Bind(model: Model): Ctx?
+	local chassis = model:FindFirstChild("Chassis") :: BasePart?
+	local seat = model:FindFirstChild("DriverSeat") :: VehicleSeat?
+	if not chassis or not seat then
+		return nil
+	end
+	local df = chassis:FindFirstChild("Downforce") :: VectorForce?
+	local stab = chassis:FindFirstChild("Stabilizer") :: AngularVelocity?
+	if not df or not stab then
+		return nil
+	end
+	local motors, steers, rear = {}, {}, {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("HingeConstraint") then
+			if d.Name:sub(1, 5) == "Motor" then
+				table.insert(motors, d)
+			elseif d.Name:sub(1, 5) == "Steer" then
+				table.insert(steers, d)
+			end
+		elseif d:IsA("BasePart") and (d.Name == "WheelRL" or d.Name == "WheelRR" or d.Name == "WheelR") then
+			table.insert(rear, d)
+		end
+	end
+	if #motors == 0 then
+		return nil
+	end
+	local id = model:GetAttribute("VehicleId")
+	local h = VehicleDrive.GetHandling(id)
+	local normalProps, driftProps
+	if rear[1] then
+		local dens = rear[1].CurrentPhysicalProperties.Density
+		normalProps = PhysicalProperties.new(dens, 2, 0, 100, 100)
+		driftProps = PhysicalProperties.new(dens, C.DRIFT_REAR_FRICTION, 0, 100, 100)
+	end
+	local ctx: Ctx = {
+		Model = model,
+		Chassis = chassis,
+		Seat = seat,
+		Motors = motors,
+		Steers = steers,
+		Downforce = df,
+		Stabilizer = stab,
+		RearWheels = rear,
+		RearNormalProps = normalProps,
+		RearDriftProps = driftProps,
+		H = h,
+		WheelR = model:GetAttribute("WheelR") or 1.4,
+		Base = model:GetAttribute("Wheelbase") or 6.8,
+		MaxSpeed = model:GetAttribute("MaxSpeed") or 50,
+		DriveTorque = model:GetAttribute("DriveTorque") or 1000,
+		MotorMaxAccel = model:GetAttribute("MotorMaxAccel") or 100,
+		StabTorque = model:GetAttribute("StabTorque") or 1000,
+		Mass = model:GetAttribute("Mass") or 200,
+		CanDrift = not h.TwoWheel and #rear > 0,
+		SteerCur = 0,
+		DownCur = 0,
+		OnRampAt = 0,
+		KickUntil = 0,
+		Drifting = false,
+		LastSpeed = 0,
+		LongAccel = 0,
+		Braking = false,
+		Grounded = false,
+	}
+	return ctx
+end
+
+local function setDrift(ctx: Ctx, on: boolean)
+	if ctx.Drifting == on then
+		return
+	end
+	ctx.Drifting = on
+	local props = if on then ctx.RearDriftProps else ctx.RearNormalProps
+	if props then
+		for _, w in ctx.RearWheels do
+			if w.Parent then
+				w.CustomPhysicalProperties = props
+			end
+		end
+	end
+end
+
+local function moveToward(cur: number, target: number, maxStep: number): number
+	local d = target - cur
+	if math.abs(d) <= maxStep then
+		return target
+	end
+	return cur + math.sign(d) * maxStep
+end
+
+----------------------------------------------------------------------
+-- Step
+-- input: Throttle/Steer z VehicleSeat (-1..1), Handbrake, Driver (postać kierowcy albo nil)
+----------------------------------------------------------------------
+export type Input = {
+	Throttle: number,
+	Steer: number,
+	Handbrake: boolean,
+	Driver: Model?,
+}
+
+function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
+	local ch = ctx.Chassis
+	local h = ctx.H
+	local r = ctx.WheelR
+	local now = os.clock()
+	local hasDriver = input.Driver ~= nil
+
+	local vel = ch.AssemblyLinearVelocity
+	local cf = ch.CFrame
+	local speed = vel:Dot(cf.LookVector) -- >0 do przodu
+	local absSpeed = vel.Magnitude
+
+	-- wygładzone przyspieszenie wzdłużne (do nurkowania przy hamowaniu)
+	if dt > 0 then
+		local rawAcc = (speed - ctx.LastSpeed) / dt
+		local k = 1 - math.exp(-dt * C.LONG_ACCEL_SMOOTH)
+		ctx.LongAccel += (math.clamp(rawAcc, -400, 400) - ctx.LongAccel) * k
+	end
+	ctx.LastSpeed = speed
+
+	local throttle = if hasDriver then math.clamp(input.Throttle, -1, 1) else 0
+	local steer = 0
+	if hasDriver then
+		steer = input.Steer
+		if math.abs(steer) < C.STEER_DEADZONE then
+			steer = 0
+		else
+			steer = math.sign(steer) * (math.abs(steer) - C.STEER_DEADZONE) / (1 - C.STEER_DEADZONE)
+		end
+		steer = math.clamp(steer, -1, 1)
+	end
+	local handbrake = hasDriver and input.Handbrake
+
+	-- drift (histereza jak wcześniej na serwerze)
+	local wantDrift = false
+	if handbrake and ctx.CanDrift then
+		if absSpeed > C.DRIFT_ENTER_SPEED or (ctx.Drifting and absSpeed >= C.DRIFT_EXIT_SPEED) then
+			wantDrift = true
+		end
+	end
+	setDrift(ctx, wantDrift)
+	local drifting = ctx.Drifting
+
+	local nitroOn = ctx.Model:GetAttribute("NitroActive") == true
+	local maxSpeed = if nitroOn then C.NITRO_MAX_SPEED else ctx.MaxSpeed
+	local accelMult = if nitroOn then C.NITRO_ACCEL_MULT else 1
+	local torque = ctx.DriveTorque * accelMult
+	local motorMaxAccel = ctx.MotorMaxAccel * accelMult
+
+	-- krzywa momentu: pełny kop na starcie, słabnie ku prędkości maks.
+	local frac = math.clamp(math.abs(speed) / math.max(maxSpeed, 1), 0, 1)
+	local curve = 1 - (1 - h.TopEnd) * (frac ^ h.AccelCurve)
+
+	local braking = false
+	for _, m in ctx.Motors do
+		if math.abs(m.MotorMaxAcceleration - motorMaxAccel) > 0.1 then
+			m.MotorMaxAcceleration = motorMaxAccel
+		end
+		if (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2) then
+			braking = true
+			m.AngularVelocity = 0
+			m.MotorMaxTorque = torque * h.Brake
+		elseif handbrake and throttle == 0 then
+			braking = true
+			m.AngularVelocity = 0
+			m.MotorMaxTorque = torque * h.Brake
+		elseif throttle > 0 then
+			m.AngularVelocity = -throttle * maxSpeed / r
+			m.MotorMaxTorque = torque * curve
+		elseif throttle < 0 then
+			local revSpeed = math.max(ctx.MaxSpeed * C.REVERSE_MULT, C.REVERSE_MIN)
+			m.AngularVelocity = -throttle * revSpeed / r
+			m.MotorMaxTorque = torque
+		else
+			m.AngularVelocity = 0
+			m.MotorMaxTorque = torque * (if hasDriver then C.COAST_BRAKE else C.PARK_BRAKE)
+		end
+	end
+	ctx.Braking = braking or handbrake
+
+	-- kierownica: wygładzona, wolniejsza przy prędkości
+	local speedFrac = math.clamp(math.abs(speed) / math.max(ctx.MaxSpeed, 1), 0, 1)
+	local rateScale = 1 + (C.STEER_RATE_HIGH_SPEED - 1) * speedFrac
+	local rateIn = h.SteerIn * rateScale * (if drifting then C.DRIFT_STEER_IN_MULT else 1)
+	local rateOut = h.SteerOut * (if drifting then C.DRIFT_STEER_OUT_MULT else 1)
+	local cur = ctx.SteerCur
+	local rate = if (steer == 0 or (cur ~= 0 and math.sign(steer) ~= math.sign(cur))) then rateOut else rateIn
+	cur = moveToward(cur, steer, rate * dt)
+	ctx.SteerCur = cur
+
+	-- kąt skrętu ograniczony przyczepnością boczną: tan(kąt) = L * a / v^2
+	local vAbs = math.max(math.abs(speed), 1)
+	local latAccel = h.LatGrip * (if drifting then C.DRIFT_LAT_ACCEL_MULT else 1)
+	local minAngle = if drifting then math.max(C.DRIFT_MIN_ANGLE, h.SteerMin) else h.SteerMin
+	local latAngle = math.deg(math.atan(ctx.Base * latAccel / (vAbs * vAbs)))
+	local maxAngle = math.clamp(latAngle, minAngle, h.SteerMax)
+	local wheelAngle = -cur * maxAngle -- dodatni = w lewo
+	for _, s in ctx.Steers do
+		if math.abs(s.TargetAngle - wheelAngle) > 0.05 or (wheelAngle == 0 and s.TargetAngle ~= 0) then
+			s.TargetAngle = wheelAngle
+		end
+	end
+
+	-- grunt / rampa / docisk
+	local exclude: { Instance } = { ctx.Model }
+	if input.Driver then
+		table.insert(exclude, input.Driver)
+	end
+	rayParams.FilterDescendantsInstances = exclude
+	local hit = workspace:Raycast(ch.Position, -cf.UpVector * (r + 2.5), rayParams)
+	local upright = cf.UpVector.Y > 0.5
+	local grounded = hit ~= nil and upright
+	ctx.Grounded = grounded
+	local onRamp = grounded and hit ~= nil and hit.Normal.Y < C.RAMP_NORMAL_Y and vel.Y > 3
+	if onRamp then
+		ctx.OnRampAt = now
+	end
+	local targetDown = 0
+	if grounded and not onRamp then
+		local mass = ch.AssemblyMass + ctx.Mass * 0.2
+		targetDown = math.min(absSpeed, 90) * mass * 1.2
+	end
+	local a = 1 - math.exp(-dt * C.DOWNFORCE_SMOOTH)
+	ctx.DownCur += (targetDown - ctx.DownCur) * a
+	if ctx.DownCur < 1 or onRamp then
+		ctx.DownCur = 0
+	end
+	local lift = 0
+	if not grounded and hasDriver and absSpeed > C.AIR_MIN_SPEED then
+		local g = ch.AssemblyMass * workspace.Gravity
+		lift = g * (1 - C.AIR_GRAVITY)
+		if now - ctx.OnRampAt < 0.2 and ctx.KickUntil < ctx.OnRampAt then
+			ctx.KickUntil = now + C.RAMP_KICK_TIME
+		end
+		if now < ctx.KickUntil then
+			lift += g * C.RAMP_KICK
+		end
+	end
+	ctx.Downforce.Force = Vector3.new(0, lift - ctx.DownCur, 0)
+
+	-- stabilizator: yaw z kinematyki + docelowy przechył nadwozia
+	local stab = ctx.Stabilizer
+	local twoWheel = h.TwoWheel == true
+	if upright and (hasDriver or twoWheel) then
+		local yawRate = 0
+		if grounded and hasDriver then
+			local baseYaw = speed * math.tan(math.rad(wheelAngle)) / ctx.Base
+			local maxYaw = h.MaxYaw * (if drifting then 1.25 else 1)
+			yawRate = math.clamp(baseYaw * (if drifting then C.DRIFT_YAW_MULT else 1), -maxYaw, maxYaw)
+		end
+		local rollRate, pitchRate = 0, 0
+		if grounded and hit then
+			local n = hit.Normal
+			local g = workspace.Gravity
+			local rollCur = math.asin(math.clamp(cf.RightVector:Dot(n), -1, 1)) -- >0 = pochylony w lewo
+			local pitchCur = math.asin(math.clamp(cf.LookVector:Dot(n), -1, 1)) -- >0 = nos w górę
+			local latG = speed * yawRate / g -- >0 przy skręcie w lewo
+			local rollTarget
+			if twoWheel then
+				-- hulajnoga: pochyla się DO środka zakrętu, na postoju stoi prosto (kickstand)
+				rollTarget = math.clamp(math.atan(latG), -math.rad(h.LeanMax), math.rad(h.LeanMax))
+			else
+				rollTarget = -math.rad(h.RollPerG) * math.clamp(latG, -1.5, 1.5)
+			end
+			local pitchTarget = math.rad(h.PitchPerG) * math.clamp(ctx.LongAccel / g, -1.5, 1.5)
+			local gain = if twoWheel then C.ATTITUDE_GAIN * 1.4 else C.ATTITUDE_GAIN
+			rollRate = math.clamp((rollTarget - rollCur) * gain, -C.ATTITUDE_MAX_RATE, C.ATTITUDE_MAX_RATE)
+			pitchRate = math.clamp((pitchTarget - pitchCur) * gain, -C.ATTITUDE_MAX_RATE, C.ATTITUDE_MAX_RATE)
+		end
+		-- osie podwozia: X = prawo (pitch), Y = góra (yaw), Z = tył (roll)
+		local target = Vector3.new(pitchRate, yawRate, rollRate)
+		if (stab.AngularVelocity - target).Magnitude > 0.005 then
+			stab.AngularVelocity = target
+		end
+		local targetTorque = ctx.StabTorque * (if drifting then C.DRIFT_STAB_TORQUE_MULT else 1)
+		if math.abs(stab.MaxTorque - targetTorque) > 1 then
+			stab.MaxTorque = targetTorque
+		end
+	elseif stab.MaxTorque ~= 0 then
+		stab.MaxTorque = 0
+		stab.AngularVelocity = Vector3.zero
+	end
+end
+
+return VehicleDrive

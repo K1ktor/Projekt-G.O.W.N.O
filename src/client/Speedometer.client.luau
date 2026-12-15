@@ -27,6 +27,10 @@ task.spawn(function()
 end)
 
 local function fireVehicleAction(action: string, active: boolean)
+	if action == "Handbrake" then
+		-- lokalnie (bez replikacji): VehicleDriver.client czyta to od razu, bez czekania na serwer
+		player:SetAttribute("IC_Handbrake", active)
+	end
 	if vehicleActionEvent then
 		vehicleActionEvent:FireServer(action, active)
 	else

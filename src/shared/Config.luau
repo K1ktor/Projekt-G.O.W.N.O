@@ -359,7 +359,7 @@ end
 -- MaxSpeed: serwer i tak tnie do 120 (powyżej fizyka się sypie).
 ----------------------------------------------------------------------
 Config.VehicleList = {
-	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Accel = 26, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false, CrateSlots = 1 },
+	{ Id = "scooter", Name = "Kukirin", Price = 0, MaxSpeed = 45, Torque = 2_000, Accel = 26, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false, CrateSlots = 1 },
 	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Accel = 32, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true, BodyStyle = "vlog", CrateSlots = 2 },
 	{ Id = "tuner", Name = "Street Tuner", Price = 25_000, MaxSpeed = 88, Torque = 5_000, Accel = 44, Color = C(40, 120, 255), AccentColor = C(255, 210, 0), Size = "Medium", RequiresGarage = true, BodyStyle = "tuner", CrateSlots = 2 },
 	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Accel = 28, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true, CargoSlots = 3, CrateSlots = 4 },
@@ -372,6 +372,23 @@ Config.Vehicles = {}
 for _, v in Config.VehicleList do
 	Config.Vehicles[v.Id] = v
 end
+
+-- Prowadzenie per auto (czyta src/shared/VehicleDrive.luau; brakujące pola = DefaultHandling tam).
+-- Weight: mnożnik masy | AccelCurve/TopEnd: krzywa momentu (TopEnd = ułamek momentu przy MaxSpeed)
+-- SteerMax/SteerMin: kąt kół (°) wolno/szybko | LatGrip: maks. przeciążenie boczne (studs/s^2),
+--   im mniej tym szerzej skręca przy prędkości | SteerIn/SteerOut: szybkość kierownicy (pełny skręt/s)
+-- YawAccel/MaxYaw: bezwładność obrotu | SuspHz/SuspDamping/SuspTravel: zawieszenie
+-- RollPerG/PitchPerG: przechył/nurkowanie nadwozia | TwoWheel + LeanMax: jednoślad z pochylaniem
+Config.VehicleHandling = {
+	scooter = { TwoWheel = true, LeanMax = 26, Weight = 0.7, AccelCurve = 1.2, TopEnd = 0.25, SteerMax = 30, SteerMin = 5, LatGrip = 70, SteerIn = 2.6, SteerOut = 5, YawAccel = 10, MaxYaw = 2.2, SuspHz = 3.2, SuspTravel = 0.35, PitchPerG = 2 },
+	hatchback = { Weight = 1.0, AccelCurve = 1.6, TopEnd = 0.3, SteerMax = 32, SteerMin = 4, LatGrip = 75, SteerIn = 2.2, SteerOut = 4.5, YawAccel = 9, MaxYaw = 1.9, SuspHz = 2.8, RollPerG = 4, PitchPerG = 3 },
+	tuner = { Weight = 0.95, AccelCurve = 2.2, TopEnd = 0.4, SteerMax = 30, SteerMin = 3.5, LatGrip = 95, SteerIn = 2.6, SteerOut = 5.5, YawAccel = 11, MaxYaw = 2.1, SuspHz = 3.4, RollPerG = 2.5, PitchPerG = 2 },
+	van = { Weight = 1.5, AccelCurve = 1.2, TopEnd = 0.2, SteerMax = 30, SteerMin = 3, LatGrip = 55, SteerIn = 1.6, SteerOut = 3.5, YawAccel = 6, MaxYaw = 1.4, SuspHz = 2.3, RollPerG = 6, PitchPerG = 4 },
+	getaway = { Weight = 1.7, AccelCurve = 1.1, TopEnd = 0.2, SteerMax = 28, SteerMin = 3, LatGrip = 50, SteerIn = 1.4, SteerOut = 3.2, YawAccel = 5.5, MaxYaw = 1.3, SuspHz = 2.2, RollPerG = 6, PitchPerG = 4 },
+	sports = { Weight = 1.0, AccelCurve = 2.6, TopEnd = 0.45, SteerMax = 30, SteerMin = 3, LatGrip = 110, SteerIn = 2.8, SteerOut = 6, YawAccel = 12, MaxYaw = 2.3, SuspHz = 3.8, RollPerG = 2, PitchPerG = 1.5 },
+	monster = { Weight = 1.8, AccelCurve = 1.4, TopEnd = 0.3, SteerMax = 34, SteerMin = 4, LatGrip = 60, SteerIn = 1.8, SteerOut = 3.5, YawAccel = 6, MaxYaw = 1.6, SuspHz = 1.8, SuspTravel = 1.1, RollPerG = 7, PitchPerG = 5 },
+	rocket = { Weight = 1.1, AccelCurve = 3.0, TopEnd = 0.5, SteerMax = 28, SteerMin = 2.5, LatGrip = 115, SteerIn = 2.8, SteerOut = 6, YawAccel = 12, MaxYaw = 2.3, SuspHz = 3.8, RollPerG = 2, PitchPerG = 1.5 },
+}
 
 ----------------------------------------------------------------------
 -- Bronie: zwykłych graczy przewracają; złodzieja z łupem ranią (Damage HP) i mogą zabić
