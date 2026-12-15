@@ -94,6 +94,8 @@ Sounds.Library = {
 	CrateHum = { Id = rbx(9125636862), Volume = 0.12, Loop = true, Dist = 45, NoJitter = true }, -- Magic Glow Constant Sizzling
 	SupplyHum = { Id = rbx(9125636862), Volume = 0.35, Loop = true, Dist = 140, NoJitter = true, Pitch = 0.8 },
 	CrateOpen = { Layers = { { "StealGrab", 0, 1.1, 0.6 }, { "Coins", 0.08, 1.3, 0.5 } } },
+	CrateDeliver = { Layers = { { "CargoLoad", 0, 0.95, 0.8 }, { "Coins", 0.08, 1.15, 0.55 } }, Dist = 110 },
+	CrateReady = { Layers = { { "Unlock", 0, 1.1, 0.65 }, { "WinRare", 0.12, 1.15, 0.65 } }, Dist = 140 },
 
 	-- Vehicle stunts / props
 	JumpLaunch = { Id = rbx(15675024286), Volume = 0.6, Pitch = 0.7, Dist = 120 }, -- whoosh, low
@@ -136,6 +138,8 @@ Sounds.Fallback = {
 	Swing = LOCAL .. "action_jump.mp3", Whoosh = LOCAL .. "action_jump.mp3", PropFly = LOCAL .. "action_jump.mp3",
 	Robbed = LOCAL .. "oof.ogg", BattleLose = LOCAL .. "oof.ogg", LootDrop = LOCAL .. "action_jump_land.mp3",
 	NitroBoost = LOCAL .. "action_jump.mp3", HitMarker = LOCAL .. "volume_slider.ogg", RankUp = LOCAL .. "action_get_up.mp3",
+	CrateDeliver = LOCAL .. "action_jump_land.mp3", CrateReady = LOCAL .. "action_get_up.mp3",
+	CargoLoad = LOCAL .. "action_jump_land.mp3", Unlock = LOCAL .. "action_get_up.mp3", WinRare = LOCAL .. "action_get_up.mp3",
 	Engine = "", CrateHum = "", SupplyHum = "", -- loops: better silent than a looping click
 }
 function Sounds.MarkFailed(id: string)
@@ -310,6 +314,9 @@ end
 -- 3D at a position or instance
 function Sounds.PlayAt(...: any): Sound?
 	local key, where, opts = strip(...)
+	if typeof(where) == "Instance" and where:IsA("Model") then
+		where = where.PrimaryPart or where:FindFirstChildWhichIsA("BasePart", true)
+	end
 	if layered(entry(key), opts, function(k, o)
 		Sounds.PlayAt(k, where, o)
 	end) then

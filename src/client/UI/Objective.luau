@@ -25,6 +25,7 @@ local skipBtn: TextButton
 local waypoint: any
 local glow: UIStroke? = nil
 local lastStepId: string? = nil
+local lastGoalWaypointKey: string? = nil
 local hadTutorial = false
 local serverTarget: Vector3? = nil -- snapshot.Tutorial.Target (fallback when we can't find the object)
 
@@ -71,6 +72,141 @@ local function nearestMapCrate(): Instance?
 	return best
 end
 
+local function crateDropZone(): Instance?
+	local plot = myPlot()
+	if not plot then
+		return nil
+	end
+	return plot:FindFirstChild("CrateDropZone") or plot:FindFirstChild("CrateDropZone", true)
+end
+
+local function iterBaseCrates(s: any): { { padIdx: number, crateId: string, unlockAt: number } }
+	local out = {}
+	if not s or type(s.BaseCrates) ~= "table" then
+		return out
+	end
+	local padLimit = tonumber(s.UnboxPadCount) or (Config.Game.BaseUnboxPads or 4)
+	for k, entry in s.BaseCrates do
+		if type(entry) == "table" and (entry.CrateId or entry.Id) then
+			local idx = tonumber(entry.PadIndex) or tonumber(k) or 1
+			if idx >= 1 and idx <= padLimit then
+				table.insert(out, {
+					padIdx = idx,
+					crateId = tostring(entry.CrateId or entry.Id),
+					unlockAt = tonumber(entry.UnlockAt) or 0,
+				})
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.padIdx < b.padIdx
+	end)
+	return out
+end
+
+local function findUnboxPad(padIdx: number?): Instance?
+	local plot = myPlot()
+	if not plot then
+		return nil
+	end
+	if padIdx then
+		local direct = plot:FindFirstChild("UnboxPad_" .. tostring(padIdx), true)
+		if direct then
+			return direct
+		end
+		local pads = plot:FindFirstChild("UnboxPads", true)
+		if pads then
+			for _, child in pads:GetChildren() do
+				if tonumber(child:GetAttribute("PadIndex")) == padIdx or child.Name == tostring(padIdx) or child.Name == ("UnboxPad_" .. tostring(padIdx)) then
+					return child
+				end
+			end
+		end
+		local crates = plot:FindFirstChild("UnboxCrates", true)
+		if crates then
+			for _, child in crates:GetChildren() do
+				if tonumber(child:GetAttribute("PadIndex")) == padIdx then
+					return child
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function readyUnboxPad(): Instance?
+	local plot = myPlot()
+	if not plot then
+		return nil
+	end
+	local now = Theme.Now()
+	local s = ctx and ctx.Snapshot
+	if s then
+		for _, entry in iterBaseCrates(s) do
+			if now >= entry.unlockAt then
+				local pad = findUnboxPad(entry.padIdx)
+				if pad then
+					return pad
+				end
+			end
+		end
+	end
+	local cratesFolder = plot:FindFirstChild("UnboxCrates", true)
+	if cratesFolder then
+		local firstChild: Instance? = nil
+		for _, child in cratesFolder:GetChildren() do
+			if not firstChild then
+				firstChild = child
+			end
+			local unlockAt = tonumber(child:GetAttribute("UnlockAt"))
+			if child:GetAttribute("Ready") == true or (unlockAt and now >= unlockAt) then
+				return child
+			end
+		end
+		if firstChild then
+			return firstChild
+		end
+	end
+	local padsFolder = plot:FindFirstChild("UnboxPads", true)
+	if padsFolder then
+		for _, child in padsFolder:GetChildren() do
+			local unlockAt = tonumber(child:GetAttribute("UnlockAt"))
+			local prompt = child:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if child:GetAttribute("Ready") == true or (unlockAt and now >= unlockAt) or child:GetAttribute("Occupied") == true or (prompt and prompt.Enabled) then
+				return child
+			end
+		end
+		local firstPad = padsFolder:FindFirstChildWhichIsA("BasePart") or padsFolder:FindFirstChildWhichIsA("Model")
+		if firstPad then
+			return firstPad
+		end
+	end
+	return crateDropZone()
+end
+
+local function isNearOwnPlot(): boolean
+	local plot = myPlot()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not plot or not root then
+		return false
+	end
+	local dz = crateDropZone()
+	local refPos = if dz and dz:IsA("BasePart") then dz.Position elseif dz and dz:IsA("Model") then dz:GetPivot().Position else plot:GetPivot().Position
+	return (root.Position - refPos).Magnitude <= 95
+end
+
+local function nearestMapCrateDistance(): number
+	local m = nearestMapCrate()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not m or not root then
+		return math.huge
+	end
+	local part = if m:IsA("Model") then (m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)) elseif m:IsA("BasePart") then m else nil
+	return if part then (part.Position - root.Position).Magnitude else math.huge
+end
+
 local function myInfluencer(): Instance?
 	local plot = myPlot()
 	local f = plot and plot:FindFirstChild("Influencers")
@@ -103,7 +239,9 @@ type Step = { Text: string, Target: (() -> Instance?)?, Label: string?, Button: 
 
 local function steps(): { [string]: Step }
 	return {
-		pickup_crate = { Text = "Grab a free crate lying on the street", Target = nearestMapCrate, Label = "📦 FREE CRATE" },
+		pickup_crate = { Text = "Grab a free crate lying on the road!", Target = nearestMapCrate, Label = "📦 FREE CRATE" },
+		deliver_crate = { Text = "Bring your crate back to your Base Drop-Off!", Target = crateDropZone, Label = "🏠 DROP OFF" },
+		open_base_crate = { Text = "Press [E] on your glowing Unboxing Pad to open it!", Target = readyUnboxPad, Label = "🎁 OPEN CRATE" },
 		see_influencer = { Text = "Go see your new influencer at your base", Target = myInfluencer, Label = "🎥 YOUR INFLUENCER" },
 		collect_cash = { Text = "Step on the green pad to collect your cash", Target = collector, Label = "💰 COLLECT" },
 		buy_studio = { Text = "Buy Studio #1: step on the button at your base", Target = buyButton("studio1"), Label = "🏗️ STUDIO #1" },
@@ -180,7 +318,17 @@ end
 ----------------------------------------------------------------------
 -- Rendering
 ----------------------------------------------------------------------
+local function setGoalWaypoint(key: string, target: any, label: string?)
+	if lastGoalWaypointKey ~= key then
+		lastGoalWaypointKey = key
+		waypoint:SetTarget(target, label)
+	elseif label and waypoint.Label ~= label then
+		waypoint.Label = label
+	end
+end
+
 local function showTutorial(t: any)
+	lastGoalWaypointKey = nil
 	local defs = steps()
 	local id = tostring(t.Id or "")
 	serverTarget = if typeof(t.Target) == "Vector3" then t.Target else nil
@@ -218,6 +366,42 @@ local function showTutorial(t: any)
 	end
 end
 
+local function bestCheapestBuilding(s: any): any
+	local owned = if type(s.Buildings) == "table" then s.Buildings else {}
+	local best = nil
+	for _, b in Config.BuildingList do
+		if not owned[b.Id] and (not b.Requires or owned[b.Requires]) then
+			if not best or b.Price < best.Price then
+				best = b
+			end
+		end
+	end
+	return best
+end
+
+local function bestNextHauler(s: any): any
+	if not ctx.HasBuildingKind("Garage") then
+		return nil
+	end
+	local ownedVehicles = if type(s.Vehicles) == "table" then s.Vehicles else {}
+	local passes = if type(s.Passes) == "table" then s.Passes else {}
+	local maxOwnedSlots = 1
+	for _, v in Config.VehicleList do
+		if ownedVehicles[v.Id] or (v.GamePass and passes[v.GamePass]) then
+			maxOwnedSlots = math.max(maxOwnedSlots, tonumber(v.CrateSlots) or 1)
+		end
+	end
+	local best = nil
+	for _, v in Config.VehicleList do
+		if not v.GamePass and not ownedVehicles[v.Id] and (v.CrateSlots or 0) > maxOwnedSlots then
+			if not best or v.Price < best.Price then
+				best = v
+			end
+		end
+	end
+	return best
+end
+
 local function showGoal(s: any)
 	stepChip.Visible = false
 	skipBtn.Visible = false
@@ -225,21 +409,88 @@ local function showGoal(s: any)
 	textLabel.Position = UDim2.fromOffset(14, 0)
 	textLabel.Size = UDim2.new(1, -28, 1, 0)
 	textLabel.TextXAlignment = Enum.TextXAlignment.Center
-	local title, price = Objective.NextGoal(s)
+	if lastStepId ~= nil then
+		lastStepId = nil
+		setGlow(nil)
+		waypoint:SetTarget(nil)
+		lastGoalWaypointKey = nil
+	end
+
+	local now = Theme.Now()
+	local baseCrates = iterBaseCrates(s)
+
+	-- Priority 1: ready crate at base unboxing pad
+	for _, entry in baseCrates do
+		if now >= entry.unlockAt then
+			local crate = Config.Crates[entry.crateId]
+			local crateName = if crate then crate.Name else "Crate"
+			Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(1, 1) })
+			fillGrad.Color = ColorSequence.new(Theme.Colors.Green, Theme.Colors.GreenDark)
+			textLabel.Text = "🎁 " .. crateName .. " READY at your base! Press [E] to open!"
+			local padIdx = entry.padIdx
+			setGoalWaypoint("ready:" .. tostring(padIdx), function()
+				return findUnboxPad(padIdx) or crateDropZone()
+			end, "🎁 OPEN!")
+			return
+		end
+	end
+
+	-- Priority 2: carrying crates in trunk
+	local carried = if type(s.CarriedCrates) == "table" then s.CarriedCrates else nil
+	local carriedCount = if carried then (tonumber(carried.Count) or 0) else 0
+	if carriedCount > 0 then
+		local carriedMax = math.max(1, tonumber(carried and carried.Max) or 1)
+		if carriedCount >= carriedMax then
+			Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(1, 1) })
+			fillGrad.Color = ColorSequence.new(Theme.Colors.Yellow, Theme.Colors.Green)
+			textLabel.Text = string.format("🏠 Trunk FULL (%d/%d)! Drive to Base Drop-Off!", carriedCount, carriedMax)
+			setGoalWaypoint("full_trunk", crateDropZone, "🏠 DROP OFF")
+		else
+			Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(math.clamp(carriedCount / carriedMax, 0.1, 1), 1) })
+			fillGrad.Color = ColorSequence.new(Theme.Colors.Cyan, Theme.Colors.Blue)
+			textLabel.Text = string.format("📦 Carrying %d/%d crates — grab more or deliver to Base!", carriedCount, carriedMax)
+			if isNearOwnPlot() or nearestMapCrate() == nil then
+				setGoalWaypoint("carry_dropoff", crateDropZone, "🏠 DROP OFF")
+			else
+				setGoalWaypoint("carry_crate", function()
+					return nearestMapCrate() or crateDropZone()
+				end, "📦 FREE CRATE")
+			end
+		end
+		return
+	end
+
+	-- Priority 3: smart progression milestone (next building or next hauler vehicle)
 	local cash = s.Cash or 0
+	local bestBuilding = bestCheapestBuilding(s)
+	local bestHauler = bestNextHauler(s)
+	local title, price
+	if bestHauler and (not bestBuilding or (cash < bestBuilding.Price and bestHauler.Price <= bestBuilding.Price * 1.25) or bestHauler.Price < bestBuilding.Price) then
+		title = string.format("%s (%d Crate Trunk!)", bestHauler.Name, bestHauler.CrateSlots)
+		price = bestHauler.Price
+	elseif bestBuilding then
+		title = string.format("%s (%s)", bestBuilding.Name, buildingPerk(bestBuilding))
+		price = bestBuilding.Price
+	else
+		title, price = Objective.NextGoal(s)
+	end
+
 	local p = if price > 0 then math.clamp(cash / price, 0, 1) else 1
 	Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(p, 1) })
 	if cash >= price then
 		textLabel.Text = "✅ READY: " .. title
 		fillGrad.Color = ColorSequence.new(Theme.Colors.Green, Theme.Colors.GreenDark)
 	else
-		textLabel.Text = string.format("%s / %s  ➜  %s", Theme.Money(cash), Theme.Money(price), title)
+		textLabel.Text = string.format("%s / %s  →  %s", Theme.Money(cash), Theme.Money(price), title)
 		fillGrad.Color = ColorSequence.new(Theme.Colors.Cash, Theme.Colors.Green)
 	end
-	if lastStepId ~= nil then
-		lastStepId = nil
-		waypoint:SetTarget(nil)
-		setGlow(nil)
+
+	if bestBuilding and cash >= bestBuilding.Price then
+		setGoalWaypoint("build:" .. bestBuilding.Id, buyButton(bestBuilding.Id), "🏗️ " .. string.upper(bestBuilding.Name))
+	elseif #baseCrates == 0 and nearestMapCrateDistance() <= 400 then
+		setGoalWaypoint("map_crate", nearestMapCrate, "📦 FREE CRATE")
+	else
+		setGoalWaypoint("none", nil)
 	end
 end
 
@@ -358,6 +609,14 @@ function Objective.Init(c: any)
 	if ctx.Snapshot then
 		pcall(refresh, ctx.Snapshot)
 	end
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			if ctx.Snapshot then
+				pcall(refresh, ctx.Snapshot)
+			end
+		end
+	end)
 end
 
 return Objective

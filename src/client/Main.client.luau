@@ -196,8 +196,13 @@ onEvent("Announce", function(text: string, color: Color3?)
 	ctx.Announce(tostring(text), if typeof(color) == "Color3" then color else nil)
 end)
 
-onEvent("CrateOpened", function(crateId: string, result: any, reelIds: { string }?)
-	CrateOpening.Play(crateId, if type(result) == "table" then result else {}, if type(reelIds) == "table" then reelIds else nil)
+onEvent("CrateOpened", function(crateId: string, result: any, reelIds: { string }?, padPos: Vector3?)
+	CrateOpening.Play(
+		crateId,
+		if type(result) == "table" then result else {},
+		if type(reelIds) == "table" then reelIds else nil,
+		if typeof(padPos) == "Vector3" then padPos else nil
+	)
 end)
 
 onEvent("StealAlert", function(thiefName: string, influencerName: string, thiefUserId: number?)

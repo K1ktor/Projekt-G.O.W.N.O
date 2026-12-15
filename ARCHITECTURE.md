@@ -3,7 +3,7 @@
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
 - `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
-- `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/`; standalone LocalScripts: `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `ZoneGates.client.luau`.
+- `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/`; standalone LocalScripts: `HideOwnStealPrompts.client.luau`, `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `ZoneGates.client.luau`.
 - File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
 
 Rules for every service module:
@@ -20,8 +20,8 @@ Access other services ONLY at runtime via `Registry.DataService` etc. (never at 
 Syntax check every changed file: `luau-compile --binary FILE > /dev/null` (`luau-analyze` lacks Roblox types, ignore its type errors). Write ONLY your own files.
 
 ## Shared
-- `Config` — see `src/shared/Config.luau` (`Game`, `Rarities`, `RarityList`, `Mutations`, `InfluencerList`/`Influencers`, `CrateList`/`Crates`, `IndexSets`, `IndexMutationBonus`, `BuildingList`/`Buildings`, `VehicleList`/`Vehicles`, `WeaponList`/`Weapons`, `GamePasses`, `Products`, `PassIncomeMult`, `LuckPassMult`, `Rewards`, `Levels`, `XPToNext`, `TitleFor`, `FormatNumber`).
-- `Remotes` — `Remotes.Event(name)` / `Remotes.Function(name)`; all 28 EventNames and 1 FunctionName (`GetSnapshot`) are documented in `src/shared/Remotes.luau`.
+- `Config` — see `src/shared/Config.luau` (`Game`, `Rarities`, `RarityList`, `Mutations`, `InfluencerList`/`Influencers`, `CrateList`/`Crates`, `BiomeCrates`, `IndexSets`, `IndexMutationBonus`, `BuildingList`/`Buildings`, `VehicleList`/`Vehicles`, `WeaponList`/`Weapons`, `GamePasses`, `Products`, `PassIncomeMult`, `LuckPassMult`, `Rewards`, `Levels`, `XPToNext`, `TitleFor`, `FormatNumber`).
+- `Remotes` — `Remotes.Event(name)` / `Remotes.Function(name)`; all 29 EventNames and 1 FunctionName (`GetSnapshot`) are documented in `src/shared/Remotes.luau`.
 - `Signal.new()` with `:Connect/:Fire/:Once/:Wait`.
 - `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models/*` — see sections below.
 
@@ -35,8 +35,10 @@ data = {
   Discovered = { [influencerId] = true },                 -- collection Index, never shrinks (survives sell, steal, rebirth)
   DiscoveredMutations = { [influencerId] = { [mutation] = true } },
   Buildings = { [buildingId] = true },
+  BaseCrates = { ["1".."6"] = { Uid = "abc", CrateId = "silver", PlacedAt = os.time(), UnlockAt = os.time() } },
+  CrateStash = { { Uid = "def", CrateId = "gold" } },    -- overflow queue (max Config.Game.MaxCrateStash)
   Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
-  Stats = { CratesOpened = 0, Steals = 0, TimesRobbed = 0, ArenaWins = 0, ArenaLosses = 0, ArenaRating = 1000 },
+  Stats = { CratesOpened = 0, CratesDelivered = 0, Steals = 0, TimesRobbed = 0, ArenaWins = 0, ArenaLosses = 0, ArenaRating = 1000 },
   Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
   RewardState = { DailyDay = 0, Streak = 0, PlayDay = day, PlaySeconds = 0, PlayClaimed = {}, TutorialStep = 1 },
   Level = 1, XP = 0,
@@ -48,7 +50,7 @@ data = {
 }
 ```
 `PlayerSnapshot` sent to client via `DataUpdate` / `GetSnapshot` = the saved table (minus `Receipts` and `_SessionLock`) plus computed fields:
-`IncomePerSecond`, `SlotCount`, `PlotIndex`, `Passes = {VIP=true,...}`, `LivePrices = {Passes={[key]=price}, Products={[key]=price}}`, `LockedUntil`, `LockReadyAt`, `ServerBoostUntil`, `RebirthCost`, `IncomeMultiplier`, `IndexBonus` (number, 0.35 = +35% income from the Index), `IndexBonuses = {[setKey]=true}` (completed `Config.IndexSets`), `FavoriteLimit`, `Tutorial`, `Daily`, `Playtime`, `Level`, `XP`, `XPToNext`, `Title`, `TitleColor`, `FriendBonus` (0..0.3), `FriendsOnline`, `ServerTime`.
+`IncomePerSecond`, `SlotCount`, `UnboxPadCount`, `CarriedCrates = { Count, Max, Items }`, `PlotIndex`, `Passes = {VIP=true,...}`, `LivePrices = {Passes={[key]=price}, Products={[key]=price}}`, `LockedUntil`, `LockReadyAt`, `ServerBoostUntil`, `RebirthCost`, `IncomeMultiplier`, `IndexBonus` (number, 0.35 = +35% income from the Index), `IndexBonuses = {[setKey]=true}` (completed `Config.IndexSets`), `FavoriteLimit`, `Tutorial`, `Daily`, `Playtime`, `Level`, `XP`, `XPToNext`, `Title`, `TitleColor`, `FriendBonus` (0..0.3), `FriendsOnline`, `ServerTime`.
 
 ## Service APIs (exact names – implement yours, call others' freely)
 
@@ -56,7 +58,7 @@ data = {
 - `Get(player) -> data?` (nil until loaded) ; `WaitFor(player) -> data?`
 - `AddCash(player, n)` ; `SpendCash(player, n) -> boolean`
 - `NewUid() -> string`
-- `Push(player)` ; `QueuePush(player)` (coalesced push, ~5/s max) — builds snapshot (asks PlotService/InfluencerService/MonetizationService/EventService/RewardService/LevelService for computed fields, pcall-safe if missing), fires `DataUpdate`, updates `leaderstats` (`NumberValue "Cash"` and `IntValue "Rebirths"`).
+- `Push(player)` ; `QueuePush(player)` (coalesced push, ~5/s max) — builds snapshot (asks PlotService/InfluencerService/CrateService/MonetizationService/EventService/RewardService/LevelService for computed fields, pcall-safe if missing), fires `DataUpdate`, updates `leaderstats` (`NumberValue "Cash"` and `IntValue "Rebirths"`).
 - `SaveNow(player) -> boolean` (immediate save used by MonetizationService receipts); `IsSaveDisabled(player) -> boolean`; `BuildSnapshot(player) -> table?`.
 - `Loaded: Signal(player, data)` ; `Removing: Signal(player, data)` (fired once before save on leave and in `BindToClose`).
 - Saves with DataStoreService `"InfluencerCrates_v1"` with session locking (`_SessionLock` via `UpdateAsync`, 30 min stale timeout, retry backoffs `{1,2,3,4,5}`s; live server kicks on active lock / stolen lock / DataStore error, Studio falls back with `SaveDisabled = true`), autosave 60s, `BindToClose`, receipt pruning (`MAX_STORED_RECEIPTS = 50`).
@@ -85,11 +87,12 @@ data = {
 - Public API: `GetPlotModels() -> {Model}`, `GetCrateSpawnPoints() -> {Vector3}`, `GetRandomRoadPoint() -> Vector3`, `GetPlazaCFrame() -> CFrame`, `GetPlotCFrame(index) -> CFrame?`, `GetZones() -> {Zone}`, `GetZoneAt(pos) -> Zone?`, `CanEnter(player, zoneId) -> boolean`, `GetArenaInfo() -> {Center, Radius, PadA, PadB, Floor}`.
 
 ### PlotService (agent C — tycoon)
-- Assigns a free plot on join (after `DataService.Loaded`), sets `plot:SetAttribute("OwnerUserId", id)`, `OwnerName`, `player:SetAttribute("PlotIndex", index)`, teleports/sets respawn at `Spawn`. Frees on leave.
+- Assigns a free plot on join (after `DataService.Loaded`), sets `plot:SetAttribute("OwnerUserId", id)`, `OwnerName`, `player:SetAttribute("PlotIndex", index)`, teleports/sets respawn at `Spawn`. Frees on leave (clears `Owned`, `Influencers`, `UnboxCrates`).
+- Builds `CrateDropZone` on the front driveway apron (`Z = 35.5`) and `UnboxPads` (`UnboxPad_1..6`: 1–4 unlocked at start, 5 via `studio2`, 6 via `studio4`).
 - Tycoon: for every `Config.Building` whose `Requires` is satisfied & not owned, a button pad (`BuyButton_<id>`) at building Offset on the plot; touching (owner only, debounce) buys with `SpendCash` and builds with tween-rise animation. Buildings with `Slots` create `Slot` pads inside `Pads`; base slots (`Config.Game.BaseSlots`) and VIP stage (`ExtraSlots` pass) sit on plot decor.
-- Public API: `GetPlot(player) -> Model?`, `GetPlotOwner(plot) -> Player?`, `GetPlotIndex(player) -> number?`, `GetSlotCount(player) -> number`, `GetSlotCFrames(player) -> {CFrame}`, `IsInPlot(player, position) -> boolean`, `GetPlotAt(position) -> (Model?, Player?)`, `GetIncomeBonus(player) -> number`, `GetOfflineBonus(player) -> number`, `GetLockDuration(player) -> number`, `HasBuildingKind(player, kind) -> boolean`, `IsLocked(player) -> boolean`, `GetLockedUntil(player) -> number`, `GetLockReadyAt(player) -> number`, `GetLockInfo(player) -> {LockedUntil, LockReadyAt}`, `ResetLockCooldown(player)`, `IsShielded(player) -> boolean`, `RebuildPlot(player)`, `ToggleLock(player)`.
+- Public API: `GetPlot(player) -> Model?`, `GetPlotOwner(plot) -> Player?`, `GetPlotIndex(player) -> number?`, `GetSlotCount(player) -> number`, `GetSlotCFrames(player) -> {CFrame}`, `IsInPlot(player, position) -> boolean`, `GetPlotAt(position) -> (Model?, Player?)`, `GetUnboxPadCount(player) -> number`, `GetUnboxPadCFrames(player) -> {CFrame}`, `GetUnboxPadPart(player, padIndex) -> BasePart?`, `GetCrateDropZone(player) -> BasePart?`, `IsAtDeliveryZone(player, position) -> boolean`, `GetIncomeBonus(player) -> number`, `GetOfflineBonus(player) -> number`, `GetLockDuration(player) -> number`, `HasBuildingKind(player, kind) -> boolean`, `IsLocked(player) -> boolean`, `GetLockedUntil(player) -> number`, `GetLockReadyAt(player) -> number`, `GetLockInfo(player) -> {LockedUntil, LockReadyAt}`, `ResetLockCooldown(player)`, `IsShielded(player) -> boolean`, `RebuildPlot(player)`, `ToggleLock(player)`.
 - Lock: `ToggleLock` remote -> if gate owned & cooldown ready: locked for duration, force-field `LockBarrier` at Entrance becomes `CanCollide = true` (owner touching it is teleported through). Sets plot attributes `LockedUntil`, `LockReadyAt`, `Locked`.
-- `PlotAssigned: Signal(player, plot)` ; `SlotsChanged: Signal(player)`.
+- `PlotAssigned: Signal(player, plot)` ; `SlotsChanged: Signal(player)` ; `UnboxPadsChanged: Signal(player)`.
 - Collector pad: touching by owner -> `InfluencerService.Collect(player)`. Also handles `CollectCash` remote (within 30 studs of Collector OR `AutoCollect` pass).
 - Turret building: every 1s, if a non-owner carrying a stolen influencer (`StealService.IsCarrying(p)`) is in plot, `CombatService.Knock(p, ownerPlayer)` with a laser beam visual (`TurretLaser`).
 
@@ -107,11 +110,14 @@ data = {
 - Favorites: `SetFavorite(player, uid, on) -> boolean` (remote `SetFavorite(uid, on)`), `IsFavorite(player, uid)`, `GetFavoriteLimit(player)`.
 
 ### CrateService (agent E / Ochne Pixel — crates)
-- Map crates (`workspace.MapCrates/MapCrate_<id>`): every `Config.Game.MapCrateRespawn` up to `MapCrateMax`, spawns a crate (`CrateModels.Build`) weighted by `MapSpawnWeight` at `MapService.GetCrateSpawnPoints`. Touched (or overlapped) by alive player character OR alive owner's vehicle -> `OpenCrate(player, id, true)`. Despawn after 120s (180s for event drops).
-- `BuyCrate` remote: validate crate exists, not `RobuxProduct`, `Rebirths >= RequiresRebirths`, `SpendCash(price)` -> `OpenCrate` (with `buyBusy` re-entrancy lock).
-- `OpenCrate(player, crateId, free?) -> record?` : roll rarity by `Odds` (with `Luck` pass multiplying `Order >= 4` by `Config.LuckPassMult`), pick influencer matching `Tags` (fallback any/lower rarity), roll mutation (`MutationBoost`, `NoNormalMutation`), `InfluencerService.AddInfluencer`, `Stats.CratesOpened += 1`, puts cloneable reveal model at `ReplicatedStorage.CrateReveals[<uid>]` (30s Debris), fires `CrateOpened(crateId, {Uid, Id, Mutation}, reelIds)`, `Announce` when `Order >= AnnounceRarityOrder`.
-- `Roll(crateId, player?) -> (influencerId, mutation)`.
-- `SpawnMapCrate(crateId, position?) -> Model?` (sky drop with beacon when `position` given). `GetActiveCrates() -> {Model}`.
+- Map crates (`workspace.MapCrates/MapCrate_<id>`): every `Config.Game.MapCrateRespawn` up to `MapCrateMax`, spawns a crate (`CrateModels.Build`) picked by `Config.BiomeCrates[zone.Id]` (via `MapService.GetZoneAt`, fallback `MapSpawnWeight`) at `MapService.GetCrateSpawnPoints`. Despawn after 120s (180s for event drops).
+- Touch/overlap pickup: driving or touching with own vehicle loads into `VehicleService.LoadCrate` (up to `CrateSlots`); on foot loads 1 carried crate onto character (`CarriedCrate`, auto-transfers into vehicle trunk when seated). Sets player attributes `CrateCarryCount`, `CrateCarryMax`.
+- Base delivery & Unboxing Pads: delivery loop (`0.35s`) checks `PlotService.IsAtDeliveryZone` and places carried/trunk crates onto unlocked `UnboxPads` (`data.BaseCrates["1".."6"]` with timer `OpenTime * VipUnboxSpeedMult` if VIP, 0s instant for cardboard/basic) or overflow `data.CrateStash` (max `MaxCrateStash = 20`); increments `Stats.CratesDelivered` and adds `SFX:CrateDeliver` tag.
+- `BuyCrate` remote: validates crate exists, not `RobuxProduct`, `Rebirths >= RequiresRebirths`, free pad/stash space (`countFreeBaseSlots`), `SpendCash(price)` -> delivers crate to base pad/stash.
+- `OpenBaseCrate(padIndex)` remote & `OpenBaseCratePrompt` (`[E]`): validates unlock timer & proximity (for prompt) -> opens crate -> promotes next crate from `CrateStash` onto freed pad. `RefreshBasePads` relocates crates off locked pads (> `UnboxPadCount`, e.g. after Rebirth) to free pads or `CrateStash`.
+- `OpenCrate(player, crateId, free?) -> record?` (used directly for Robux `ViralCrate`, `RewardService`, `LevelService`, and internal pad opens): roll rarity by `Odds` (`Luck` pass multiplies `Order >= 4` by `Config.LuckPassMult`), pick influencer matching `Tags` (fallback any/lower rarity), roll mutation (`MutationBoost`, `NoNormalMutation`), `InfluencerService.AddInfluencer`, `Stats.CratesOpened += 1`, puts cloneable reveal model at `ReplicatedStorage.CrateReveals[<uid>]` (30s Debris), fires `CrateOpened(crateId, {Uid, Id, Mutation, IsNew?}, reelIds, padPos?)`, `Announce` when `Order >= AnnounceRarityOrder`.
+- Public API: `OpenCrate(player, crateId, free?)`, `Roll(crateId, player?)`, `SpawnMapCrate(crateId, position?)`, `GetActiveCrates() -> {Model}`, `GetCarrySnapshot(player) -> {Count, Max, Items}`, `RefreshBasePads(player)`.
+- Hooks `DataService.Removing` (stashes on-foot & trunk crates into `CrateStash`/free pads) and `VehicleService.CrateTrunkEjected` (saves ejected trunk crates to base/stash).
 
 ### StealService (Ochne Pixel)
 - A stolen record lives in exactly one place: owner data, `carried[thief]` (in hands), the thief's vehicle cargo (`VehicleService`), a loot pickup on the ground (`workspace.StolenLoot`), or the new owner's data.
@@ -144,16 +150,17 @@ data = {
 - Remotes: `ArenaAction(action, arg)`, `ArenaState({ Phase, Team, Result?, MyRating, MyWins, MyLosses, MyTier, Leaderboard, QueueTime?, BotAfter?, Battle? })`.
 
 ### VehicleService (agent H / Samochodziarz)
-- `SpawnVehicle` remote: owns vehicle (or pass), not carrying stolen influencer (`GetCarried`), 5s cooldown; destroys previous vehicle; spawns facing plot `Entrance` (or player look) and seats driver after `SEAT_DELAY`.
-- Cars built from parts (`BodyStyle = "vlog"|"tuner"` uses `ModelLibrary.HatchbackSpec` skipping `g=="wheel"` and matching Neon `Headlight`/`Taillight` only; others built procedurally): heavy chassis, 4 wheels with `HingeConstraint` Motor + front steering servos, `VehicleSeat`, server Heartbeat drive physics, network ownership to driver, attributes `OwnerUserId`, `VehicleId`, `OwnerName`, `CargoCapacity`, `CargoCount`.
+- `SpawnVehicle` remote: owns vehicle (or pass), not carrying stolen influencer (`GetCarried`), 5s cooldown; preserves `CrateTrunk` items across respawns (ejects overflow if new vehicle has smaller `CrateSlots`); destroys previous vehicle; spawns facing plot `Entrance` (or player look) and seats driver after `SEAT_DELAY`.
+- Cars built from parts (`BodyStyle = "vlog"|"tuner"` uses `ModelLibrary.HatchbackSpec` skipping `g=="wheel"` and matching Neon `Headlight`/`Taillight` only; others built procedurally): heavy chassis, 4 wheels with `HingeConstraint` Motor + front steering servos, `VehicleSeat`, server Heartbeat drive physics, network ownership to driver, attributes `OwnerUserId`, `VehicleId`, `OwnerName`, `CargoCapacity`, `CargoCount`, `CrateTrunkCount`, `CrateTrunkMax`.
 - `VehicleAction(action: "Nitro"|"Handbrake", active: boolean)` remote:
   - `"Nitro"` (`rocket` only): 3s boost (`155` max speed, `1.7x` accel), 7s cooldown, thruster flame/trail/spark FX, `SFX:NitroBoost` tag, model attributes `NitroActive`, `NitroEndAt`, `NitroReadyAt` (`GetServerTimeNow`).
   - `"Handbrake"` (non-scooter): enters drift >20 speed / exits <15 or release; lowers rear wheel friction, loosens stabilizer torque, enables tire smoke, sets model attribute `Drifting`.
 - Ramming: speed > 25 checks bounds box -> `CombatService.Knock(victim, driver)`.
 - `BuyVehicle` remote: price + `Garage` building check -> `data.Vehicles[id] = true`.
 - `GetVehicle(player) -> Model?` ; `DespawnVehicle(player)`.
-- Cargo API (`Item = { Record, OwnerUserId, OwnerName }`): `GetCargoCapacity(player) -> number`, `GetCargo(player) -> {item}`, `LoadCargo(player, item) -> boolean`, `UnloadCargo(player) -> {item}`, `RemoveCargo(player, uid) -> item?`.
-- Signals: `CargoLoadRequested: Signal(player)` (from `LoadCargoPrompt`), `CargoEjected: Signal(player, items, reason, position)` (`destroyed | despawn | respawn | driver_died | leave`).
+- Stolen-influencer Cargo API (`Item = { Record, OwnerUserId, OwnerName }`): `GetCargoCapacity(player) -> number`, `GetCargo(player) -> {item}`, `LoadCargo(player, item) -> boolean`, `UnloadCargo(player) -> {item}`, `RemoveCargo(player, uid) -> item?`.
+- Crate Trunk API (`{ Uid, CrateId }`): `GetCrateCapacity(player) -> number`, `GetCrateTrunk(player) -> {item}`, `LoadCrate(player, item) -> boolean`, `UnloadAllCrates(player) -> {item}`.
+- Signals: `CargoLoadRequested: Signal(player)` (from `LoadCargoPrompt`), `CargoEjected: Signal(player, items, reason, position)`, `CrateTrunkEjected: Signal(player, items, reason)` (`destroyed | despawn | respawn | driver_died | leave`).
 
 ### EventService (Mapa)
 - Every 5 min rotating server event: `"Supply Drop"` (`gold`/`neon`/`diamond` sky drop via `CrateService.SpawnMapCrate`), `"Viral Hour"` (x2 server income for 2 min), `"Crate Rain"` (20 `cardboard`/`basic` crates).
@@ -172,21 +179,22 @@ data = {
 - Level up: scaled cash, free crate every 5 levels, sparkle burst, toast, server announce from Lv 20.
 
 ### Client (`src/client/`)
-- `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened`, `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` hotkeys.
+- `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened` (`crateId, result, reelIds?, padPos?`), `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` hotkeys.
 - UI modules (`src/client/UI/`):
   - `Theme`: shared palette, `Money`, `Time`, `Now` (`GetServerTimeNow`), `SoundGroup`, `PlaySound`, responsive `UIScale` helpers.
-  - `HUD`: topbar-inset-aware cash count-up, income/s, pending+collect, XP/level bar, objective slot, boost/shield/event pills; bottom-left menu grid on desktop (avoiding top-left chat) and right-side Lock, Spawn Car, and vector-gear Settings buttons.
-  - `CrateShop`: grid of crates with odds (with Luck pass), Rebirth gates, `LivePrices` for Robux crates (`ViralCrate`).
-  - `CrateOpening`: 3D in-world crate drop/open animation using `CrateModels` + `ReplicatedStorage.CrateReveals` model, bottom result card.
+  - `HUD`: topbar-inset-aware cash count-up, income/s, pending+collect, XP/level bar, objective slot, boost/shield/event/`CarriedCrates`/`BaseCrates` pills; bottom-left menu grid on desktop (avoiding top-left chat) and right-side Lock, Spawn Car, and vector-gear Settings buttons.
+  - `CrateShop`: grid of crates with odds (with Luck pass), `OpenTime`/`INSTANT` badge, Rebirth gates, `LivePrices` for Robux crates (`ViralCrate`).
+  - `CrateOpening`: 3D in-world crate drop/open animation (or in-place pad reveal when `padPos` is within 50 studs) using `CrateModels` + `ReplicatedStorage.CrateReveals` model, bottom result card (`result.IsNew`).
   - `Inventory`: owned influencers (On Air vs Stored), Favorite toggle (`SetFavorite`), Sell with confirm (`SellInfluencer`).
-  - `Garage`: vehicles list, stats/perks badges (`NITRO` / `DRIFT` / `CARGO`), `LivePrices` for `RocketCar`, buy/spawn.
+  - `Garage`: vehicles list, speed/power/`CrateSlots` trunk bars, perks badges (`NITRO` / `DRIFT` / `CARGO`), `LivePrices` for `RocketCar`, buy/spawn.
   - `Weapons`: weapons list, `LivePrices` for `BanHammer`, Tool `Activated` firing (`WeaponFire`), crosshair hit marker (`HitConfirm` + `HitMarker` SFX).
   - `Store`: GamePasses & Developer Products with `LivePrices` and `PromptPurchase`.
   - `Index`: 67-influencer collection book, rarity/tag/`All` set progress chips (`Config.IndexSets`), mutation badges, `IndexBonus`.
   - `Settings`: Music/SFX mute & volume sliders, persists via `SaveSettings` (coalesced) and stays synced with `Music.client.luau`'s top-right widget (`SoundService.Music` attributes).
-  - `Rewards`, `Objective`, `OfflineEarnings`, `Notifications` (with thief `Waypoint`), `ZoneLock`, `Arena` (Lobby/Team/Queue/Battle/Result + ELO & Top-10 Leaderboard), `Effects`.
+  - `Rewards`, `Objective` (tutorial & post-tutorial ready-pad/cargo/building waypoints), `OfflineEarnings`, `Notifications` (with thief `Waypoint`), `ZoneLock`, `Arena` (Lobby/Team/Queue/Battle/Result + ELO & Top-10 Leaderboard), `Effects`.
 - Standalone client scripts:
-  - `Speedometer.client.luau`: driver HUD with MPH/KMH toggle, Rocket Nitro button/`LeftShift` (`VehicleAction("Nitro", true)`), Handbrake drift button/`LeftControl` (`VehicleAction("Handbrake", held)`).
+  - `HideOwnStealPrompts.client.luau`: disables `DrivePrompt` for non-owners and `StealPrompt` on the player's own influencers.
+  - `Speedometer.client.luau`: driver HUD (`km/h`, `TrunkPill` from `CrateTrunkCount`/`CrateTrunkMax`), Rocket Nitro button/`LeftShift` (`VehicleAction("Nitro", true)`), Handbrake drift button/`LeftControl` (`VehicleAction("Handbrake", held)`).
   - `ZoneGates.client.luau`: client-side solid barrier toggle on `LevelField` parts and island entry banner.
   - `Music.client.luau` / `Sounds.client.luau`: see below.
 
@@ -206,7 +214,7 @@ Each generator is pure Luau: `G.build(params) -> PartSpec`; `ModelSpec.Build(spe
 - `Sounds.client` (client): engine loop per car (pitch from speed & `NitroActive`), crash/skid (`Drifting` / high steer), jump/land raycast, cargo load/unload (`CargoCount`), weapon equip, knock `Oof`, horn input (`H`/`ButtonY`/touch), and snapshot diffs (`Rebirth`, `LevelUp`, `XP`, `TitleUnlock`, `StealSuccess`, `Robbed`, `Build`, `Unlock`, `Lock`, `Purchase`).
 - **Tag & attribute contracts**:
   - Server tag `"SFX:<Key>"` on Part/Attachment/Model/Player (`NitroBoost` attaches 3D sound directly to `where` so it moves with chassis; others play at position; tag auto-removed). Client-only tag: `"LSFX:<Key>"`.
-  - Ready keys include: `Smash`, `PropFly`, `Firework`, `JumpLaunch`, `Land`, `CrateOpen`, `LevelUp`, `TitleUnlock`, `XP`, `ZoneEnter`, `ZoneLocked`, `BattleStart`, `Summon`, `BattleHit`, `BattleCrit`, `BattleSpecial`, `BattleFaint`, `BattleWin`, `BattleLose`, `RankUp`, `HitMarker`, `NitroBoost`.
+  - Ready keys include: `Smash`, `PropFly`, `Firework`, `JumpLaunch`, `Land`, `CrateOpen`, `CrateDeliver`, `CrateReady`, `CrateHum`, `SupplyHum`, `CargoLoad`, `CargoUnload`, `LevelUp`, `TitleUnlock`, `XP`, `ZoneEnter`, `ZoneLocked`, `BattleStart`, `Summon`, `BattleHit`, `BattleCrit`, `BattleSpecial`, `BattleFaint`, `BattleWin`, `BattleLose`, `RankUp`, `HitMarker`, `NitroBoost`.
   - Player attribute `Zone` change (from `MapService`) -> `ZoneEnter`; `ZoneLocked` truthy -> `ZoneLocked`.
 
 ## Music (soundtrack only, no SFX)

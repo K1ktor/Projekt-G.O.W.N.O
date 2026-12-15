@@ -50,6 +50,14 @@ local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:Generate
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
 local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true }
+local VALID_BASE_CRATE_KEYS = {
+	["1"] = true,
+	["2"] = true,
+	["3"] = true,
+	["4"] = true,
+	["5"] = true,
+	["6"] = true,
+}
 
 ----------------------------------------------------------------------
 -- State
@@ -179,11 +187,14 @@ local function defaultData(): any
 		Influencers = {},
 		Discovered = {}, -- Indeks: [influencerId] = true (zostaje na zawsze)
 		DiscoveredMutations = {}, -- Indeks: [influencerId] = { [mutation] = true }
+		BaseCrates = {}, -- [padIndex "1".."6"] = { Uid, CrateId, PlacedAt, UnlockAt }
+		CrateStash = {}, -- { { Uid, CrateId }, ... }
 		Buildings = {},
 		Vehicles = { scooter = true },
 		Weapons = { selfie_stick = true },
 		Stats = {
 			CratesOpened = 0,
+			CratesDelivered = 0,
 			Steals = 0,
 			TimesRobbed = 0,
 			ArenaWins = 0,
@@ -233,7 +244,7 @@ local function reconcile(data: any): any
 	data.Cash = math.floor(data.Cash)
 
 	-- Stats (including Arena stats) must be finite non-negative numbers.
-	for _, statField in { "CratesOpened", "Steals", "TimesRobbed", "ArenaWins", "ArenaLosses" } do
+	for _, statField in { "CratesOpened", "CratesDelivered", "Steals", "TimesRobbed", "ArenaWins", "ArenaLosses" } do
 		if not isFiniteNumber(data.Stats[statField]) or data.Stats[statField] < 0 then
 			data.Stats[statField] = defaults.Stats[statField]
 		else
@@ -301,6 +312,60 @@ local function reconcile(data: any): any
 	end
 	data.Discovered = discovered
 	data.DiscoveredMutations = discoveredMuts
+
+	-- BaseCrates: dictionary keyed by string pad index "1".."6".
+	local cleanedBaseCrates = {}
+	for padKey, entry in data.BaseCrates do
+		if
+			type(padKey) == "string"
+			and VALID_BASE_CRATE_KEYS[padKey]
+			and type(entry) == "table"
+			and type(entry.Uid) == "string"
+			and entry.Uid ~= ""
+			and type(entry.CrateId) == "string"
+			and Config.Crates[entry.CrateId] ~= nil
+			and isFiniteNumber(entry.PlacedAt)
+			and isFiniteNumber(entry.UnlockAt)
+		then
+			cleanedBaseCrates[padKey] = {
+				Uid = entry.Uid,
+				CrateId = entry.CrateId,
+				PlacedAt = entry.PlacedAt,
+				UnlockAt = entry.UnlockAt,
+			}
+		end
+	end
+	data.BaseCrates = cleanedBaseCrates
+
+	-- CrateStash: dense array of { Uid, CrateId }, capped at MaxCrateStash.
+	local maxStash = Config.Game.MaxCrateStash or 20
+	local stashIndices: { number } = {}
+	for k in data.CrateStash do
+		if isFiniteNumber(k) and k >= 1 and k == math.floor(k) then
+			table.insert(stashIndices, k)
+		end
+	end
+	table.sort(stashIndices)
+	local cleanedStash = {}
+	for _, idx in stashIndices do
+		if #cleanedStash >= maxStash then
+			break
+		end
+		local entry = data.CrateStash[idx]
+		if
+			type(entry) == "table"
+			and type(entry.Uid) == "string"
+			and entry.Uid ~= ""
+			and type(entry.CrateId) == "string"
+			and Config.Crates[entry.CrateId] ~= nil
+		then
+			table.insert(cleanedStash, {
+				Uid = entry.Uid,
+				CrateId = entry.CrateId,
+			})
+		end
+	end
+	data.CrateStash = cleanedStash
 
 	-- Buildings / vehicles / weapons: drop unknown ids.
 	for id in data.Buildings do
@@ -779,8 +844,14 @@ function DataService.BuildSnapshot(player: Player): any
 	local snap = {}
 	for k, v in data do
 		if not PRIVATE_FIELDS[k] then
-			snap[k] = if k == "Settings" then deepCopy(v) else v
+			snap[k] = if k == "Settings" or k == "BaseCrates" or k == "CrateStash" then deepCopy(v) else v
 		end
+	end
+	if type(snap.BaseCrates) ~= "table" then
+		snap.BaseCrates = {}
+	end
+	if type(snap.CrateStash) ~= "table" then
+		snap.CrateStash = {}
 	end
 
 	local ok, v = safeGet("InfluencerService", "GetIncomePerSecond", player)
@@ -788,6 +859,12 @@ function DataService.BuildSnapshot(player: Player): any
 
 	ok, v = safeGet("PlotService", "GetSlotCount", player)
 	snap.SlotCount = (ok and type(v) == "number") and v or Config.Game.BaseSlots
+
+	ok, v = safeGet("PlotService", "GetUnboxPadCount", player)
+	snap.UnboxPadCount = (ok and isFiniteNumber(v) and v >= 1) and math.floor(v) or (Config.Game.BaseUnboxPads or 4)
+
+	ok, v = safeGet("CrateService", "GetCarrySnapshot", player)
+	snap.CarriedCrates = (ok and type(v) == "table") and deepCopy(v) or { Count = 0, Max = 1, Items = {} }
 
 	local plot
 	ok, plot = safeGet("PlotService", "GetPlot", player)

@@ -1,0 +1,41 @@
+{
+  "stage": 1,
+  "ratings": {
+    "rocket_car-A": {
+      "status": "k",
+      "note": ""
+    },
+    "rocket_car-B": {
+      "status": "d",
+      "note": ""
+    },
+    "rocket_car-C": {
+      "status": "d",
+      "note": ""
+    },
+    "getaway_truck-A": {
+      "status": "k",
+      "note": ""
+    },
+    "getaway_truck-B": {
+      "status": "d",
+      "note": ""
+    },
+    "getaway_truck-C": {
+      "status": "d",
+      "note": ""
+    },
+    "tycoon_studio-A": {
+      "status": "k",
+      "note": ""
+    },
+    "tycoon_studio-B": {
+      "status": "d",
+      "note": ""
+    },
+    "tycoon_studio-C": {
+      "status": "d",
+      "note": ""
+    }
+  }
+}

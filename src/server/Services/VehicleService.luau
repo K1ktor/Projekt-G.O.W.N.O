@@ -30,12 +30,22 @@ if not okLib then
 	ModelLibrary = nil
 end
 
+local okCrateLib, CrateModels = pcall(function()
+	return require(ReplicatedStorage.Shared.CrateModels)
+end)
+if not okCrateLib then
+	warn("[VehicleService] CrateModels unavailable: " .. tostring(CrateModels))
+	CrateModels = nil
+end
+
 local VehicleService = {}
 
 -- Paka na kradzionych influencerów (kontrakt w ARCHITECTURE.md). Rekordy należą do StealService,
 -- tu trzymamy tylko nieprzezroczyste itemy { Record = {Uid, Id, Mutation}, ... } i ich wizualia.
 VehicleService.CargoLoadRequested = Signal.new() -- (player) właściciel kliknął "Load" przy pace
 VehicleService.CargoEjected = Signal.new() -- (player, items, reason, position) auto znikło z łupem
+-- Bagażnik na znalezione skrzynki (niezależny od CargoSlots):
+VehicleService.CrateTrunkEjected = Signal.new() -- (player, items, reason) auto znikło lub nie zmieściło skrzynek po respawnie
 
 ----------------------------------------------------------------------
 -- Stałe
@@ -171,6 +181,9 @@ type VState = {
 	CargoVisuals: { Model? },
 	CargoSlots: { CargoSlot },
 	LoadPrompt: ProximityPrompt?,
+	CrateTrunk: { { Item: { Uid: string, CrateId: string }, Visual: Model? } },
+	CrateMounts: { CargoSlot },
+	CrateTrunkMax: number,
 }
 
 local vehicles: { [Player]: VState } = {}
@@ -257,6 +270,7 @@ type Builder = {
 	Collidable: { BasePart },
 	TailLights: { BasePart },
 	CargoSlots: { CargoSlot },
+	CrateMounts: { CargoSlot },
 	NitroOuterFlames: { BasePart },
 	NitroInnerFlames: { BasePart },
 	NitroLights: { PointLight },
@@ -392,6 +406,10 @@ local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any): CFra
 			end
 		end
 	end
+	local roofTop = if v.BodyStyle == "tuner" then 6.84 - spec.WheelR else 7.0 - spec.WheelR
+	for _, sx in { -1, 1 } do
+		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, roofTop, 1.35) })
+	end
 	return CFrame.new(0, 1.5, 0.6)
 end
 
@@ -416,6 +434,9 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 		-- neonowy pasek pod deską
 		addPart(b, "UnderGlow", Vector3.new(0.15, 0.1, spec.CL - 1), CFrame.new(-(spec.CW / 2 - 0.15), 0, 0), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
 		addPart(b, "UnderGlow2", Vector3.new(0.15, 0.1, spec.CL - 1), CFrame.new(spec.CW / 2 - 0.15, 0, 0), Color3.fromRGB(80, 220, 255), Enum.Material.Neon)
+		-- mały bagażnik z tyłu za siedzeniem na skrzynkę
+		addPart(b, "CrateRack", Vector3.new(2.0, 0.15, 1.5), CFrame.new(0, top + 0.775, hl - 0.55), DARK, Enum.Material.Metal)
+		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(0, top + 0.85, hl - 0.55) })
 		return CFrame.new(0, top + 0.8, 0.9) -- pozycja siedzenia
 	elseif style == "car" and ModelLibrary and v.BodyStyle then
 		local okSpec, bodySpec = pcall(ModelLibrary.HatchbackSpec, v.BodyStyle, v.Color, v.AccentColor)
@@ -451,6 +472,9 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 		-- "vlog" kamerka na dachu
 		addPart(b, "RoofCam", Vector3.new(0.6, 0.5, 0.8), CFrame.new(0.8, top + 1.4 + 3.35, cabZ - 1.5), DARK)
 		addPart(b, "RecDot", Vector3.new(0.15, 0.15, 0.05), CFrame.new(0.8, top + 1.4 + 3.4, cabZ - 1.93), Color3.fromRGB(255, 0, 0), Enum.Material.Neon)
+		for _, sx in { -1, 1 } do
+			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, top + 4.5, cabZ + 0.4) })
+		end
 		return CFrame.new(0, top + 1.3, cabZ)
 	elseif style == "sports" then
 		local bw = spec.CW + 0.4
@@ -541,6 +565,18 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 			local sp = Instance.new("Sparkles")
 			sp.SparkleColor = col
 			sp.Parent = b.Chassis
+			-- 2x2 grid na tylnej płycie i spojlerze, z dala od płomieni Nitro
+			for _, sx in { -1, 1 } do
+				table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, top + 1.60, 2.45) })
+			end
+			for _, sx in { -1, 1 } do
+				table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, top + 2.60, hl - 0.4) })
+			end
+		else
+			-- 3 miejsca na tylnej płycie i spojlerze
+			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(-1.1, top + 1.60, 2.65) })
+			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(1.1, top + 1.60, 2.65) })
+			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(0, top + 2.60, hl - 0.4) })
 		end
 		return CFrame.new(0, top + 1.3, 0.6)
 	elseif style == "pickup" then
@@ -589,6 +625,13 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 		for i = -1, 1 do
 			table.insert(b.CargoSlots, { Part = b.Chassis, CF = CFrame.new(0, top + 5.65, boxFront + boxLen / 2 + i * 2.4) })
 		end
+		-- 4 miejsca (2x2) na bagażniku dachowym obok kradzionych influencerów
+		local rackCenterZ = boxFront + boxLen / 2
+		for _, sz in { -1, 1 } do
+			for _, sx in { -1, 1 } do
+				table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.45, top + 5.65, rackCenterZ + sz * 1.55) })
+			end
+		end
 		return CFrame.new(0, top + 1.3, boxFront - 1.3)
 	else -- monster
 		local bw = spec.CW + 0.6
@@ -611,6 +654,13 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 		for _, sx in { -1, 1 } do
 			table.insert(b.CargoSlots, { Part = b.Chassis, CF = CFrame.new(sx * 1.2, by + 1.4, hl - 1.8) })
 		end
+		-- 4 skrzynki na pace (BedRail top = by + 2.0) + 1 centralnie na dachu kabiny
+		for _, sz in { 2.65, 4.65 } do
+			for _, sx in { -1, 1 } do
+				table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.25, by + 2.0, sz) })
+			end
+		end
+		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(0, by + 3.8, -0.3) })
 		return CFrame.new(0, by + 1.7, -0.6)
 	end
 end
@@ -769,6 +819,12 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 			table.insert(b.CargoSlots, { Part = deck, CF = CFrame.new(sx * deckW / 4, deckH / 2, row * (len / 3)) })
 		end
 	end
+	-- 8 slotów na skrzynki: 2 kolumny x 4 rzędy na podłodze naczepy
+	for _, rowZ in { -3.55, -1.25, 1.05, 3.35 } do
+		for _, sx in { -1, 1 } do
+			table.insert(b.CrateMounts, { Part = deck, CF = CFrame.new(sx * 1.35, deckH / 2, rowZ) })
+		end
+	end
 	return trailerMass
 end
 
@@ -816,6 +872,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		Collidable = { chassis },
 		TailLights = {},
 		CargoSlots = {},
+		CrateMounts = {},
 		NitroOuterFlames = {},
 		NitroInnerFlames = {},
 		NitroLights = {},
@@ -1006,6 +1063,14 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	model:SetAttribute("CargoCapacity", cargoCap)
 	model:SetAttribute("CargoCount", 0)
 
+	local crateMax = math.max(1, v.CrateSlots or 1)
+	while #b.CrateMounts < crateMax do
+		local idx = #b.CrateMounts
+		table.insert(b.CrateMounts, { Part = chassis, CF = CFrame.new(0, spec.CH / 2 + 1.5, idx * 2) })
+	end
+	model:SetAttribute("CrateTrunkCount", 0)
+	model:SetAttribute("CrateTrunkMax", crateMax)
+
 	-- docisk (tylko na ziemi, rośnie z prędkością) – stabilność w zakrętach
 	local cAttCenter = Instance.new("Attachment")
 	cAttCenter.Name = "CenterAtt"
@@ -1106,6 +1171,9 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		CargoVisuals = {},
 		CargoSlots = slots,
 		LoadPrompt = nil,
+		CrateTrunk = {},
+		CrateMounts = b.CrateMounts,
+		CrateTrunkMax = crateMax,
 	}
 	return state
 end
@@ -1142,6 +1210,19 @@ local function destroyVehicle(player: Player, reason: string?)
 		st.Cargo = {}
 		local pos = st.Chassis.Position
 		VehicleService.CargoEjected:Fire(player, items, reason or "destroyed", pos)
+	end
+	-- skrzynki z bagażnika: powiadamiamy subskrybentów przed zniszczeniem modelu
+	if #st.CrateTrunk > 0 then
+		local ejected: { { Uid: string, CrateId: string } } = {}
+		for _, entry in st.CrateTrunk do
+			table.insert(ejected, entry.Item)
+			if entry.Visual and entry.Visual.Parent then
+				entry.Visual:Destroy()
+			end
+		end
+		st.CrateTrunk = {}
+		st.Model:SetAttribute("CrateTrunkCount", 0)
+		VehicleService.CrateTrunkEjected:Fire(player, ejected, reason or "destroyed")
 	end
 	for _, c in st.Conns do
 		c:Disconnect()
@@ -1628,15 +1709,30 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 	end
 	lastSpawn[player] = now
 
-	-- usuń poprzedni pojazd
+	-- usuń poprzedni pojazd (zachowując skrzynki w bagażniku na nowy pojazd)
 	if hum.SeatPart then
 		hum.Sit = false
+	end
+	local savedCrates: { { Uid: string, CrateId: string } } = {}
+	local prevSt = vehicles[player]
+	if prevSt and #prevSt.CrateTrunk > 0 then
+		for _, entry in prevSt.CrateTrunk do
+			table.insert(savedCrates, { Uid = entry.Item.Uid, CrateId = entry.Item.CrateId })
+			if entry.Visual and entry.Visual.Parent then
+				entry.Visual:Destroy()
+			end
+		end
+		table.clear(prevSt.CrateTrunk)
+		prevSt.Model:SetAttribute("CrateTrunkCount", 0)
 	end
 	destroyVehicle(player, "respawn")
 
 	local spec = SPECS[styleFor(v)]
 	local cf = findSpawnCFrame(player, root, spec)
 	if not cf then
+		if #savedCrates > 0 then
+			VehicleService.CrateTrunkEjected:Fire(player, savedCrates, "respawn")
+		end
 		notify(player, "No space to spawn a vehicle here", RED)
 		return nil
 	end
@@ -1644,6 +1740,18 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 	local st = buildVehicle(v, cf, player)
 	st.Model.Parent = vehiclesFolder
 	vehicles[player] = st
+
+	if #savedCrates > 0 then
+		local overflow: { { Uid: string, CrateId: string } } = {}
+		for _, item in savedCrates do
+			if not VehicleService.LoadCrate(player, item) then
+				table.insert(overflow, item)
+			end
+		end
+		if #overflow > 0 then
+			VehicleService.CrateTrunkEjected:Fire(player, overflow, "respawn")
+		end
+	end
 
 	-- tylko właściciel może prowadzić; niosący łup nie może siedzieć
 	table.insert(
@@ -1940,6 +2048,144 @@ function VehicleService.RemoveCargo(a: any, b: any, c: any): any
 		end
 	end
 	return nil
+end
+
+----------------------------------------------------------------------
+-- Bagażnik na skrzynki (CrateTrunk)
+----------------------------------------------------------------------
+local function twoArgs(a: any, b: any, c: any): (any, any)
+	if a == VehicleService then
+		return b, c
+	end
+	return a, b
+end
+
+local function buildCrateTrunkVisual(st: VState, crateId: string, mount: CargoSlot): Model
+	local visual: Model? = nil
+	if CrateModels and type(CrateModels.Build) == "function" then
+		local okBuild, built = pcall(CrateModels.Build, crateId, 1.9)
+		if okBuild and typeof(built) == "Instance" and built:IsA("Model") then
+			visual = built
+		elseif not okBuild then
+			warn("[VehicleService] CrateModels.Build failed: " .. tostring(built))
+		end
+	end
+	if not visual then
+		local crateDef = Config.Crates[crateId]
+		local color = if crateDef and crateDef.Color then crateDef.Color else Color3.fromRGB(200, 160, 80)
+		local fallback = Instance.new("Model")
+		local box = Instance.new("Part")
+		box.Name = "Box"
+		box.Size = Vector3.new(1.8, 1.4, 1.8)
+		box.Color = color
+		box.Material = Enum.Material.SmoothPlastic
+		box.TopSurface = Enum.SurfaceType.Smooth
+		box.BottomSurface = Enum.SurfaceType.Smooth
+		box.CFrame = CFrame.new(0, 0.7, 0)
+		box.Parent = fallback
+		local root = Instance.new("Part")
+		root.Name = "Root"
+		root.Size = Vector3.new(0.2, 0.2, 0.2)
+		root.Transparency = 1
+		root.CFrame = CFrame.new()
+		root.Parent = fallback
+		fallback.PrimaryPart = root
+		visual = fallback
+	end
+	local model = visual :: Model
+	model.Name = "TrunkCrate_" .. tostring(crateId)
+	for _, d in model:GetDescendants() do
+		if d:IsA("ProximityPrompt") or d:IsA("Script") or d:IsA("LocalScript") or d:IsA("JointInstance") or d:IsA("WeldConstraint") then
+			d:Destroy()
+		end
+	end
+	model:PivotTo(mount.Part.CFrame * mount.CF)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.Massless = true
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = mount.Part
+			w.Part1 = d
+			w.Parent = d
+		end
+	end
+	model.Parent = st.Model
+	return model
+end
+
+function VehicleService.GetCrateCapacity(a: any, b: any): number
+	local player = argPlayer(a, b)
+	local st = vehicles[player]
+	if not st or not st.Model.Parent then
+		return 0
+	end
+	return st.CrateTrunkMax
+end
+
+function VehicleService.GetCrateTrunk(a: any, b: any): { { Uid: string, CrateId: string } }
+	local player = argPlayer(a, b)
+	local st = vehicles[player]
+	if not st or not st.Model.Parent then
+		return {}
+	end
+	local out = table.create(#st.CrateTrunk)
+	for _, entry in st.CrateTrunk do
+		table.insert(out, { Uid = entry.Item.Uid, CrateId = entry.Item.CrateId })
+	end
+	return out
+end
+
+function VehicleService.LoadCrate(a: any, b: any, c: any): boolean
+	local player, item = twoArgs(a, b, c)
+	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return false
+	end
+	if type(item) ~= "table" or type(item.Uid) ~= "string" or item.Uid == "" or type(item.CrateId) ~= "string" or item.CrateId == "" then
+		return false
+	end
+	local st = vehicles[player]
+	if not st or not st.Model.Parent or not st.Chassis.Parent then
+		return false
+	end
+	if #st.CrateTrunk >= st.CrateTrunkMax then
+		return false
+	end
+	local mount = st.CrateMounts[#st.CrateTrunk + 1]
+	if not mount or not mount.Part or not mount.Part.Parent then
+		return false
+	end
+	local stored = { Uid = item.Uid, CrateId = item.CrateId }
+	local okVis, vis = pcall(buildCrateTrunkVisual, st, stored.CrateId, mount)
+	if not okVis then
+		warn("[VehicleService] crate trunk visual failed: " .. tostring(vis))
+	end
+	table.insert(st.CrateTrunk, { Item = stored, Visual = if okVis then vis else nil })
+	st.Model:SetAttribute("CrateTrunkCount", #st.CrateTrunk)
+	return true
+end
+
+function VehicleService.UnloadAllCrates(a: any, b: any): { { Uid: string, CrateId: string } }
+	local player = argPlayer(a, b)
+	local st = vehicles[player]
+	if not st then
+		return {}
+	end
+	local out = table.create(#st.CrateTrunk)
+	for _, entry in st.CrateTrunk do
+		table.insert(out, { Uid = entry.Item.Uid, CrateId = entry.Item.CrateId })
+		if entry.Visual and entry.Visual.Parent then
+			entry.Visual:Destroy()
+		end
+	end
+	st.CrateTrunk = {}
+	if st.Model.Parent then
+		st.Model:SetAttribute("CrateTrunkCount", 0)
+	end
+	return out
 end
 
 ----------------------------------------------------------------------

@@ -14,7 +14,7 @@ Remotes.EventNames = {
 	"DataUpdate", -- (snapshot: PlayerSnapshot) pełny stan gracza po każdej zmianie
 	"Notify", -- (text: string, color: Color3?, duration: number?)
 	"Announce", -- (text: string, color: Color3?) wielki baner dla wszystkich
-	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation}, reelIds: {string}) reelIds = 30 id do animacji ruletki, wygrany na pozycji 25
+	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego
 	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
 	"ArenaState", -- (state: {Phase, Team, Battle?, Result?}) stan areny PvP influencerów (ArenaService)
@@ -40,6 +40,7 @@ Remotes.EventNames = {
 	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
 	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)
 	"VehicleAction", -- (action: "Nitro"|"Handbrake", active: boolean) car nitro boost (Rocket) and drift handbrake (VehicleService)
+	"OpenBaseCrate", -- (padIndex: number) open a ready crate on player's base unboxing pad (CrateService)
 }
 
 Remotes.FunctionNames = {

@@ -16,6 +16,7 @@ local Signal = require(ReplicatedStorage.Shared.Signal)
 local PlotService = {}
 PlotService.PlotAssigned = Signal.new() -- (player, plot)
 PlotService.SlotsChanged = Signal.new() -- (player)
+PlotService.UnboxPadsChanged = Signal.new() -- (player)
 
 ----------------------------------------------------------------------
 -- Constants
@@ -59,6 +60,8 @@ type PlotInfo = {
 	BasePads: { BasePart },
 	VipPads: { BasePart },
 	VipLabel: TextLabel?,
+	CrateDropZone: BasePart,
+	UnboxPads: { BasePart },
 	Owner: Player?,
 }
 
@@ -911,6 +914,14 @@ local function setupPlot(plot: Model): PlotInfo?
 	if old then
 		old:Destroy()
 	end
+	local oldDrop = plot:FindFirstChild("CrateDropZone")
+	if oldDrop then
+		oldDrop:Destroy()
+	end
+	local oldUnbox = plot:FindFirstChild("UnboxPads")
+	if oldUnbox then
+		oldUnbox:Destroy()
+	end
 	local root = Instance.new("Folder")
 	root.Name = "Tycoon"
 	root.Parent = plot
@@ -946,19 +957,34 @@ local function setupPlot(plot: Model): PlotInfo?
 	-- glowing paths: main path from the entrance to the base slots, cross path in front of the studios.
 	-- Every overlapping flat layer has its own top height (local Y above the Base top), >= 0.04 apart,
 	-- so no two visible faces are coplanar (that was the flickering):
-	--   tiles 0.10 | CrossPath 0.18 | Path 0.22 | CrossGlow 0.26 | PathArrow 0.27 | PathGlow 0.30
-	--   BaseStageGlow 0.34 | BaseStage 0.40 | Map spawn pad 0.40 (x +-3, outside PathGlow) | button rims 0.40
+	--   tiles 0.10 | CrossPath 0.18 | Path 0.22 | CrossGlow 0.26 | PathArrow 0.27 | PathGlow 0.30 | CrateDropZone 0.30
+	--   BaseStageGlow 0.34 | DropZoneGuides 0.34 | DropZoneTrim 0.36/0.42 | BaseStage 0.40 | Map spawn pad 0.40 | button rims 0.40
 	local pathLen = hz + 6
 	local pz = (hz + (-6)) / 2
+	local dropZ = 35.5
+	local dropHalfD = 3
+	local dropGapBack = dropZ - dropHalfD - 0.36
+	local dropGapFront = dropZ + dropHalfD + 0.36
 	local function flat(name: string, size: Vector3, x: number, top: number, z: number, color: Color3, material: Enum.Material): BasePart
 		return mk(decor, name, size, L(x, top - size.Y / 2, z), color, material)
 	end
 	flat("Path", Vector3.new(8, 0.14, pathLen), 0, 0.22, pz, Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
 	for _, sx in { -1, 1 } do
-		ghost(flat("PathGlow", Vector3.new(0.35, 0.18, pathLen), sx * 4.1, 0.30, pz, COL_CYAN, NEON))
+		local backEnd = math.min(hz, dropGapBack)
+		if backEnd > -6 then
+			local len = backEnd - (-6)
+			ghost(flat("PathGlow", Vector3.new(0.35, 0.18, len), sx * 4.1, 0.30, (-6 + backEnd) / 2, COL_CYAN, NEON))
+		end
+		if hz > dropGapFront then
+			local len = hz - dropGapFront
+			ghost(flat("PathGlow", Vector3.new(0.35, 0.18, len), sx * 4.1, 0.30, (dropGapFront + hz) / 2, COL_CYAN, NEON))
+		end
 	end
 	for i = 0, math.floor(pathLen / 6) - 1 do
-		ghost(flat("PathArrow", Vector3.new(2.4, 0.14, 0.5), 0, 0.27, hz - 3 - i * 6, COL_PINK, NEON))
+		local az = hz - 3 - i * 6
+		if az < dropGapBack - 0.2 or az > dropGapFront + 0.2 then
+			ghost(flat("PathArrow", Vector3.new(2.4, 0.14, 0.5), 0, 0.27, az, COL_PINK, NEON))
+		end
 	end
 	flat("CrossPath", Vector3.new(60, 0.12, 3.6), 0, 0.18, -4, Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
 	for _, sz in { -1, 1 } do
@@ -1105,6 +1131,150 @@ local function setupPlot(plot: Model): PlotInfo?
 		collectorLabel = label(cbb, "$0", Color3.new(1, 1, 1), UDim2.fromScale(0, 0.4), UDim2.fromScale(1, 0.6))
 	end
 
+	-- drive-in crate drop-off bay (front driveway apron, outside the gate at z = 30)
+	local crateDropZone = ghost(mk(plot, "CrateDropZone", Vector3.new(18, 0.3, 6), L(0, 0.15, dropZ), Color3.fromRGB(10, 48, 62), NEON))
+	light(crateDropZone, COL_CYAN, 16, 0.65)
+	for _, sz in { -1, 1 } do
+		ghost(mk(decor, "DropZoneTrimFB", Vector3.new(18, 0.22, 0.35), L(0, 0.25, dropZ + sz * 3.18), COL_CYAN, NEON))
+	end
+	for _, sx in { -1, 1 } do
+		ghost(mk(decor, "DropZoneTrimLR", Vector3.new(0.35, 0.22, 6), L(sx * 9.18, 0.25, dropZ), COL_CYAN, NEON))
+		ghost(mk(decor, "DropZoneGuideGold", Vector3.new(0.32, 0.08, 4.2), L(sx * 6.8, 0.30, dropZ), COL_GOLD, NEON))
+		ghost(mk(decor, "DropZoneGuideCyan", Vector3.new(0.24, 0.08, 4.2), L(sx * 4.5, 0.30, dropZ), COL_CYAN, NEON))
+		for _, sz in { -1, 1 } do
+			ghost(mk(decor, "DropZoneCorner", Vector3.new(0.65, 0.28, 0.65), L(sx * 9.18, 0.28, dropZ + sz * 3.18), COL_GOLD, NEON))
+		end
+	end
+	local dbb = billboard(crateDropZone, crateDropZone, Vector2.new(11, 3.2), 4.2, 120)
+	dbb.Name = "DropZoneGui"
+	local dPanel = Instance.new("Frame")
+	dPanel.Size = UDim2.fromScale(1, 1)
+	dPanel.BackgroundColor3 = Color3.fromRGB(10, 18, 28)
+	dPanel.BackgroundTransparency = 0.22
+	dPanel.Parent = dbb
+	local dCorner = Instance.new("UICorner")
+	dCorner.CornerRadius = UDim.new(0.22, 0)
+	dCorner.Parent = dPanel
+	local dStroke = Instance.new("UIStroke")
+	dStroke.Thickness = 2.5
+	dStroke.Color = COL_CYAN
+	dStroke.Parent = dPanel
+	local dLbl = label(dPanel, "📦 CRATE DROP-OFF\nDrive or Walk Here", Color3.fromRGB(150, 245, 255), UDim2.fromScale(0.04, 0.06), UDim2.fromScale(0.92, 0.88))
+	dLbl.Name = "DropZoneLabel"
+
+	-- 6 physical unboxing pads (1..4 unlocked at start, 5 via studio2, 6 via studio4)
+	local unboxFolder = Instance.new("Folder")
+	unboxFolder.Name = "UnboxPads"
+	unboxFolder.Parent = plot
+	local unboxPositions = {
+		Vector3.new(-9, 0.2, 22.5),
+		Vector3.new(-15, 0.2, 22.5),
+		Vector3.new(9, 0.2, 22.5),
+		Vector3.new(15, 0.2, 22.5),
+		Vector3.new(-9, 0.2, 15.5),
+		Vector3.new(9, 0.2, 15.5),
+	}
+	local unboxPads: { BasePart } = {}
+	for i, pos in unboxPositions do
+		local unlocked = i <= (Config.Game.BaseUnboxPads or 4)
+		local pad = mk(
+			unboxFolder,
+			"UnboxPad_" .. i,
+			Vector3.new(4.6, 0.35, 4.6),
+			L(pos.X, pos.Y, pos.Z),
+			unlocked and Color3.fromRGB(32, 38, 52) or Color3.fromRGB(24, 24, 30),
+			Enum.Material.Metal
+		)
+		pad.CanCollide = true
+		pad.Anchored = true
+		pad:SetAttribute("UnboxPadIndex", i)
+		pad:SetAttribute("Unlocked", unlocked)
+
+		local rim = ghost(mk(
+			pad,
+			"Rim",
+			Vector3.new(5.0, 0.12, 5.0),
+			L(pos.X, pos.Y - 0.03, pos.Z),
+			unlocked and COL_CYAN or Color3.fromRGB(60, 64, 78),
+			unlocked and NEON or SMOOTH
+		))
+		rim.Name = "Rim"
+
+		local pl = Instance.new("PointLight")
+		pl.Name = "PadLight"
+		pl.Color = COL_CYAN
+		pl.Range = 8
+		pl.Brightness = 0.5
+		pl.Shadows = false
+		pl.Enabled = unlocked
+		pl.Parent = pad
+
+		local sg = Instance.new("SurfaceGui")
+		sg.Name = "PadSurfaceGui"
+		sg.Face = Enum.NormalId.Top
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 35
+		sg.LightInfluence = 0.15
+		sg.Brightness = 1
+		sg.Parent = pad
+
+		local glowFrame = Instance.new("Frame")
+		glowFrame.Name = "GlowSurface"
+		glowFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+		glowFrame.Position = UDim2.fromScale(0.5, 0.5)
+		glowFrame.Size = UDim2.fromScale(0.84, 0.84)
+		glowFrame.BackgroundColor3 = Color3.fromRGB(10, 82, 108)
+		glowFrame.BackgroundTransparency = 0.62
+		glowFrame.BorderSizePixel = 0
+		glowFrame.Visible = unlocked
+		glowFrame.Parent = sg
+		local gCorner = Instance.new("UICorner")
+		gCorner.CornerRadius = UDim.new(0.14, 0)
+		gCorner.Parent = glowFrame
+		local gStroke = Instance.new("UIStroke")
+		gStroke.Thickness = 3
+		gStroke.Color = COL_CYAN
+		gStroke.Transparency = 0.22
+		gStroke.Parent = glowFrame
+		local innerRing = Instance.new("Frame")
+		innerRing.Name = "InnerReticle"
+		innerRing.AnchorPoint = Vector2.new(0.5, 0.5)
+		innerRing.Position = UDim2.fromScale(0.5, 0.5)
+		innerRing.Size = UDim2.fromScale(0.42, 0.42)
+		innerRing.BackgroundColor3 = COL_CYAN
+		innerRing.BackgroundTransparency = 0.85
+		innerRing.BorderSizePixel = 0
+		innerRing.Parent = glowFrame
+		local iCorner = Instance.new("UICorner")
+		iCorner.CornerRadius = UDim.new(0.2, 0)
+		iCorner.Parent = innerRing
+		local iStroke = Instance.new("UIStroke")
+		iStroke.Thickness = 2
+		iStroke.Color = COL_CYAN
+		iStroke.Transparency = 0.3
+		iStroke.Parent = innerRing
+
+		if i == 5 or i == 6 then
+			local lbb = billboard(pad, pad, Vector2.new(5.4, 1.9), 1.8, 55)
+			lbb.Name = "LockGui"
+			lbb.Enabled = not unlocked
+			local lPanel = Instance.new("Frame")
+			lPanel.Size = UDim2.fromScale(1, 1)
+			lPanel.BackgroundColor3 = Color3.fromRGB(16, 18, 26)
+			lPanel.BackgroundTransparency = 0.45
+			lPanel.Parent = lbb
+			local lCorner = Instance.new("UICorner")
+			lCorner.CornerRadius = UDim.new(0.2, 0)
+			lCorner.Parent = lPanel
+			local lockText = "🔒 UNBOX PAD #" .. i .. "\nBuild " .. (i == 5 and "Studio #2" or "Studio Floor 2")
+			local lLbl = label(lPanel, lockText, Color3.fromRGB(165, 172, 195), UDim2.fromScale(0.05, 0.08), UDim2.fromScale(0.9, 0.84))
+			lLbl.Name = "LockLabel"
+			lLbl.TextTransparency = 0.2
+		end
+
+		table.insert(unboxPads, pad)
+	end
+
 	local info: PlotInfo = {
 		Plot = plot,
 		Index = index,
@@ -1124,6 +1294,8 @@ local function setupPlot(plot: Model): PlotInfo?
 		BasePads = basePads,
 		VipPads = vipPads,
 		VipLabel = vipLabel,
+		CrateDropZone = crateDropZone,
+		UnboxPads = unboxPads,
 		Owner = nil,
 	}
 
@@ -1218,6 +1390,59 @@ local function setPadActive(pad: BasePart, active: boolean, index: number?)
 	end
 end
 
+local function unboxPadCFrame(pad: BasePart): CFrame
+	-- top center of the pad, oriented facing local +Z (plot front)
+	return pad.CFrame * CFrame.new(0, pad.Size.Y / 2, 0) * CFrame.Angles(0, math.pi, 0)
+end
+
+local function isUnboxPadUnlocked(index: number, data: any?): boolean
+	local maxPads = Config.Game.MaxUnboxPads or 6
+	if index < 1 or index > maxPads then
+		return false
+	end
+	if index <= (Config.Game.BaseUnboxPads or 4) then
+		return true
+	end
+	if index == 5 then
+		return owns(data, "studio2")
+	end
+	if index == 6 then
+		return owns(data, "studio4")
+	end
+	return false
+end
+
+local function setUnboxPadVisual(pad: BasePart, unlocked: boolean)
+	pad:SetAttribute("Unlocked", unlocked)
+	pad.Color = unlocked and Color3.fromRGB(32, 38, 52) or Color3.fromRGB(24, 24, 30)
+	local rim = pad:FindFirstChild("Rim")
+	if rim and rim:IsA("BasePart") then
+		rim.Color = unlocked and COL_CYAN or Color3.fromRGB(60, 64, 78)
+		rim.Material = unlocked and NEON or SMOOTH
+	end
+	local pl = pad:FindFirstChild("PadLight")
+	if pl and pl:IsA("PointLight") then
+		pl.Enabled = unlocked
+	end
+	local sg = pad:FindFirstChild("PadSurfaceGui")
+	if sg then
+		local glow = sg:FindFirstChild("GlowSurface")
+		if glow and glow:IsA("GuiObject") then
+			glow.Visible = unlocked
+		end
+	end
+	local lockGui = pad:FindFirstChild("LockGui")
+	if lockGui and lockGui:IsA("BillboardGui") then
+		lockGui.Enabled = not unlocked
+	end
+end
+
+local function updateUnboxPads(info: PlotInfo, data: any?)
+	for i, pad in info.UnboxPads do
+		setUnboxPadVisual(pad, isUnboxPadUnlocked(i, data))
+	end
+end
+
 local function refreshSlots(state: PlayerState)
 	local info = state.Info
 	local list: { CFrame } = {}
@@ -1267,6 +1492,7 @@ local function refreshSlots(state: PlayerState)
 		info.VipLabel.Text = extra and "👑 VIP STAGE" or "👑 VIP STAGE\n🔒 +5 Slots Pass"
 	end
 	state.Slots = list
+	updateUnboxPads(info, data)
 end
 
 local function buildWalkway(state: PlayerState, animate: boolean)
@@ -1357,7 +1583,7 @@ end
 
 local function buttonLocal(info: PlotInfo, def: any): Vector3
 	if def.Kind == "Lock" then
-		return Vector3.new(-16, 0, info.EntranceZ - 5)
+		return Vector3.new(-20.2, 0, info.EntranceZ - 3.6)
 	end
 	if def.Offset.Y > 0 then
 		return Vector3.new(def.Offset.X, 0, def.Offset.Z + def.Size.Z / 2 + 4)
@@ -1589,6 +1815,9 @@ tryBuy = function(state: PlayerState, id: string)
 
 	if def.Kind == "Slot" then
 		refreshSlots(state)
+		if id == "studio2" or id == "studio4" then
+			PlotService.UnboxPadsChanged:Fire(player)
+		end
 		task.delay(RISE_TIME + 0.6, function()
 			if states[player] == state then
 				PlotService.SlotsChanged:Fire(player)
@@ -1695,6 +1924,7 @@ local function assign(player: Player)
 	end
 
 	PlotService.PlotAssigned:Fire(player, plot)
+	PlotService.UnboxPadsChanged:Fire(player)
 	push(player)
 	notify(player, "Welcome! This is your studio. Buy buildings by stepping on the buttons.", COL_INFO, 6)
 end
@@ -1721,6 +1951,10 @@ local function free(player: Player)
 	if inf then
 		inf:ClearAllChildren()
 	end
+	local unbox = plot:FindFirstChild("UnboxCrates")
+	if unbox then
+		unbox:ClearAllChildren()
+	end
 	setLockVisual(info, false)
 	info.Shield.Transparency = 1
 	for _, pad in info.BasePads do
@@ -1738,6 +1972,7 @@ local function free(player: Player)
 	if info.CollectorLabel then
 		info.CollectorLabel.Text = "$0"
 	end
+	updateUnboxPads(info, nil)
 	setOwnerLabels(info, nil)
 	barrierDebounce[player] = nil
 	collectDebounce[player] = nil
@@ -1819,6 +2054,79 @@ function PlotService.IsInPlot(...: any): boolean
 	end
 	local plot = PlotService.GetPlotAt(position)
 	return plot == s.Info.Plot
+end
+
+function PlotService.GetUnboxPadCount(...: any): number
+	local player = norm(...)
+	local baseCount = Config.Game.BaseUnboxPads or 4
+	local maxPads = Config.Game.MaxUnboxPads or 6
+	if not isPlayer(player) then
+		return math.min(baseCount, maxPads)
+	end
+	local data = getData(player)
+	local count = baseCount
+	if owns(data, "studio2") then
+		count += 1
+	end
+	if owns(data, "studio4") then
+		count += 1
+	end
+	return math.min(count, maxPads)
+end
+
+function PlotService.GetUnboxPadCFrames(...: any): { CFrame }
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	if not s then
+		return {}
+	end
+	local data = getData(player)
+	local count = PlotService.GetUnboxPadCount(player)
+	local list: { CFrame } = {}
+	for i, pad in s.Info.UnboxPads do
+		if isUnboxPadUnlocked(i, data) then
+			table.insert(list, unboxPadCFrame(pad))
+			if #list >= count then
+				break
+			end
+		end
+	end
+	return list
+end
+
+function PlotService.GetUnboxPadPart(...: any): BasePart?
+	local player, padIndex = norm(...)
+	local s = isPlayer(player) and states[player]
+	if not s or type(padIndex) ~= "number" or padIndex ~= math.floor(padIndex) then
+		return nil
+	end
+	return s.Info.UnboxPads[padIndex]
+end
+
+function PlotService.GetCrateDropZone(...: any): BasePart?
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	return s and s.Info.CrateDropZone or nil
+end
+
+function PlotService.IsAtDeliveryZone(...: any): boolean
+	local player, position = norm(...)
+	if not isPlayer(player) or typeof(position) ~= "Vector3" then
+		return false
+	end
+	if PlotService.IsInPlot(player, position) then
+		return true
+	end
+	local dropZone = PlotService.GetCrateDropZone(player)
+	if not dropZone then
+		return false
+	end
+	local dx = position.X - dropZone.Position.X
+	local dz = position.Z - dropZone.Position.Z
+	if (dx * dx + dz * dz) <= (18 * 18) and math.abs(position.Y - dropZone.Position.Y) <= 22 then
+		return true
+	end
+	return false
 end
 
 function PlotService.GetIncomeBonus(...: any): number
@@ -1960,6 +2268,7 @@ function PlotService.RebuildPlot(...: any)
 	end
 	updateLockAttributes(s)
 	PlotService.SlotsChanged:Fire(player)
+	PlotService.UnboxPadsChanged:Fire(player)
 	push(player)
 end
 

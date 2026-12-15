@@ -38,17 +38,67 @@ local function fireVehicleAction(action: string, active: boolean)
 	end
 end
 
--- Container centered above the tool hotbar; grows cleanly as buttons appear
-local row = Theme.new("Frame", {
-	Name = "SpeedometerRow",
+-- Stack centered above the tool hotbar: Trunk counter pill on top, speedometer row below
+local stack = Theme.new("Frame", {
+	Name = "SpeedometerStack",
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 1),
 	Position = UDim2.new(0.5, 0, 1, -110),
-	Size = UDim2.fromOffset(0, 74),
-	AutomaticSize = Enum.AutomaticSize.X,
+	Size = UDim2.fromOffset(0, 0),
+	AutomaticSize = Enum.AutomaticSize.XY,
 	Parent = gui,
 })
-Theme.AutoScale(row, 510, nil)
+Theme.AutoScale(stack, 510, nil)
+Theme.new("UIListLayout", {
+	FillDirection = Enum.FillDirection.Vertical,
+	Padding = UDim.new(0, 8),
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	VerticalAlignment = Enum.VerticalAlignment.Bottom,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Parent = stack,
+})
+
+local trunkPill = Theme.new("Frame", {
+	Name = "TrunkPill",
+	BackgroundColor3 = Theme.Colors.Card,
+	Size = UDim2.fromOffset(0, 34),
+	AutomaticSize = Enum.AutomaticSize.X,
+	LayoutOrder = 1,
+	Visible = false,
+	Parent = stack,
+})
+Theme.new("UISizeConstraint", { MinSize = Vector2.new(118, 34), Parent = trunkPill })
+Theme.new("UIPadding", {
+	PaddingLeft = UDim.new(0, 14),
+	PaddingRight = UDim.new(0, 14),
+	Parent = trunkPill,
+})
+Theme.Corner(trunkPill, 14)
+local trunkStroke = Theme.Stroke(trunkPill, Theme.Colors.Dark, 3)
+local trunkGrad = Theme.Gradient(trunkPill, Theme.Lighten(Theme.Colors.Card, 0.15), Theme.Darken(Theme.Colors.Card, 0.2), 90)
+local trunkScale = Theme.new("UIScale", { Name = "PulseScale", Parent = trunkPill })
+local trunkLabel = Theme.Label({
+	Name = "TrunkText",
+	Text = "📦 0/1",
+	TextSize = 17,
+	Font = Theme.FontBold,
+	TextColor3 = Theme.Colors.SubText,
+	TextStrokeTransparency = 0.2,
+	TextWrapped = false,
+	AutomaticSize = Enum.AutomaticSize.X,
+	Size = UDim2.fromOffset(0, 34),
+	Parent = trunkPill,
+})
+
+-- Row for Drift, SpeedPill, and Nitro buttons; grows cleanly as buttons appear
+local row = Theme.new("Frame", {
+	Name = "SpeedometerRow",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(0, 74),
+	AutomaticSize = Enum.AutomaticSize.X,
+	LayoutOrder = 2,
+	Parent = stack,
+})
 Theme.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
 	Padding = UDim.new(0, 10),
@@ -142,6 +192,76 @@ local btnDrift = false
 local activeDriftInput: InputObject? = nil
 local sentHandbrake = false
 local lastNitroFire = 0
+local trunkConns: { RBXScriptConnection } = {}
+local lastTrunkFull = false
+
+local function disconnectTrunk()
+	for _, c in trunkConns do
+		c:Disconnect()
+	end
+	table.clear(trunkConns)
+end
+
+local function updateTrunkPill(model: Model?)
+	if not model then
+		trunkPill.Visible = false
+		lastTrunkFull = false
+		return
+	end
+	local count = math.max(0, math.floor(tonumber(model:GetAttribute("CrateTrunkCount")) or 0))
+	local maxCap = math.max(0, math.floor(tonumber(model:GetAttribute("CrateTrunkMax")) or 0))
+	if maxCap <= 0 then
+		trunkPill.Visible = false
+		lastTrunkFull = false
+		return
+	end
+	trunkPill.Visible = true
+	local isFull = count >= maxCap and count > 0
+	if isFull then
+		trunkLabel.Text = string.format("📦 FULL %d/%d → BASE!", count, maxCap)
+		trunkLabel.TextColor3 = Theme.Colors.Yellow
+		trunkPill.BackgroundColor3 = Theme.Colors.Green
+		trunkStroke.Color = Theme.Colors.Yellow
+		trunkStroke.Thickness = 3.5
+		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Green, 0.2), Theme.Colors.GreenDark)
+		if not lastTrunkFull then
+			trunkScale.Scale = 1.15
+			Theme.Tween(trunkScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
+	elseif count > 0 then
+		trunkLabel.Text = string.format("📦 %d/%d", count, maxCap)
+		trunkLabel.TextColor3 = Theme.Colors.White
+		trunkPill.BackgroundColor3 = Theme.Colors.Orange
+		trunkStroke.Color = Theme.Colors.Dark
+		trunkStroke.Thickness = 3
+		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Orange, 0.2), Theme.Darken(Theme.Colors.Orange, 0.25))
+	else
+		trunkLabel.Text = string.format("📦 0/%d", maxCap)
+		trunkLabel.TextColor3 = Theme.Colors.SubText
+		trunkPill.BackgroundColor3 = Theme.Colors.Card
+		trunkStroke.Color = Theme.Colors.Dark
+		trunkStroke.Thickness = 3
+		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Card, 0.15), Theme.Darken(Theme.Colors.Card, 0.2))
+	end
+	lastTrunkFull = isFull
+end
+
+local function bindTrunk(model: Model)
+	disconnectTrunk()
+	table.insert(
+		trunkConns,
+		model:GetAttributeChangedSignal("CrateTrunkCount"):Connect(function()
+			updateTrunkPill(model)
+		end)
+	)
+	table.insert(
+		trunkConns,
+		model:GetAttributeChangedSignal("CrateTrunkMax"):Connect(function()
+			updateTrunkPill(model)
+		end)
+	)
+	updateTrunkPill(model)
+end
 
 local function syncHandbrake()
 	local want = canDrift and (keyDrift or btnDrift)
@@ -298,6 +418,7 @@ RunService.RenderStepped:Connect(function()
 			nitroBtn.Visible = canNitro
 			driftBtn.Visible = canDrift
 			syncBindings()
+			bindTrunk(model)
 		end
 
 		gui.Enabled = true
@@ -366,6 +487,8 @@ RunService.RenderStepped:Connect(function()
 			nitroBtn.Visible = false
 			driftBtn.Visible = false
 			syncBindings()
+			disconnectTrunk()
+			updateTrunkPill(nil)
 		end
 		gui.Enabled = false
 	end

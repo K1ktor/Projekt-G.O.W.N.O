@@ -182,7 +182,9 @@ local function playTagged(inst: Instance, key: string, tag: string)
 	if inst:IsA("Player") then
 		where = rootOf(inst)
 	elseif inst:IsA("Model") then
-		where = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
+		where = inst.PrimaryPart
+			or inst:FindFirstChildWhichIsA("BasePart", true)
+			or inst:FindFirstChildWhichIsA("Attachment", true)
 	end
 	if where and (where:IsA("BasePart") or where:IsA("Attachment")) then
 		if key == "NitroBoost" then
@@ -193,7 +195,9 @@ local function playTagged(inst: Instance, key: string, tag: string)
 		end
 	end
 	task.defer(function()
-		CollectionService:RemoveTag(inst, tag)
+		if inst.Parent then
+			CollectionService:RemoveTag(inst, tag)
+		end
 	end)
 end
 

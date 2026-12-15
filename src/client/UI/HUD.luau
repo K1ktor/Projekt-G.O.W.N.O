@@ -28,6 +28,10 @@ local rebirthBtn: TextButton
 local carBtn: TextButton
 local eventPill: Frame
 local eventLabel: TextLabel
+local trunkPill: Frame
+local trunkLabel: TextLabel
+local unboxPill: Frame
+local unboxLabel: TextLabel
 local xpBar: Frame
 local xpFill: Frame
 local levelLabel: TextLabel
@@ -53,6 +57,17 @@ local function pill(parent: Instance, color: Color3, size: UDim2, order: number?
 	Theme.Stroke(f, Theme.Colors.Dark, 4)
 	Theme.Gradient(f, Theme.Lighten(color, 0.2), Theme.Darken(color, 0.2), 90)
 	return f
+end
+
+local function recolorPill(f: Frame, color: Color3)
+	if f.BackgroundColor3 == color then
+		return
+	end
+	f.BackgroundColor3 = color
+	local grad = f:FindFirstChildOfClass("UIGradient")
+	if grad then
+		grad.Color = ColorSequence.new(Theme.Lighten(color, 0.2), Theme.Darken(color, 0.2))
+	end
 end
 
 local function menuButton(parent: Instance, emoji: string, label: string, key: string?, color: Color3, order: number, cb: () -> ()): TextButton
@@ -349,6 +364,32 @@ function HUD.Init(c: any)
 	eventPill.Visible = false
 	eventLabel = Theme.Label({ Text = "", TextSize = 19, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, 1), Parent = eventPill })
 
+	trunkPill = pill(statusRow, Theme.Colors.Cyan, UDim2.fromOffset(220, 38), 4)
+	trunkPill.Visible = false
+	trunkLabel = Theme.Label({
+		Text = "",
+		TextSize = 19,
+		TextStrokeTransparency = 0,
+		TextScaled = true,
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -20, 1, 0),
+		Parent = trunkPill,
+	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 11, Parent = trunkLabel })
+
+	unboxPill = pill(statusRow, Theme.Colors.Orange, UDim2.fromOffset(265, 38), 5)
+	unboxPill.Visible = false
+	unboxLabel = Theme.Label({
+		Text = "",
+		TextSize = 19,
+		TextStrokeTransparency = 0,
+		TextScaled = true,
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -20, 1, 0),
+		Parent = unboxPill,
+	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 11, Parent = unboxLabel })
+
 	------------------------------------------------------------------ left menu
 	local left = Theme.new("Frame", {
 		Name = "Menu",
@@ -632,6 +673,61 @@ function HUD.Init(c: any)
 					shieldLabel.Text = "🛡️ SHIELD " .. Theme.Time(shieldLeft)
 				else
 					shieldPill.Visible = false
+				end
+				-- carried crates (trunk cargo)
+				local carried = if type(s.CarriedCrates) == "table" then s.CarriedCrates else nil
+				local carriedCount = if carried then (tonumber(carried.Count) or 0) else 0
+				if carriedCount > 0 then
+					local carriedMax = math.max(1, tonumber(carried and carried.Max) or 1)
+					trunkPill.Visible = true
+					if carriedCount >= carriedMax then
+						recolorPill(trunkPill, Theme.Colors.Green)
+						trunkLabel.TextColor3 = Theme.Colors.Yellow
+						trunkLabel.Text = string.format("📦 FULL %d/%d → BASE!", carriedCount, carriedMax)
+					else
+						recolorPill(trunkPill, Theme.Colors.Cyan)
+						trunkLabel.TextColor3 = Theme.Colors.White
+						trunkLabel.Text = string.format("📦 CARGO: %d/%d", carriedCount, carriedMax)
+					end
+				else
+					trunkPill.Visible = false
+				end
+				-- base unboxing pads
+				local baseCount, readyCount, minRemaining = 0, 0, math.huge
+				local padLimit = tonumber(s.UnboxPadCount) or (Config.Game.BaseUnboxPads or 4)
+				if type(s.BaseCrates) == "table" then
+					for k, entry in s.BaseCrates do
+						if type(entry) == "table" and (entry.CrateId or entry.Id) then
+							local padIdx = tonumber(entry.PadIndex) or tonumber(k) or 1
+							if padIdx >= 1 and padIdx <= padLimit then
+								baseCount += 1
+								local unlockAt = tonumber(entry.UnlockAt) or 0
+								if now >= unlockAt then
+									readyCount += 1
+								else
+									minRemaining = math.min(minRemaining, unlockAt - now)
+								end
+							end
+						end
+					end
+				end
+				if baseCount > 0 then
+					unboxPill.Visible = true
+					if readyCount > 0 then
+						recolorPill(unboxPill, Theme.Colors.Green)
+						unboxLabel.Text = "🎁 " .. tostring(readyCount) .. " READY AT BASE!"
+					else
+						recolorPill(unboxPill, Theme.Colors.Orange)
+						local rem = if minRemaining < math.huge then minRemaining else 0
+						local stashCount = if type(s.CrateStash) == "table" then #s.CrateStash else 0
+						local txt = "⏳ CRATE: " .. Theme.Time(rem)
+						if stashCount > 0 then
+							txt ..= " (+" .. tostring(stashCount) .. " queued)"
+						end
+						unboxLabel.Text = txt
+					end
+				else
+					unboxPill.Visible = false
 				end
 				-- lock
 				local icon = lockBtn:FindFirstChild("Icon") :: TextLabel?

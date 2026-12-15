@@ -118,7 +118,7 @@ local function statBar(parent: Instance, y: number, label: string, frac: number,
 	Theme.Corner(fill, 6)
 end
 
-local function makeCard(parent: Instance, v: any, order: number, maxSpeed: number, maxTorque: number)
+local function makeCard(parent: Instance, v: any, order: number, maxSpeed: number, maxTorque: number, maxCrates: number)
 	local card = Theme.new("Frame", {
 		Name = v.Id,
 		BackgroundColor3 = Theme.Colors.Card,
@@ -133,8 +133,8 @@ local function makeCard(parent: Instance, v: any, order: number, maxSpeed: numbe
 		BackgroundColor3 = v.Color,
 		ClipsDescendants = true,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 12),
-		Size = UDim2.new(1, -24, 0, 86),
+		Position = UDim2.new(0.5, 0, 0, 10),
+		Size = UDim2.new(1, -24, 0, 80),
 		Parent = card,
 	})
 	Theme.Corner(icon, 14)
@@ -179,15 +179,49 @@ local function makeCard(parent: Instance, v: any, order: number, maxSpeed: numbe
 
 	Theme.Label({
 		Text = v.Name,
-		TextSize = 21,
+		TextSize = 20,
 		TextStrokeTransparency = 0,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(8, 104),
-		Size = UDim2.new(1, -16, 0, 28),
+		Position = UDim2.fromOffset(8, 94),
+		Size = UDim2.new(1, -16, 0, 26),
 		Parent = card,
 	})
-	statBar(card, 138, "SPEED", v.MaxSpeed / maxSpeed, Theme.Colors.Cyan)
-	statBar(card, 158, "POWER", v.Torque / maxTorque, Theme.Colors.Orange)
+	statBar(card, 124, "SPEED", v.MaxSpeed / maxSpeed, Theme.Colors.Cyan)
+	statBar(card, 144, "POWER", v.Torque / maxTorque, Theme.Colors.Orange)
+
+	local crateSlots = v.CrateSlots or 1
+	local trunkRow = Theme.new("Frame", {
+		Name = "TrunkRow",
+		BackgroundColor3 = Theme.Colors.Dark,
+		Position = UDim2.fromOffset(12, 166),
+		Size = UDim2.new(1, -24, 0, 24),
+		ClipsDescendants = true,
+		Parent = card,
+	})
+	Theme.Corner(trunkRow, 8)
+	Theme.Stroke(trunkRow, Theme.Darken(Theme.Colors.Yellow, 0.35), 1.5)
+	local trunkFill = Theme.new("Frame", {
+		Name = "Fill",
+		BackgroundColor3 = Theme.Colors.Yellow,
+		BackgroundTransparency = 0.72,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(math.clamp(crateSlots / maxCrates, 0.1, 1), 1),
+		Parent = trunkRow,
+	})
+	Theme.Corner(trunkFill, 8)
+	Theme.Label({
+		Name = "TrunkLabel",
+		Text = string.format("📦 TRUNK: %d %s", crateSlots, if crateSlots == 1 then "CRATE" else "CRATES"),
+		TextSize = 13,
+		Font = Theme.FontBold,
+		TextColor3 = Theme.Colors.Yellow,
+		TextStrokeTransparency = 0.15,
+		TextWrapped = false,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Size = UDim2.fromScale(1, 1),
+		Parent = trunkRow,
+	})
+
 	if (v.CargoSlots or 0) > 0 then
 		-- ile kradzionych influencerów wiezie paka
 		Theme.Label({
@@ -208,8 +242,8 @@ local function makeCard(parent: Instance, v: any, order: number, maxSpeed: numbe
 		TextSize = 13,
 		Font = Theme.FontBody,
 		TextColor3 = perksColor,
-		Position = UDim2.fromOffset(8, 179),
-		Size = UDim2.new(1, -16, 0, 32),
+		Position = UDim2.fromOffset(8, 194),
+		Size = UDim2.new(1, -16, 0, 30),
 		Parent = card,
 	})
 
@@ -218,8 +252,8 @@ local function makeCard(parent: Instance, v: any, order: number, maxSpeed: numbe
 		TextSize = 14,
 		Font = Theme.FontBody,
 		TextColor3 = Theme.Colors.SubText,
-		Position = UDim2.fromOffset(8, 214),
-		Size = UDim2.new(1, -16, 0, 34),
+		Position = UDim2.fromOffset(8, 226),
+		Size = UDim2.new(1, -16, 0, 30),
 		Parent = card,
 	})
 
@@ -304,19 +338,20 @@ function Garage.Init(c: any)
 
 	local scroller = Theme.Scroller(panel.Content)
 	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(260, 314),
+		CellSize = UDim2.fromOffset(260, 326),
 		CellPadding = UDim2.fromOffset(14, 14),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		Parent = scroller,
 	})
-	local maxSpeed, maxTorque = 1, 1
+	local maxSpeed, maxTorque, maxCrates = 1, 1, 1
 	for _, v in Config.VehicleList do
 		maxSpeed = math.max(maxSpeed, v.MaxSpeed or 1)
 		maxTorque = math.max(maxTorque, v.Torque or 1)
+		maxCrates = math.max(maxCrates, v.CrateSlots or 1)
 	end
 	for i, v in Config.VehicleList do
-		makeCard(scroller, v, i, maxSpeed, maxTorque)
+		makeCard(scroller, v, i, maxSpeed, maxTorque, maxCrates)
 	end
 
 	ctx.SpawnLastVehicle = Garage.SpawnLast

@@ -23,13 +23,14 @@ local card: Frame
 local cardScale: UIScale?
 local cardToken = 0
 
-type Entry = { crateId: string, result: any, reelIds: { string }? }
+type Entry = { crateId: string, result: any, reelIds: { string }?, padPos: Vector3? }
 local queue: { Entry } = {}
 local busy = false
 local worldFolder: Folder
 
 local CRATE_SIZE = 4
 local DISTANCE = 10
+local PAD_REVEAL_RANGE = 50
 
 function CrateOpening.IsBusy(): boolean
 	return busy
@@ -51,11 +52,18 @@ local function rarityColor(r: any): Color3
 	return r.Color
 end
 
-local function placeCFrame(): CFrame?
+local function placeCFrame(padPos: Vector3?): (CFrame?, boolean)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
-		return nil
+		return nil, false
+	end
+	if typeof(padPos) == "Vector3" and (root.Position - padPos).Magnitude <= PAD_REVEAL_RANGE then
+		local face = Vector3.new(root.Position.X, padPos.Y, root.Position.Z)
+		if (face - padPos).Magnitude < 0.1 then
+			return CFrame.new(padPos), true
+		end
+		return CFrame.lookAt(padPos, face), true
 	end
 	local cam = workspace.CurrentCamera
 	local look = cam and cam.CFrame.LookVector or root.CFrame.LookVector
@@ -72,9 +80,9 @@ local function placeCFrame(): CFrame?
 	local ground = if hit then hit.Position else pos - Vector3.new(0, 3, 0)
 	local face = Vector3.new(root.Position.X, ground.Y, root.Position.Z)
 	if (face - ground).Magnitude < 0.1 then
-		return CFrame.new(ground)
+		return CFrame.new(ground), false
 	end
-	return CFrame.lookAt(ground, face)
+	return CFrame.lookAt(ground, face), false
 end
 
 local function neonPart(name: string, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, transparency: number): Part
@@ -422,9 +430,11 @@ local function play(entry: Entry)
 		local accent = CrateModels.AccentColor(crate.Id)
 		local fast = #queue >= 2
 		local snap = ctx.Snapshot
-		local isNew = not (snap and type(snap.Discovered) == "table" and snap.Discovered[result.Id])
+		local isNew = if result.IsNew ~= nil
+			then result.IsNew == true
+			else not (snap and type(snap.Discovered) == "table" and snap.Discovered[result.Id])
 
-		local base = placeCFrame()
+		local base, onPad = placeCFrame(entry.padPos)
 		if not base then
 			cardShown = true
 			showCard(crate, result, isNew)
@@ -454,29 +464,38 @@ local function play(entry: Entry)
 		local chargeTime = if fast then 0.45 else (0.7 + tier * 0.3 + order * 0.12)
 		local revealTime = if fast then 1.4 else 2.6
 
-		-- 1) zrzut
+		-- 1) zrzut (pomijany na padzie w bazie: skrzynka już stoi na padzie i od razu pęka)
 		local t0 = os.clock()
 		local spinAngle = 0
-		while not cancelled and built.Parent do
-			local a = math.min((os.clock() - t0) / dropTime, 1)
-			local h = 18 * (1 - a) ^ 2
-			built:PivotTo(base * CFrame.new(0, h, 0) * CFrame.Angles(0, (1 - a) * math.pi, 0))
+		if onPad then
+			built:PivotTo(base)
 			if orbit and orbit.Parent then
-				orbit:PivotTo(built:GetPivot() * orbitRel)
+				orbit:PivotTo(base * orbitRel)
 			end
-			if a >= 1 then
-				break
+			shockwave(base * CFrame.new(0, 0.1, 0), accent, 4 + tier, 0.4)
+			Theme.PlaySound("Hit", 0.35, 0.9)
+		else
+			while not cancelled and built.Parent do
+				local a = math.min((os.clock() - t0) / dropTime, 1)
+				local h = 18 * (1 - a) ^ 2
+				built:PivotTo(base * CFrame.new(0, h, 0) * CFrame.Angles(0, (1 - a) * math.pi, 0))
+				if orbit and orbit.Parent then
+					orbit:PivotTo(built:GetPivot() * orbitRel)
+				end
+				if a >= 1 then
+					break
+				end
+				RunService.RenderStepped:Wait()
 			end
-			RunService.RenderStepped:Wait()
-		end
-		if cancelled or not built.Parent then
-			return
-		end
-		shockwave(base * CFrame.new(0, 0.1, 0), accent, 5 + tier, 0.5)
-		burstParticles(base * CFrame.new(0, 0.3, 0), Color3.fromRGB(200, 190, 170), 12, 10)
-		Theme.PlaySound("Hit", 0.5, 0.8)
-		if tier >= 3 and ctx.Effects then
-			ctx.Effects.Shake(0.25, 0.6)
+			if cancelled or not built.Parent then
+				return
+			end
+			shockwave(base * CFrame.new(0, 0.1, 0), accent, 5 + tier, 0.5)
+			burstParticles(base * CFrame.new(0, 0.3, 0), Color3.fromRGB(200, 190, 170), 12, 10)
+			Theme.PlaySound("Hit", 0.5, 0.8)
+			if tier >= 3 and ctx.Effects then
+				ctx.Effects.Shake(0.25, 0.6)
+			end
 		end
 
 		-- 2) napięcie: trzęsienie, światło przechodzi przez kolory rzadkości
@@ -675,7 +694,9 @@ local function play(entry: Entry)
 		local crate = Config.Crates[entry.crateId] or Config.CrateList[1]
 		local snap = ctx and ctx.Snapshot
 		local res = entry.result or {}
-		local isNew = not (snap and type(snap.Discovered) == "table" and snap.Discovered[res.Id])
+		local isNew = if res.IsNew ~= nil
+			then res.IsNew == true
+			else not (snap and type(snap.Discovered) == "table" and snap.Discovered[res.Id])
 		pcall(showCard, crate, res, isNew)
 	end
 	busy = false
@@ -685,8 +706,13 @@ local function play(entry: Entry)
 	end
 end
 
-function CrateOpening.Play(crateId: string, result: any, reelIds: { string }?)
-	local entry = { crateId = crateId, result = result, reelIds = reelIds }
+function CrateOpening.Play(crateId: string, result: any, reelIds: { string }?, padPos: Vector3?)
+	local entry: Entry = {
+		crateId = crateId,
+		result = result,
+		reelIds = reelIds,
+		padPos = if typeof(padPos) == "Vector3" then padPos else nil,
+	}
 	if busy then
 		table.insert(queue, entry)
 		return

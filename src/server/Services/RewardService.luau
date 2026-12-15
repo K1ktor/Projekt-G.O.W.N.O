@@ -351,17 +351,80 @@ local function nearestMapCrate(player: Player): Vector3?
 	if not folder or not from then
 		return nil
 	end
-	local best, bestD = nil, math.huge
+	local bestAllowed, bestAllowedD = nil, math.huge
+	local bestAny, bestAnyD = nil, math.huge
 	for _, m in folder:GetChildren() do
 		local p = partPos(m)
 		if p then
 			local d = (p - from).Magnitude
-			if d < bestD then
-				best, bestD = p, d
+			if d < bestAnyD then
+				bestAny, bestAnyD = p, d
+			end
+			local okZ, zone = call("MapService", "GetZoneAt", p)
+			local allowed = true
+			if okZ and type(zone) == "table" and type(zone.Id) == "string" then
+				local okE, can = call("MapService", "CanEnter", player, zone.Id)
+				if okE and can == false then
+					allowed = false
+				end
+			end
+			if allowed and d < bestAllowedD then
+				bestAllowed, bestAllowedD = p, d
 			end
 		end
 	end
-	return best
+	return bestAllowed or bestAny
+end
+
+local function dropZonePos(player: Player): Vector3?
+	local ok, dz = call("PlotService", "GetCrateDropZone", player)
+	if ok then
+		if typeof(dz) == "Instance" then
+			local p = partPos(dz)
+			if p then
+				return p
+			end
+		elseif typeof(dz) == "CFrame" then
+			return dz.Position
+		elseif typeof(dz) == "Vector3" then
+			return dz
+		end
+	end
+	local plot = plotOf(player)
+	if not plot then
+		return nil
+	end
+	return partPos(plot:FindFirstChild("CrateDropZone", true) or plot:FindFirstChild("Entrance", true) or plot:FindFirstChild("Collector", true))
+end
+
+local function unboxPadPos(player: Player): Vector3?
+	local plot = plotOf(player)
+	if plot then
+		local unbox = plot:FindFirstChild("UnboxCrates")
+		if unbox then
+			local fallback: Vector3? = nil
+			for _, m in unbox:GetChildren() do
+				local p = partPos(m)
+				if p then
+					local pr = m:FindFirstChildWhichIsA("ProximityPrompt", true)
+					if pr and pr.Enabled then
+						return p
+					end
+					if not fallback then
+						fallback = p
+					end
+				end
+			end
+			if fallback then
+				return fallback
+			end
+		end
+	end
+	local ok, cfs = call("PlotService", "GetUnboxPadCFrames", player)
+	if ok and type(cfs) == "table" and typeof(cfs[1]) == "CFrame" then
+		return cfs[1].Position
+	end
+	return plot and partPos(plot:FindFirstChild("Collector", true)) or nil
 end
 
 local function ownInfluencerPos(player: Player): Vector3?
@@ -382,13 +445,97 @@ local function cratesOpened(data: any): number
 	return type(data.Stats) == "table" and tonumber(data.Stats.CratesOpened) or 0
 end
 
+local function countInfluencers(data: any): number
+	if type(data) ~= "table" or type(data.Influencers) ~= "table" then
+		return 0
+	end
+	local n = 0
+	for _, rec in data.Influencers do
+		if type(rec) == "table" then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function hasBaseOrDeliveredCrate(data: any): boolean
+	if type(data) ~= "table" then
+		return false
+	end
+	if type(data.BaseCrates) == "table" and next(data.BaseCrates) ~= nil then
+		return true
+	end
+	if type(data.CrateStash) == "table" and #data.CrateStash > 0 then
+		return true
+	end
+	if type(data.Stats) == "table" and (tonumber(data.Stats.CratesDelivered) or 0) > 0 then
+		return true
+	end
+	return false
+end
+
+local function hasCarriedCrate(player: Player): boolean
+	local ok, snap = call("CrateService", "GetCarrySnapshot", player)
+	if ok and type(snap) == "table" and (tonumber(snap.Count) or 0) > 0 then
+		return true
+	end
+	return (tonumber(player:GetAttribute("CrateCarryCount")) or 0) > 0
+end
+
+local function stepDone(stepId: string, player: Player, data: any, session: Session): boolean
+	if stepId == "pickup_crate" then
+		return hasCarriedCrate(player) or hasBaseOrDeliveredCrate(data) or countInfluencers(data) >= 1
+	elseif stepId == "deliver_crate" then
+		return hasBaseOrDeliveredCrate(data) or countInfluencers(data) >= 1
+	elseif stepId == "open_base_crate" then
+		return countInfluencers(data) >= 1
+	elseif stepId == "collect_cash" then
+		if session.Collected then
+			return true
+		end
+		local ok, has = call("MonetizationService", "HasPass", player, "AutoCollect")
+		return ok and has == true
+	elseif stepId == "buy_studio" then
+		return owns(data, "studio1")
+	elseif stepId == "ride_scooter" then
+		local ok, v = call("VehicleService", "GetVehicle", player)
+		if not ok or typeof(v) ~= "Instance" then
+			return false
+		end
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		return hum ~= nil and hum.SeatPart ~= nil and hum.SeatPart:IsDescendantOf(v)
+	elseif stepId == "buy_gate_lock" then
+		if not owns(data, "gate1") then
+			return false
+		end
+		local ok, locked = call("PlotService", "IsLocked", player)
+		return ok and locked == true
+	elseif stepId == "buy_ringlight" then
+		return owns(data, "ringlight1")
+	end
+	return false
+end
+
 -- [id] = { done(player, data, session) -> boolean, target(player, data) -> Vector3? }
 local STEPS: { [string]: any } = {
 	pickup_crate = {
-		done = function(_p, data)
-			return cratesOpened(data) >= 1
+		done = function(p, data, session)
+			return stepDone("pickup_crate", p, data, session)
 		end,
 		target = nearestMapCrate,
+	},
+	deliver_crate = {
+		done = function(p, data, session)
+			return stepDone("deliver_crate", p, data, session)
+		end,
+		target = dropZonePos,
+	},
+	open_base_crate = {
+		done = function(p, data, session)
+			return stepDone("open_base_crate", p, data, session)
+		end,
+		target = unboxPadPos,
 	},
 	see_influencer = {
 		done = function(p)
@@ -398,12 +545,8 @@ local STEPS: { [string]: any } = {
 		target = ownInfluencerPos,
 	},
 	collect_cash = {
-		done = function(p, _data, session)
-			if session.Collected then
-				return true
-			end
-			local ok, has = call("MonetizationService", "HasPass", p, "AutoCollect")
-			return ok and has == true
+		done = function(p, data, session)
+			return stepDone("collect_cash", p, data, session)
 		end,
 		target = function(p)
 			local plot = plotOf(p)
@@ -411,8 +554,8 @@ local STEPS: { [string]: any } = {
 		end,
 	},
 	buy_studio = {
-		done = function(_p, data)
-			return owns(data, "studio1")
+		done = function(p, data, session)
+			return stepDone("buy_studio", p, data, session)
 		end,
 		target = function(p)
 			return buttonPos(p, "studio1")
@@ -420,7 +563,6 @@ local STEPS: { [string]: any } = {
 	},
 	buy_crate = {
 		done = function(_p, data, session)
-			-- a crate opened within a few seconds of pressing BUY (not a street pickup later on)
 			return session.CratesAtBuy ~= nil
 				and cratesOpened(data) > session.CratesAtBuy
 				and os.clock() - session.BuyAt < 5
@@ -431,12 +573,8 @@ local STEPS: { [string]: any } = {
 		end,
 	},
 	buy_gate_lock = {
-		done = function(p, data)
-			if not owns(data, "gate1") then
-				return false
-			end
-			local ok, locked = call("PlotService", "IsLocked", p)
-			return ok and locked == true
+		done = function(p, data, session)
+			return stepDone("buy_gate_lock", p, data, session)
 		end,
 		target = function(p, data)
 			if owns(data, "gate1") then
@@ -446,22 +584,16 @@ local STEPS: { [string]: any } = {
 		end,
 	},
 	ride_scooter = {
-		done = function(p)
-			local ok, v = call("VehicleService", "GetVehicle", p)
-			if not ok or typeof(v) ~= "Instance" then
-				return false
-			end
-			local char = p.Character
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			return hum ~= nil and hum.SeatPart ~= nil and hum.SeatPart:IsDescendantOf(v)
+		done = function(p, data, session)
+			return stepDone("ride_scooter", p, data, session)
 		end,
 		target = function()
 			return nil
 		end,
 	},
 	buy_ringlight = {
-		done = function(_p, data)
-			return owns(data, "ringlight1")
+		done = function(p, data, session)
+			return stepDone("buy_ringlight", p, data, session)
 		end,
 		target = function(p)
 			return buttonPos(p, "ringlight1")

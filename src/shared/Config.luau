@@ -37,6 +37,10 @@ Config.Game = {
 	StealCompensationCooldown = 600, -- max 1 rekompensata na 10 min (żeby kumple nie farmili kradzieży)
 	FriendBonusPerFriend = 0.1, -- +10% dochodu za każdego znajomego na tym samym serwerze
 	FriendBonusMax = 0.3, -- maks. +30%
+	BaseUnboxPads = 4, -- startowe pady do otwierania skrzynek w bazie
+	MaxUnboxPads = 6, -- maks. padów (5 i 6 odblokowywane przez Studio #2 i Studio Floor 2)
+	MaxCrateStash = 20, -- kolejka skrzynek w magazynie bazy, gdy pady są zajęte
+	VipUnboxSpeedMult = 0.75, -- VIP otwiera skrzynki czasowe o 25% szybciej
 }
 
 ----------------------------------------------------------------------
@@ -208,39 +212,40 @@ export type Crate = {
 	RobuxProduct: string?,
 	RequiresRebirths: number?, -- skrzynka do kupienia dopiero od N rebirthów
 	NoNormalMutation: boolean?, -- każdy drop ma mutację (min. Gold)
+	OpenTime: number, -- czas otwierania na padzie w bazie (sekundy; 0 = natychmiastowa)
 	Order: number,
 }
 
 Config.CrateList = {
-	{ Id = "cardboard", Name = "Cardboard Crate", Order = 1, Price = 50, Color = C(170, 130, 80), MapSpawnWeight = 60,
+	{ Id = "cardboard", Name = "Cardboard Crate", Order = 1, OpenTime = 0, Price = 50, Color = C(170, 130, 80), MapSpawnWeight = 60,
 		Odds = { Common = 85, Uncommon = 14, Rare = 1 } },
-	{ Id = "basic", Name = "Basic Crate", Order = 2, Price = 250, Color = C(200, 200, 200), MapSpawnWeight = 25,
+	{ Id = "basic", Name = "Basic Crate", Order = 2, OpenTime = 0, Price = 250, Color = C(200, 200, 200), MapSpawnWeight = 25,
 		Odds = { Common = 65, Uncommon = 27, Rare = 7, Epic = 1 } },
-	{ Id = "silver", Name = "Silver Crate", Order = 3, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
+	{ Id = "silver", Name = "Silver Crate", Order = 3, OpenTime = 15, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
 		Odds = { Common = 35, Uncommon = 38, Rare = 20, Epic = 6, Legendary = 1 } },
-	{ Id = "gold", Name = "Gold Crate", Order = 4, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
+	{ Id = "gold", Name = "Gold Crate", Order = 4, OpenTime = 60, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
 		Odds = { Common = 10, Uncommon = 25, Rare = 37, Epic = 21, Legendary = 6, Mythic = 1 } },
-	{ Id = "neon", Name = "Neon Crate", Order = 5, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
+	{ Id = "neon", Name = "Neon Crate", Order = 5, OpenTime = 120, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
 		Odds = { Uncommon = 15, Rare = 40, Epic = 32, Legendary = 11, Mythic = 2 }, MutationBoost = 2 },
-	{ Id = "brainrot", Name = "Brainrot Crate", Order = 6, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
+	{ Id = "brainrot", Name = "Brainrot Crate", Order = 6, OpenTime = 180, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
 		Odds = { Common = 5, Rare = 45, Epic = 25, Legendary = 18, Mythic = 6, Secret = 1 } },
-	{ Id = "bedrock", Name = "Bedrock Crate", Order = 7, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
+	{ Id = "bedrock", Name = "Bedrock Crate", Order = 7, OpenTime = 240, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
 		Odds = { Uncommon = 10, Rare = 30, Epic = 30, Legendary = 20, Mythic = 7, Godly = 2.5, Secret = 0.5 } },
-	{ Id = "diamond", Name = "Diamond Crate", Order = 8, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
+	{ Id = "diamond", Name = "Diamond Crate", Order = 8, OpenTime = 300, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
 		Odds = { Rare = 8, Epic = 32, Legendary = 35, Mythic = 18, Godly = 7 } },
-	{ Id = "galaxy", Name = "Galaxy Crate", Order = 9, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
+	{ Id = "galaxy", Name = "Galaxy Crate", Order = 9, OpenTime = 420, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
 		Odds = { Epic = 30, Legendary = 38, Mythic = 22, Godly = 8, Secret = 2 } },
-	{ Id = "influencer", Name = "Influencer Crate", Order = 10, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
+	{ Id = "influencer", Name = "Influencer Crate", Order = 10, OpenTime = 540, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
 		Odds = { Legendary = 30, Mythic = 42, Godly = 23, Secret = 5 } },
-	{ Id = "void", Name = "Void Crate", Order = 11, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
+	{ Id = "void", Name = "Void Crate", Order = 11, OpenTime = 600, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
 		Odds = { Mythic = 30, Godly = 50, Secret = 20 } },
-	{ Id = "celebrity", Name = "Celebrity Crate", Order = 12, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
+	{ Id = "celebrity", Name = "Celebrity Crate", Order = 12, OpenTime = 720, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
 		Odds = { Godly = 55, Secret = 45 } },
-	{ Id = "algorithm", Name = "Algorithm Crate", Order = 13, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
+	{ Id = "algorithm", Name = "Algorithm Crate", Order = 13, OpenTime = 780, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
 		Odds = { Godly = 30, Secret = 70 } },
-	{ Id = "golden_button", Name = "Golden Play Button Crate", Order = 14, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
+	{ Id = "golden_button", Name = "Golden Play Button Crate", Order = 14, OpenTime = 900, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
 		Odds = { Secret = 100 } },
-	{ Id = "viral", Name = "Viral Crate", Order = 15, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6,
+	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6,
 		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
 } :: { Crate }
 
@@ -248,6 +253,17 @@ Config.Crates = {} :: { [string]: Crate }
 for _, crate in Config.CrateList do
 	Config.Crates[crate.Id] = crate
 end
+
+-- Pule skrzynek pojawiających się na wyspach w zależności od biomu (MapService zone.Id)
+Config.BiomeCrates = {
+	hub = { cardboard = 52, basic = 30, silver = 14, gold = 4 },
+	shop = { basic = 35, silver = 38, gold = 20, neon = 7 },
+	arena = { silver = 35, gold = 38, neon = 20, brainrot = 7 },
+	desert = { gold = 30, neon = 35, brainrot = 20, diamond = 15 },
+	frost = { neon = 20, bedrock = 30, diamond = 35, galaxy = 15 },
+	lava = { diamond = 25, galaxy = 35, influencer = 25, void = 15 },
+	cloud = { galaxy = 25, influencer = 40, void = 35 },
+} :: { [string]: { [string]: number } }
 
 ----------------------------------------------------------------------
 -- Indeks kolekcji
@@ -339,17 +355,18 @@ end
 -- Accel: przyspieszenie w studs/s^2 (jak "zrywne" jest auto). Torque = tylko pasek POWER w garażu.
 -- BodyStyle: model karoserii od Staszka ("vlog" / "tuner"), brak = stara karoseria z klocków.
 -- CargoSlots: ilu kradzionych influencerów mieści paka (0/brak = nic). Trailer = ciągnie naczepę.
+-- CrateSlots: ile znalezionych na mapie skrzynek mieści bagażnik / paka w drodze do bazy.
 -- MaxSpeed: serwer i tak tnie do 120 (powyżej fizyka się sypie).
 ----------------------------------------------------------------------
 Config.VehicleList = {
-	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Accel = 26, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false },
-	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Accel = 32, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true, BodyStyle = "vlog" },
-	{ Id = "tuner", Name = "Street Tuner", Price = 25_000, MaxSpeed = 88, Torque = 5_000, Accel = 44, Color = C(40, 120, 255), AccentColor = C(255, 210, 0), Size = "Medium", RequiresGarage = true, BodyStyle = "tuner" },
-	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Accel = 28, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true, CargoSlots = 3 },
-	{ Id = "getaway", Name = "Getaway Truck", Price = 120_000, MaxSpeed = 72, Torque = 9_000, Accel = 30, Color = C(70, 70, 80), Size = "Large", RequiresGarage = true, CargoSlots = 6, Trailer = true },
-	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 105, Torque = 7_000, Accel = 50, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true },
-	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Accel = 40, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true, CargoSlots = 2 },
-	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar" },
+	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Accel = 26, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false, CrateSlots = 1 },
+	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Accel = 32, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true, BodyStyle = "vlog", CrateSlots = 2 },
+	{ Id = "tuner", Name = "Street Tuner", Price = 25_000, MaxSpeed = 88, Torque = 5_000, Accel = 44, Color = C(40, 120, 255), AccentColor = C(255, 210, 0), Size = "Medium", RequiresGarage = true, BodyStyle = "tuner", CrateSlots = 2 },
+	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Accel = 28, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true, CargoSlots = 3, CrateSlots = 4 },
+	{ Id = "getaway", Name = "Getaway Truck", Price = 120_000, MaxSpeed = 72, Torque = 9_000, Accel = 30, Color = C(70, 70, 80), Size = "Large", RequiresGarage = true, CargoSlots = 6, Trailer = true, CrateSlots = 8 },
+	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 105, Torque = 7_000, Accel = 50, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true, CrateSlots = 3 },
+	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Accel = 40, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true, CargoSlots = 2, CrateSlots = 5 },
+	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar", CrateSlots = 4 },
 }
 Config.Vehicles = {}
 for _, v in Config.VehicleList do
@@ -427,14 +444,14 @@ Config.Rewards = {
 	AutoClaimGraceSeconds = 15,
 	-- Samouczek: kroki po kolei, Reward = nagroda za krok. Gracze z TotalEarned >= VeteranEarned pomijają samouczek.
 	Tutorial = {
-		{ Id = "pickup_crate", Text = "Grab a free crate on the street!", Reward = { Kind = "Cash", Amount = 50 } },
-		{ Id = "see_influencer", Text = "Go see your new influencer at your base!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "pickup_crate", Text = "Grab a free crate on the road!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "deliver_crate", Text = "Bring the crate back to your Base Drop-Off!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "open_base_crate", Text = "Press [E] on your glowing Unboxing Pad to open it!", Reward = { Kind = "Cash", Amount = 75 } },
 		{ Id = "collect_cash", Text = "Step on the green pad to collect your cash!", Reward = { Kind = "Cash", Amount = 100 } },
 		{ Id = "buy_studio", Text = "Buy Studio #1 for more influencer slots!", Reward = { Kind = "Cash", Amount = 150 } },
-		{ Id = "buy_crate", Text = "Buy a crate in the Crate Shop!", Reward = { Kind = "Cash", Amount = 200 } },
+		{ Id = "ride_scooter", Text = "Spawn your scooter (F) to haul crates faster!", Reward = { Kind = "Cash", Amount = 250 } },
 		{ Id = "buy_gate_lock", Text = "Buy the Gate and lock your base (L)!", Reward = { Kind = "Cash", Amount = 300 } },
-		{ Id = "ride_scooter", Text = "Spawn your scooter (F) and take a ride!", Reward = { Kind = "Cash", Amount = 300 } },
-		{ Id = "buy_ringlight", Text = "Buy the Ring Light Tower for +10% income!", Reward = { Kind = "Crate", CrateId = "silver" } },
+		{ Id = "buy_ringlight", Text = "Buy Ring Light Tower (+10% income)!", Reward = { Kind = "Crate", CrateId = "silver" } },
 	},
 	VeteranEarned = 20_000,
 }

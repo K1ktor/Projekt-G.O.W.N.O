@@ -1,39 +1,54 @@
--- CrateService (agent E)
--- Skrzynki: losowanie (rzadkość / tagi / szczęście / mutacje), kupowanie w sklepie,
--- skrzynki leżące na mapie (podnoszone postacią albo autem), zrzuty z nieba dla EventService.
+-- CrateService (Ochne Pixel)
+-- Biome-tiered map crates, car trunk & on-foot crate hauling, base auto-delivery,
+-- 6 unboxing pads with real timers & stash queue, physical reveal triggers, and crate shop purchases.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local CrateModels = require(ReplicatedStorage.Shared.CrateModels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
 local CrateService = {}
 
 ----------------------------------------------------------------------
--- Stałe
+-- Constants
 ----------------------------------------------------------------------
-local MAP_DESPAWN = 120 -- s, zwykła skrzynka na mapie
-local EVENT_DESPAWN = 180 -- s, skrzynka z eventu (zrzut / deszcz)
+local MAP_DESPAWN = 120 -- s, standard map crate
+local EVENT_DESPAWN = 180 -- s, event drop crate
 local CRATE_SIZE = 4
+local PAD_CRATE_SIZE = 3.6
+local CARRY_CRATE_SIZE = 2.2
 local HITBOX_SIZE = Vector3.new(6, 7, 6)
-local HOVER_HEIGHT = 3.2 -- środek skrzynki nad ziemią
-local FREE_RADIUS = 15 -- min odległość między skrzynkami
+local HOVER_HEIGHT = 3.2
+local FREE_RADIUS = 15
 local REEL_LENGTH = 30
 local REEL_WIN_INDEX = 25
-local BUY_RATE_MAX = 4 -- zakupów
-local BUY_RATE_WINDOW = 1 -- na sekundę
-local RARE_ORDER = 4 -- od Gold Crate w górę: filar światła
-local ANNOUNCE_DELAY = 5.5 -- ogłoszenie po animacji ruletki, żeby nie spoilerować
-local PICKUP_SOUND = "rbxasset://sounds/electronicpingshort.wav"
+local BUY_RATE_MAX = 4
+local BUY_RATE_WINDOW = 1
+local RARE_ORDER = 4
+local ANNOUNCE_DELAY = 5.5
+local DELIVERY_INTERVAL = 0.35
+local PAD_TICK_INTERVAL = 1.0
+local TOAST_COOLDOWN = 2.5
+local PROMPT_MAX_VERIFY_DIST = 26
+
+local COL_AMBER = Color3.fromRGB(255, 185, 45)
+local COL_READY_GREEN = Color3.fromRGB(90, 255, 125)
+local COL_READY_GOLD = Color3.fromRGB(255, 225, 80)
+local COL_INFO = Color3.fromRGB(120, 210, 255)
+local COL_ERR = Color3.fromRGB(255, 80, 80)
 
 local rng = Random.new()
 
 ----------------------------------------------------------------------
--- Stan
+-- Types & State
 ----------------------------------------------------------------------
 type CrateInfo = {
 	Model: Model,
@@ -41,26 +56,53 @@ type CrateInfo = {
 	IsEvent: boolean,
 	Landed: boolean,
 	Claimed: boolean,
-	Position: Vector3, -- pozycja na ziemi
+	Position: Vector3,
 	Tweens: { Tween },
 }
 
+type CarriedCrate = {
+	Uid: string,
+	CrateId: string,
+	Visual: Model?,
+}
+
+type PadVisual = {
+	Uid: string,
+	CrateId: string,
+	PlacedAt: number,
+	UnlockAt: number,
+	Model: Model,
+	Prompt: ProximityPrompt,
+	StatusLbl: TextLabel,
+	FillBar: Frame,
+	Pillar: Beam?,
+	Rim: BasePart?,
+	PadPos: Vector3,
+}
+
 local active: { [Model]: CrateInfo } = {}
+local carriedCrates: { [Player]: CarriedCrate } = {}
+local padModels: { [Player]: { [number]: PadVisual } } = {}
+local readyNotified: { [string]: boolean } = {}
+local openPadBusy: { [Player]: boolean } = {}
+local toastCooldowns: { [Player]: { [string]: number } } = {}
 local buyLog: { [Player]: { number } } = {}
 local buyBusy: { [Player]: boolean } = {}
+local leaving: { [Player]: boolean } = {}
+local defaultRimColors: { [BasePart]: Color3 } = setmetatable({}, { __mode = "k" }) :: any
+
 local cratesFolder: Folder
 local touchOverlapParams: OverlapParams? = nil
 local byRarity: { [string]: { any } } = {}
 
 ----------------------------------------------------------------------
--- Pomocnicze
+-- Helpers
 ----------------------------------------------------------------------
 local function svc(name: string): any
 	return Registry[name]
 end
 
--- bezpieczne wywołanie funkcji innego serwisu (kropką, jak w kontrakcie)
-local function tryCall(serviceName: string, fnName: string, ...): (boolean, any)
+local function tryCall(serviceName: string, fnName: string, ...: any): (boolean, any)
 	local s = svc(serviceName)
 	if not s or type(s[fnName]) ~= "function" then
 		return false, nil
@@ -68,8 +110,55 @@ local function tryCall(serviceName: string, fnName: string, ...): (boolean, any)
 	return pcall(s[fnName], ...)
 end
 
+local function newUid(): string
+	local ok, uid = tryCall("DataService", "NewUid")
+	if ok and type(uid) == "string" and #uid > 0 then
+		return uid
+	end
+	return string.lower(HttpService:GenerateGUID(false):gsub("-", ""):sub(1, 16))
+end
+
 local function notify(player: Player, text: string, color: Color3?, duration: number?)
-	Remotes.Event("Notify"):FireClient(player, text, color, duration)
+	if player.Parent == Players then
+		Remotes.Event("Notify"):FireClient(player, text, color, duration)
+	end
+end
+
+local function notifyRateLimited(player: Player, key: string, text: string, color: Color3?, duration: number?)
+	local perPlayer = toastCooldowns[player]
+	if not perPlayer then
+		perPlayer = {}
+		toastCooldowns[player] = perPlayer
+	end
+	local now = os.clock()
+	if (perPlayer[key] or 0) > now then
+		return
+	end
+	perPlayer[key] = now + TOAST_COOLDOWN
+	notify(player, text, color, duration)
+end
+
+local function formatDuration(seconds: number): string
+	local s = math.max(0, math.floor(seconds))
+	if s < 60 then
+		return string.format("%ds", s)
+	end
+	local m = s // 60
+	local rem = s % 60
+	if rem == 0 then
+		return string.format("%dm", m)
+	end
+	return string.format("%dm %ds", m, rem)
+end
+
+local function formatMMSS(seconds: number): string
+	local s = math.max(0, math.floor(seconds))
+	return string.format("%02d:%02d", s // 60, s % 60)
+end
+
+local function formatShortTimer(seconds: number): string
+	local s = math.max(0, math.floor(seconds))
+	return string.format("%d:%02d", s // 60, s % 60)
 end
 
 local function weightedPick<T>(entries: { { value: T, weight: number } }): T?
@@ -119,8 +208,147 @@ local function hasLuck(player: Player?): boolean
 	return ok and res == true
 end
 
+local function ensureCrateData(data: any)
+	if type(data.BaseCrates) ~= "table" then
+		data.BaseCrates = {}
+	end
+	if type(data.CrateStash) ~= "table" then
+		data.CrateStash = {}
+	end
+	if type(data.Stats) ~= "table" then
+		data.Stats = {}
+	end
+end
+
+local function getUnboxPadCount(player: Player): number
+	local ok, n = tryCall("PlotService", "GetUnboxPadCount", player)
+	if ok and type(n) == "number" and n >= 1 then
+		return math.floor(n)
+	end
+	return Config.Game.BaseUnboxPads or 4
+end
+
+local function getUnboxPadCFrames(player: Player): { CFrame }
+	local ok, cfs = tryCall("PlotService", "GetUnboxPadCFrames", player)
+	if ok and type(cfs) == "table" then
+		return cfs
+	end
+	return {}
+end
+
+local function calcOpenTime(player: Player, crateId: string): number
+	local crate = Config.Crates[crateId]
+	local base = crate and tonumber(crate.OpenTime) or 0
+	if base <= 0 then
+		return 0
+	end
+	local ok, isVip = tryCall("MonetizationService", "HasPass", player, "VIP")
+	if ok and isVip == true then
+		local mult = Config.Game.VipUnboxSpeedMult or 0.75
+		return math.max(1, math.floor(base * mult))
+	end
+	return math.floor(base)
+end
+
+local function getVehicleModel(player: Player): Model?
+	local ok, veh = tryCall("VehicleService", "GetVehicle", player)
+	if ok and typeof(veh) == "Instance" and veh:IsA("Model") and veh.Parent ~= nil then
+		return veh
+	end
+	return nil
+end
+
+local function getVehicleTrunk(player: Player): { any }
+	local ok, trunk = tryCall("VehicleService", "GetCrateTrunk", player)
+	if ok and type(trunk) == "table" then
+		return trunk
+	end
+	return {}
+end
+
+local function getVehicleCrateCap(player: Player, veh: Model?): number
+	local ok, cap = tryCall("VehicleService", "GetCrateCapacity", player)
+	if ok and type(cap) == "number" then
+		return math.max(0, math.floor(cap))
+	end
+	if veh then
+		local attr = tonumber(veh:GetAttribute("CrateTrunkMax")) or tonumber(veh:GetAttribute("CrateCapacity"))
+		if attr then
+			return math.max(0, math.floor(attr))
+		end
+		local vid = veh:GetAttribute("VehicleId")
+		local vdef = type(vid) == "string" and Config.Vehicles[vid]
+		if vdef and type(vdef.CrateSlots) == "number" then
+			return math.max(0, math.floor(vdef.CrateSlots))
+		end
+	end
+	return 1
+end
+
+local function buildCarrySnapshot(player: Player): { Count: number, Max: number, Items: { string } }
+	if typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return { Count = 0, Max = 1, Items = {} }
+	end
+	local veh = getVehicleModel(player)
+	local carried = carriedCrates[player]
+	if veh then
+		local trunk = getVehicleTrunk(player)
+		local cap = getVehicleCrateCap(player, veh)
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local seated = hum ~= nil and hum.SeatPart ~= nil and hum.SeatPart:IsDescendantOf(veh)
+		if #trunk > 0 or seated then
+			local items: { string } = {}
+			for _, item in trunk do
+				if type(item) == "table" and type(item.CrateId) == "string" then
+					table.insert(items, item.CrateId)
+				elseif type(item) == "string" then
+					table.insert(items, item)
+				end
+			end
+			if carried then
+				table.insert(items, carried.CrateId)
+				return { Count = #items, Max = math.max(cap, #items), Items = items }
+			end
+			return { Count = #trunk, Max = cap, Items = items }
+		elseif carried then
+			return { Count = 1, Max = 1, Items = { carried.CrateId } }
+		else
+			return { Count = 0, Max = cap, Items = {} }
+		end
+	elseif carried then
+		return { Count = 1, Max = 1, Items = { carried.CrateId } }
+	end
+	return { Count = 0, Max = 1, Items = {} }
+end
+
+local function syncCarryAttributes(player: Player)
+	if player.Parent ~= Players then
+		return
+	end
+	local snap = buildCarrySnapshot(player)
+	local prevCount = player:GetAttribute("CrateCarryCount")
+	local prevMax = player:GetAttribute("CrateCarryMax")
+	local changed = false
+	if prevCount ~= snap.Count then
+		player:SetAttribute("CrateCarryCount", snap.Count)
+		if prevCount ~= nil then
+			changed = true
+		end
+	end
+	if prevMax ~= snap.Max then
+		player:SetAttribute("CrateCarryMax", snap.Max)
+		if prevMax ~= nil then
+			changed = true
+		end
+	end
+	if changed then
+		tryCall("DataService", "QueuePush", player)
+	end
+end
+
 ----------------------------------------------------------------------
--- Losowanie
+-- Rolling
 ----------------------------------------------------------------------
 local function rollRarity(crate: any, luck: boolean): string
 	local entries = {}
@@ -134,7 +362,6 @@ local function rollRarity(crate: any, luck: boolean): string
 			table.insert(entries, { value = rarityName, weight = weight })
 		end
 	end
-	-- stała kolejność dla deterministycznego losowania z tą samą liczbą
 	table.sort(entries, function(a, b)
 		return Config.Rarities[a.value].Order < Config.Rarities[b.value].Order
 	end)
@@ -164,7 +391,6 @@ local function pickInfluencer(rarityName: string, tags: { string }?): any
 	if found then
 		return found
 	end
-	-- rzadkość pusta: schodzimy w dół, potem (awaryjnie) w górę
 	local order = Config.Rarities[rarityName] and Config.Rarities[rarityName].Order or 1
 	for i = order - 1, 1, -1 do
 		found = pickFromPool(byRarity[Config.RarityList[i]] or {}, tags)
@@ -208,9 +434,9 @@ local function roll(crateId: string, player: Player?, luckOverride: boolean?): (
 end
 
 ----------------------------------------------------------------------
--- Otwieranie
+-- Opening
 ----------------------------------------------------------------------
-local function openCrate(player: Player, crateId: string, free: boolean?): any?
+local function openCrateInternal(player: Player, crateId: string, free: boolean?, padPos: Vector3?, skipPush: boolean?): any?
 	if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent ~= Players then
 		return nil
 	end
@@ -230,6 +456,8 @@ local function openCrate(player: Player, crateId: string, free: boolean?): any?
 		return nil
 	end
 
+	local wasDiscovered = type(data.Discovered) == "table" and data.Discovered[infId] == true
+
 	data.Stats = data.Stats or {}
 	data.Stats.CratesOpened = (data.Stats.CratesOpened or 0) + 1
 
@@ -242,13 +470,13 @@ local function openCrate(player: Player, crateId: string, free: boolean?): any?
 		warn("[CrateService] AddInfluencer failed:", record)
 		data.Stats.CratesOpened -= 1
 		if not free and crate.Price > 0 and not crate.RobuxProduct then
-			tryCall("DataService", "AddCash", player, crate.Price) -- zwrot
+			tryCall("DataService", "AddCash", player, crate.Price)
 		end
-		notify(player, "Crate opening failed, try again!", Color3.fromRGB(255, 80, 80))
+		notify(player, "Crate opening failed, try again!", COL_ERR)
 		return nil
 	end
 
-	-- ruletka: 30 id, wygrany na pozycji 25
+	-- Reel: 30 ids, winner at index 25
 	local reelIds = table.create(REEL_LENGTH)
 	for i = 1, REEL_LENGTH do
 		if i == REEL_WIN_INDEX then
@@ -258,7 +486,7 @@ local function openCrate(player: Player, crateId: string, free: boolean?): any?
 		end
 	end
 
-	-- szablon modelu do animacji otwierania u klienta (klient klonuje i animuje lokalnie)
+	-- Reveal template in ReplicatedStorage.CrateReveals[uid] for client animation
 	pcall(function()
 		local isv = svc("InfluencerService")
 		if not (isv and isv.BuildInfluencerModel) then
@@ -285,9 +513,12 @@ local function openCrate(player: Player, crateId: string, free: boolean?): any?
 		Uid = record.Uid,
 		Id = record.Id or infId,
 		Mutation = record.Mutation or mutation,
-	}, reelIds)
+		IsNew = not wasDiscovered,
+	}, reelIds, padPos)
 
-	tryCall("DataService", "Push", player)
+	if not skipPush then
+		tryCall("DataService", "Push", player)
+	end
 
 	local inf = Config.Influencers[infId]
 	local rarity = inf and Config.Rarities[inf.Rarity]
@@ -303,7 +534,7 @@ local function openCrate(player: Player, crateId: string, free: boolean?): any?
 		)
 		local color = rarity.Color
 		if rarity.Name == "Secret" then
-			color = Color3.fromRGB(255, 0, 255) -- czarny baner byłby nieczytelny
+			color = Color3.fromRGB(255, 0, 255)
 		end
 		task.delay(ANNOUNCE_DELAY, function()
 			Remotes.Event("Announce"):FireAllClients(text, color)
@@ -313,8 +544,679 @@ local function openCrate(player: Player, crateId: string, free: boolean?): any?
 	return record
 end
 
+----------------------------------------------------------------------
+-- Base Unboxing Pads + Stash + Auto-Delivery
+----------------------------------------------------------------------
+local function findPadRim(player: Player, plot: Model, padIndex: number, padCF: CFrame): BasePart?
+	local okPart, padPart = tryCall("PlotService", "GetUnboxPadPart", player, padIndex)
+	if okPart and typeof(padPart) == "Instance" then
+		local rim = padPart:FindFirstChild("Rim") or padPart:FindFirstChild("Glow")
+		if rim and rim:IsA("BasePart") then
+			return rim
+		end
+		if padPart:IsA("BasePart") then
+			return padPart
+		end
+	end
+
+	local unboxFolder = plot:FindFirstChild("UnboxCrates")
+	local direct = plot:FindFirstChild("UnboxPad_" .. tostring(padIndex), true)
+		or plot:FindFirstChild("UnboxPad" .. tostring(padIndex), true)
+	if direct and (not unboxFolder or not direct:IsDescendantOf(unboxFolder)) then
+		local rim = direct:FindFirstChild("Rim") or direct:FindFirstChild("Glow")
+		if rim and rim:IsA("BasePart") then
+			return rim
+		end
+		if direct:IsA("BasePart") then
+			return direct
+		end
+	end
+
+	local bestRim: BasePart? = nil
+	local bestDist = 3.0
+	for _, d in plot:GetDescendants() do
+		if unboxFolder and d:IsDescendantOf(unboxFolder) then
+			continue
+		end
+		local attrIdx = d:GetAttribute("UnboxPadIndex") or d:GetAttribute("PadIndex")
+		if attrIdx == padIndex and d:GetAttribute("CrateId") == nil and d:GetAttribute("SlotIndex") == nil then
+			local rim = d:FindFirstChild("Rim") or d:FindFirstChild("Glow")
+			if rim and rim:IsA("BasePart") then
+				return rim
+			elseif d:IsA("BasePart") then
+				return d
+			end
+		end
+		if d:IsA("BasePart") and (d.Name == "UnboxPad" or d.Name:sub(1, 8) == "UnboxPad") then
+			local dist = (d.Position - padCF.Position).Magnitude
+			if dist < bestDist then
+				bestDist = dist
+				local rim = d:FindFirstChild("Rim") or d:FindFirstChild("Glow")
+				bestRim = if rim and rim:IsA("BasePart") then rim else d
+			end
+		end
+	end
+	return bestRim
+end
+
+local function setRimState(rim: BasePart?, state: "empty" | "locked" | "ready")
+	if not rim or not rim.Parent then
+		return
+	end
+	if defaultRimColors[rim] == nil then
+		defaultRimColors[rim] = rim.Color
+	end
+	if state == "ready" then
+		rim.Color = COL_READY_GREEN
+	elseif state == "locked" then
+		rim.Color = COL_AMBER
+	else
+		local padParent = rim.Parent
+		local unlocked = padParent and padParent:GetAttribute("Unlocked")
+		if unlocked == true then
+			rim.Color = Color3.fromRGB(0, 220, 255)
+		elseif unlocked == false then
+			rim.Color = Color3.fromRGB(60, 64, 78)
+		else
+			rim.Color = defaultRimColors[rim]
+		end
+	end
+end
+
+local function clearPadVisual(player: Player, padIndex: number)
+	local slots = padModels[player]
+	if not slots then
+		return
+	end
+	local pv = slots[padIndex]
+	if not pv then
+		return
+	end
+	slots[padIndex] = nil
+	if pv.Model and pv.Model.Parent then
+		pv.Model:Destroy()
+	end
+	setRimState(pv.Rim, "empty")
+end
+
+local function clearAllPadVisuals(player: Player)
+	local slots = padModels[player]
+	if slots then
+		for idx in slots do
+			clearPadVisual(player, idx)
+		end
+		padModels[player] = nil
+	end
+	local okPlot, plot = tryCall("PlotService", "GetPlot", player)
+	if okPlot and typeof(plot) == "Instance" then
+		local f = plot:FindFirstChild("UnboxCrates")
+		if f then
+			f:ClearAllChildren()
+		end
+	end
+end
+
+local function updatePadVisual(pv: PadVisual, now: number): boolean
+	local placedAt = pv.PlacedAt
+	local unlockAt = pv.UnlockAt
+	local ready = now >= unlockAt
+	local remaining = math.max(0, unlockAt - now)
+	local duration = math.max(0, unlockAt - placedAt)
+	local progress = if ready or duration <= 0 then 1 else math.clamp((now - placedAt) / duration, 0, 1)
+
+	pv.Prompt.Enabled = ready
+	if pv.Pillar then
+		pv.Pillar.Enabled = ready
+	end
+	setRimState(pv.Rim, if ready then "ready" else "locked")
+
+	if ready then
+		pv.StatusLbl.Text = "✨ READY! [E] OPEN"
+		pv.StatusLbl.TextColor3 = COL_READY_GOLD
+		pv.FillBar.Size = UDim2.fromScale(1, 1)
+		pv.FillBar.BackgroundColor3 = COL_READY_GREEN
+	else
+		pv.StatusLbl.Text = "⏳ " .. formatMMSS(remaining)
+		pv.StatusLbl.TextColor3 = COL_AMBER
+		pv.FillBar.Size = UDim2.fromScale(progress, 1)
+		pv.FillBar.BackgroundColor3 = COL_AMBER
+	end
+	return ready
+end
+
+local function buildPadVisual(player: Player, plot: Model, unboxFolder: Folder, padIndex: number, padCF: CFrame, entry: any): PadVisual?
+	local crate = Config.Crates[entry.CrateId]
+	if not crate then
+		return nil
+	end
+	local model = CrateModels.Build(entry.CrateId, PAD_CRATE_SIZE)
+	model.Name = "BaseCrate_" .. tostring(padIndex)
+	model:SetAttribute("OwnerUserId", player.UserId)
+	model:SetAttribute("PadIndex", padIndex)
+	model:SetAttribute("CrateId", entry.CrateId)
+	model:SetAttribute("CrateUid", entry.Uid)
+	model:PivotTo(padCF)
+
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+		end
+	end
+
+	local rootPart = model.PrimaryPart :: BasePart?
+	if not rootPart then
+		rootPart = model:FindFirstChildWhichIsA("BasePart", true)
+	end
+	if not rootPart then
+		model:Destroy()
+		return nil
+	end
+
+	local _, ext = model:GetBoundingBox()
+	local height = math.max(ext.Y, 2.6)
+
+	local promptAtt = Instance.new("Attachment")
+	promptAtt.Name = "OpenPromptAttachment"
+	promptAtt.Position = Vector3.new(0, height * 0.65, 0)
+	promptAtt.Parent = rootPart
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "OpenBaseCratePrompt"
+	prompt.ActionText = "OPEN"
+	prompt.ObjectText = crate.Name
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 12
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("OwnerUserId", player.UserId)
+	prompt:SetAttribute("PadIndex", padIndex)
+	prompt.Parent = promptAtt
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "PadStatusGui"
+	bb.Adornee = rootPart
+	bb.Size = UDim2.fromOffset(220, 74)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, height + 1.8, 0)
+	bb.MaxDistance = 90
+	bb.LightInfluence = 0
+	bb.AlwaysOnTop = false
+	bb.Parent = model
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Name = "CrateName"
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Position = UDim2.fromScale(0, 0)
+	nameLbl.Size = UDim2.fromScale(1, 0.38)
+	nameLbl.Font = Enum.Font.FredokaOne
+	nameLbl.TextScaled = true
+	nameLbl.Text = crate.Name
+	nameLbl.TextColor3 = if brightness(crate.Color) < 0.2 then lighten(crate.Color, 0.55) else crate.Color
+	nameLbl.Parent = bb
+	local stroke1 = Instance.new("UIStroke")
+	stroke1.Thickness = 2
+	stroke1.Color = Color3.new(0, 0, 0)
+	stroke1.Parent = nameLbl
+
+	local statusLbl = Instance.new("TextLabel")
+	statusLbl.Name = "StatusText"
+	statusLbl.BackgroundTransparency = 1
+	statusLbl.Position = UDim2.fromScale(0, 0.38)
+	statusLbl.Size = UDim2.fromScale(1, 0.34)
+	statusLbl.Font = Enum.Font.GothamBlack
+	statusLbl.TextScaled = true
+	statusLbl.Text = ""
+	statusLbl.TextColor3 = COL_AMBER
+	statusLbl.Parent = bb
+	local stroke2 = Instance.new("UIStroke")
+	stroke2.Thickness = 2
+	stroke2.Color = Color3.new(0, 0, 0)
+	stroke2.Parent = statusLbl
+
+	local track = Instance.new("Frame")
+	track.Name = "ProgressTrack"
+	track.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+	track.BackgroundTransparency = 0.15
+	track.BorderSizePixel = 0
+	track.Position = UDim2.fromScale(0.08, 0.78)
+	track.Size = UDim2.fromScale(0.84, 0.16)
+	track.ClipsDescendants = true
+	track.Parent = bb
+	local trackCorner = Instance.new("UICorner")
+	trackCorner.CornerRadius = UDim.new(1, 0)
+	trackCorner.Parent = track
+	local trackStroke = Instance.new("UIStroke")
+	trackStroke.Thickness = 1.5
+	trackStroke.Color = Color3.new(0, 0, 0)
+	trackStroke.Parent = track
+
+	local fillBar = Instance.new("Frame")
+	fillBar.Name = "Fill"
+	fillBar.BackgroundColor3 = COL_AMBER
+	fillBar.BorderSizePixel = 0
+	fillBar.Size = UDim2.fromScale(0, 1)
+	fillBar.Parent = track
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(1, 0)
+	fillCorner.Parent = fillBar
+
+	-- Vertical light pillar shown when crate is ready
+	local b0 = Instance.new("Attachment")
+	b0.Name = "ReadyBeamBottom"
+	b0.Position = Vector3.new(0, 0.2, 0)
+	b0.Parent = rootPart
+	local b1 = Instance.new("Attachment")
+	b1.Name = "ReadyBeamTop"
+	b1.Position = Vector3.new(0, 32, 0)
+	b1.Parent = rootPart
+
+	local pillar = Instance.new("Beam")
+	pillar.Name = "ReadyPillar"
+	pillar.Attachment0 = b0
+	pillar.Attachment1 = b1
+	pillar.FaceCamera = true
+	pillar.LightEmission = 1
+	pillar.LightInfluence = 0
+	pillar.Width0 = 3.0
+	pillar.Width1 = 0.9
+	pillar.Segments = 1
+	pillar.Color = ColorSequence.new(COL_READY_GREEN, COL_READY_GOLD)
+	pillar.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	pillar.Enabled = false
+	pillar.Parent = rootPart
+
+	model.Parent = unboxFolder
+
+	local rim = findPadRim(player, plot, padIndex, padCF)
+	local placedAt = tonumber(entry.PlacedAt) or os.time()
+	local unlockAt = tonumber(entry.UnlockAt) or placedAt
+	local pv: PadVisual = {
+		Uid = tostring(entry.Uid),
+		CrateId = entry.CrateId,
+		PlacedAt = placedAt,
+		UnlockAt = unlockAt,
+		Model = model,
+		Prompt = prompt,
+		StatusLbl = statusLbl,
+		FillBar = fillBar,
+		Pillar = pillar,
+		Rim = rim,
+		PadPos = padCF.Position,
+	}
+	updatePadVisual(pv, os.time())
+	return pv
+end
+
+local function promoteStashToPads(player: Player, data: any): boolean
+	ensureCrateData(data)
+	if #data.CrateStash == 0 then
+		return false
+	end
+	local padCount = getUnboxPadCount(player)
+	local promoted = false
+	local now = os.time()
+	for i = 1, padCount do
+		local key = tostring(i)
+		if data.BaseCrates[key] == nil and #data.CrateStash > 0 then
+			local nextItem = table.remove(data.CrateStash, 1)
+			if type(nextItem) == "table" and type(nextItem.CrateId) == "string" and Config.Crates[nextItem.CrateId] then
+				local uid = if type(nextItem.Uid) == "string" and #nextItem.Uid > 0 then nextItem.Uid else newUid()
+				local openSec = calcOpenTime(player, nextItem.CrateId)
+				local entry = {
+					Uid = uid,
+					CrateId = nextItem.CrateId,
+					PlacedAt = now,
+					UnlockAt = now + openSec,
+				}
+				data.BaseCrates[key] = entry
+				if openSec <= 0 then
+					readyNotified[uid] = true
+				end
+				promoted = true
+			end
+		end
+	end
+	return promoted
+end
+
+local function refreshBasePads(player: Player)
+	if player.Parent ~= Players then
+		clearAllPadVisuals(player)
+		return
+	end
+	local ds = svc("DataService")
+	local data = ds and ds.Get(player)
+	local okPlot, plot = tryCall("PlotService", "GetPlot", player)
+	if not data or not okPlot or typeof(plot) ~= "Instance" or not plot:IsA("Model") then
+		clearAllPadVisuals(player)
+		return
+	end
+
+	ensureCrateData(data)
+	local padCFrames = getUnboxPadCFrames(player)
+	local padCount = math.min(getUnboxPadCount(player), #padCFrames)
+	local maxPads = Config.Game.MaxUnboxPads or 6
+	local maxStash = Config.Game.MaxCrateStash or 20
+	local relocated = false
+
+	-- Relocate any crate stranded on pads that are now locked (e.g. after Rebirth)
+	for k = padCount + 1, maxPads do
+		local key = tostring(k)
+		local stranded = data.BaseCrates[key]
+		if type(stranded) == "table" and type(stranded.CrateId) == "string" and Config.Crates[stranded.CrateId] then
+			local movedToPad = false
+			for j = 1, padCount do
+				local jKey = tostring(j)
+				if data.BaseCrates[jKey] == nil then
+					data.BaseCrates[jKey] = stranded
+					data.BaseCrates[key] = nil
+					movedToPad = true
+					relocated = true
+					break
+				end
+			end
+			if not movedToPad and #data.CrateStash < maxStash then
+				local uid = if type(stranded.Uid) == "string" and #stranded.Uid > 0 then stranded.Uid else newUid()
+				table.insert(data.CrateStash, 1, { Uid = uid, CrateId = stranded.CrateId })
+				data.BaseCrates[key] = nil
+				relocated = true
+			end
+		elseif stranded ~= nil then
+			data.BaseCrates[key] = nil
+			relocated = true
+		end
+	end
+
+	local promoted = promoteStashToPads(player, data)
+
+	local unboxFolder = plot:FindFirstChild("UnboxCrates") :: Folder?
+	if not unboxFolder then
+		unboxFolder = Instance.new("Folder")
+		;(unboxFolder :: Folder).Name = "UnboxCrates"
+		;(unboxFolder :: Folder).Parent = plot
+	end
+
+	local slots = padModels[player]
+	if not slots then
+		slots = {}
+		padModels[player] = slots
+	end
+
+	-- Remove visuals for pads that are no longer unlocked (e.g. after Rebirth)
+	for existingIdx in slots do
+		if existingIdx < 1 or existingIdx > padCount then
+			clearPadVisual(player, existingIdx)
+		end
+	end
+
+	local now = os.time()
+	for i = 1, padCount do
+		local key = tostring(i)
+		local entry = data.BaseCrates[key]
+		local padCF = padCFrames[i]
+		if type(entry) ~= "table" or type(entry.CrateId) ~= "string" or not Config.Crates[entry.CrateId] then
+			if entry ~= nil then
+				data.BaseCrates[key] = nil
+			end
+			clearPadVisual(player, i)
+			setRimState(findPadRim(player, plot, i, padCF), "empty")
+		else
+			if type(entry.Uid) ~= "string" or #entry.Uid == 0 then
+				entry.Uid = newUid()
+			end
+			local cur = slots[i]
+			if cur and cur.Uid == entry.Uid and cur.CrateId == entry.CrateId and cur.Model.Parent == unboxFolder and (cur.PadPos - padCF.Position).Magnitude < 0.25 then
+				cur.PlacedAt = tonumber(entry.PlacedAt) or cur.PlacedAt
+				cur.UnlockAt = tonumber(entry.UnlockAt) or cur.UnlockAt
+				if not cur.Rim or not cur.Rim.Parent then
+					cur.Rim = findPadRim(player, plot, i, padCF)
+				end
+				updatePadVisual(cur, now)
+			else
+				clearPadVisual(player, i)
+				local pv = buildPadVisual(player, plot, unboxFolder :: Folder, i, padCF, entry)
+				if pv then
+					slots[i] = pv
+				end
+			end
+		end
+	end
+
+	if promoted or relocated then
+		tryCall("DataService", "Push", player)
+	end
+end
+
+local function triggerDeliverSFX(player: Player)
+	local okDz, dropZone = tryCall("PlotService", "GetCrateDropZone", player)
+	if okDz and typeof(dropZone) == "Instance" and dropZone.Parent then
+		if CollectionService:HasTag(dropZone, "SFX:CrateDeliver") then
+			CollectionService:RemoveTag(dropZone, "SFX:CrateDeliver")
+		end
+		CollectionService:AddTag(dropZone, "SFX:CrateDeliver")
+		return
+	end
+	local pos: Vector3? = nil
+	if okDz and typeof(dropZone) == "CFrame" then
+		pos = dropZone.Position
+	elseif okDz and typeof(dropZone) == "Vector3" then
+		pos = dropZone
+	else
+		local okPlot, plot = tryCall("PlotService", "GetPlot", player)
+		if okPlot and typeof(plot) == "Instance" then
+			local dz = plot:FindFirstChild("CrateDropZone", true) or plot:FindFirstChild("Entrance", true) or (plot :: Model).PrimaryPart
+			if dz and dz:IsA("BasePart") then
+				if CollectionService:HasTag(dz, "SFX:CrateDeliver") then
+					CollectionService:RemoveTag(dz, "SFX:CrateDeliver")
+				end
+				CollectionService:AddTag(dz, "SFX:CrateDeliver")
+				return
+			end
+		end
+	end
+	if pos then
+		local holder = Instance.new("Part")
+		holder.Name = "CrateDeliverSFX"
+		holder.Size = Vector3.new(0.2, 0.2, 0.2)
+		holder.Transparency = 1
+		holder.Anchored = true
+		holder.CanCollide = false
+		holder.CanTouch = false
+		holder.CanQuery = false
+		holder.Position = pos
+		holder.Parent = workspace
+		CollectionService:AddTag(holder, "SFX:CrateDeliver")
+		Debris:AddItem(holder, 1)
+	end
+end
+
+local function countFreeBaseSlots(player: Player, data: any): number
+	ensureCrateData(data)
+	local padCount = getUnboxPadCount(player)
+	local freePads = 0
+	for i = 1, padCount do
+		if data.BaseCrates[tostring(i)] == nil then
+			freePads += 1
+		end
+	end
+	local maxStash = Config.Game.MaxCrateStash or 20
+	local freeStash = math.max(0, maxStash - #data.CrateStash)
+	return freePads + freeStash
+end
+
+local function deliverCratesToBase(player: Player, items: { any }, silent: boolean?): ({ { PadIndex: number, Entry: any } }, { any }, { any })
+	local placed: { { PadIndex: number, Entry: any } } = {}
+	local stashed: { any } = {}
+	local overflow: { any } = {}
+	if type(items) ~= "table" or #items == 0 then
+		return placed, stashed, overflow
+	end
+	local ds = svc("DataService")
+	local data = ds and ds.Get(player)
+	if not data then
+		return placed, stashed, items
+	end
+	ensureCrateData(data)
+
+	local padCount = getUnboxPadCount(player)
+	local maxStash = Config.Game.MaxCrateStash or 20
+	local now = os.time()
+
+	for _, raw in items do
+		if type(raw) ~= "table" or type(raw.CrateId) ~= "string" or not Config.Crates[raw.CrateId] then
+			continue
+		end
+		local crateId = raw.CrateId
+		local uid = if type(raw.Uid) == "string" and #raw.Uid > 0 then raw.Uid else newUid()
+
+		local placedIdx: number? = nil
+		for i = 1, padCount do
+			if data.BaseCrates[tostring(i)] == nil then
+				placedIdx = i
+				break
+			end
+		end
+
+		if placedIdx then
+			local openSec = calcOpenTime(player, crateId)
+			local entry = {
+				Uid = uid,
+				CrateId = crateId,
+				PlacedAt = now,
+				UnlockAt = now + openSec,
+			}
+			data.BaseCrates[tostring(placedIdx)] = entry
+			if openSec <= 0 then
+				readyNotified[uid] = true
+			end
+			table.insert(placed, { PadIndex = placedIdx, Entry = entry })
+		elseif #data.CrateStash < maxStash then
+			local stEntry = { Uid = uid, CrateId = crateId }
+			table.insert(data.CrateStash, stEntry)
+			table.insert(stashed, stEntry)
+		else
+			table.insert(overflow, { Uid = uid, CrateId = crateId })
+		end
+	end
+
+	local deliveredCount = #placed + #stashed
+	if deliveredCount > 0 then
+		data.Stats.CratesDelivered = (tonumber(data.Stats.CratesDelivered) or 0) + deliveredCount
+		refreshBasePads(player)
+		if not silent then
+			triggerDeliverSFX(player)
+		end
+		syncCarryAttributes(player)
+		tryCall("DataService", "Push", player)
+	end
+
+	return placed, stashed, overflow
+end
+
+local function openBaseCrate(player: Player, padIndex: any, requireNearPad: boolean?)
+	if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent ~= Players then
+		return
+	end
+	if type(padIndex) ~= "number" or padIndex ~= padIndex then
+		return
+	end
+	padIndex = math.floor(padIndex)
+	local padCount = getUnboxPadCount(player)
+	if padIndex < 1 or padIndex > padCount then
+		return
+	end
+	if openPadBusy[player] then
+		return
+	end
+
+	local ds = svc("DataService")
+	local data = ds and ds.Get(player)
+	if not data then
+		return
+	end
+	ensureCrateData(data)
+
+	local key = tostring(padIndex)
+	local entry = data.BaseCrates[key]
+	if type(entry) ~= "table" or type(entry.CrateId) ~= "string" then
+		return
+	end
+	local crate = Config.Crates[entry.CrateId]
+	if not crate then
+		data.BaseCrates[key] = nil
+		refreshBasePads(player)
+		return
+	end
+
+	local now = os.time()
+	local unlockAt = tonumber(entry.UnlockAt) or 0
+	if now < unlockAt then
+		notifyRateLimited(player, "pad_locked_" .. key, string.format("⏳ %s unlocks in %s!", crate.Name, formatMMSS(unlockAt - now)), COL_AMBER, 3)
+		return
+	end
+
+	local slots = padModels[player]
+	local pv = slots and slots[padIndex]
+	local cfs = getUnboxPadCFrames(player)
+	local padWorldPos: Vector3? = if cfs[padIndex] then cfs[padIndex].Position elseif pv then pv.PadPos else nil
+
+	if requireNearPad and padWorldPos then
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum or hum.Health <= 0 or (root.Position - padWorldPos).Magnitude > PROMPT_MAX_VERIFY_DIST then
+			return
+		end
+	end
+
+	openPadBusy[player] = true
+	data.BaseCrates[key] = nil
+	if type(entry.Uid) == "string" then
+		readyNotified[entry.Uid] = nil
+	end
+	clearPadVisual(player, padIndex)
+
+	local record = openCrateInternal(player, entry.CrateId, true, padWorldPos, true)
+	if not record then
+		data.BaseCrates[key] = entry
+		refreshBasePads(player)
+		openPadBusy[player] = nil
+		return
+	end
+
+	-- Immediately promote next crate from stash onto the freed pad (starts its timer now!)
+	if #data.CrateStash > 0 then
+		local nextItem = table.remove(data.CrateStash, 1)
+		if type(nextItem) == "table" and type(nextItem.CrateId) == "string" and Config.Crates[nextItem.CrateId] then
+			local now2 = os.time()
+			local uid2 = if type(nextItem.Uid) == "string" and #nextItem.Uid > 0 then nextItem.Uid else newUid()
+			local openSec = calcOpenTime(player, nextItem.CrateId)
+			data.BaseCrates[key] = {
+				Uid = uid2,
+				CrateId = nextItem.CrateId,
+				PlacedAt = now2,
+				UnlockAt = now2 + openSec,
+			}
+			if openSec <= 0 then
+				readyNotified[uid2] = true
+			end
+		end
+	end
+
+	refreshBasePads(player)
+	tryCall("DataService", "Push", player)
+	openPadBusy[player] = nil
+end
+
+----------------------------------------------------------------------
+-- Shop Purchase
+----------------------------------------------------------------------
 local function onBuyCrate(player: Player, crateId: any)
-	-- rate limit
 	local now = os.clock()
 	local log = buyLog[player]
 	if not log then
@@ -353,22 +1255,167 @@ local function onBuyCrate(player: Player, crateId: any)
 	end
 	local needRebirths = crate.RequiresRebirths or 0
 	if (tonumber(pdata.Rebirths) or 0) < needRebirths then
-		notify(player, string.format("%s unlocks at Rebirth %d!", crate.Name, needRebirths), Color3.fromRGB(255, 80, 80))
+		notify(player, string.format("%s unlocks at Rebirth %d!", crate.Name, needRebirths), COL_ERR)
 		return
 	end
+
+	if countFreeBaseSlots(player, pdata) <= 0 then
+		notify(player, "📦 Base Unboxing Pads & Stash full! Open ready crates first!", COL_ERR, 4)
+		return
+	end
+
 	buyBusy[player] = true
 	local okSpend, spent = pcall(ds.SpendCash, player, crate.Price)
 	if not okSpend or not spent then
 		buyBusy[player] = nil
-		notify(player, "Not enough cash for " .. crate.Name .. "!", Color3.fromRGB(255, 80, 80))
+		notify(player, "Not enough cash for " .. crate.Name .. "!", COL_ERR)
 		return
 	end
-	openCrate(player, crateId, false)
+
+	local item = { Uid = newUid(), CrateId = crateId }
+	local placed, stashed, overflow = deliverCratesToBase(player, { item }, false)
 	buyBusy[player] = nil
+
+	if #overflow > 0 then
+		-- Safety refund if space disappeared synchronously during SpendCash
+		tryCall("DataService", "AddCash", player, crate.Price)
+		notify(player, "📦 Base Unboxing Pads & Stash full! Open ready crates first!", COL_ERR, 4)
+		return
+	end
+
+	if #placed > 0 then
+		local pInfo = placed[1]
+		local waitSec = math.max(0, (tonumber(pInfo.Entry.UnlockAt) or 0) - (tonumber(pInfo.Entry.PlacedAt) or 0))
+		if waitSec <= 0 then
+			notify(player, string.format("🎁 %s ready on Pad #%d — press [E]!", crate.Name, pInfo.PadIndex), COL_READY_GREEN, 4)
+		else
+			notify(player, string.format("📦 %s placed on Unboxing Pad! Wait %s", crate.Name, formatShortTimer(waitSec)), COL_AMBER, 4)
+		end
+	elseif #stashed > 0 then
+		local maxStash = Config.Game.MaxCrateStash or 20
+		notify(player, string.format("📦 %s queued in Base Stash (%d/%d)!", crate.Name, #pdata.CrateStash, maxStash), COL_INFO, 4)
+	end
 end
 
 ----------------------------------------------------------------------
--- Model skrzynki na mapie
+-- On-Foot Carry Visuals & Character Lifecycle
+----------------------------------------------------------------------
+local function destroyCarriedVisual(carried: CarriedCrate?)
+	if carried and carried.Visual and carried.Visual.Parent then
+		carried.Visual:Destroy()
+	end
+	if carried then
+		carried.Visual = nil
+	end
+end
+
+local function attachCarriedVisual(player: Player, crateId: string): Model?
+	local char = player.Character
+	if not char then
+		return nil
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return nil
+	end
+	local visual = CrateModels.Build(crateId, CARRY_CRATE_SIZE)
+	visual.Name = "CarriedCrate"
+	for _, d in visual:GetDescendants() do
+		if d:IsA("ProximityPrompt") or d:IsA("Script") or d:IsA("LocalScript") or d:IsA("BillboardGui") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.CastShadow = false
+		end
+	end
+	-- Position cleanly above/behind character torso (backpack-style so it doesn't collide with head/stolen influencer)
+	visual:PivotTo(hrp.CFrame * CFrame.new(0, 0.35, 1.55))
+	CrateModels.WeldTo(visual, hrp)
+	visual.Parent = char
+	return visual
+end
+
+local function tryTransferCarryToVehicle(player: Player, hum: Humanoid)
+	local carried = carriedCrates[player]
+	if not carried then
+		return
+	end
+	local seat = hum.SeatPart
+	if not seat then
+		return
+	end
+	local veh = getVehicleModel(player)
+	if not veh or not seat:IsDescendantOf(veh) then
+		return
+	end
+	local okLoad, loaded = tryCall("VehicleService", "LoadCrate", player, { Uid = carried.Uid, CrateId = carried.CrateId })
+	if okLoad and loaded == true then
+		destroyCarriedVisual(carried)
+		carriedCrates[player] = nil
+		local pos = (veh.PrimaryPart and veh.PrimaryPart.Position) or seat.Position
+		Sounds.PlayAt("CargoLoad", pos)
+		syncCarryAttributes(player)
+		tryCall("DataService", "Push", player)
+	else
+		syncCarryAttributes(player)
+	end
+end
+
+local function hookPlayerCharacter(player: Player, char: Model)
+	task.spawn(function()
+		local hrp = char:WaitForChild("HumanoidRootPart", 5)
+		local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
+		if not hrp or not hum or player.Parent ~= Players then
+			return
+		end
+		local carried = carriedCrates[player]
+		if carried then
+			destroyCarriedVisual(carried)
+			carried.Visual = attachCarriedVisual(player, carried.CrateId)
+		end
+		hum:GetPropertyChangedSignal("SeatPart"):Connect(function()
+			tryTransferCarryToVehicle(player, hum)
+			syncCarryAttributes(player)
+		end)
+		syncCarryAttributes(player)
+	end)
+end
+
+local function stashItemsIntoData(player: Player, data: any, items: { any })
+	if type(data) ~= "table" or #items == 0 then
+		return
+	end
+	ensureCrateData(data)
+	local maxStash = Config.Game.MaxCrateStash or 20
+	local padCount = getUnboxPadCount(player)
+	local now = os.time()
+	for _, raw in items do
+		if type(raw) ~= "table" or type(raw.CrateId) ~= "string" or not Config.Crates[raw.CrateId] then
+			continue
+		end
+		local uid = if type(raw.Uid) == "string" and #raw.Uid > 0 then raw.Uid else newUid()
+		if #data.CrateStash < maxStash then
+			table.insert(data.CrateStash, { Uid = uid, CrateId = raw.CrateId })
+		else
+			-- Fallback onto any free pad so nothing is ever lost on leave
+			for i = 1, padCount do
+				local key = tostring(i)
+				if data.BaseCrates[key] == nil then
+					local openSec = calcOpenTime(player, raw.CrateId)
+					data.BaseCrates[key] = {
+						Uid = uid,
+						CrateId = raw.CrateId,
+						PlacedAt = now,
+						UnlockAt = now + openSec,
+					}
+					break
+				end
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Map Crate Model
 ----------------------------------------------------------------------
 local function groundAt(pos: Vector3): Vector3
 	local params = RaycastParams.new()
@@ -425,10 +1472,9 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 
 	local trimColor = lighten(crate.Color, 0.35)
 	if brightness(crate.Color) < 0.15 then
-		trimColor = Color3.fromRGB(170, 90, 255) -- ciemne skrzynki: fioletowy neon
+		trimColor = Color3.fromRGB(170, 90, 255)
 	end
 
-	-- Root = niewidzialny hitbox (zakotwiczony, buja się w górę/dół)
 	local root = makePart({
 		Name = "Root",
 		Size = HITBOX_SIZE,
@@ -439,7 +1485,6 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 	root.Parent = model
 	model.PrimaryPart = root
 
-	-- Box = widoczna skrzynka (obraca się przez Motor6D)
 	local box = makePart({
 		Name = "Box",
 		Size = Vector3.new(CRATE_SIZE, CRATE_SIZE, CRATE_SIZE),
@@ -463,7 +1508,6 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 	motor.C1 = CFrame.new()
 	motor.Parent = root
 
-	-- prawdziwy model 3D skrzynki (CrateModels), przyspawany do obracającego się Box
 	box.Transparency = 1
 	local visual = CrateModels.Build(crate.Id, CRATE_SIZE)
 	visual.Name = "Visual"
@@ -471,7 +1515,6 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 	CrateModels.WeldTo(visual, box)
 	visual.Parent = model
 
-	-- światło
 	local light = Instance.new("PointLight")
 	light.Color = trimColor
 	light.Range = 12
@@ -479,11 +1522,10 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 	light.Shadows = false
 	light.Parent = box
 
-	-- nazwa nad skrzynką
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Label"
-	bb.Size = UDim2.fromOffset(220, 60)
-	bb.StudsOffset = Vector3.new(0, 4.2, 0)
+	bb.Size = UDim2.fromOffset(250, 78)
+	bb.StudsOffset = Vector3.new(0, 4.4, 0)
 	bb.MaxDistance = 180
 	bb.LightInfluence = 0
 	bb.AlwaysOnTop = false
@@ -491,7 +1533,8 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 
 	local nameLbl = Instance.new("TextLabel")
 	nameLbl.BackgroundTransparency = 1
-	nameLbl.Size = UDim2.fromScale(1, 0.62)
+	nameLbl.Position = UDim2.fromScale(0, 0)
+	nameLbl.Size = UDim2.fromScale(1, 0.44)
 	nameLbl.Font = Enum.Font.FredokaOne
 	nameLbl.TextScaled = true
 	nameLbl.Text = crate.Name
@@ -504,11 +1547,11 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 
 	local subLbl = Instance.new("TextLabel")
 	subLbl.BackgroundTransparency = 1
-	subLbl.Position = UDim2.fromScale(0, 0.62)
-	subLbl.Size = UDim2.fromScale(1, 0.38)
+	subLbl.Position = UDim2.fromScale(0, 0.44)
+	subLbl.Size = UDim2.fromScale(1, 0.30)
 	subLbl.Font = Enum.Font.GothamBold
 	subLbl.TextScaled = true
-	subLbl.Text = if isEvent then "SUPPLY DROP - FREE!" else "FREE - touch to open!"
+	subLbl.Text = if isEvent then "⚡ SUPPLY DROP - LOAD!" else "📦 TOUCH / DRIVE TO LOAD"
 	subLbl.TextColor3 = Color3.new(1, 1, 1)
 	subLbl.Parent = bb
 	local stroke2 = Instance.new("UIStroke")
@@ -516,7 +1559,21 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 	stroke2.Color = Color3.new(0, 0, 0)
 	stroke2.Parent = subLbl
 
-	-- iskry dla rzadszych
+	local openTime = tonumber(crate.OpenTime) or 0
+	local timeLbl = Instance.new("TextLabel")
+	timeLbl.BackgroundTransparency = 1
+	timeLbl.Position = UDim2.fromScale(0, 0.74)
+	timeLbl.Size = UDim2.fromScale(1, 0.26)
+	timeLbl.Font = Enum.Font.GothamBlack
+	timeLbl.TextScaled = true
+	timeLbl.Text = if openTime <= 0 then "⚡ INSTANT" else ("⏳ " .. formatDuration(openTime))
+	timeLbl.TextColor3 = if openTime <= 0 then COL_READY_GREEN else COL_AMBER
+	timeLbl.Parent = bb
+	local stroke3 = Instance.new("UIStroke")
+	stroke3.Thickness = 1.5
+	stroke3.Color = Color3.new(0, 0, 0)
+	stroke3.Parent = timeLbl
+
 	if crate.Order >= RARE_ORDER or isEvent then
 		local sparkles = Instance.new("ParticleEmitter")
 		sparkles.Name = "Sparkles"
@@ -533,7 +1590,6 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 		sparkles.Parent = box
 	end
 
-	-- krąg na ziemi (zakotwiczony, nie buja się) - nośnik filaru światła
 	local ring = makePart({
 		Name = "GroundRing",
 		Shape = Enum.PartType.Cylinder,
@@ -555,7 +1611,6 @@ local function addBeacon(ring: Part, color: Color3, height: number, width: numbe
 	local a1 = Instance.new("Attachment")
 	a1.Name = "BeamTop"
 	a1.Parent = ring
-	-- cylinder leży wzdłuż osi X części -> lokalne X = świat Y po obrocie
 	a1.Position = Vector3.new(height, 0, 0)
 
 	local beam = Instance.new("Beam")
@@ -583,7 +1638,6 @@ local function startIdleAnimation(info: CrateInfo, root: Part, motor: Motor6D)
 		TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
 		{ CFrame = base + Vector3.new(0, 0.8, 0) }
 	)
-	-- kostka jest symetryczna co 90°, więc restart 0°->90° wygląda jak ciągły obrót
 	motor.C0 = CFrame.new()
 	local spin = TweenService:Create(
 		motor,
@@ -604,7 +1658,7 @@ local function stopTweens(info: CrateInfo)
 end
 
 ----------------------------------------------------------------------
--- Efekty
+-- Effects
 ----------------------------------------------------------------------
 local function pickupEffect(position: Vector3, color: Color3)
 	local holder = makePart({
@@ -648,13 +1702,6 @@ local function pickupEffect(position: Vector3, color: Color3)
 	pe.Rate = 0
 	pe.Parent = att
 	pe:Emit(45)
-
-	local snd = Instance.new("Sound")
-	snd.SoundId = PICKUP_SOUND
-	snd.Volume = 0.8
-	snd.RollOffMaxDistance = 120
-	snd.Parent = holder
-	snd:Play()
 
 	Debris:AddItem(holder, 2)
 end
@@ -714,10 +1761,10 @@ local function fadeAndDestroy(info: CrateInfo)
 end
 
 ----------------------------------------------------------------------
--- Podnoszenie
+-- Touch / Pickup into Vehicle Trunk or On-Foot Carry
 ----------------------------------------------------------------------
-local function playerFromHit(hit: BasePart): Player?
-	-- postać
+local function resolveTouch(hit: BasePart): (Player?, boolean)
+	local vehFolder = workspace:FindFirstChild("Vehicles")
 	local node: Instance? = hit
 	while node and node ~= workspace do
 		if node:IsA("Model") then
@@ -725,37 +1772,53 @@ local function playerFromHit(hit: BasePart): Player?
 			if p then
 				local hum = node:FindFirstChildOfClass("Humanoid")
 				if hum and hum.Health > 0 then
-					return p
+					local seat = hum.SeatPart
+					if seat then
+						local ownVeh = getVehicleModel(p)
+						if (ownVeh and seat:IsDescendantOf(ownVeh)) or (vehFolder and seat:IsDescendantOf(vehFolder)) then
+							local seatModel: Instance? = seat
+							while seatModel and seatModel ~= workspace do
+								if seatModel:IsA("Model") and seatModel:GetAttribute("OwnerUserId") == p.UserId then
+									return p, true
+								end
+								seatModel = seatModel.Parent
+							end
+						end
+					end
+					return p, false
 				end
-				return nil
+				return nil, false
 			end
-			-- pojazd: model z OwnerUserId (pomijamy działki i NPC influencerów)
+
 			local ownerId = node:GetAttribute("OwnerUserId")
 			if ownerId ~= nil and node:GetAttribute("InfluencerId") == nil and node:GetAttribute("Index") == nil then
-				if node:GetAttribute("VehicleId") ~= nil or node:FindFirstChildWhichIsA("VehicleSeat", true) then
+				local isVeh = (vehFolder ~= nil and node:IsDescendantOf(vehFolder))
+					or node:GetAttribute("VehicleId") ~= nil
+					or node:FindFirstChildWhichIsA("VehicleSeat", true) ~= nil
+				if isVeh then
 					local uid = tonumber(ownerId)
 					local owner = if uid then Players:GetPlayerByUserId(uid) else nil
 					if owner and owner.Parent == Players then
 						local char = owner.Character
 						local hum = char and char:FindFirstChildOfClass("Humanoid")
 						if hum and hum.Health > 0 then
-							return owner
+							return owner, true
 						end
 					end
-					return nil
+					return nil, false
 				end
 			end
 		end
 		node = node.Parent
 	end
-	return nil
+	return nil, false
 end
 
 local function onCrateTouched(info: CrateInfo, hit: BasePart)
 	if info.Claimed or not info.Landed then
 		return
 	end
-	local player = playerFromHit(hit)
+	local player, viaVehicle = resolveTouch(hit)
 	if not player then
 		return
 	end
@@ -763,15 +1826,45 @@ local function onCrateTouched(info: CrateInfo, hit: BasePart)
 	if not ds or not ds.Get(player) then
 		return
 	end
+	local crate = Config.Crates[info.CrateId]
+	if not crate then
+		return
+	end
+
+	if viaVehicle then
+		local okLoad, loaded = tryCall("VehicleService", "LoadCrate", player, {
+			Uid = newUid(),
+			CrateId = info.CrateId,
+		})
+		if not okLoad or loaded == false then
+			notifyRateLimited(player, "trunk_full", "📦 Trunk FULL! Deliver crates to your Base Drop-Off!", COL_AMBER, 3)
+			return
+		end
+	else
+		if carriedCrates[player] ~= nil then
+			notifyRateLimited(player, "hands_full", "📦 Hands FULL (1/1)! Return to base or spawn a car (F)!", COL_AMBER, 3)
+			return
+		end
+		local visual = attachCarriedVisual(player, info.CrateId)
+		carriedCrates[player] = {
+			Uid = newUid(),
+			CrateId = info.CrateId,
+			Visual = visual,
+		}
+	end
+
 	info.Claimed = true
 	active[info.Model] = nil
 
-	local crate = Config.Crates[info.CrateId]
 	local root = info.Model.PrimaryPart
-	pickupEffect(if root then root.Position else info.Position, crate and crate.Color or Color3.new(1, 1, 1))
+	local pos = if root then root.Position else info.Position
+	pickupEffect(pos, crate.Color or Color3.new(1, 1, 1))
+	Sounds.PlayAt("CargoLoad", pos)
 	fadeAndDestroy(info)
 
-	task.spawn(openCrate, player, info.CrateId, true)
+	syncCarryAttributes(player)
+	tryCall("DataService", "Push", player)
+	notify(player, "📦 Loaded " .. crate.Name .. "! Deliver to your Base!", COL_READY_GREEN, 3.5)
 end
 
 local function checkOverlap(info: CrateInfo)
@@ -799,7 +1892,7 @@ local function checkOverlap(info: CrateInfo)
 end
 
 ----------------------------------------------------------------------
--- Spawn
+-- Spawning (Biome-Tiered)
 ----------------------------------------------------------------------
 local function isFree(pos: Vector3): boolean
 	for _, info in active do
@@ -828,18 +1921,47 @@ local function findSpawnPoint(): Vector3?
 	if ok2 and typeof(p) == "Vector3" and isFree(p) then
 		return p
 	end
-	-- awaryjnie (pusta mapa): losowo wokół środka
 	local fallback = Vector3.new(rng:NextNumber(-250, 250), 0, rng:NextNumber(-250, 250))
 	return if isFree(fallback) then fallback else nil
 end
 
-local function pickMapCrateId(): string
-	local entries = {}
-	for _, c in Config.CrateList do
-		if (c.MapSpawnWeight or 0) > 0 and not c.RobuxProduct then
-			table.insert(entries, { value = c.Id, weight = c.MapSpawnWeight :: number })
+local function pickMapCrateId(pos: Vector3?): string
+	local biomePool: { [string]: number }? = nil
+	if typeof(pos) == "Vector3" and type(Config.BiomeCrates) == "table" then
+		local okZone, zone = tryCall("MapService", "GetZoneAt", pos)
+		if okZone and type(zone) == "table" and type(zone.Id) == "string" then
+			biomePool = Config.BiomeCrates[zone.Id]
+		end
+		if not biomePool then
+			biomePool = Config.BiomeCrates.hub
+		end
+	elseif type(Config.BiomeCrates) == "table" then
+		biomePool = Config.BiomeCrates.hub
+	end
+
+	local entries: { { value: string, weight: number } } = {}
+	if type(biomePool) == "table" then
+		for crateId, w in biomePool do
+			local c = Config.Crates[crateId]
+			if c and not c.RobuxProduct and type(w) == "number" and w > 0 then
+				table.insert(entries, { value = crateId, weight = w })
+			end
 		end
 	end
+
+	if #entries == 0 then
+		for _, c in Config.CrateList do
+			if (c.MapSpawnWeight or 0) > 0 and not c.RobuxProduct then
+				table.insert(entries, { value = c.Id, weight = c.MapSpawnWeight :: number })
+			end
+		end
+	else
+		table.sort(entries, function(a, b)
+			local ca, cb = Config.Crates[a.value], Config.Crates[b.value]
+			return (ca and ca.Order or 0) < (cb and cb.Order or 0)
+		end)
+	end
+
 	return weightedPick(entries) or "cardboard"
 end
 
@@ -852,9 +1974,6 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 	local model, root, _box, motor, ring = buildCrateModel(crate, isEvent)
 	local restCF = CFrame.new(ground + Vector3.new(0, HOVER_HEIGHT, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
 	local startCF = if fromSky then restCF + Vector3.new(0, 180, 0) else restCF - Vector3.new(0, 4, 0)
-	-- The model is built around the world origin. Move EVERY part (incl. the unanchored box + neon
-	-- trims that hang on joints) to the start position before parenting: otherwise clients briefly
-	-- render the glowing box/trims at (0,0,0) - the "glowing squares popping out of the map centre".
 	model:PivotTo(startCF)
 	ring.CFrame = CFrame.new(ground + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 
@@ -935,13 +2054,146 @@ local function countMapCrates(): number
 end
 
 ----------------------------------------------------------------------
--- Publiczne API (działa zarówno z kropką, jak i z dwukropkiem)
+-- Delivery & Timer Loops
+----------------------------------------------------------------------
+local function isPlayerAtDeliveryZone(player: Player): boolean
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local veh = getVehicleModel(player)
+	local vehPos = if veh then (veh.PrimaryPart and veh.PrimaryPart.Position or veh:GetPivot().Position) else nil
+
+	local function checkPos(pos: Vector3?): boolean
+		if not pos then
+			return false
+		end
+		local ps = svc("PlotService")
+		if ps and type(ps.IsAtDeliveryZone) == "function" then
+			local ok, hit = pcall(ps.IsAtDeliveryZone, player, pos)
+			if ok and hit == true then
+				return true
+			end
+			return false
+		end
+		local ok2, inPlot = tryCall("PlotService", "IsInPlot", player, pos)
+		return ok2 and inPlot == true
+	end
+
+	return checkPos(hrp and hrp.Position or nil) or checkPos(vehPos)
+end
+
+local function stepDelivery()
+	for _, player in Players:GetPlayers() do
+		local ds = svc("DataService")
+		local data = ds and ds.Get(player)
+		if not data then
+			continue
+		end
+
+		syncCarryAttributes(player)
+
+		local carried = carriedCrates[player]
+		local trunk = getVehicleTrunk(player)
+		if not carried and #trunk == 0 then
+			continue
+		end
+
+		if not isPlayerAtDeliveryZone(player) then
+			continue
+		end
+
+		local freeSlots = countFreeBaseSlots(player, data)
+		if freeSlots <= 0 then
+			notifyRateLimited(player, "base_full", "📦 Base Unboxing Pads & Stash FULL! Open ready crates first!", COL_ERR, 4)
+			continue
+		end
+
+		local items: { any } = {}
+		if carried and #items < freeSlots then
+			table.insert(items, { Uid = carried.Uid, CrateId = carried.CrateId })
+			destroyCarriedVisual(carried)
+			carriedCrates[player] = nil
+		end
+
+		if #trunk > 0 and #items < freeSlots then
+			local okUnload, unloaded = tryCall("VehicleService", "UnloadAllCrates", player)
+			if okUnload and type(unloaded) == "table" then
+				for _, item in unloaded do
+					if #items < freeSlots then
+						table.insert(items, item)
+					else
+						-- Put excess items back in trunk so none are lost
+						tryCall("VehicleService", "LoadCrate", player, item)
+					end
+				end
+			end
+		end
+
+		if #items == 0 then
+			continue
+		end
+
+		local placed, stashed, overflow = deliverCratesToBase(player, items, false)
+		if #overflow > 0 then
+			-- Restore any unexpected overflow back to trunk/carry
+			for _, ov in overflow do
+				local okBack, loadedBack = tryCall("VehicleService", "LoadCrate", player, ov)
+				if (not okBack or loadedBack ~= true) and not carriedCrates[player] then
+					local vis = attachCarriedVisual(player, ov.CrateId)
+					carriedCrates[player] = { Uid = ov.Uid, CrateId = ov.CrateId, Visual = vis }
+				end
+			end
+		end
+
+		local totalDelivered = #placed + #stashed
+		if totalDelivered == 1 and #placed == 1 then
+			local pInfo = placed[1]
+			local crate = Config.Crates[pInfo.Entry.CrateId]
+			local cName = crate and crate.Name or pInfo.Entry.CrateId
+			local waitSec = math.max(0, (tonumber(pInfo.Entry.UnlockAt) or 0) - (tonumber(pInfo.Entry.PlacedAt) or 0))
+			if waitSec <= 0 then
+				notify(player, string.format("🎁 %s ready on Pad #%d — press [E]!", cName, pInfo.PadIndex), COL_READY_GREEN, 4)
+			else
+				notify(player, string.format("📦 %s placed on Pad #%d — unlocks in %s!", cName, pInfo.PadIndex, formatDuration(waitSec)), COL_AMBER, 4)
+			end
+		elseif totalDelivered > 0 then
+			notify(player, string.format("📦 Delivered %d crate%s to your Base!", totalDelivered, if totalDelivered == 1 then "" else "s"), COL_READY_GREEN, 4)
+		end
+
+		syncCarryAttributes(player)
+	end
+end
+
+local function stepPadTimers()
+	local now = os.time()
+	for player, slots in padModels do
+		if player.Parent ~= Players then
+			clearAllPadVisuals(player)
+			continue
+		end
+		for _, pv in slots do
+			local ready = updatePadVisual(pv, now)
+			if ready and pv.UnlockAt > pv.PlacedAt and not readyNotified[pv.Uid] then
+				readyNotified[pv.Uid] = true
+				if Sounds.Library and Sounds.Library.CrateReady then
+					Sounds.PlayAt("CrateReady", pv.PadPos)
+				else
+					Sounds.PlayAt("Unlock", pv.PadPos)
+				end
+				local crate = Config.Crates[pv.CrateId]
+				notify(player, string.format("🎁 Your %s is READY to open at your base!", crate and crate.Name or "Crate"), COL_READY_GREEN, 5)
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Public API (dot & colon safe)
 ----------------------------------------------------------------------
 function CrateService.OpenCrate(a: any, b: any, c: any, d: any): any?
 	if a == CrateService then
-		return openCrate(b, c, d)
+		return openCrateInternal(b, c, d, nil, false)
 	end
-	return openCrate(a, b, c)
+	return openCrateInternal(a, b, c, nil, false)
 end
 
 function CrateService.Roll(a: any, b: any, c: any): (string?, string?)
@@ -951,8 +2203,6 @@ function CrateService.Roll(a: any, b: any, c: any): (string?, string?)
 	return roll(a, b)
 end
 
--- position podana: skrzynka spada z nieba z filarem światła (eventy).
--- position = nil: zwykły spawn w wolnym punkcie mapy (też liczony jako event, poza limitem).
 function CrateService.SpawnMapCrate(a: any, b: any, c: any): Model?
 	local crateId, position = a, b
 	if a == CrateService then
@@ -975,7 +2225,7 @@ function CrateService.SpawnMapCrate(a: any, b: any, c: any): Model?
 	return spawnCrate(crateId, p, true, false)
 end
 
-function CrateService.GetActiveCrates(): { Model }
+function CrateService.GetActiveCrates(...: any): { Model }
 	local out = {}
 	for m in active do
 		table.insert(out, m)
@@ -983,8 +2233,20 @@ function CrateService.GetActiveCrates(): { Model }
 	return out
 end
 
+function CrateService.GetCarrySnapshot(a: any, b: any): { Count: number, Max: number, Items: { string } }
+	local player = if a == CrateService then b else a
+	return buildCarrySnapshot(player)
+end
+
+function CrateService.RefreshBasePads(a: any, b: any)
+	local player = if a == CrateService then b else a
+	if typeof(player) == "Instance" and player:IsA("Player") then
+		refreshBasePads(player)
+	end
+end
+
 ----------------------------------------------------------------------
--- Cykl życia
+-- Lifecycle
 ----------------------------------------------------------------------
 function CrateService:Init()
 	for _, inf in Config.InfluencerList do
@@ -1002,27 +2264,159 @@ function CrateService:Init()
 	Remotes.Event("BuyCrate").OnServerEvent:Connect(function(player, crateId)
 		local ok, err = pcall(onBuyCrate, player, crateId)
 		if not ok then
+			buyBusy[player] = nil
 			warn("[CrateService] BuyCrate error:", err)
 		end
 	end)
 
+	Remotes.Event("OpenBaseCrate").OnServerEvent:Connect(function(player, padIndex)
+		local ok, err = pcall(openBaseCrate, player, padIndex, false)
+		if not ok then
+			openPadBusy[player] = nil
+			warn("[CrateService] OpenBaseCrate error:", err)
+		end
+	end)
+
+	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
+		if prompt.Name ~= "OpenBaseCratePrompt" then
+			return
+		end
+		local ownerUserId = prompt:GetAttribute("OwnerUserId")
+		local padIndex = prompt:GetAttribute("PadIndex")
+		if ownerUserId ~= player.UserId then
+			return
+		end
+		local ok, err = pcall(openBaseCrate, player, padIndex, true)
+		if not ok then
+			openPadBusy[player] = nil
+			warn("[CrateService] OpenBaseCratePrompt error:", err)
+		end
+	end)
+
+	local function onPlayerAdded(player: Player)
+		syncCarryAttributes(player)
+		player.CharacterAdded:Connect(function(char)
+			hookPlayerCharacter(player, char)
+		end)
+		if player.Character then
+			hookPlayerCharacter(player, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, p in Players:GetPlayers() do
+		onPlayerAdded(p)
+	end
+
 	Players.PlayerRemoving:Connect(function(player)
+		leaving[player] = true
 		buyLog[player] = nil
 		buyBusy[player] = nil
+		openPadBusy[player] = nil
+		toastCooldowns[player] = nil
+		-- Defer carried/pad cleanup slightly so DataService.Removing always saves carried/trunk items first
+		task.defer(function()
+			local carried = carriedCrates[player]
+			if carried then
+				destroyCarriedVisual(carried)
+				carriedCrates[player] = nil
+			end
+			clearAllPadVisuals(player)
+		end)
+		task.delay(5, function()
+			leaving[player] = nil
+		end)
 	end)
 end
 
 function CrateService:Start()
-	task.wait(2) -- pozwól MapService zbudować mapę
-	-- na start rozsyp kilka skrzynek od razu
-	for _ = 1, math.min(5, Config.Game.MapCrateMax) do
-		local p = findSpawnPoint()
-		if p then
-			spawnCrate(pickMapCrateId(), p, false, false)
+	-- DataService hooks
+	local ds = svc("DataService")
+	if ds then
+		if type(ds.Loaded) == "table" and ds.Loaded.Connect then
+			ds.Loaded:Connect(function(player)
+				task.defer(refreshBasePads, player)
+				syncCarryAttributes(player)
+			end)
+		end
+		if type(ds.Removing) == "table" and ds.Removing.Connect then
+			ds.Removing:Connect(function(player, data)
+				local toStash: { any } = {}
+				local carried = carriedCrates[player]
+				if carried then
+					table.insert(toStash, { Uid = carried.Uid, CrateId = carried.CrateId })
+					destroyCarriedVisual(carried)
+					carriedCrates[player] = nil
+				end
+				local okUnload, trunkItems = tryCall("VehicleService", "UnloadAllCrates", player)
+				if okUnload and type(trunkItems) == "table" then
+					for _, item in trunkItems do
+						table.insert(toStash, item)
+					end
+				end
+				if #toStash > 0 then
+					stashItemsIntoData(player, data, toStash)
+				end
+				clearAllPadVisuals(player)
+			end)
 		end
 	end
 
-	-- niezawodne wykrywanie kolizji również dla szybkich aut i graczy stojących w miejscu lądowania
+	-- PlotService hooks (pads rebuild whenever plot assigns, pads unlock, or rebirth happens)
+	local ps = svc("PlotService")
+	if ps then
+		for _, sigName in { "PlotAssigned", "UnboxPadsChanged", "SlotsChanged" } do
+			local sig = ps[sigName]
+			if type(sig) == "table" and sig.Connect then
+				sig:Connect(function(player)
+					task.defer(refreshBasePads, player)
+				end)
+			end
+		end
+	end
+
+	-- VehicleService crate trunk ejection safety
+	local vs = svc("VehicleService")
+	if vs and type(vs.CrateTrunkEjected) == "table" and vs.CrateTrunkEjected.Connect then
+		vs.CrateTrunkEjected:Connect(function(player, items, reason)
+			if typeof(player) ~= "Instance" or not player:IsA("Player") then
+				return
+			end
+			if type(items) ~= "table" or #items == 0 then
+				syncCarryAttributes(player)
+				return
+			end
+			local dsvc = svc("DataService")
+			local data = dsvc and dsvc.Get(player)
+			if data then
+				if reason == "leave" or reason == "shutdown" or leaving[player] or player.Parent ~= Players then
+					stashItemsIntoData(player, data, items)
+					return
+				end
+				local placed, stashed = deliverCratesToBase(player, items, true)
+				if (#placed + #stashed) > 0 and player.Parent == Players then
+					notify(player, "📦 Crates saved to your base!", COL_INFO, 4)
+				end
+			end
+			syncCarryAttributes(player)
+		end)
+	end
+
+	task.wait(2) -- Allow MapService & PlotService to finish setup
+
+	for _, player in Players:GetPlayers() do
+		pcall(refreshBasePads, player)
+		syncCarryAttributes(player)
+	end
+
+	-- Initial map crate population
+	for _ = 1, math.min(5, Config.Game.MapCrateMax) do
+		local p = findSpawnPoint()
+		if p then
+			spawnCrate(pickMapCrateId(p), p, false, false)
+		end
+	end
+
+	-- Map crate overlap check (for fast cars & standing players)
 	task.spawn(function()
 		while true do
 			task.wait(0.12)
@@ -1034,13 +2428,36 @@ function CrateService:Start()
 		end
 	end)
 
+	-- Base delivery check loop (0.35s)
+	task.spawn(function()
+		while true do
+			task.wait(DELIVERY_INTERVAL)
+			local ok, err = pcall(stepDelivery)
+			if not ok then
+				warn("[CrateService] delivery step error:", err)
+			end
+		end
+	end)
+
+	-- Live 1s countdown & ready transition loop
+	task.spawn(function()
+		while true do
+			task.wait(PAD_TICK_INTERVAL)
+			local ok, err = pcall(stepPadTimers)
+			if not ok then
+				warn("[CrateService] timer step error:", err)
+			end
+		end
+	end)
+
+	-- Map crate respawn loop
 	while true do
 		task.wait(Config.Game.MapCrateRespawn)
 		if countMapCrates() < Config.Game.MapCrateMax then
 			local ok, err = pcall(function()
 				local p = findSpawnPoint()
 				if p then
-					spawnCrate(pickMapCrateId(), p, false, false)
+					spawnCrate(pickMapCrateId(p), p, false, false)
 				end
 			end)
 			if not ok then

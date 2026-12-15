@@ -236,6 +236,33 @@ local function makeCard(parent: Instance, crate: any)
 	})
 	Theme.List(odds, 3)
 
+	local openTime = tonumber(crate.OpenTime) or 0
+	local isInstant = openTime <= 0
+	local timerBadge = Theme.new("Frame", {
+		Name = "TimerBadge",
+		BackgroundColor3 = if isInstant then Theme.Colors.GreenDark else Theme.Colors.Dark,
+		BackgroundTransparency = if isInstant then 0.1 else 0.2,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -8, 0, 8),
+		Size = UDim2.fromOffset(92, 24),
+		ZIndex = 4,
+		Parent = card,
+	})
+	Theme.Corner(timerBadge, 8)
+	Theme.Stroke(timerBadge, if isInstant then Theme.Colors.Green else Theme.Colors.Orange, 2)
+	local timerLbl = Theme.Label({
+		Text = if isInstant then "⚡ INSTANT" else "⏳ " .. Theme.Time(openTime),
+		TextSize = 13,
+		Font = Theme.FontBold,
+		TextColor3 = if isInstant then Theme.Colors.Cash else Theme.Colors.Yellow,
+		TextScaled = true,
+		Position = UDim2.fromOffset(4, 0),
+		Size = UDim2.new(1, -8, 1, 0),
+		ZIndex = 5,
+		Parent = timerBadge,
+	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 9, Parent = timerLbl })
+
 	local buy = Theme.Button({
 		Text = priceText(crate),
 		Color = if crate.RobuxProduct then Theme.Colors.Robux else Theme.Colors.Green,
@@ -281,7 +308,32 @@ function CrateShop.Init(c: any)
 	panel = Theme.Panel(ctx.Gui, { Title = "📦 CRATE SHOP", Color = Theme.Colors.Orange, Width = 1000, Height = 640 })
 	ctx.RegisterPanel("Crates", panel)
 
-	local scroller = Theme.Scroller(panel.Content)
+	local subBanner = Theme.new("Frame", {
+		Name = "SubtitleBanner",
+		BackgroundColor3 = Theme.Colors.Dark,
+		BackgroundTransparency = 0.35,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = panel.Content,
+	})
+	Theme.Corner(subBanner, 10)
+	local subLabel = Theme.Label({
+		Name = "Subtitle",
+		Text = "Cash crates are delivered to your Base Unboxing Pads (Viral Crate opens instantly!)",
+		TextSize = 15,
+		Font = Theme.FontBody,
+		TextColor3 = Theme.Colors.Yellow,
+		TextScaled = true,
+		Position = UDim2.fromOffset(8, 0),
+		Size = UDim2.new(1, -16, 1, 0),
+		Parent = subBanner,
+	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 10, Parent = subLabel })
+
+	local scroller = Theme.Scroller(panel.Content, {
+		Position = UDim2.fromOffset(0, 36),
+		Size = UDim2.new(1, 0, 1, -36),
+	})
 	Theme.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(220, 380),
 		CellPadding = UDim2.fromOffset(14, 14),
