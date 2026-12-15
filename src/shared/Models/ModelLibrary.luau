@@ -18,6 +18,8 @@ local CrateMysteryPod = require(script.Parent.CrateMysteryPod)
 local CratePRPackage = require(script.Parent.CratePRPackage)
 local HatchbackTuner = require(script.Parent.HatchbackTuner)
 local HatchbackVlog = require(script.Parent.HatchbackVlog)
+local SkyIslandKit = require(script.Parent.SkyIslandKit)
+local ArenaBattleShow = require(script.Parent.ArenaBattleShow)
 
 local ModelLibrary = {}
 
@@ -120,6 +122,34 @@ function ModelLibrary.HatchbackSpec(...)
 	local style, color, accent = args(...)
 	local gen = style == "vlog" and HatchbackVlog or HatchbackTuner
 	return gen.build({ id = "hatch_" .. tostring(style), color = hex(color or "#E63C3C"), accent = accent and hex(accent) or nil })
+end
+
+-- Sky-island map kit (style "Hover Platformy Sci-Fi"). params:
+--   { kind = "island", biome = "meadow"|"forest"|"desert"|"snow"|"neon", radius = studs, seed = n }
+--   { kind = "bridge", length = studs, seed = n }   (deck ~24 wide along Z)
+--   { kind = "gate", level = n, seed = n }          (level-lock portal, front -Z; ForceField barrier parts)
+-- Walkable top / bridge deck at y=0, underside hangs below. Concept scale: scale radius/length up as needed.
+-- Parts collide by default (opts.collide = true) except see-through ones; pass collide=false to turn it off.
+function ModelLibrary.SkyIsland(...)
+	local params, opts = args(...)
+	params = table.clone(params)
+	params.id = params.id or (tostring(params.kind) .. "_" .. tostring(params.biome or params.level or ""))
+	params.lift = nil
+	opts = table.clone(opts or {})
+	if opts.collide == nil then opts.collide = true end
+	return ModelSpec.Build(SkyIslandKit.build(params), opts)
+end
+
+-- PvP arena island (style "Battle Show Live"). params: { theme = "stadium"|"street", size = diameter, seed = n }
+-- Island top at y=0, bridge entrance at -Z. groups.pad = summon rings (2), groups.screen = big HP screen panel.
+function ModelLibrary.Arena(...)
+	local params, opts = args(...)
+	params = table.clone(params)
+	params.id = params.id or "arena"
+	params.lift = nil
+	opts = table.clone(opts or {})
+	if opts.collide == nil then opts.collide = true end
+	return ModelSpec.Build(ArenaBattleShow.build(params), opts)
 end
 
 function ModelLibrary.Build(...)

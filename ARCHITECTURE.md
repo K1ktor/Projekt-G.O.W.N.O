@@ -198,6 +198,8 @@ turns a spec into Parts (no asset IDs). Use `ModelLibrary` as the entry point:
 - `ModelLibrary.Influencer(id, opts)` — influencer on a mini studio set (style "Studio na Podium"). Groups: head (bob), armR (wave/phone), body, set.
 - `ModelLibrary.Crate(crateId, opts)` (groups.lidHinge = world CFrame of the lid hinge, attribute LidHinge = local) — crates mixed by tier (Order 1-3 PR package, 4-8 loot chest, 9-12 mystery pod; `ModelLibrary.CrateStyle`). Groups: lid (opens, hinge at back top edge), inner (show only when opened), float (spin/bob), body.
 - `ModelLibrary.HatchbackSpec("tuner"|"vlog", color, accent)` — Vlog Hatchback body; skip g=="wheel" parts and offset y by -WheelR for VehicleService.
+- `ModelLibrary.SkyIsland({kind="island"|"bridge"|"gate", biome, radius, length, level, seed}, opts)` — sci-fi floating islands kit ("Hover Platformy Sci-Fi"); top at y=0, collides by default.
+- `ModelLibrary.Arena({theme="stadium"|"street", size, seed}, opts)` — PvP arena island ("Battle Show Live"); top y=0, entrance -Z, groups pad (summon rings) and screen.
 opts = { origin: CFrame?, anchored: boolean? (default true; false = welded to Root, massless), parent: Instance?, name: string? }.
 Model space: bottom at y=0, front = -Z. Add only; ask Staszek's thread to change model looks.
 
