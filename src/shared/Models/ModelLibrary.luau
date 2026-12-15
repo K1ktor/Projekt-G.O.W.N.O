@@ -1,0 +1,111 @@
+--!nonstrict
+-- ModelLibrary: one entry point for Staszek's final models (concept art = production model).
+-- Every model is built from plain Parts (no asset IDs) from a pure-Luau generator in this folder,
+-- the same generator that rendered the concept gallery. Use from server or client:
+--   local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
+--   local model, groups = ModelLibrary.Influencer("rizz_lord", { origin = cf, parent = folder })
+--   local crate = ModelLibrary.Crate("gold", { origin = cf })
+--   local bodySpec = ModelLibrary.HatchbackSpec("tuner", "#E63C3C", "#FFFFFF")
+-- groups[name] = { BasePart } for animation (influencer: head/armR/body/set; crate: lid/inner/float/body;
+-- car: wheel/body). Model space: feet/bottom at y=0, front = -Z.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
+local ModelSpec = require(script.Parent.ModelSpec)
+
+local InfluencerStudio = require(script.Parent.InfluencerStudio)
+local CrateLootChest = require(script.Parent.CrateLootChest)
+local CrateMysteryPod = require(script.Parent.CrateMysteryPod)
+local CratePRPackage = require(script.Parent.CratePRPackage)
+local HatchbackTuner = require(script.Parent.HatchbackTuner)
+local HatchbackVlog = require(script.Parent.HatchbackVlog)
+
+local ModelLibrary = {}
+
+-- Crate look per tier. "mix" = cheap tiers PR package, mid tiers loot chest, top tiers mystery pod.
+-- Other values: "loot", "pod", "package" (one style for all 12 crates).
+ModelLibrary.CrateStyle = "mix"
+
+local function hex(c: any): string
+	if type(c) == "string" then
+		return c
+	end
+	return "#" .. c:ToHex()
+end
+
+-- (self-call tolerant: ModelLibrary:Influencer(...) also works)
+local function args(...)
+	local a = { ... }
+	if a[1] == ModelLibrary then
+		table.remove(a, 1)
+	end
+	return table.unpack(a)
+end
+
+function ModelLibrary.InfluencerSpec(...)
+	local id = args(...)
+	local inf = Config.Influencers[id] or Config.InfluencerList[1]
+	return InfluencerStudio.build({
+		id = inf.Id,
+		name = inf.Name,
+		rarity = inf.Rarity,
+		color = hex(inf.Color),
+		hat = inf.Hat,
+		quote = inf.Quote,
+		tags = inf.Tags or {},
+	})
+end
+
+function ModelLibrary.Influencer(...)
+	local id, opts = args(...)
+	return ModelSpec.Build(ModelLibrary.InfluencerSpec(id), opts)
+end
+
+local function crateGen(order: number)
+	local style = ModelLibrary.CrateStyle
+	if style == "loot" then
+		return CrateLootChest
+	elseif style == "pod" then
+		return CrateMysteryPod
+	elseif style == "package" then
+		return CratePRPackage
+	end
+	if order <= 3 then
+		return CratePRPackage
+	elseif order <= 8 then
+		return CrateLootChest
+	end
+	return CrateMysteryPod
+end
+
+function ModelLibrary.CrateSpec(...)
+	local crateId = args(...)
+	local c = Config.Crates[crateId] or Config.CrateList[1]
+	return crateGen(c.Order or 1).build({
+		id = c.Id,
+		name = c.Name,
+		order = c.Order or 1,
+		color = hex(c.Color),
+		tags = c.Tags or {},
+	})
+end
+
+function ModelLibrary.Crate(...)
+	local crateId, opts = args(...)
+	return ModelSpec.Build(ModelLibrary.CrateSpec(crateId), opts)
+end
+
+-- Vlog Hatchback body. style = "tuner" | "vlog". Spec is in concept space (ground y=0, wheel centres
+-- at x=±3, y=1.4, z=±3.4). For VehicleService: skip parts with g=="wheel" (physics wheels are built
+-- there) and offset by CFrame.new(0, -1.4, 0) to get chassis-local space.
+function ModelLibrary.HatchbackSpec(...)
+	local style, color, accent = args(...)
+	local gen = style == "vlog" and HatchbackVlog or HatchbackTuner
+	return gen.build({ id = "hatch_" .. tostring(style), color = hex(color or "#E63C3C"), accent = accent and hex(accent) or nil })
+end
+
+function ModelLibrary.Build(...)
+	local spec, opts = args(...)
+	return ModelSpec.Build(spec, opts)
+end
+
+return ModelLibrary
