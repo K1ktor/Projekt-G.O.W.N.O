@@ -177,6 +177,7 @@ local function reconcile(data: any): any
 		end
 	end
 	data.Rebirths = math.floor(data.Rebirths)
+	data.Cash = math.floor(data.Cash)
 
 	-- Influencers: keep only valid records for influencers that still exist.
 	local validMutations = {}
@@ -320,7 +321,7 @@ local function setupLeaderstats(player: Player, data: any): Folder
 
 	local cash = Instance.new("NumberValue")
 	cash.Name = "Cash"
-	cash.Value = data.Cash
+	cash.Value = math.floor(data.Cash)
 	cash.Parent = folder
 
 	local rebirths = Instance.new("IntValue")
@@ -494,15 +495,10 @@ local function grantOfflineIncome(player: Player)
 	end
 	data.Pending += amount
 	data.TotalEarned += amount
-	local mins = math.floor(seconds / 60)
-	notify(
-		player,
-		string.format("Welcome back! Your influencers earned $%s while you were away (%dh %dm). Collect it at your base!",
-			Config.FormatNumber(amount), mins // 60, mins % 60),
-		Color3.fromRGB(90, 255, 120),
-		7
-	)
 	DataService.Push(player)
+	-- Client (UI) shows a "while you were away" popup; seconds = real time away,
+	-- capSeconds = offline cap, amount = money added to Pending.
+	Remotes.Event("OfflineEarnings"):FireClient(player, amount, session.OfflineSeconds, offlineCap(data))
 end
 
 ----------------------------------------------------------------------
@@ -579,6 +575,13 @@ function DataService.BuildSnapshot(player: Player): any
 	snap.IndexBonuses = (ok and type(v) == "table") and v or {}
 	ok, v = safeGet("InfluencerService", "GetFavoriteLimit", player)
 	snap.FavoriteLimit = (ok and type(v) == "number") and v or 1
+	-- Tutorial / Daily / Playtime views for the client (RewardService).
+	ok, v = safeGet("RewardService", "SnapshotFields", player)
+	if ok and type(v) == "table" then
+		for k, val in v do
+			snap[k] = val
+		end
+	end
 
 	snap.ServerTime = os.time()
 	return snap
@@ -608,7 +611,8 @@ function DataService.AddCash(player: Player, n: number)
 	if not session or not isFiniteNumber(n) or n <= 0 then
 		return
 	end
-	session.Data.Cash += n
+	-- Cash is always a whole number (multipliers can produce fractions)
+	session.Data.Cash = math.floor(session.Data.Cash + n)
 	updateLeaderstats(player, session.Data)
 	DataService.QueuePush(player)
 end

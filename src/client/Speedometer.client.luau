@@ -11,7 +11,7 @@ gui.Parent = player:WaitForChild("PlayerGui")
 
 local frame = Instance.new("Frame")
 frame.AnchorPoint = Vector2.new(0.5, 1)
-frame.Position = UDim2.new(0.5, 0, 1, -24)
+frame.Position = UDim2.new(0.5, 0, 1, -110) -- above the tool hotbar
 frame.Size = UDim2.fromOffset(200, 64)
 frame.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
 frame.BackgroundTransparency = 0.2

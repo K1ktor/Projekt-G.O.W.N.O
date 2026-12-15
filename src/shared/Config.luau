@@ -334,14 +334,18 @@ end
 ----------------------------------------------------------------------
 -- Auta
 -- RequiresGarage: trzeba mieć budynek Kind="Garage".
+-- Accel: przyspieszenie w studs/s^2 (jak "zrywne" jest auto). Torque = tylko pasek POWER w garażu.
+-- CargoSlots: ilu kradzionych influencerów mieści paka (0/brak = nic). Trailer = ciągnie naczepę.
+-- MaxSpeed: serwer i tak tnie do 120 (powyżej fizyka się sypie).
 ----------------------------------------------------------------------
 Config.VehicleList = {
-	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false },
-	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true },
-	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true },
-	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 110, Torque = 7_000, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true },
-	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true },
-	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 140, Torque = 10_000, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar" },
+	{ Id = "scooter", Name = "Electric Scooter", Price = 0, MaxSpeed = 45, Torque = 2_000, Accel = 26, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false },
+	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Accel = 32, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true },
+	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Accel = 28, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true, CargoSlots = 3 },
+	{ Id = "getaway", Name = "Getaway Truck", Price = 120_000, MaxSpeed = 72, Torque = 9_000, Accel = 30, Color = C(70, 70, 80), Size = "Large", RequiresGarage = true, CargoSlots = 6, Trailer = true },
+	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 105, Torque = 7_000, Accel = 50, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true },
+	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Accel = 40, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true, CargoSlots = 2 },
+	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar" },
 }
 Config.Vehicles = {}
 for _, v in Config.VehicleList do
@@ -349,13 +353,13 @@ for _, v in Config.VehicleList do
 end
 
 ----------------------------------------------------------------------
--- Bronie (nie zabijają - przewracają i wypuszczają niesionego influencera)
+-- Bronie: zwykłych graczy przewracają; złodzieja z łupem ranią (Damage HP) i mogą zabić
 ----------------------------------------------------------------------
 Config.WeaponList = {
-	{ Id = "selfie_stick", Name = "Selfie Stick", Price = 0, Type = "Melee", Range = 8, Cooldown = 0.8, Knock = true, RequiresArmory = false },
-	{ Id = "ring_blaster", Name = "Ring Light Blaster", Price = 4_000, Type = "Ranged", Range = 120, Cooldown = 1.2, Knock = true, RequiresArmory = true },
-	{ Id = "viral_bomb", Name = "Viral Bomb", Price = 30_000, Type = "Explosive", Range = 80, Radius = 14, Cooldown = 6, Knock = true, RequiresArmory = true },
-	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Range = 10, Cooldown = 0.6, Knock = true, Radius = 8, RequiresArmory = false, GamePass = "BanHammer" },
+	{ Id = "selfie_stick", Name = "Selfie Stick", Price = 0, Type = "Melee", Range = 8, Cooldown = 0.8, Knock = true, Damage = 34, RequiresArmory = false },
+	{ Id = "ring_blaster", Name = "Ring Light Blaster", Price = 4_000, Type = "Ranged", Range = 120, Cooldown = 1.2, Knock = true, Damage = 40, RequiresArmory = true },
+	{ Id = "viral_bomb", Name = "Viral Bomb", Price = 30_000, Type = "Explosive", Range = 80, Radius = 14, Cooldown = 6, Knock = true, Damage = 75, RequiresArmory = true },
+	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Range = 10, Cooldown = 0.6, Knock = true, Damage = 50, Radius = 8, RequiresArmory = false, GamePass = "BanHammer" },
 }
 Config.Weapons = {}
 for _, w in Config.WeaponList do
@@ -388,6 +392,48 @@ Config.Products = {
 
 Config.PassIncomeMult = { VIP = 1.5, DoubleCash = 2 }
 Config.LuckPassMult = 2 -- mnoży wagi rzadkości od Epic w górę
+
+----------------------------------------------------------------------
+-- Nagrody: daily (streak), za czas gry, samouczek (RewardService)
+-- Cash: Seconds = ile sekund dochodu gracza, Min = minimalna kwota.
+-- Daily: dzień liczony w UTC. Opuszczony dzień cofa streak o 1 (nie zeruje).
+-- Playtime: liczony per dzień (UTC), postęp nie przepada przy wyjściu z gry.
+----------------------------------------------------------------------
+Config.Rewards = {
+	-- 7-dniowy cykl; każdy kolejny cykl mnoży nagrody gotówkowe przez (1 + CycleCashBonus * cykl)
+	Daily = {
+		{ Kind = "Cash", Seconds = 300, Min = 500 },
+		{ Kind = "Cash", Seconds = 600, Min = 1_500 },
+		{ Kind = "Crate", CrateId = "silver" },
+		{ Kind = "Cash", Seconds = 1200, Min = 5_000 },
+		{ Kind = "Crate", CrateId = "gold" },
+		{ Kind = "Cash", Seconds = 1800, Min = 15_000 },
+		{ Kind = "Crate", CrateId = "neon" },
+	},
+	CycleCashBonus = 0.25,
+	Playtime = {
+		{ Minutes = 5, Kind = "Cash", Seconds = 180, Min = 300 },
+		{ Minutes = 10, Kind = "Crate", CrateId = "basic" },
+		{ Minutes = 20, Kind = "Cash", Seconds = 600, Min = 2_000 },
+		{ Minutes = 30, Kind = "Crate", CrateId = "silver" },
+		{ Minutes = 45, Kind = "Cash", Seconds = 1200, Min = 8_000 },
+		{ Minutes = 60, Kind = "Crate", CrateId = "gold" },
+	},
+	-- Gdy klient nie zgłosi UI nagród (RewardsUIReady) w tym czasie, serwer odbiera nagrody sam i pokazuje toast.
+	AutoClaimGraceSeconds = 15,
+	-- Samouczek: kroki po kolei, Reward = nagroda za krok. Gracze z TotalEarned >= VeteranEarned pomijają samouczek.
+	Tutorial = {
+		{ Id = "pickup_crate", Text = "Grab a free crate on the street!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "see_influencer", Text = "Go see your new influencer at your base!", Reward = { Kind = "Cash", Amount = 50 } },
+		{ Id = "collect_cash", Text = "Step on the green pad to collect your cash!", Reward = { Kind = "Cash", Amount = 100 } },
+		{ Id = "buy_studio", Text = "Buy Studio #1 for more influencer slots!", Reward = { Kind = "Cash", Amount = 150 } },
+		{ Id = "buy_crate", Text = "Buy a crate in the Crate Shop!", Reward = { Kind = "Cash", Amount = 200 } },
+		{ Id = "buy_gate_lock", Text = "Buy the Gate and lock your base (L)!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "ride_scooter", Text = "Spawn your scooter (F) and take a ride!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "buy_ringlight", Text = "Buy the Ring Light Tower for +10% income!", Reward = { Kind = "Crate", CrateId = "silver" } },
+	},
+	VeteranEarned = 20_000,
+}
 
 ----------------------------------------------------------------------
 -- Pomocnicze

@@ -17,6 +17,7 @@ Remotes.EventNames = {
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation}, reelIds: {string}) reelIds = 30 id do animacji ruletki, wygrany na pozycji 25
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego
 	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
+	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
 	-- klient -> serwer
 	"BuyCrate", -- (crateId: string)
 	"CollectCash", -- ()
@@ -29,6 +30,10 @@ Remotes.EventNames = {
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
 	"Rebirth", -- ()
 	"SetFavorite", -- (uid: string, on: boolean) ulubiony = nie do ukradzenia, limit snapshot.FavoriteLimit
+	"ClaimDaily", -- () odbiera dzienną nagrodę (RewardService)
+	"ClaimPlaytime", -- (index: number) odbiera nagrodę za czas gry
+	"TutorialSkip", -- () pomija samouczek
+	"RewardsUIReady", -- () klient ma UI nagród; serwer nie odbiera ich automatycznie
 }
 
 Remotes.FunctionNames = {

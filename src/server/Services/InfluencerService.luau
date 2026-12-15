@@ -1204,6 +1204,10 @@ end
 ----------------------------------------------------------------------
 -- ułamki dochodu trzymamy w sesji, do danych trafiają tylko całe dolary
 local incomeRemainder: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local cashFrac: { [Player]: number } = {}
+Players.PlayerRemoving:Connect(function(p)
+	cashFrac[p] = nil
+end)
 
 local function incomeTick(dt: number)
 	for _, player in Players:GetPlayers() do
@@ -1222,7 +1226,11 @@ local function incomeTick(dt: number)
 				data.TotalEarned = math.floor(tonumber(data.TotalEarned) or 0)
 				local okPass, auto = svcCall("MonetizationService", "HasPass", 2, player, "AutoCollect")
 				if okPass and auto == true then
-					data.Cash = (tonumber(data.Cash) or 0) + amount
+					-- keep Cash whole; carry the fraction to the next tick
+					local total = (cashFrac[player] or 0) + amount
+					local whole = math.floor(total)
+					cashFrac[player] = total - whole
+					data.Cash = math.floor(tonumber(data.Cash) or 0) + whole
 				else
 					data.Pending = (tonumber(data.Pending) or 0) + amount
 				end

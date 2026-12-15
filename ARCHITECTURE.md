@@ -54,6 +54,7 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - `Loaded: Signal(player, data)` ; `Removing: Signal(player, data)` (fired before save on leave)
 - Saves with DataStoreService "InfluencerCrates_v1", autosave 60s, BindToClose. In Studio without API access: pcall and continue with fresh data.
 - Handles `GetSnapshot` RemoteFunction and `Rebirth` remote (cost `RebirthBaseCost * RebirthCostGrowth ^ Rebirths`; resets only Cash, Pending and Buildings. Influencers, Index, Vehicles and Weapons stay; slots go back to base so only the top N earn until studios are rebuilt. Rebirths+=1; then `PlotService.RebuildPlot(player)` and `InfluencerService.RefreshPlot(player)`).
+- Offline income fires `OfflineEarnings(amount, secondsAway, capSeconds)` to the client after Push (no toast; the UI shows a popup).
 - Offline income on load: `min(now-LastOnline, cap) * InfluencerService.GetIncomePerSecond(player) * OfflineIncomeRate` added to Pending (do it in Start/after plot assigned: listen PlotService.PlotAssigned).
 
 ### MonetizationService (agent A)
@@ -121,7 +122,12 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 ### CombatService (agent G — weapons)
 - On character spawn: give Tools for owned weapons (data.Weapons + gamepass weapons). Tools built from parts (Handle etc.). Client LocalScript inside tool? NO — tools are server-created; client firing handled in `src/client` (agent I) via `WeaponFire` remote: client detects Tool.Activated on tools with attribute `WeaponId`, sends mouse hit position.
 - Server `WeaponFire`: validate owns weapon, cooldown, range. Melee: hit players within Range in front (dot>0.3). Ranged: raycast from head to target, beam visual (Beam/neon part tween). Explosive: projectile lob -> Explosion (BlastPressure 0, DestroyJointRadiusPercent 0) + custom knock in Radius + particles + barrels chain. Knock = `Knock(target, attacker)`.
-- `Knock(player, attacker?)`: Humanoid PlatformStand/ragdoll-ish fling + `Knocked` remote; if `StealService.IsCarrying` -> `StealService.Drop`. Knock immunity 3s after.
+- `Knock(player, attacker?, damage?) -> boolean`: for a normal player = PlatformStand/ragdoll-ish fling + `Knocked` remote, 3s immunity after; players inside their own plot can't be knocked. **Thieves (`StealService.IsCarrying`) are never knocked: they lose `damage` HP** (weapon `Config.Weapons[id].Damage`; default 40 for turret zaps and vehicle rams, which keep calling `Knock(victim, attacker)`), short stagger, no seat eject, and can die. CombatService no longer calls `StealService.Drop` itself.
+- Death + killer (contract with StealService):
+  - `CombatService.PlayerKilled : Signal(victim: Player, killer: Player?, wasCarrying: boolean)` fires on every character death (Humanoid.Died). `killer` = last player who damaged the victim as a thief within 8s (on foot, in a car, by bomb, turret owner or rammer), else nil.
+  - `CombatService.GetLastAttacker(player) -> Player?` is safe to call from StealService's own `Humanoid.Died` handler (handler order is not guaranteed, so StealService should read the killer here rather than wait for the signal).
+  - StealService decides what happens to the loot on death: influencers stolen from the killer go back to the killer's base; loot from other bases drops on the ground for pickup (Wiktor, 2026-12-14).
+- Shooting a vehicle (ranged raycast) hits its occupant: a seated thief first, else the driver. Melee/explosions use distance, so they also hit seated players.
 - `BuyWeapon` remote: requires Armory building if RequiresArmory; price; give tool immediately.
 - Explosive barrels: MapService places Parts named `ExplosiveBarrel` in `workspace.Map.Barrels`; CombatService makes them explode when hit by weapon/vehicle at speed >30 (respawn 30s), knocking players in radius.
 
@@ -131,11 +137,28 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - Ramming: chassis Touched other player's humanoid at speed > 25 -> `CombatService.Knock(victim, driver)`.
 - `BuyVehicle` remote: price, Garage check -> data.Vehicles[id]=true.
 - `GetVehicle(player) -> Model?`. Clean up on leave/death.
+- Cargo (stolen influencers on the vehicle; records stay owned by StealService, VehicleService only holds opaque items + visuals). Item = `{ Record = {Uid, Id, Mutation}, OwnerUserId, OwnerName }`. Capacity from `Config.Vehicles[id].CargoSlots` (getaway 6 on trailer, van 3 on roof rack, monster 2 in bed, others 0). All functions accept dot or colon call.
+  - `GetCargoCapacity(player) -> number` (0 = no vehicle / no cargo), `GetCargo(player) -> {item}` (copy).
+  - `LoadCargo(player, item) -> boolean` (false = no vehicle or full; caller keeps the item).
+  - `UnloadCargo(player) -> {item}` removes all (delivery). `RemoveCargo(player, uid) -> item?` removes one by `Record.Uid`. Neither fires CargoEjected.
+  - `CargoLoadRequested: Signal(player)` fired when the owner triggers `LoadCargoPrompt` (E, shown only while the owner has attribute `CarryingInfluencer` and there is space). StealService takes the carry and calls LoadCargo.
+  - `CargoEjected: Signal(player, items, reason, position)` fired when the vehicle is destroyed with items still on it; reason = `destroyed | despawn | respawn | driver_died | leave`. StealService decides what happens to them.
+  - Model attributes `CargoCapacity`, `CargoCount`. Delivery is StealService's job: `GetVehicle(thief)` chassis inside `PlotService.IsInPlot` -> `UnloadCargo` + AddRecord.
 
 ### EventService (agent B, with map)
 - Every 5 min rotating event: "Supply Drop" (golden crate falls from sky with a beacon at random road point: spawn via `CrateService.SpawnMapCrate(crateId, position)` with gold/neon/diamond), "Viral Hour" (server x2 income 2 min), "Crate Rain" (20 cardboard/basic crates). Announce each.
 - `StartServerBoost(seconds, byName)`, `GetServerBoostMult() -> number`, `GetServerBoostUntil() -> number`.
 - (CrateService must expose `SpawnMapCrate(crateId, position) -> Model`.)
+
+### RewardService (Behawiorysta — retention)
+- Daily reward (7-day cycle, UTC days; a missed day lowers the streak by 1, never resets it), playtime gifts (per UTC day, progress kept across sessions), guided tutorial (Config.Rewards.Tutorial, state-checked every 1s, reward per step; veterans skip), AnalyticsService onboarding funnel (step 1 = joined, step k+1 = tutorial step k) + custom events DailyClaim / PlaytimeClaim / TutorialComplete / TutorialSkip.
+- Saved state: `data.RewardState = { DailyDay, Streak, PlayDay, PlaySeconds, PlayClaimed = {["1"]=true}, TutorialStep }`.
+- Snapshot fields added via `DataService.BuildSnapshot` -> `RewardService.SnapshotFields(player)`:
+  - `Tutorial = { Id, Index, Total, Text, Reward = "$50", Target = Vector3? }` or nil when done. Ids: pickup_crate, see_influencer, collect_cash, buy_studio, buy_crate, buy_gate_lock, ride_scooter, buy_ringlight. Target nil -> point at HUD (lock/car) or let the client pick the nearest `workspace.MapCrates` child.
+  - `Daily = { Day = 1..7, Streak, CanClaim, NextClaimAt (os.time), Rewards = {[1..7] = { Text, Kind = "Cash"|"Crate", CrateId? }} }`
+  - `Playtime = { JoinedAt (effective: ServerTime - JoinedAt = seconds played today), Seconds, Claimed = {[i]=true}, Rewards = {{ Minutes, Text, Kind, CrateId? }} }`
+- Remotes (client -> server): `ClaimDaily()`, `ClaimPlaytime(index)`, `TutorialSkip()`, `RewardsUIReady()`. A client that never fires RewardsUIReady gets its rewards auto-claimed after `Config.Rewards.AutoClaimGraceSeconds` with toasts, so the feature works before the UI exists.
+- `GetTutorialStep(player) -> string?`.
 
 ### Client (agent I — UI, everything in src/client)
 - `Main.client.luau`: requires UI modules, listens `DataUpdate` (keeps latest snapshot), `Notify`, `Announce`, `CrateOpened`, `StealAlert`, `Knocked`.
