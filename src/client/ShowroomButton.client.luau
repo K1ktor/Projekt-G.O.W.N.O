@@ -1,0 +1,44 @@
+--!nonstrict
+-- Dev button: teleports you to the car showroom platform and back (server: Showroom.server.luau).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remote = ReplicatedStorage:WaitForChild("ShowroomTeleport", 30)
+if not remote then
+	return -- showroom disabled on the server
+end
+local player = Players.LocalPlayer
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "ShowroomButton"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 50
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local btn = Instance.new("TextButton")
+btn.Name = "Showroom"
+btn.AnchorPoint = Vector2.new(0, 1)
+btn.Position = UDim2.new(0, 12, 1, -12)
+btn.Size = UDim2.fromOffset(170, 46)
+btn.BackgroundColor3 = Color3.fromRGB(255, 200, 40)
+btn.TextColor3 = Color3.fromRGB(25, 25, 30)
+btn.Font = Enum.Font.GothamBlack
+btn.TextSize = 18
+btn.Text = "🚗 SHOWROOM"
+btn.AutoButtonColor = true
+btn.Parent = gui
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = btn
+local stroke = Instance.new("UIStroke")
+stroke.Thickness = 2
+stroke.Color = Color3.fromRGB(25, 25, 30)
+stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+stroke.Parent = btn
+
+local inShowroom = false
+btn.Activated:Connect(function()
+	inShowroom = not inShowroom
+	remote:FireServer(if inShowroom then "showroom" else "back")
+	btn.Text = if inShowroom then "↩ BACK" else "🚗 SHOWROOM"
+end)
