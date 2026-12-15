@@ -19,6 +19,11 @@
         }
       }
     },
+    "Workspace": {
+      "$properties": {
+        "FallenPartsDestroyHeight": -260
+      }
+    },
     "Lighting": {
       "$properties": {
         "ClockTime": 14.5,
