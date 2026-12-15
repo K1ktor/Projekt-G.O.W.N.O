@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 
 local Theme = require(script.Parent.Theme)
+local Waypoint = require(script.Parent.Waypoint)
 
 local Notifications = {}
 
@@ -66,7 +67,7 @@ function Notifications.Toast(text: string, color: Color3?, duration: number?)
 			table.insert(toasts, c)
 		end
 	end
-	if #toasts > 5 then
+	if #toasts > (if Theme.IsCompact() then 3 else 5) then
 		table.sort(toasts, function(a, b)
 			return a.LayoutOrder < b.LayoutOrder
 		end)
@@ -195,13 +196,46 @@ local function markThief(thiefName: string, seconds: number)
 	end)
 end
 
-function Notifications.StealAlert(thiefName: string, influencerName: string)
+-- Revenge: a red beam to the thief while they carry your influencer (knock them to get it back).
+local revengeWaypoint: any = nil
+local function trackThief(thief: Player?, seconds: number)
+	if not thief then
+		return
+	end
+	if not revengeWaypoint then
+		revengeWaypoint = Waypoint.new(Theme.Colors.Red)
+	end
+	revengeWaypoint:SetTarget(thief, "🎯 GET IT BACK")
+	local token = stealToken
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < seconds and token == stealToken and thief.Parent do
+			-- thief dropped/delivered it: their carry Highlight is gone
+			local char = thief.Character
+			if os.clock() - t0 > 2 and (not char or not char:FindFirstChild("ThiefHighlight")) then
+				break
+			end
+			task.wait(0.5)
+		end
+		if token == stealToken then
+			revengeWaypoint:SetTarget(nil)
+		end
+	end)
+end
+
+function Notifications.StealAlert(thiefName: string, influencerName: string, thiefUserId: number?)
 	stealToken += 1
 	local token = stealToken
-	stealLabel.Text = string.format("🚨 %s IS STEALING YOUR %s! 🚨\nStop them before they reach their base!", string.upper(thiefName or "?"), string.upper(influencerName or "influencer"))
+	stealLabel.Text = string.format("🚨 %s IS STEALING YOUR %s! 🚨\nFollow the red beam and knock them to get it back!", string.upper(thiefName or "?"), string.upper(influencerName or "influencer"))
 	stealFrame.Visible = true
 	vignette.Visible = true
 	markThief(thiefName, 30)
+	local thief = if type(thiefUserId) == "number" then Players:GetPlayerByUserId(thiefUserId) else nil
+	if not thief then
+		local p = Players:FindFirstChild(thiefName or "")
+		thief = if p and p:IsA("Player") then p else nil
+	end
+	trackThief(thief, 30)
 	Theme.PlaySound("Alarm", 0.8, 0.6)
 	task.spawn(function()
 		local t0 = os.clock()
@@ -307,7 +341,22 @@ function Notifications.Init(c: any)
 	})
 	local layout = Theme.List(toastHolder, 8)
 	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	Theme.AutoScale(toastHolder)
+	-- Desktop: bottom-right above the hotbar. Compact/phone: bottom-center, so toasts never
+	-- cover the Lock/Car buttons on the right or the jump button.
+	Theme.CustomScale(toastHolder, function(sc, vp)
+		local base = Theme.BaseScale()
+		if vp.Y < 600 then
+			toastHolder.AnchorPoint = Vector2.new(0.5, 1)
+			toastHolder.Position = UDim2.new(0.5, 0, 1, -math.floor(vp.Y * 0.2))
+			toastHolder.Size = UDim2.fromOffset(420, 260)
+			sc.Scale = math.max(base, 0.72)
+		else
+			toastHolder.AnchorPoint = Vector2.new(1, 1)
+			toastHolder.Position = UDim2.new(1, -16, 1, -110)
+			toastHolder.Size = UDim2.fromOffset(380, 420)
+			sc.Scale = base
+		end
+	end)
 
 	bannerHolder = Theme.new("Frame", {
 		Name = "Announcements",

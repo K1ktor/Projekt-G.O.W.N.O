@@ -1,5 +1,6 @@
 -- Theme: colors, fonts, instance helpers, buttons, panels, auto-scaling for mobile.
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -205,17 +206,39 @@ end
 ----------------------------------------------------------------------
 -- Auto scaling (mobile friendly)
 ----------------------------------------------------------------------
-local scaled: { { scale: UIScale, w: number?, h: number?, mult: number } } = {}
+local scaled: { { scale: UIScale, w: number?, h: number?, mult: number, fn: ((UIScale, Vector2) -> ())? } } = {}
+
+local function viewport(): Vector2
+	local cam = workspace.CurrentCamera
+	return cam and cam.ViewportSize or Vector2.new(1280, 760)
+end
+
+-- Touch-only device (phone/tablet without keyboard): hide key hints, skip hover effects.
+function Theme.IsTouch(): boolean
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+-- Short screen (phone in landscape, small window): panels switch to a fill-the-screen layout.
+function Theme.IsCompact(): boolean
+	return viewport().Y < 600
+end
+
+-- " (L)" on keyboard devices, "" on touch: keybind hints in labels.
+function Theme.KeyHint(key: string): string
+	return if Theme.IsTouch() then "" else " (" .. key .. ")"
+end
 
 function Theme.BaseScale(): number
-	local cam = workspace.CurrentCamera
-	local vp = cam and cam.ViewportSize or Vector2.new(1280, 760)
-	return math.clamp(math.min(vp.X / 1280, vp.Y / 760), 0.6, 1.3)
+	local vp = viewport()
+	return math.clamp(math.min(vp.X / 1280, vp.Y / 760), 0.68, 1.3)
 end
 
 local function applyScale(entry)
-	local cam = workspace.CurrentCamera
-	local vp = cam and cam.ViewportSize or Vector2.new(1280, 760)
+	if entry.fn then
+		entry.fn(entry.scale, viewport())
+		return
+	end
+	local vp = viewport()
 	local s = Theme.BaseScale() * entry.mult
 	if entry.w then
 		s = math.min(s, vp.X * 0.96 / entry.w)
@@ -226,10 +249,19 @@ local function applyScale(entry)
 	entry.scale.Scale = s
 end
 
+-- Like AutoScale, but fn(scale, viewport) decides everything (used by panels).
+function Theme.CustomScale(obj: GuiObject, fn: (UIScale, Vector2) -> ()): UIScale
+	local sc = Theme.new("UIScale", { Parent = obj })
+	local entry = { scale = sc, mult = 1, fn = fn }
+	table.insert(scaled, entry)
+	applyScale(entry)
+	return sc
+end
+
 -- Adds a UIScale to obj that follows viewport size. w/h = base size that must fit on screen.
 function Theme.AutoScale(obj: GuiObject, w: number?, h: number?, mult: number?): UIScale
 	local sc = Theme.new("UIScale", { Parent = obj })
-	local entry = { scale = sc, w = w, h = h, mult = mult or 1 }
+	local entry = { scale = sc, w = w, h = h, mult = mult or 1, fn = nil }
 	table.insert(scaled, entry)
 	applyScale(entry)
 	return sc
@@ -268,9 +300,23 @@ Theme.Sounds = {
 }
 
 local SoundService = game:GetService("SoundService")
+
+-- SoundService.SFX / SoundService.Music groups (Settings mutes them). Created if missing.
+function Theme.SoundGroup(name: string): SoundGroup
+	local g = SoundService:FindFirstChild(name)
+	if g and g:IsA("SoundGroup") then
+		return g
+	end
+	local ng = Instance.new("SoundGroup")
+	ng.Name = name
+	ng.Parent = SoundService
+	return ng
+end
+
 function Theme.PlaySound(key: string, volume: number?, pitch: number?)
 	local id = Theme.Sounds[key] or key
 	local s = Instance.new("Sound")
+	s.SoundGroup = Theme.SoundGroup("SFX")
 	s.SoundId = id
 	s.Volume = volume or 0.5
 	s.PlaybackSpeed = pitch or 1
@@ -332,7 +378,7 @@ function Theme.Button(p: ButtonProps): TextButton
 	local sc = Theme.new("UIScale", { Name = "PressScale", Parent = btn })
 
 	btn.MouseEnter:Connect(function()
-		if btn:GetAttribute("Disabled") then
+		if btn:GetAttribute("Disabled") or UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
 			return
 		end
 		Theme.Tween(sc, 0.12, { Scale = 1.06 }, Enum.EasingStyle.Back)
@@ -497,11 +543,28 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		ZIndex = 20,
 		Parent = gui,
 	})
-	Theme.AutoScale(holder, w, h + 40)
+	-- Desktop: fixed design size scaled to fit. Compact (phone landscape): the panel is
+	-- resized in design units so it fills the screen at a readable scale (text stays ~12px+),
+	-- and stays clear of the Roblox top-bar buttons on the left/right.
+	Theme.CustomScale(holder, function(sc, vp)
+		if vp.Y < 600 then
+			local s = math.clamp(vp.Y / 520, 0.68, 1)
+			local maxW = math.max(vp.X - 220, vp.X * 0.7)
+			holder.Size = UDim2.fromOffset(math.min(w, maxW / s), math.min(h, vp.Y * 0.95 / s))
+			holder.Position = UDim2.fromScale(0.5, 0.5)
+			sc.Scale = s
+		else
+			holder.Size = UDim2.fromOffset(w, h)
+			holder.Position = UDim2.fromScale(0.5, 0.52)
+			sc.Scale = math.min(Theme.BaseScale(), vp.X * 0.96 / w, vp.Y * 0.9 / (h + 40))
+		end
+	end)
 
 	local frame: Frame = Theme.new("Frame", {
 		Name = "Window",
 		BackgroundColor3 = Theme.Colors.Bg,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
 		Parent = holder,
 	})
