@@ -1380,40 +1380,6 @@ local function hookPlayerCharacter(player: Player, char: Model)
 	end)
 end
 
-local function stashItemsIntoData(player: Player, data: any, items: { any })
-	if type(data) ~= "table" or #items == 0 then
-		return
-	end
-	ensureCrateData(data)
-	local maxStash = Config.Game.MaxCrateStash or 20
-	local padCount = getUnboxPadCount(player)
-	local now = os.time()
-	for _, raw in items do
-		if type(raw) ~= "table" or type(raw.CrateId) ~= "string" or not Config.Crates[raw.CrateId] then
-			continue
-		end
-		local uid = if type(raw.Uid) == "string" and #raw.Uid > 0 then raw.Uid else newUid()
-		if #data.CrateStash < maxStash then
-			table.insert(data.CrateStash, { Uid = uid, CrateId = raw.CrateId })
-		else
-			-- Fallback onto any free pad so nothing is ever lost on leave
-			for i = 1, padCount do
-				local key = tostring(i)
-				if data.BaseCrates[key] == nil then
-					local openSec = calcOpenTime(player, raw.CrateId)
-					data.BaseCrates[key] = {
-						Uid = uid,
-						CrateId = raw.CrateId,
-						PlacedAt = now,
-						UnlockAt = now + openSec,
-					}
-					break
-				end
-			end
-		end
-	end
-end
-
 ----------------------------------------------------------------------
 -- Map Crate Model
 ----------------------------------------------------------------------
@@ -2053,6 +2019,29 @@ local function countMapCrates(): number
 	return n
 end
 
+-- Puts crates back on the map near `position` (e.g. a despawned car), so they must be hauled again.
+local function dropCratesOnMap(player: Player, items: { any }, position: Vector3?)
+	local pos = position
+	if not pos or pos.Y < workspace.FallenPartsDestroyHeight + 100 then
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		pos = if hrp and hrp.Position.Y > workspace.FallenPartsDestroyHeight + 100 then hrp.Position else findSpawnPoint()
+	end
+	if not pos then
+		return
+	end
+	local base = pos :: Vector3
+	task.defer(function()
+		for i, raw in items do
+			if type(raw) == "table" and type(raw.CrateId) == "string" and Config.Crates[raw.CrateId] then
+				local angle = i * 2.4
+				local offset = Vector3.new(math.cos(angle) * (4 + i), 0, math.sin(angle) * (4 + i))
+				pcall(spawnCrate, raw.CrateId, base + offset, false, false)
+			end
+		end
+	end)
+end
+
 ----------------------------------------------------------------------
 -- Delivery & Timer Loops
 ----------------------------------------------------------------------
@@ -2270,7 +2259,7 @@ function CrateService:Init()
 	end)
 
 	Remotes.Event("OpenBaseCrate").OnServerEvent:Connect(function(player, padIndex)
-		local ok, err = pcall(openBaseCrate, player, padIndex, false)
+		local ok, err = pcall(openBaseCrate, player, padIndex, true)
 		if not ok then
 			openPadBusy[player] = nil
 			warn("[CrateService] OpenBaseCrate error:", err)
@@ -2339,23 +2328,14 @@ function CrateService:Start()
 			end)
 		end
 		if type(ds.Removing) == "table" and ds.Removing.Connect then
-			ds.Removing:Connect(function(player, data)
-				local toStash: { any } = {}
+			ds.Removing:Connect(function(player, _data)
+				-- Crates not delivered to the Drop-Off are lost on leave (no free delivery by rejoining).
 				local carried = carriedCrates[player]
 				if carried then
-					table.insert(toStash, { Uid = carried.Uid, CrateId = carried.CrateId })
 					destroyCarriedVisual(carried)
 					carriedCrates[player] = nil
 				end
-				local okUnload, trunkItems = tryCall("VehicleService", "UnloadAllCrates", player)
-				if okUnload and type(trunkItems) == "table" then
-					for _, item in trunkItems do
-						table.insert(toStash, item)
-					end
-				end
-				if #toStash > 0 then
-					stashItemsIntoData(player, data, toStash)
-				end
+				tryCall("VehicleService", "UnloadAllCrates", player)
 				clearAllPadVisuals(player)
 			end)
 		end
@@ -2377,7 +2357,7 @@ function CrateService:Start()
 	-- VehicleService crate trunk ejection safety
 	local vs = svc("VehicleService")
 	if vs and type(vs.CrateTrunkEjected) == "table" and vs.CrateTrunkEjected.Connect then
-		vs.CrateTrunkEjected:Connect(function(player, items, reason)
+		vs.CrateTrunkEjected:Connect(function(player, items, reason, position)
 			if typeof(player) ~= "Instance" or not player:IsA("Player") then
 				return
 			end
@@ -2385,17 +2365,14 @@ function CrateService:Start()
 				syncCarryAttributes(player)
 				return
 			end
-			local dsvc = svc("DataService")
-			local data = dsvc and dsvc.Get(player)
-			if data then
-				if reason == "leave" or reason == "shutdown" or leaving[player] or player.Parent ~= Players then
-					stashItemsIntoData(player, data, items)
-					return
-				end
-				local placed, stashed = deliverCratesToBase(player, items, true)
-				if (#placed + #stashed) > 0 and player.Parent == Players then
-					notify(player, "📦 Crates saved to your base!", COL_INFO, 4)
-				end
+			-- Crates only reach the base by driving them to the Drop-Off. Leaving the game loses
+			-- what is in the trunk; a despawned / destroyed car drops its crates back onto the map.
+			if reason == "leave" or reason == "shutdown" or leaving[player] or player.Parent ~= Players then
+				return
+			end
+			dropCratesOnMap(player, items, if typeof(position) == "Vector3" then position else nil)
+			if player.Parent == Players then
+				notifyRateLimited(player, "trunk_dropped", "📦 Your crates fell out of the car! Grab them again!", COL_AMBER, 4)
 			end
 			syncCarryAttributes(player)
 		end)
