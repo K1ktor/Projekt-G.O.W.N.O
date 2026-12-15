@@ -52,7 +52,7 @@ end
 
 function Settings.Init(c: any)
 	ctx = c
-	local panel = Theme.Panel(ctx.Gui, { Title = "⚙️ SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 300 })
+	local panel = Theme.Panel(ctx.Gui, { Title = "🔧 SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 300 })
 	ctx.RegisterPanel("Settings", panel)
 	Theme.List(panel.Content, 12)
 	toggleRow(panel.Content, 1, "🎵 Music", function()

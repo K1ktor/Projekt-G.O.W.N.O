@@ -291,7 +291,19 @@ function HUD.Init(c: any)
 		Size = UDim2.fromOffset(190, 400),
 		Parent = gui,
 	})
-	Theme.AutoScale(left, nil, 470)
+	-- Desktop: anchored bottom-left so Roblox's chat window (top-left) never covers it.
+	-- Phone: chat is collapsed by default, so keep it vertically centered.
+	Theme.CustomScale(left, function(sc, vp)
+		local s = math.min(Theme.BaseScale(), vp.Y * 0.9 / 470)
+		sc.Scale = s
+		if vp.Y < 600 then
+			left.AnchorPoint = Vector2.new(0, 0.5)
+			left.Position = UDim2.new(0, 14, 0.5, 20)
+		else
+			left.AnchorPoint = Vector2.new(0, 1)
+			left.Position = UDim2.new(0, 14, 1, -24)
+		end
+	end)
 	local grid = Theme.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(86, 86),
 		CellPadding = UDim2.fromOffset(12, 14),
@@ -370,11 +382,11 @@ function HUD.Init(c: any)
 		end,
 	})
 	carBtn.Name = "Car"
+	-- emoji go in a Label (like Lock/Car); as button text they didn't render
 	local settingsBtn = Theme.Button({
-		Text = "⚙️",
-		Color = Theme.Colors.Grey,
-		Size = UDim2.fromOffset(64, 56),
-		TextSize = 30,
+		Text = "",
+		Color = Theme.Colors.Purple,
+		Size = UDim2.fromOffset(150, 50),
 		Radius = 18,
 		LayoutOrder = 3,
 		Parent = right,
@@ -383,6 +395,8 @@ function HUD.Init(c: any)
 		end,
 	})
 	settingsBtn.Name = "Settings"
+	Theme.Label({ Text = "🔧", TextSize = 26, TextStrokeTransparency = 1, Position = UDim2.fromOffset(8, 0), Size = UDim2.new(0, 36, 1, 0), Parent = settingsBtn })
+	Theme.Label({ Text = "SETTINGS", TextSize = 18, TextStrokeTransparency = 0, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -46, 1, 0), Parent = settingsBtn })
 	Theme.Label({ Text = "🚗", TextSize = 34, TextStrokeTransparency = 1, Position = UDim2.fromOffset(0, 2), Size = UDim2.new(1, 0, 0, 42), Parent = carBtn })
 	Theme.Label({ Text = "SPAWN CAR" .. Theme.KeyHint("F"), TextSize = 16, TextStrokeTransparency = 0, Position = UDim2.new(0, 0, 1, -32), Size = UDim2.new(1, 0, 0, 26), Parent = carBtn })
 
@@ -403,7 +417,9 @@ function HUD.Init(c: any)
 				end
 			end
 		elseif lastCash == nil then
+			-- first snapshot: show it right away (the count-up loop only runs on changes)
 			displayedCash = targetCash
+			cashLabel.Text = Theme.Money(math.floor(targetCash + 0.5))
 		end
 		lastCash = targetCash
 		incomeLabel.Text = "+" .. Theme.Money(s.IncomePerSecond or 0) .. "/s"
