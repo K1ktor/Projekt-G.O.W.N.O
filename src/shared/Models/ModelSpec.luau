@@ -34,7 +34,8 @@ local function newPart(shape: string): BasePart
 	return p
 end
 
--- opts: { origin: CFrame?, anchored: boolean? (default true), parent: Instance?, name: string? }
+-- opts: { origin: CFrame?, anchored: boolean? (default true), parent: Instance?, name: string?,
+--         collide: boolean? (true = every part with transparency < 0.5 collides; for map pieces) }
 -- returns Model, and a table group -> {BasePart}
 function ModelSpec.Build(...)
 	local a, b = ...
@@ -74,8 +75,9 @@ function ModelSpec.Build(...)
 		part.Material = ok and mat or Enum.Material.SmoothPlastic
 		part.Transparency = t
 		if ps.m == "Glass" and t == 0 then part.Transparency = 0.25 end
-		part.CanCollide = ps.col == true
-		part.CanTouch = ps.col == true
+		local collide = ps.col == true or (opts.collide == true and part.Transparency < 0.5)
+		part.CanCollide = collide
+		part.CanTouch = collide
 		part.CastShadow = ps.m ~= "Neon"
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
