@@ -408,6 +408,12 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 		-- bagażnik nad tylnym kołem na skrzynkę
 		addPart(b, "CrateRack", Vector3.new(1.4, 0.12, 1.3), CFrame.new(0, r + 0.45, wz - 0.1), DARK, Enum.Material.Metal)
 		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(0, r + 0.55, wz - 0.1) })
+		-- niewidoczne "boczne kółka": śliskie płozy, dotykają ziemi dopiero przy ~22° przechyłu
+		for _, sx in { -1, 1 } do
+			local skid = addPart(b, "AntiTipSkid", Vector3.new(0.4, 0.3, 2.4), CFrame.new(sx * 1.3, -r + 0.52 + 0.15, 0), DARK, Enum.Material.SmoothPlastic, { Collide = true, Transparency = 1 })
+			skid.CanQuery = false
+			skid.CustomPhysicalProperties = PhysicalProperties.new(0.1, 0.02, 0, 100, 1)
+		end
 		-- nóżka (kosmetyczna)
 		addPart(b, "Kickstand", Vector3.new(0.12, 0.12, 1.0), CFrame.new(-0.6, -0.45, 0.6) * CFrame.Angles(0, math.rad(-20), math.rad(30)), metal, Enum.Material.Metal)
 		return CFrame.new(0, 1.75, 0.6) -- siedzisko
@@ -1252,6 +1258,10 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 
 	-- parametry dla VehicleDrive (czyta je też klient kierowcy)
 	local stabTorque = yawInertia * (h.YawAccel or 9)
+	if twoWheel then
+		-- jednoślad: stabilizator musi utrzymać przechył z kierowcą (masa x g x wysokość) z dużym zapasem
+		stabTorque = math.max(stabTorque, totalMass * workspace.Gravity * 2.5 * 8)
+	end
 	model:SetAttribute("WheelR", r)
 	model:SetAttribute("Wheelbase", spec.Base)
 	model:SetAttribute("MaxSpeed", maxSpeed)
