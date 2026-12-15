@@ -44,11 +44,12 @@ task.spawn(function()
 		end
 		if not snd.IsLoaded then
 			table.insert(failed, snd.SoundId)
+			Sounds.MarkFailed(snd.SoundId)
 		end
 	end
 	holder:Destroy()
 	if #failed > 0 then
-		warn("[Sounds] failed to load " .. #failed .. "/" .. #ids .. ": " .. table.concat(failed, ", "))
+		warn("[Sounds] failed to load " .. #failed .. "/" .. #ids .. " (using built-in fallbacks): " .. table.concat(failed, ", "))
 	else
 		print("[Sounds] all " .. #ids .. " sounds loaded")
 	end
