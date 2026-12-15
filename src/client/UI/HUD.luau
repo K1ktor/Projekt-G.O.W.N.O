@@ -25,6 +25,8 @@ local lockBtn: TextButton
 local lockSub: TextLabel
 local rebirthBtn: TextButton
 local carBtn: TextButton
+local eventPill: Frame
+local eventLabel: TextLabel
 
 local function snapshot(): any
 	return ctx.Snapshot
@@ -74,7 +76,20 @@ local function menuButton(parent: Instance, emoji: string, label: string, key: s
 		Size = UDim2.new(1, 0, 0, 26),
 		Parent = b,
 	})
-	if key then
+	-- badge (red dot with count/!) used by Rewards etc.
+	local badge = Theme.new("Frame", {
+		Name = "Badge",
+		BackgroundColor3 = Theme.Colors.Red,
+		Size = UDim2.fromOffset(30, 30),
+		Position = UDim2.new(0, -10, 0, -10),
+		Visible = false,
+		ZIndex = 3,
+		Parent = b,
+	})
+	Theme.Corner(badge, 15)
+	Theme.Stroke(badge, Color3.new(1, 1, 1), 2)
+	Theme.Label({ Name = "Text", Text = "!", TextSize = 18, Size = UDim2.fromScale(1, 1), ZIndex = 4, Parent = badge })
+	if key and not Theme.IsTouch() then
 		local k = Theme.new("Frame", {
 			BackgroundColor3 = Theme.Colors.Dark,
 			Size = UDim2.fromOffset(26, 26),
@@ -163,9 +178,10 @@ function HUD.Init(c: any)
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(640, 140),
+		Size = UDim2.fromOffset(640, 186),
 		Parent = gui,
 	})
+	ctx.HudTop = top
 	Theme.AutoScale(top, 640, nil)
 	local topRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
@@ -239,10 +255,19 @@ function HUD.Init(c: any)
 		Callback = HUD.Collect,
 	})
 
-	-- status row (boost / shield)
-	local statusRow = Theme.new("Frame", {
+	-- objective slot (tutorial step / next goal bar), filled by Objective.luau
+	ctx.ObjectiveSlot = Theme.new("Frame", {
+		Name = "ObjectiveSlot",
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 92),
+		Size = UDim2.new(1, 0, 0, 44),
+		Parent = top,
+	})
+
+	-- status row (boost / shield / event countdown)
+	local statusRow = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 144),
 		Size = UDim2.new(1, 0, 0, 40),
 		Parent = top,
 	})
@@ -253,6 +278,9 @@ function HUD.Init(c: any)
 	shieldPill = pill(statusRow, Theme.Colors.Cyan, UDim2.fromOffset(220, 38), 2)
 	shieldPill.Visible = false
 	shieldLabel = Theme.Label({ Text = "", TextSize = 20, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, 1), Parent = shieldPill })
+	eventPill = pill(statusRow, Theme.Colors.Pink, UDim2.fromOffset(260, 38), 3)
+	eventPill.Visible = false
+	eventLabel = Theme.Label({ Text = "", TextSize = 19, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, 1), Parent = eventPill })
 
 	------------------------------------------------------------------ left menu
 	local left = Theme.new("Frame", {
@@ -263,7 +291,19 @@ function HUD.Init(c: any)
 		Size = UDim2.fromOffset(190, 400),
 		Parent = gui,
 	})
-	Theme.AutoScale(left, nil, 470)
+	-- Desktop: anchored bottom-left so Roblox's chat window (top-left) never covers it.
+	-- Phone: chat is collapsed by default, so keep it vertically centered.
+	Theme.CustomScale(left, function(sc, vp)
+		local s = math.min(Theme.BaseScale(), vp.Y * 0.9 / 470)
+		sc.Scale = s
+		if vp.Y < 600 then
+			left.AnchorPoint = Vector2.new(0, 0.5)
+			left.Position = UDim2.new(0, 14, 0.5, 20)
+		else
+			left.AnchorPoint = Vector2.new(0, 1)
+			left.Position = UDim2.new(0, 14, 1, -24)
+		end
+	end)
 	local grid = Theme.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(86, 86),
 		CellPadding = UDim2.fromOffset(12, 14),
@@ -288,6 +328,14 @@ function HUD.Init(c: any)
 		ctx.TogglePanel("Store")
 	end)
 	rebirthBtn = menuButton(left, "♻️", "Rebirth", nil, Theme.Colors.Pink, 6, HUD.Rebirth)
+	ctx.MenuButtons = {
+		Rewards = menuButton(left, "🎁", "Rewards", nil, Theme.Colors.Green, 7, function()
+			ctx.TogglePanel("Rewards")
+		end),
+		Index = menuButton(left, "📖", "Index", nil, Theme.Colors.Purple, 8, function()
+			ctx.TogglePanel("Index")
+		end),
+	}
 
 	------------------------------------------------------------------ right side (lock + car)
 	local right = Theme.new("Frame", {
@@ -295,10 +343,10 @@ function HUD.Init(c: any)
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -14, 0.42, 0),
-		Size = UDim2.fromOffset(150, 260),
+		Size = UDim2.fromOffset(150, 330),
 		Parent = gui,
 	})
-	Theme.AutoScale(right, nil, 400)
+	Theme.AutoScale(right, nil, 460)
 	Theme.List(right, 12, false, Enum.HorizontalAlignment.Right)
 
 	lockBtn = Theme.Button({
@@ -310,10 +358,11 @@ function HUD.Init(c: any)
 		Parent = right,
 		Callback = HUD.ToggleLock,
 	})
+	lockBtn.Name = "Lock"
 	Theme.Label({ Name = "Icon", Text = "🔒", TextSize = 40, TextStrokeTransparency = 1, Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 46), Parent = lockBtn })
 	lockSub = Theme.Label({
 		Name = "Status",
-		Text = "LOCK (L)",
+		Text = "LOCK" .. Theme.KeyHint("L"),
 		TextSize = 20,
 		TextStrokeTransparency = 0,
 		Position = UDim2.new(0, 4, 1, -54),
@@ -332,8 +381,24 @@ function HUD.Init(c: any)
 			ctx.SpawnLastVehicle()
 		end,
 	})
+	carBtn.Name = "Car"
+	-- emoji go in a Label (like Lock/Car); as button text they didn't render
+	local settingsBtn = Theme.Button({
+		Text = "",
+		Color = Theme.Colors.Purple,
+		Size = UDim2.fromOffset(150, 50),
+		Radius = 18,
+		LayoutOrder = 3,
+		Parent = right,
+		Callback = function()
+			ctx.TogglePanel("Settings")
+		end,
+	})
+	settingsBtn.Name = "Settings"
+	Theme.Label({ Text = "🔧", TextSize = 26, TextStrokeTransparency = 1, Position = UDim2.fromOffset(8, 0), Size = UDim2.new(0, 36, 1, 0), Parent = settingsBtn })
+	Theme.Label({ Text = "SETTINGS", TextSize = 18, TextStrokeTransparency = 0, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -46, 1, 0), Parent = settingsBtn })
 	Theme.Label({ Text = "🚗", TextSize = 34, TextStrokeTransparency = 1, Position = UDim2.fromOffset(0, 2), Size = UDim2.new(1, 0, 0, 42), Parent = carBtn })
-	Theme.Label({ Text = "SPAWN CAR (F)", TextSize = 16, TextStrokeTransparency = 0, Position = UDim2.new(0, 0, 1, -32), Size = UDim2.new(1, 0, 0, 26), Parent = carBtn })
+	Theme.Label({ Text = "SPAWN CAR" .. Theme.KeyHint("F"), TextSize = 16, TextStrokeTransparency = 0, Position = UDim2.new(0, 0, 1, -32), Size = UDim2.new(1, 0, 0, 26), Parent = carBtn })
 
 	------------------------------------------------------------------ updates
 	ctx.SnapshotChanged:Connect(function(s)
@@ -352,12 +417,17 @@ function HUD.Init(c: any)
 				end
 			end
 		elseif lastCash == nil then
+			-- first snapshot: show it right away (the count-up loop only runs on changes)
 			displayedCash = targetCash
+			cashLabel.Text = Theme.Money(math.floor(targetCash + 0.5))
 		end
 		lastCash = targetCash
 		incomeLabel.Text = "+" .. Theme.Money(s.IncomePerSecond or 0) .. "/s"
 		if s.IncomeMultiplier and s.IncomeMultiplier > 1 then
 			incomeLabel.Text ..= string.format("  (x%s)", (string.format("%.2f", s.IncomeMultiplier):gsub("%.?0+$", "")))
+		end
+		if type(s.FriendBonus) == "number" and s.FriendBonus > 0 then
+			incomeLabel.Text ..= string.format("  👥+%d%%", math.floor(s.FriendBonus * 100 + 0.5))
 		end
 		pendingLabel.Text = Theme.Money(s.Pending or 0)
 		if s.Passes and s.Passes.AutoCollect then
@@ -404,6 +474,16 @@ function HUD.Init(c: any)
 				else
 					boostPill.Visible = false
 				end
+				-- next server event (EventService sets Workspace attributes, os.time based)
+				local evAt = workspace:GetAttribute("NextEventAt")
+				local evName = workspace:GetAttribute("NextEventName")
+				local evLeft = if type(evAt) == "number" then evAt - now else -1
+				if evLeft > 0 and evLeft < 3600 and type(evName) == "string" and evName ~= "" and boostLeft <= 0 then
+					eventPill.Visible = true
+					eventLabel.Text = string.format("🎉 %s in %s", evName, Theme.Time(evLeft))
+				else
+					eventPill.Visible = false
+				end
 				-- shield
 				local shieldLeft = (s.ShieldUntil or 0) - now
 				if shieldLeft > 0 then
@@ -434,7 +514,7 @@ function HUD.Init(c: any)
 					end
 				else
 					Theme.SetButtonColor(lockBtn, Theme.Colors.Orange)
-					lockSub.Text = "LOCK BASE (L)"
+					lockSub.Text = "LOCK BASE" .. Theme.KeyHint("L")
 					if icon then
 						icon.Text = "🔓"
 					end

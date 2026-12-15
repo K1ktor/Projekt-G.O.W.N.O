@@ -137,6 +137,8 @@ local function defaultData(): any
 		Pending = 0,
 		Rebirths = 0,
 		Influencers = {},
+		Discovered = {}, -- Indeks: [influencerId] = true (zostaje na zawsze)
+		DiscoveredMutations = {}, -- Indeks: [influencerId] = { [mutation] = true }
 		Buildings = {},
 		Vehicles = { scooter = true },
 		Weapons = { selfie_stick = true },
@@ -190,10 +192,38 @@ local function reconcile(data: any): any
 				Uid = key,
 				Id = rec.Id,
 				Mutation = (type(rec.Mutation) == "string" and validMutations[rec.Mutation]) and rec.Mutation or "Normal",
+				Favorite = if rec.Favorite == true then true else nil,
 			}
 		end
 	end
 	data.Influencers = cleaned
+
+	-- Indeks: tylko istniejący influencerzy/mutacje; wszystko, co gracz ma, jest odkryte (stare zapisy).
+	local discovered = {}
+	for id, v in data.Discovered do
+		if v == true and type(id) == "string" and Config.Influencers[id] then
+			discovered[id] = true
+		end
+	end
+	local discoveredMuts = {}
+	for id, muts in data.DiscoveredMutations do
+		if type(id) == "string" and Config.Influencers[id] and type(muts) == "table" then
+			local m = {}
+			for name, v in muts do
+				if v == true and validMutations[name] then
+					m[name] = true
+				end
+			end
+			discoveredMuts[id] = m
+		end
+	end
+	for _, rec in cleaned do
+		discovered[rec.Id] = true
+		discoveredMuts[rec.Id] = discoveredMuts[rec.Id] or {}
+		discoveredMuts[rec.Id][rec.Mutation] = true
+	end
+	data.Discovered = discovered
+	data.DiscoveredMutations = discoveredMuts
 
 	-- Buildings / vehicles / weapons: drop unknown ids.
 	for id in data.Buildings do
@@ -475,7 +505,7 @@ end
 -- Snapshot
 ----------------------------------------------------------------------
 local function rebirthCost(data: any): number
-	return Config.Game.RebirthBaseCost * (data.Rebirths + 1)
+	return Config.Game.RebirthBaseCost * (Config.Game.RebirthCostGrowth or 1) ^ data.Rebirths
 end
 
 function DataService.BuildSnapshot(player: Player): any
@@ -539,6 +569,12 @@ function DataService.BuildSnapshot(player: Player): any
 	ok, v = safeGet("MonetizationService", "GetIncomeMultiplier", player)
 	snap.IncomeMultiplier = (ok and isFiniteNumber(v)) and v or 1
 
+	ok, v = safeGet("InfluencerService", "GetIndexBonus", player)
+	snap.IndexBonus = (ok and isFiniteNumber(v)) and v or 0
+	ok, v = safeGet("InfluencerService", "GetCompletedSets", player)
+	snap.IndexBonuses = (ok and type(v) == "table") and v or {}
+	ok, v = safeGet("InfluencerService", "GetFavoriteLimit", player)
+	snap.FavoriteLimit = (ok and type(v) == "number") and v or 1
 	-- Tutorial / Daily / Playtime views for the client (RewardService).
 	ok, v = safeGet("RewardService", "SnapshotFields", player)
 	if ok and type(v) == "table" then
@@ -546,6 +582,12 @@ function DataService.BuildSnapshot(player: Player): any
 			snap[k] = val
 		end
 	end
+	local okF, bonus, friendsOnline = pcall(function()
+		local m = Registry.MonetizationService
+		return m.GetFriendBonus(player)
+	end)
+	snap.FriendBonus = (okF and isFiniteNumber(bonus)) and bonus or 0
+	snap.FriendsOnline = (okF and type(friendsOnline) == "number") and friendsOnline or 0
 
 	snap.ServerTime = os.time()
 	return snap
@@ -670,18 +712,9 @@ local function doRebirth(player: Player)
 	data.Cash = Config.Game.StartCash
 	data.Pending = 0
 	data.Buildings = {}
-	data.Influencers = {}
-	data.Vehicles = { scooter = true }
+	-- Kolekcja (Influencers, Indeks), auta i bronie zostają; resetuje się tylko kasa i budynki.
+	-- Sloty wracają do startowych, więc zarabia tylko top N, dopóki gracz nie odbuduje studiów.
 	data.Rebirths += 1
-
-	-- Remove a spawned vehicle that may no longer be owned.
-	local okV, vehicle = safeGet("VehicleService", "GetVehicle", player)
-	if okV and typeof(vehicle) == "Instance" then
-		local vid = vehicle:GetAttribute("VehicleId")
-		if vid ~= "scooter" then
-			vehicle:Destroy()
-		end
-	end
 
 	safeCall("PlotService", "RebuildPlot", player)
 	safeCall("InfluencerService", "RefreshPlot", player)
