@@ -45,7 +45,7 @@ local VehicleService = {}
 VehicleService.CargoLoadRequested = Signal.new() -- (player) właściciel kliknął "Load" przy pace
 VehicleService.CargoEjected = Signal.new() -- (player, items, reason, position) auto znikło z łupem
 -- Bagażnik na znalezione skrzynki (niezależny od CargoSlots):
-VehicleService.CrateTrunkEjected = Signal.new() -- (player, items, reason) auto znikło lub nie zmieściło skrzynek po respawnie
+VehicleService.CrateTrunkEjected = Signal.new() -- (player, items, reason, position: Vector3?) auto znikło lub nie zmieściło skrzynek po respawnie
 
 ----------------------------------------------------------------------
 -- Stałe
@@ -1222,7 +1222,7 @@ local function destroyVehicle(player: Player, reason: string?)
 		end
 		st.CrateTrunk = {}
 		st.Model:SetAttribute("CrateTrunkCount", 0)
-		VehicleService.CrateTrunkEjected:Fire(player, ejected, reason or "destroyed")
+		VehicleService.CrateTrunkEjected:Fire(player, ejected, reason or "destroyed", st.Chassis.Position)
 	end
 	for _, c in st.Conns do
 		c:Disconnect()
@@ -1731,7 +1731,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 	local cf = findSpawnCFrame(player, root, spec)
 	if not cf then
 		if #savedCrates > 0 then
-			VehicleService.CrateTrunkEjected:Fire(player, savedCrates, "respawn")
+			VehicleService.CrateTrunkEjected:Fire(player, savedCrates, "respawn", root.Position)
 		end
 		notify(player, "No space to spawn a vehicle here", RED)
 		return nil
@@ -1749,7 +1749,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 			end
 		end
 		if #overflow > 0 then
-			VehicleService.CrateTrunkEjected:Fire(player, overflow, "respawn")
+			VehicleService.CrateTrunkEjected:Fire(player, overflow, "respawn", root.Position)
 		end
 	end
 
