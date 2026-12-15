@@ -12,6 +12,46 @@ local cards: { [string]: { btn: TextButton, status: TextLabel, v: any } } = {}
 
 local SIZE_EMOJI = { Small = "🛴", Medium = "🚗", Large = "🚚" }
 
+local function cardEmoji(v: any): string
+	if v.GamePass or v.Id == "rocket" then
+		return "🚀"
+	elseif v.Id == "tuner" or v.Id == "sports" then
+		return "🏎️"
+	end
+	return SIZE_EMOJI[v.Size] or "🚗"
+end
+
+local function cardBadge(v: any): string?
+	if v.Id == "rocket" then
+		return "🔥 NITRO"
+	elseif v.BodyStyle == "vlog" then
+		return "🎥 VLOG"
+	elseif v.BodyStyle == "tuner" then
+		return "🏁 TUNER"
+	elseif v.Trailer then
+		return "🚛 TOW"
+	end
+	return nil
+end
+
+local function cardPerks(v: any): (string, Color3)
+	local driftHint = if Theme.IsTouch() then "💨 Drift" else "💨 Drift (Ctrl)"
+	if v.Id == "rocket" then
+		local nitroHint = if Theme.IsTouch() then "🔥 Nitro Boost" else "🔥 Nitro (Shift)"
+		return nitroHint .. " • " .. driftHint, Theme.Colors.Yellow
+	elseif v.BodyStyle == "vlog" then
+		return "🎥 Vlog Studio Hatch • " .. driftHint, Theme.Colors.Cyan
+	elseif v.BodyStyle == "tuner" then
+		return "🏁 Custom Street Tuner • " .. driftHint, Theme.Colors.Cyan
+	elseif v.Id == "scooter" then
+		return "🆓 Starter Ride • Easy Handling", Theme.Colors.SubText
+	elseif (v.CargoSlots or 0) > 0 then
+		local tow = if v.Trailer then " + Trailer" else ""
+		return string.format("📦 %d Cargo%s • %s", v.CargoSlots, tow, driftHint), Theme.Colors.Cyan
+	end
+	return "⚡ High Speed • " .. driftHint, Theme.Colors.Cyan
+end
+
 local function owns(s: any, v: any): boolean
 	if not s then
 		return false
@@ -91,52 +131,95 @@ local function makeCard(parent: Instance, v: any, order: number, maxSpeed: numbe
 
 	local icon = Theme.new("Frame", {
 		BackgroundColor3 = v.Color,
+		ClipsDescendants = true,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 12),
-		Size = UDim2.new(1, -24, 0, 90),
+		Size = UDim2.new(1, -24, 0, 86),
 		Parent = card,
 	})
 	Theme.Corner(icon, 14)
 	Theme.Stroke(icon, Theme.Colors.Dark, 3)
 	Theme.Gradient(icon, Theme.Lighten(v.Color, 0.3), Theme.Darken(v.Color, 0.35), 90)
+	if v.AccentColor then
+		Theme.new("Frame", {
+			BackgroundColor3 = v.AccentColor,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, 0, 0, 7),
+			Parent = icon,
+		})
+	end
 	Theme.Label({
-		Text = if v.GamePass then "🚀" else (SIZE_EMOJI[v.Size] or "🚗"),
-		TextSize = 54,
+		Text = cardEmoji(v),
+		TextSize = 48,
 		TextStrokeTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Parent = icon,
 	})
+	local badgeText = cardBadge(v)
+	if badgeText then
+		local badge = Theme.new("Frame", {
+			BackgroundColor3 = Theme.Colors.Dark,
+			BackgroundTransparency = 0.25,
+			Position = UDim2.fromOffset(6, 5),
+			Size = UDim2.fromOffset(78, 22),
+			Parent = icon,
+		})
+		Theme.Corner(badge, 8)
+		Theme.Label({
+			Text = badgeText,
+			TextSize = 12,
+			Font = Theme.FontBold,
+			TextColor3 = if v.Id == "rocket" then Theme.Colors.Yellow else Theme.Colors.White,
+			Size = UDim2.fromScale(1, 1),
+			Parent = badge,
+		})
+	end
 
 	Theme.Label({
 		Text = v.Name,
-		TextSize = 22,
+		TextSize = 21,
 		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(8, 108),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(8, 104),
 		Size = UDim2.new(1, -16, 0, 28),
 		Parent = card,
 	})
-	statBar(card, 142, "SPEED", v.MaxSpeed / maxSpeed, Theme.Colors.Cyan)
-	statBar(card, 162, "POWER", v.Torque / maxTorque, Theme.Colors.Orange)
+	statBar(card, 138, "SPEED", v.MaxSpeed / maxSpeed, Theme.Colors.Cyan)
+	statBar(card, 158, "POWER", v.Torque / maxTorque, Theme.Colors.Orange)
 	if (v.CargoSlots or 0) > 0 then
 		-- ile kradzionych influencerów wiezie paka
 		Theme.Label({
 			Text = ("📦 x%d"):format(v.CargoSlots),
-			TextSize = 20,
+			TextSize = 18,
 			TextStrokeTransparency = 0,
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -6, 0, 4),
-			Size = UDim2.fromOffset(70, 26),
+			Size = UDim2.fromOffset(66, 24),
 			Parent = icon,
 		})
 	end
 
+	local perksText, perksColor = cardPerks(v)
+	Theme.Label({
+		Name = "Perks",
+		Text = perksText,
+		TextSize = 13,
+		Font = Theme.FontBody,
+		TextColor3 = perksColor,
+		Position = UDim2.fromOffset(8, 179),
+		Size = UDim2.new(1, -16, 0, 32),
+		Parent = card,
+	})
+
 	local status = Theme.Label({
 		Text = "",
-		TextSize = 15,
+		TextSize = 14,
 		Font = Theme.FontBody,
 		TextColor3 = Theme.Colors.SubText,
-		Position = UDim2.fromOffset(8, 184),
-		Size = UDim2.new(1, -16, 0, 36),
+		Position = UDim2.fromOffset(8, 214),
+		Size = UDim2.new(1, -16, 0, 34),
 		Parent = card,
 	})
 
@@ -162,11 +245,13 @@ local function refresh()
 		if owns(s, v) then
 			e.btn.Text = "SPAWN"
 			Theme.SetButtonColor(e.btn, Theme.Colors.Blue)
-			e.status.Text = if ctx.LastVehicle == v.Id then "✅ Owned • last used (F)" else "✅ Owned"
+			e.status.Text = if ctx.LastVehicle == v.Id then "✅ Owned • last used" .. Theme.KeyHint("F") else "✅ Owned"
 			e.status.TextColor3 = Theme.Colors.Green
 		elseif v.GamePass then
 			local pass = Config.GamePasses[v.GamePass]
-			e.btn.Text = "R$ " .. tostring(pass and pass.Price or "?")
+			local live = s and type(s.LivePrices) == "table" and type(s.LivePrices.Passes) == "table" and s.LivePrices.Passes[v.GamePass] or nil
+			local price = if type(live) == "number" and live > 0 then live else (pass and pass.Price or "?")
+			e.btn.Text = "R$ " .. tostring(price)
 			Theme.SetButtonColor(e.btn, Theme.Colors.Robux)
 			e.status.Text = "⭐ Game Pass vehicle"
 			e.status.TextColor3 = Theme.Colors.Yellow
@@ -219,7 +304,7 @@ function Garage.Init(c: any)
 
 	local scroller = Theme.Scroller(panel.Content)
 	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(260, 290),
+		CellSize = UDim2.fromOffset(260, 314),
 		CellPadding = UDim2.fromOffset(14, 14),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,

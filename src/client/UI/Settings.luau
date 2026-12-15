@@ -1,72 +1,348 @@
--- Settings panel: Music and Sound effects on/off.
--- Music: SoundService.Music attributes Muted/UserVolume (owned by the music script).
--- SFX: SoundService.SFX SoundGroup volume (set locally on this client).
+-- Settings panel: Music and Sound Effects on/off + volume controls + DataService persistence.
+-- Music: SoundService.Music attributes Muted/UserVolume (owned by Music.client.luau; never write .Volume directly).
+-- SFX: SoundService.SFX attributes Muted/UserVolume AND .Volume = if muted then 0 else volume.
 local Theme = require(script.Parent.Theme)
 
 local Settings = {}
 
+local VOL_STEP = 0.1
+
 local ctx: any
 local musicOn = true
 local sfxOn = true
+local musicVol = 0.5
+local sfxVol = 1
+local hydrated = false
+local applyingMusic = false
+local refreshFns: { () -> () } = {}
+
+local function clampVol(v: number): number
+	if v ~= v then
+		return 1
+	end
+	return math.clamp(v, 0, 1)
+end
+
+local function snapStep(v: number): number
+	return math.clamp(math.floor(v * 10 + 0.5) / 10, 0, 1)
+end
 
 local function applyMusic()
+	applyingMusic = true
 	local g = Theme.SoundGroup("Music")
 	g:SetAttribute("Muted", not musicOn)
+	g:SetAttribute("UserVolume", musicVol)
+	applyingMusic = false
 end
 
 local function applySfx()
 	local g = Theme.SoundGroup("SFX")
-	if g:GetAttribute("DefaultVolume") == nil then
-		g:SetAttribute("DefaultVolume", g.Volume)
-	end
-	g.Volume = if sfxOn then (g:GetAttribute("DefaultVolume") or 0.5) else 0
+	local muted = not sfxOn
+	g:SetAttribute("Muted", muted)
+	g:SetAttribute("UserVolume", sfxVol)
+	g.Volume = if muted then 0 else sfxVol
 end
 
-local function toggleRow(parent: Instance, order: number, title: string, get: () -> boolean, set: (boolean) -> ())
+local function refreshUI()
+	for _, fn in refreshFns do
+		fn()
+	end
+end
+
+local saveToken = 0
+local lastSaveAt = 0
+
+local function fireSettings()
+	lastSaveAt = os.clock()
+	ctx.Fire("SaveSettings", {
+		MusicMuted = not musicOn,
+		SfxMuted = not sfxOn,
+		MusicVolume = musicVol,
+		SfxVolume = sfxVol,
+	})
+end
+
+local function saveSettings()
+	hydrated = true
+	saveToken += 1
+	local token = saveToken
+	local elapsed = os.clock() - lastSaveAt
+	if elapsed >= 0.55 then
+		fireSettings()
+	else
+		task.delay(0.55 - elapsed, function()
+			if saveToken ~= token then
+				return
+			end
+			fireSettings()
+		end)
+	end
+end
+
+local function hydrateFromSnapshot(s: any)
+	if hydrated or type(s) ~= "table" or type(s.Settings) ~= "table" then
+		return
+	end
+	hydrated = true
+	local st = s.Settings
+	if type(st.MusicMuted) == "boolean" then
+		musicOn = not st.MusicMuted
+	end
+	if type(st.SfxMuted) == "boolean" then
+		sfxOn = not st.SfxMuted
+	end
+	if type(st.MusicVolume) == "number" then
+		musicVol = clampVol(st.MusicVolume)
+	end
+	if type(st.SfxVolume) == "number" then
+		sfxVol = clampVol(st.SfxVolume)
+	end
+	applyMusic()
+	applySfx()
+	refreshUI()
+end
+
+local function audioRow(
+	parent: Instance,
+	order: number,
+	title: string,
+	accent: Color3,
+	getOn: () -> boolean,
+	setOn: (boolean) -> (),
+	getVol: () -> number,
+	setVol: (number) -> ()
+)
 	local row = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Colors.Card,
-		Size = UDim2.new(1, 0, 0, 72),
+		Size = UDim2.new(1, 0, 0, 136),
 		LayoutOrder = order,
 		Parent = parent,
 	})
-	Theme.Corner(row, 14)
+	Theme.Corner(row, 16)
 	Theme.Stroke(row, Theme.Colors.Dark, 3)
-	Theme.Label({ Text = title, TextSize = 26, TextStrokeTransparency = 0, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(20, 0), Size = UDim2.new(1, -200, 1, 0), Parent = row })
-	local btn
-	btn = Theme.Button({
-		Text = "",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.5, 0),
-		Size = UDim2.fromOffset(140, 50),
+
+	Theme.Label({
+		Text = title,
+		TextSize = 25,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 10),
+		Size = UDim2.new(1, -160, 0, 44),
+		Parent = row,
+	})
+
+	local toggleBtn: TextButton
+	local fill: Frame
+	local pctLabel: TextLabel
+
+	local function updateRow()
+		local on = getOn()
+		local vol = clampVol(getVol())
+		toggleBtn.Text = if on then "ON" else "OFF"
+		Theme.SetButtonColor(toggleBtn, if on then Theme.Colors.Green else Theme.Colors.Grey)
+		fill.Size = UDim2.fromScale(vol, 1)
+		fill.BackgroundColor3 = if on then accent else Theme.Colors.Grey
+		pctLabel.Text = string.format("%d%%", math.floor(vol * 100 + 0.5))
+		pctLabel.TextColor3 = if on then Theme.Colors.White else Theme.Colors.SubText
+	end
+
+	toggleBtn = Theme.Button({
+		Text = "ON",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 10),
+		Size = UDim2.fromOffset(124, 46),
 		TextSize = 22,
 		Parent = row,
 		Callback = function()
-			set(not get())
-			btn.Text = if get() then "ON" else "OFF"
-			Theme.SetButtonColor(btn, if get() then Theme.Colors.Green else Theme.Colors.Grey)
+			setOn(not getOn())
+			updateRow()
+			saveSettings()
 		end,
 	})
-	btn.Text = if get() then "ON" else "OFF"
-	Theme.SetButtonColor(btn, if get() then Theme.Colors.Green else Theme.Colors.Grey)
+
+	Theme.Label({
+		Text = "Volume",
+		TextSize = 18,
+		Font = Theme.FontBody,
+		TextColor3 = Theme.Colors.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 72),
+		Size = UDim2.fromOffset(82, 44),
+		Parent = row,
+	})
+
+	local function stepVol(delta: number)
+		local oldOn = getOn()
+		local oldVol = getVol()
+		local nextVol = snapStep(oldVol + delta)
+		local nextOn = oldOn
+		if delta > 0 and nextVol > 0 and not oldOn then
+			nextOn = true
+		end
+		if nextVol ~= oldVol or nextOn ~= oldOn then
+			setVol(nextVol)
+			if nextOn ~= oldOn then
+				setOn(nextOn)
+			end
+			updateRow()
+			saveSettings()
+		end
+	end
+
+	Theme.Button({
+		Text = "−",
+		Color = Theme.Colors.BgLight,
+		Position = UDim2.fromOffset(106, 72),
+		Size = UDim2.fromOffset(48, 44),
+		TextSize = 26,
+		Radius = 12,
+		Parent = row,
+		Callback = function()
+			stepVol(-VOL_STEP)
+		end,
+	})
+
+	local track = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.Dark,
+		Position = UDim2.fromOffset(162, 76),
+		Size = UDim2.new(1, -232, 0, 36),
+		Parent = row,
+	})
+	Theme.Corner(track, 10)
+	Theme.Stroke(track, Theme.Colors.BgLight, 2)
+
+	local trackClip = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Size = UDim2.fromScale(1, 1),
+		Parent = track,
+	})
+	Theme.Corner(trackClip, 10)
+
+	fill = Theme.new("Frame", {
+		BackgroundColor3 = accent,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(0.5, 1),
+		Parent = trackClip,
+	})
+	Theme.Corner(fill, 10)
+
+	pctLabel = Theme.Label({
+		Text = "50%",
+		TextSize = 18,
+		TextStrokeTransparency = 0,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 3,
+		Parent = track,
+	})
+
+	Theme.Button({
+		Text = "+",
+		Color = Theme.Colors.BgLight,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 72),
+		Size = UDim2.fromOffset(48, 44),
+		TextSize = 26,
+		Radius = 12,
+		Parent = row,
+		Callback = function()
+			stepVol(VOL_STEP)
+		end,
+	})
+
+	table.insert(refreshFns, updateRow)
+	updateRow()
 end
 
 function Settings.Init(c: any)
 	ctx = c
-	local panel = Theme.Panel(ctx.Gui, { Title = "🔧 SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 300 })
+
+	local mg = Theme.SoundGroup("Music")
+	musicOn = mg:GetAttribute("Muted") ~= true
+	local mAttr = tonumber(mg:GetAttribute("UserVolume"))
+	if mAttr and mAttr == mAttr then
+		musicVol = clampVol(mAttr)
+	end
+
+	local sg = Theme.SoundGroup("SFX")
+	sfxOn = sg:GetAttribute("Muted") ~= true
+	local sAttr = tonumber(sg:GetAttribute("UserVolume"))
+	if sAttr and sAttr == sAttr then
+		sfxVol = clampVol(sAttr)
+	else
+		sfxVol = clampVol(sg.Volume)
+	end
+
+	local panel = Theme.Panel(ctx.Gui, { Title = "SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 390 })
 	ctx.RegisterPanel("Settings", panel)
 	Theme.List(panel.Content, 12)
-	toggleRow(panel.Content, 1, "🎵 Music", function()
-		return musicOn
-	end, function(v)
-		musicOn = v
-		applyMusic()
-	end)
-	toggleRow(panel.Content, 2, "🔊 Sound effects", function()
-		return sfxOn
-	end, function(v)
-		sfxOn = v
-		applySfx()
-	end)
+
+	audioRow(
+		panel.Content,
+		1,
+		"🎵 Music",
+		Theme.Colors.Pink,
+		function()
+			return musicOn
+		end,
+		function(v)
+			musicOn = v
+			applyMusic()
+		end,
+		function()
+			return musicVol
+		end,
+		function(v)
+			musicVol = clampVol(v)
+			applyMusic()
+		end
+	)
+
+	audioRow(
+		panel.Content,
+		2,
+		"🔊 Sound Effects",
+		Theme.Colors.Cyan,
+		function()
+			return sfxOn
+		end,
+		function(v)
+			sfxOn = v
+			applySfx()
+		end,
+		function()
+			return sfxVol
+		end,
+		function(v)
+			sfxVol = clampVol(v)
+			applySfx()
+		end
+	)
+
+	-- Keep UI synced if Music.client.luau top-right widget updates SoundService.Music attributes
+	local function syncFromMusicGroup()
+		if applyingMusic then
+			return
+		end
+		local nextOn = mg:GetAttribute("Muted") ~= true
+		local v = tonumber(mg:GetAttribute("UserVolume"))
+		local nextVol = if v and v == v then clampVol(v) else musicVol
+		local changed = nextOn ~= musicOn or math.abs(nextVol - musicVol) > 1e-4
+		musicOn = nextOn
+		musicVol = nextVol
+		refreshUI()
+		if hydrated and changed then
+			saveSettings()
+		end
+	end
+	mg:GetAttributeChangedSignal("Muted"):Connect(syncFromMusicGroup)
+	mg:GetAttributeChangedSignal("UserVolume"):Connect(syncFromMusicGroup)
+
+	table.insert(panel.OnOpen, refreshUI)
+	ctx.SnapshotChanged:Connect(hydrateFromSnapshot)
+	if ctx.Snapshot then
+		hydrateFromSnapshot(ctx.Snapshot)
+	end
 end
 
 return Settings

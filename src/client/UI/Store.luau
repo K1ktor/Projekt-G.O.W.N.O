@@ -9,6 +9,7 @@ local Store = {}
 local ctx: any
 local panel: any
 local passButtons: { [string]: TextButton } = {}
+local productButtons: { [string]: TextButton } = {}
 
 local PASS_ORDER = { "VIP", "DoubleCash", "Luck", "ExtraSlots", "AutoCollect", "RocketCar", "BanHammer" }
 local PRODUCT_ORDER = { "ViralCrate", "CashSmall", "CashLarge", "Shield", "SkipLock", "ViralHour" }
@@ -84,6 +85,19 @@ local function productDescription(key: string, p: any): string
 	return key
 end
 
+local function formatPrice(kind: string, key: string, def: any): string
+	local s = ctx.Snapshot
+	local lp = s and s.LivePrices
+	local bucket = if type(lp) == "table" then (if kind == "Pass" then lp.Passes else lp.Products) else nil
+	local live = if type(bucket) == "table" then bucket[key] else nil
+	if type(live) == "number" and live > 0 then
+		return "R$ " .. tostring(live)
+	elseif type(live) == "string" and live ~= "" then
+		return if live:sub(1, 2) == "R$" then live else ("R$ " .. live)
+	end
+	return "R$ " .. tostring(def and def.Price or "?")
+end
+
 local function makeCard(parent: Instance, kind: string, key: string, def: any, order: number)
 	local color = COLORS[(order - 1) % #COLORS + 1]
 	local card = Theme.new("Frame", {
@@ -128,7 +142,7 @@ local function makeCard(parent: Instance, kind: string, key: string, def: any, o
 		Parent = card,
 	})
 	local btn = Theme.Button({
-		Text = "R$ " .. tostring(def.Price or "?"),
+		Text = formatPrice(kind, key, def),
 		Color = Theme.Colors.Robux,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -10),
@@ -148,6 +162,8 @@ local function makeCard(parent: Instance, kind: string, key: string, def: any, o
 	})
 	if kind == "Pass" then
 		passButtons[key] = btn
+	else
+		productButtons[key] = btn
 	end
 end
 
@@ -195,9 +211,13 @@ local function refresh()
 			btn.Text = "OWNED ✓"
 			Theme.SetButtonColor(btn, Theme.Colors.GreenDark)
 		else
-			btn.Text = "R$ " .. tostring(def and def.Price or "?")
+			btn.Text = formatPrice("Pass", key, def)
 			Theme.SetButtonColor(btn, Theme.Colors.Robux)
 		end
+	end
+	for key, btn in productButtons do
+		local def = Config.Products[key]
+		btn.Text = formatPrice("Product", key, def)
 	end
 end
 

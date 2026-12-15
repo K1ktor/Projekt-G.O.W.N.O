@@ -9,6 +9,7 @@
 --   GetFriendBonus(player) -> (bonus: number, friendsOnline: number)  e.g. 0.2, 2
 --   Also sets player attributes FriendsOnline (int) and FriendBonus (0..FriendBonusMax) for the UI.
 --   PassesSnapshot(player) -> {[key]=true}
+--   GetLivePrices() -> { Passes = {[key]=number}, Products = {[key]=number} }
 --   PassGranted: Signal(player, key)
 
 local Players = game:GetService("Players")
@@ -27,6 +28,7 @@ MonetizationService.PassGranted = Signal.new()
 local IS_STUDIO = RunService:IsStudio()
 local PROMPT_COOLDOWN = 1
 local OWNERSHIP_ATTEMPTS = 3
+local PRICE_FETCH_ATTEMPTS = 3
 
 -- Minimum cash for scaled cash packs (Config comments: S min 5000, L min 50000).
 local CASH_MIN_DEFAULT = { CashSmall = 5_000, CashLarge = 50_000 }
@@ -44,13 +46,18 @@ local passKeyById: { [number]: string } = {}
 -- friends[a][b] = true when a and b are Roblox friends and both are in this server (symmetric).
 local friends: { [Player]: { [Player]: boolean } } = {}
 local productKeyById: { [number]: string } = {}
+local livePassPrices: { [string]: number } = {}
+local liveProductPrices: { [string]: number } = {}
+local livePricesStarted = false
 
 for key, pass in Config.GamePasses do
+	livePassPrices[key] = pass.Price or 0
 	if pass.Id and pass.Id > 0 then
 		passKeyById[pass.Id] = key
 	end
 end
 for key, product in Config.Products do
+	liveProductPrices[key] = product.Price or 0
 	if product.Id and product.Id > 0 then
 		productKeyById[product.Id] = key
 	end
@@ -158,6 +165,93 @@ function MonetizationService.PassesSnapshot(player: Player): { [string]: boolean
 		end
 	end
 	return out
+end
+
+local function queuePushAll()
+	local ds = dataService()
+	if not ds then
+		return
+	end
+	for _, p in Players:GetPlayers() do
+		if ds.QueuePush then
+			pcall(ds.QueuePush, p)
+		elseif ds.Push then
+			pcall(ds.Push, p)
+		end
+	end
+end
+
+local function fetchLivePrice(id: number, infoType: Enum.InfoType, label: string): number?
+	for attempt = 1, PRICE_FETCH_ATTEMPTS do
+		local ok, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, id, infoType)
+		if ok then
+			if type(info) == "table" and type(info.PriceInRobux) == "number" and info.PriceInRobux == info.PriceInRobux and info.PriceInRobux >= 0 then
+				return info.PriceInRobux
+			end
+			return nil
+		end
+		local errStr = tostring(info)
+		if errStr:find("HTTP 400") or errStr:find("HTTP 404") or errStr:find("Invalid") then
+			warn(string.format("[Monetization] GetProductInfo %s (%d) failed: %s", label, id, errStr))
+			return nil
+		end
+		if attempt < PRICE_FETCH_ATTEMPTS then
+			task.wait(attempt)
+		else
+			warn(string.format("[Monetization] GetProductInfo %s (%d) failed: %s", label, id, errStr))
+		end
+	end
+	return nil
+end
+
+local function fetchAllLivePrices()
+	for key, pass in Config.GamePasses do
+		if pass.Id and pass.Id > 0 then
+			task.spawn(function()
+				local price = fetchLivePrice(pass.Id, Enum.InfoType.GamePass, "Pass:" .. key)
+				if price ~= nil and livePassPrices[key] ~= price then
+					livePassPrices[key] = price
+					queuePushAll()
+				end
+			end)
+		end
+	end
+	for key, product in Config.Products do
+		if product.Id and product.Id > 0 then
+			task.spawn(function()
+				local price = fetchLivePrice(product.Id, Enum.InfoType.Product, "Product:" .. key)
+				if price ~= nil and liveProductPrices[key] ~= price then
+					liveProductPrices[key] = price
+					queuePushAll()
+				end
+			end)
+		end
+	end
+end
+
+local function ensureLivePricesFetch()
+	if not livePricesStarted then
+		livePricesStarted = true
+		task.spawn(fetchAllLivePrices)
+	end
+end
+
+function MonetizationService.GetLivePrices(): { Passes: { [string]: number }, Products: { [string]: number } }
+	ensureLivePricesFetch()
+	local passes: { [string]: number } = {}
+	for key, pass in Config.GamePasses do
+		local cached = livePassPrices[key]
+		passes[key] = if type(cached) == "number" then cached else (pass.Price or 0)
+	end
+	local products: { [string]: number } = {}
+	for key, product in Config.Products do
+		local cached = liveProductPrices[key]
+		products[key] = if type(cached) == "number" then cached else (product.Price or 0)
+	end
+	return {
+		Passes = passes,
+		Products = products,
+	}
 end
 
 ----------------------------------------------------------------------
@@ -432,6 +526,7 @@ function MonetizationService:Init()
 	MarketplaceService.ProcessReceipt = processReceipt
 
 	Remotes.Event("PromptPurchase").OnServerEvent:Connect(onPromptPurchase)
+	ensureLivePricesFetch()
 end
 
 function MonetizationService:Start() end
@@ -439,7 +534,7 @@ function MonetizationService:Start() end
 ----------------------------------------------------------------------
 -- Allow both `.Fn(player)` and `:Fn(player)`.
 ----------------------------------------------------------------------
-for _, name in { "HasPass", "PassesSnapshot", "GetIncomeMultiplier", "GetFriendBonus" } do
+for _, name in { "HasPass", "PassesSnapshot", "GetIncomeMultiplier", "GetFriendBonus", "GetLivePrices" } do
 	local impl = MonetizationService[name]
 	MonetizationService[name] = function(first, ...)
 		if first == MonetizationService then

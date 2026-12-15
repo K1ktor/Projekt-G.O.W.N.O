@@ -464,6 +464,15 @@ local function damageNumber(root: BasePart, amount: number)
 	Debris:AddItem(bb, 0.7)
 end
 
+local function fireHitConfirm(attacker: Player?, targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number)
+	if not attacker or attacker.Parent ~= Players then
+		return
+	end
+	pcall(function()
+		Remotes.Event("HitConfirm"):FireClient(attacker, targetPos, isKill, isThief, damage)
+	end)
+end
+
 damageThief = function(target: Player, attacker: Player?, hum: Humanoid, root: BasePart, damage: number?): boolean
 	local now = os.clock()
 	if (thiefHitAt[target] or 0) > now then
@@ -474,7 +483,12 @@ damageThief = function(target: Player, attacker: Player?, hum: Humanoid, root: B
 		lastHit[target] = { By = attacker, At = now }
 	end
 	local dmg = damage or THIEF_DEFAULT_DAMAGE
+	local targetPos = root.Position
 	hum:TakeDamage(dmg)
+	local isKill = hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead
+	if attacker and attacker ~= target then
+		fireHitConfirm(attacker, targetPos, isKill, true, dmg)
+	end
 	damageNumber(root, dmg)
 	sfx(root.Position, "Hit", 1, 1.1)
 	-- small stagger (doesn't ragdoll, doesn't eject from seat)
@@ -592,6 +606,9 @@ function CombatService.Knock(...: any): boolean
 		notify(attacker, "You knocked " .. target.DisplayName .. "!", Color3.fromRGB(255, 230, 60))
 	end
 	CombatService.PlayerKnocked:Fire(target, attacker)
+	if attacker and attacker ~= target then
+		fireHitConfirm(attacker, root.Position, hum.Health <= 0, false, damage or 0)
+	end
 
 	task.delay(seconds, function()
 		if target.Character ~= char or hum.Health <= 0 or not root.Parent then
@@ -857,6 +874,65 @@ local function shockwave(position: Vector3, radius: number, color: Color3)
 	Debris:AddItem(ring, 0.45)
 end
 
+local function seatVehicleModel(hum: Humanoid?): Instance?
+	local seat = hum and hum.SeatPart
+	if not seat then
+		return nil
+	end
+	local vehiclesFolder = workspace:FindFirstChild("Vehicles")
+	if vehiclesFolder and seat:IsDescendantOf(vehiclesFolder) then
+		local cur: Instance? = seat
+		while cur and cur.Parent ~= vehiclesFolder do
+			cur = cur.Parent
+		end
+		return cur
+	end
+	local cur: Instance? = seat.Parent
+	while cur and cur ~= workspace do
+		if cur:IsA("Model") and cur:GetAttribute("VehicleId") ~= nil then
+			return cur
+		end
+		cur = cur.Parent
+	end
+	return seat:FindFirstAncestorOfClass("Model")
+end
+
+local function hasMeleeLOS(attacker: Player, attackerRoot: BasePart, targetChar: Model?, targetHum: Humanoid?, targetRoot: BasePart): boolean
+	local origin = attackerRoot.Position + Vector3.new(0, 1.2, 0)
+	local goal = targetRoot.Position + Vector3.new(0, 1.2, 0)
+	local delta = goal - origin
+	if delta.Magnitude <= 0.05 then
+		return true
+	end
+	local exclude: { Instance } = {}
+	local attackerChar = attacker.Character
+	if attackerChar then
+		table.insert(exclude, attackerChar)
+		local attackerHum = attackerChar:FindFirstChildOfClass("Humanoid")
+		local attackerVeh = seatVehicleModel(attackerHum)
+		if attackerVeh then
+			table.insert(exclude, attackerVeh)
+		end
+	end
+	if targetChar then
+		table.insert(exclude, targetChar)
+	end
+	local targetVeh = seatVehicleModel(targetHum)
+	if targetVeh then
+		table.insert(exclude, targetVeh)
+	end
+	table.insert(exclude, fx())
+	local stolenLoot = workspace:FindFirstChild("StolenLoot")
+	if stolenLoot then
+		table.insert(exclude, stolenLoot)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	params.FilterDescendantsInstances = exclude
+	return workspace:Raycast(origin, delta, params) == nil
+end
+
 local function doMelee(player: Player, w: any, tool: Tool, root: BasePart, targetPos: Vector3)
 	local flat = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z)
 	local look = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
@@ -868,7 +944,7 @@ local function doMelee(player: Player, w: any, tool: Tool, root: BasePart, targe
 
 	for _, p in Players:GetPlayers() do
 		if p ~= player then
-			local _, _, r = getAlive(p)
+			local tChar, tHum, r = getAlive(p)
 			if r then
 				local d = r.Position - root.Position
 				local dist = d.Magnitude
@@ -883,6 +959,9 @@ local function doMelee(player: Player, w: any, tool: Tool, root: BasePart, targe
 					hit = true
 				end
 				if hit and w.Knock then
+					if not hasMeleeLOS(player, root, tChar, tHum, r) then
+						continue
+					end
 					if CombatService.Knock(p, player, w.Damage) then
 						hitAny = true
 					end

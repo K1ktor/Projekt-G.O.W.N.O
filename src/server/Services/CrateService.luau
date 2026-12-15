@@ -47,7 +47,9 @@ type CrateInfo = {
 
 local active: { [Model]: CrateInfo } = {}
 local buyLog: { [Player]: { number } } = {}
+local buyBusy: { [Player]: boolean } = {}
 local cratesFolder: Folder
+local touchOverlapParams: OverlapParams? = nil
 local byRarity: { [string]: { any } } = {}
 
 ----------------------------------------------------------------------
@@ -327,7 +329,10 @@ local function onBuyCrate(player: Player, crateId: any)
 	end
 	table.insert(log, now)
 
-	if type(crateId) ~= "string" or #crateId > 64 then
+	if type(crateId) ~= "string" or #crateId == 0 or #crateId > 64 then
+		return
+	end
+	if buyBusy[player] then
 		return
 	end
 	local crate = Config.Crates[crateId]
@@ -336,6 +341,9 @@ local function onBuyCrate(player: Player, crateId: any)
 	end
 	if crate.RobuxProduct then
 		notify(player, crate.Name .. " is available in the Store (Robux).", Color3.fromRGB(255, 230, 0))
+		return
+	end
+	if type(crate.Price) ~= "number" or crate.Price < 0 then
 		return
 	end
 	local ds = svc("DataService")
@@ -348,12 +356,15 @@ local function onBuyCrate(player: Player, crateId: any)
 		notify(player, string.format("%s unlocks at Rebirth %d!", crate.Name, needRebirths), Color3.fromRGB(255, 80, 80))
 		return
 	end
+	buyBusy[player] = true
 	local okSpend, spent = pcall(ds.SpendCash, player, crate.Price)
 	if not okSpend or not spent then
+		buyBusy[player] = nil
 		notify(player, "Not enough cash for " .. crate.Name .. "!", Color3.fromRGB(255, 80, 80))
 		return
 	end
 	openCrate(player, crateId, false)
+	buyBusy[player] = nil
 end
 
 ----------------------------------------------------------------------
@@ -723,7 +734,15 @@ local function playerFromHit(hit: BasePart): Player?
 			if ownerId ~= nil and node:GetAttribute("InfluencerId") == nil and node:GetAttribute("Index") == nil then
 				if node:GetAttribute("VehicleId") ~= nil or node:FindFirstChildWhichIsA("VehicleSeat", true) then
 					local uid = tonumber(ownerId)
-					return if uid then Players:GetPlayerByUserId(uid) else nil
+					local owner = if uid then Players:GetPlayerByUserId(uid) else nil
+					if owner and owner.Parent == Players then
+						local char = owner.Character
+						local hum = char and char:FindFirstChildOfClass("Humanoid")
+						if hum and hum.Health > 0 then
+							return owner
+						end
+					end
+					return nil
 				end
 			end
 		end
@@ -753,6 +772,30 @@ local function onCrateTouched(info: CrateInfo, hit: BasePart)
 	fadeAndDestroy(info)
 
 	task.spawn(openCrate, player, info.CrateId, true)
+end
+
+local function checkOverlap(info: CrateInfo)
+	if info.Claimed or not info.Landed then
+		return
+	end
+	local root = info.Model.PrimaryPart
+	if not root or not root.Parent then
+		return
+	end
+	if not touchOverlapParams then
+		local op = OverlapParams.new()
+		op.FilterType = Enum.RaycastFilterType.Exclude
+		op.FilterDescendantsInstances = { cratesFolder }
+		op.MaxParts = 20
+		touchOverlapParams = op
+	end
+	local parts = workspace:GetPartsInPart(root, touchOverlapParams)
+	for _, part in parts do
+		onCrateTouched(info, part)
+		if info.Claimed then
+			break
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -867,6 +910,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		end
 		info.Landed = true
 		startIdleAnimation(info, root, motor)
+		checkOverlap(info)
 	end)
 
 	task.delay(if isEvent then EVENT_DESPAWN else MAP_DESPAWN, function()
@@ -964,6 +1008,7 @@ function CrateService:Init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		buyLog[player] = nil
+		buyBusy[player] = nil
 	end)
 end
 
@@ -976,6 +1021,19 @@ function CrateService:Start()
 			spawnCrate(pickMapCrateId(), p, false, false)
 		end
 	end
+
+	-- niezawodne wykrywanie kolizji również dla szybkich aut i graczy stojących w miejscu lądowania
+	task.spawn(function()
+		while true do
+			task.wait(0.12)
+			for _, info in active do
+				if info.Landed and not info.Claimed then
+					pcall(checkOverlap, info)
+				end
+			end
+		end
+	end)
+
 	while true do
 		task.wait(Config.Game.MapCrateRespawn)
 		if countMapCrates() < Config.Game.MapCrateMax then

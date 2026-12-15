@@ -14,7 +14,25 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local player = Players.LocalPlayer
 
-Sounds.Group()
+local sfxGroup = Sounds.Group()
+local function syncSfxGroupVolume()
+	local muted = sfxGroup:GetAttribute("Muted")
+	local userVol = sfxGroup:GetAttribute("UserVolume")
+	if muted == nil and userVol == nil then
+		return
+	end
+	if muted == true then
+		sfxGroup.Volume = 0
+	else
+		local parsed = if userVol ~= nil then tonumber(userVol) else (tonumber(sfxGroup:GetAttribute("DefaultVolume")) or 1)
+		local v = if parsed ~= nil and parsed == parsed then parsed else 1
+		sfxGroup.Volume = math.clamp(v, 0, 1)
+	end
+end
+syncSfxGroupVolume()
+sfxGroup:GetAttributeChangedSignal("Muted"):Connect(syncSfxGroupVolume)
+sfxGroup:GetAttributeChangedSignal("UserVolume"):Connect(syncSfxGroupVolume)
+
 Sounds.Watch(workspace)
 
 -- Health check: tells the tester which ids fail to load (moderated/removed asset).
@@ -152,7 +170,19 @@ player.CharacterAdded:Connect(hookChar)
 ----------------------------------------------------------------------
 -- Vehicles: engine loop (pitch = speed), crash, skid, cargo load/unload
 ----------------------------------------------------------------------
-type Car = { Model: Model, Chassis: BasePart, Engine: Sound?, LastSpeed: number, LastCargo: number, CrashCd: number, SkidCd: number, AirSince: number?, NextRay: number }
+type Car = {
+	Model: Model,
+	Chassis: BasePart,
+	Engine: Sound?,
+	LastSpeed: number,
+	LastCargo: number,
+	CrashCd: number,
+	SkidCd: number,
+	AirSince: number?,
+	NextRay: number,
+	Drifting: boolean,
+	NitroActive: boolean,
+}
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 local cars: { [Model]: Car } = {}
@@ -180,8 +210,25 @@ local function addCar(model: Model)
 			SkidCd = 0,
 			AirSince = nil,
 			NextRay = 0,
+			Drifting = model:GetAttribute("Drifting") == true,
+			NitroActive = model:GetAttribute("NitroActive") == true,
 		}
 		cars[model] = car
+		model:GetAttributeChangedSignal("Drifting"):Connect(function()
+			car.Drifting = model:GetAttribute("Drifting") == true
+			if car.Drifting then
+				local vel = chassis.AssemblyLinearVelocity
+				local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
+				local now = os.clock()
+				if speed > 15 and now > car.SkidCd then
+					car.SkidCd = now + 0.6
+					Sounds.PlayAt("Skid", chassis)
+				end
+			end
+		end)
+		model:GetAttributeChangedSignal("NitroActive"):Connect(function()
+			car.NitroActive = model:GetAttribute("NitroActive") == true
+		end)
 		model:GetAttributeChangedSignal("CargoCount"):Connect(function()
 			local n = tonumber(model:GetAttribute("CargoCount")) or 0
 			if n > car.LastCargo then
@@ -224,6 +271,9 @@ RunService.Heartbeat:Connect(function(dt)
 		if car.Engine then
 			local throttle = if seat then math.abs(seat.ThrottleFloat) else 0
 			local targetPitch = if occupied then 0.75 + math.min(speed / 90, 1.1) + throttle * 0.1 else 0.6
+			if car.NitroActive then
+				targetPitch *= 1.25
+			end
 			local targetVol = if occupied then 0.22 + math.min(speed / 120, 0.3) else 0.0
 			car.Engine.PlaybackSpeed += (targetPitch - car.Engine.PlaybackSpeed) * math.min(dt * 6, 1)
 			car.Engine.Volume += (targetVol - car.Engine.Volume) * math.min(dt * 4, 1)
@@ -234,8 +284,11 @@ RunService.Heartbeat:Connect(function(dt)
 			car.CrashCd = now + 0.8
 			Sounds.PlayAt("Crash", ch, { Volume = math.clamp(drop / 60, 0.4, 1) })
 		end
-		-- hard steering at speed = tire chirp
-		if seat and math.abs(seat.SteerFloat) > 0.8 and speed > 45 and now > car.SkidCd then
+		-- drifting or hard steering at speed = tire chirp
+		if car.Drifting and speed > 15 and now > car.SkidCd then
+			car.SkidCd = now + 0.6
+			Sounds.PlayAt("Skid", ch)
+		elseif seat and math.abs(seat.SteerFloat) > 0.8 and speed > 45 and now > car.SkidCd then
 			car.SkidCd = now + 2.5
 			Sounds.PlayAt("Skid", ch)
 		end

@@ -1,0 +1,128 @@
+{
+  "stage": 1,
+  "game": "Influencer Crates: Steal & Stream",
+  "target_size": [
+    720,
+    540
+  ],
+  "jpeg_quality": 78,
+  "assets": [
+    {
+      "asset_id": "rocket_car",
+      "title": "Viral Rocket Car",
+      "variants": [
+        {
+          "id": "rocket_car-A",
+          "style": "Styl A",
+          "title_pl": "Neon Cyberpunk Hypercar",
+          "pitch_pl": "Ciemny chrom plus świecące turbiny cyan/magenta i holograficzne lotki. Wygląda jak ekskluzywny bolid za Robuxy dla graczy lubiących ostry, nocny klimat RGB.",
+          "file": "concept-art/nano-concepts/rocket_car_a.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/rocket_car_a_1797361493459.jpg",
+          "bytes": 45104,
+          "width": 720,
+          "height": 540
+        },
+        {
+          "id": "rocket_car-B",
+          "style": "Styl B",
+          "title_pl": "Cartoon Toy Arcade Rocket",
+          "pitch_pl": "Jaskrawy róż i słoneczny żółty z wielkimi kreskówkowymi rakietami na dachu i grubymi kołami. Maksymalnie zabawkowy, memiczny klimat, który od razu krzyczy «kliknij i kup».",
+          "file": "concept-art/nano-concepts/rocket_car_b.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/rocket_car_b_1797361500850.jpg",
+          "bytes": 40005,
+          "width": 720,
+          "height": 540
+        },
+        {
+          "id": "rocket_car-C",
+          "style": "Styl C",
+          "title_pl": "Retro Space Shuttle Streamer",
+          "pitch_pl": "Biało-złoto-czerwony wahadłowiec na kołach ze statecznikiem i świecącym przyciskiem Play na masce. Świetnie łączy motyw kosmicznej prędkości z karierą streamera.",
+          "file": "concept-art/nano-concepts/rocket_car_c.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/rocket_car_c_1797361504096.jpg",
+          "bytes": 37097,
+          "width": 720,
+          "height": 540
+        }
+      ]
+    },
+    {
+      "asset_id": "getaway_truck",
+      "title": "Getaway Truck + Trailer",
+      "variants": [
+        {
+          "id": "getaway_truck-A",
+          "style": "Styl A",
+          "title_pl": "Tactical Neon Heist Rig",
+          "pitch_pl": "Opancerzony grafitowy ciągnik i klatka z neonowymi prętami cyan na pace. Wygląda jak profesjonalny wóz do skoku na cudzą bazę i bezpiecznego wywozu łupu.",
+          "file": "concept-art/nano-concepts/getaway_truck_a.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/getaway_truck_a_1797361518753.jpg",
+          "bytes": 40263,
+          "width": 720,
+          "height": 540
+        },
+        {
+          "id": "getaway_truck-B",
+          "style": "Styl B",
+          "title_pl": "Chunky Cartoon Toy Hauler",
+          "pitch_pl": "Niebiesko-pomarańczowo-żółta zabawkowa ciężarówka z chromowanymi kominami i pasami ostrzegawczymi. Bardzo czytelna platforma cargo w lekkim, klasycznym stylu Robloxa.",
+          "file": "concept-art/nano-concepts/getaway_truck_b.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/getaway_truck_b_1797361517512.jpg",
+          "bytes": 42150,
+          "width": 720,
+          "height": 540
+        },
+        {
+          "id": "getaway_truck-C",
+          "style": "Styl C",
+          "title_pl": "VIP Gold Tour Rig",
+          "pitch_pl": "Purpurowo-złoty truck celebryty z reflektorami na dachu i czerwonym dywanem na przyczepie. Zamienia kradzież influencerów w pokaz mody VIP na kółkach.",
+          "file": "concept-art/nano-concepts/getaway_truck_c.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/getaway_truck_c_1797361529044.jpg",
+          "bytes": 48193,
+          "width": 720,
+          "height": 540
+        }
+      ]
+    },
+    {
+      "asset_id": "tycoon_studio",
+      "title": "Tycoon Streamer Studio",
+      "variants": [
+        {
+          "id": "tycoon_studio-A",
+          "style": "Styl A",
+          "title_pl": "Cyber RGB Gaming Pod",
+          "pitch_pl": "Sześciokątny bunkier gamingowy z szybami, neonami RGB i hologramem Play na dachu. Nowoczesny styl e-sportowy, który super świeci w każdym biomie.",
+          "file": "concept-art/nano-concepts/tycoon_studio_a.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/tycoon_studio_a_1797361547627.jpg",
+          "bytes": 42281,
+          "width": 720,
+          "height": 540
+        },
+        {
+          "id": "tycoon_studio-B",
+          "style": "Styl B",
+          "title_pl": "Bright Cartoon Creator House",
+          "pitch_pl": "Kolorowy domek z gigantycznym łukiem ring-light, oknem w kształcie obiektywu oraz mikrofonem i klapsem na dachu. Od razu z daleka widać, że to studio twórcy.",
+          "file": "concept-art/nano-concepts/tycoon_studio_b.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/tycoon_studio_b_1797361546905.jpg",
+          "bytes": 48657,
+          "width": 720,
+          "height": 540
+        },
+        {
+          "id": "tycoon_studio-C",
+          "style": "Styl C",
+          "title_pl": "Luxury Gold Penthouse Pavilion",
+          "pitch_pl": "Biały marmur, złote wykończenia, czerwony dywan i scena koncertowa na dachu. Idealny symbol statusu miliardera po kilku rebirthach w tycoonie.",
+          "file": "concept-art/nano-concepts/tycoon_studio_c.jpg",
+          "source_file": "/home/antigravity/.gemini/jetski/brain/baeea8fd508cb324a44c3b84c6010ec0/tycoon_studio_c_1797361546471.jpg",
+          "bytes": 53606,
+          "width": 720,
+          "height": 540
+        }
+      ]
+    }
+  ]
+}

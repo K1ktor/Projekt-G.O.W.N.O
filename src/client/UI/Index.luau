@@ -122,7 +122,10 @@ local function refresh()
 		for i, set in Config.IndexSets do
 			local need, got = 0, 0
 			for _, inf in Config.InfluencerList do
-				local member = if set.Kind == "Rarity" then inf.Rarity == set.Value else (inf.Tags and table.find(inf.Tags, set.Value) ~= nil)
+				local member = if set.Kind == "All"
+					then true
+					elseif set.Kind == "Rarity" then inf.Rarity == set.Value
+					else (inf.Tags and table.find(inf.Tags, set.Value) ~= nil)
 				if member then
 					need += 1
 					if found[inf.Id] then

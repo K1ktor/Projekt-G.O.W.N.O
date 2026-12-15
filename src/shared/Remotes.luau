@@ -19,6 +19,7 @@ Remotes.EventNames = {
 	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
 	"ArenaState", -- (state: {Phase, Team, Battle?, Result?}) stan areny PvP influencerów (ArenaService)
 	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
+	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
 	-- klient -> serwer
 	"BuyCrate", -- (crateId: string)
 	"CollectCash", -- ()
@@ -37,6 +38,8 @@ Remotes.EventNames = {
 	"TutorialSkip", -- () pomija samouczek
 	"RewardsUIReady", -- () klient ma UI nagród; serwer nie odbiera ich automatycznie
 	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
+	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)
+	"VehicleAction", -- (action: "Nitro"|"Handbrake", active: boolean) car nitro boost (Rocket) and drift handbrake (VehicleService)
 }
 
 Remotes.FunctionNames = {

@@ -15,6 +15,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -74,6 +75,21 @@ local AIR_MIN_SPEED = 15
 local RAMP_NORMAL_Y = 0.97 -- powierzchnia bardziej pochyła = rampa
 local RAMP_KICK = 0.9 -- dodatkowa siła w górę (x masa x g) zaraz po wybiciu z rampy
 local RAMP_KICK_TIME = 0.25
+-- Rocket Nitro Boost
+local NITRO_DURATION = 3.0
+local NITRO_COOLDOWN = 7.0
+local NITRO_MAX_SPEED = 155
+local NITRO_ACCEL_MULT = 1.7
+-- Drift Handbrake
+local DRIFT_ENTER_SPEED = 20
+local DRIFT_EXIT_SPEED = 15
+local DRIFT_REAR_FRICTION = 0.55
+local DRIFT_STEER_IN_MULT = 1.35
+local DRIFT_STEER_OUT_MULT = 1.2
+local DRIFT_LAT_ACCEL_MULT = 1.4
+local DRIFT_MIN_ANGLE = 7
+local DRIFT_STAB_TORQUE_MULT = 0.42
+local DRIFT_YAW_MULT = 1.32
 
 local GREEN = Color3.fromRGB(90, 230, 120)
 local RED = Color3.fromRGB(255, 90, 90)
@@ -123,11 +139,27 @@ type VState = {
 	StabTorque: number,
 	MaxSpeed: number,
 	DriveTorque: number,
+	MotorMaxAccel: number,
 	SteerCur: number,
 	DownCur: number,
 	OnRampAt: number,
 	KickUntil: number,
 	TailLights: { BasePart },
+	RearWheels: { BasePart },
+	RearWheelNormalProps: PhysicalProperties,
+	RearWheelDriftProps: PhysicalProperties,
+	NitroActive: boolean,
+	NitroEndClock: number,
+	NitroReadyClock: number,
+	NitroOuterFlames: { BasePart },
+	NitroInnerFlames: { BasePart },
+	NitroLights: { PointLight },
+	NitroEmitters: { ParticleEmitter },
+	NitroTrails: { Trail },
+	NitroFires: { Fire },
+	HandbrakeHeld: boolean,
+	Drifting: boolean,
+	DriftEmitters: { ParticleEmitter },
 	Mass: number,
 	EmptySince: number?,
 	FlipSince: number?,
@@ -225,6 +257,12 @@ type Builder = {
 	Collidable: { BasePart },
 	TailLights: { BasePart },
 	CargoSlots: { CargoSlot },
+	NitroOuterFlames: { BasePart },
+	NitroInnerFlames: { BasePart },
+	NitroLights: { PointLight },
+	NitroEmitters: { ParticleEmitter },
+	NitroTrails: { Trail },
+	NitroFires: { Fire },
 }
 
 -- Część karoserii przyspawana do podwozia (Massless). localCF względem podwozia.
@@ -327,9 +365,9 @@ local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any): CFra
 		local name = ps.n or "Part"
 		local col = Color3.fromHex(ps.c or "#a3a2a5")
 		local material = okMat and mat or Enum.Material.SmoothPlastic
-		if name:find("Headlight") then
+		if ps.m == "Neon" and name:find("Headlight") then
 			addHeadlight(b, localCF.Position, size)
-		elseif name:find("Taillight") then
+		elseif ps.m == "Neon" and name:find("Taillight") then
 			addTailLight(b, localCF.Position, size)
 		else
 			local p = addPart(b, name, size, localCF, col, material, opts)
@@ -439,7 +477,66 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 				fire.Color = Color3.fromRGB(255, 120, 30)
 				fire.SecondaryColor = Color3.fromRGB(255, 0, 180)
 				fire.Parent = flame
-				local _ = booster
+				table.insert(b.NitroFires, fire)
+
+				-- Nitro boost thruster plume + trail + sparks on each Booster (toggled during boost)
+				local outerJet = addPart(b, "NitroOuterFlame", Vector3.new(3.2, 0.95, 0.95), CFrame.new(sx * 1.1, top + 1.0, hl + 3.4) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 20, 200), Enum.Material.Neon, { Shape = Enum.PartType.Cylinder, Transparency = 1 })
+				outerJet.CanTouch = false
+				outerJet.CastShadow = false
+				table.insert(b.NitroOuterFlames, outerJet)
+
+				local innerJet = addPart(b, "NitroInnerFlame", Vector3.new(2.2, 0.5, 0.5), CFrame.new(sx * 1.1, top + 1.0, hl + 2.9) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(120, 250, 255), Enum.Material.Neon, { Shape = Enum.PartType.Cylinder, Transparency = 1 })
+				innerJet.CanTouch = false
+				innerJet.CastShadow = false
+				table.insert(b.NitroInnerFlames, innerJet)
+
+				local light = Instance.new("PointLight")
+				light.Color = Color3.fromRGB(0, 220, 255)
+				light.Brightness = 3
+				light.Range = 16
+				light.Enabled = false
+				light.Parent = innerJet
+				table.insert(b.NitroLights, light)
+
+				local attTop = Instance.new("Attachment")
+				attTop.Name = "NitroTrailTop"
+				attTop.Position = Vector3.new(-1.2, 0.42, 0)
+				attTop.Parent = booster
+				local attBot = Instance.new("Attachment")
+				attBot.Name = "NitroTrailBot"
+				attBot.Position = Vector3.new(-1.2, -0.42, 0)
+				attBot.Parent = booster
+				local trail = Instance.new("Trail")
+				trail.Name = "NitroTrail"
+				trail.Attachment0 = attTop
+				trail.Attachment1 = attBot
+				trail.Lifetime = 0.45
+				trail.MinLength = 0.1
+				trail.LightEmission = 1
+				trail.FaceCamera = true
+				trail.Color = ColorSequence.new(Color3.fromRGB(0, 245, 255), Color3.fromRGB(255, 0, 190))
+				trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+				trail.WidthScale = NumberSequence.new(1, 0.1)
+				trail.Enabled = false
+				trail.Parent = booster
+				table.insert(b.NitroTrails, trail)
+
+				local emitPart = addPart(b, "NitroEmit", Vector3.new(0.4, 0.4, 0.4), CFrame.new(sx * 1.1, top + 1.0, hl + 2.2), Color3.fromRGB(0, 245, 255), Enum.Material.Neon, { Transparency = 1 })
+				emitPart.CanTouch = false
+				emitPart.CastShadow = false
+				local em = Instance.new("ParticleEmitter")
+				em.Name = "NitroSparks"
+				em.EmissionDirection = Enum.NormalId.Back
+				em.Speed = NumberRange.new(28, 45)
+				em.Lifetime = NumberRange.new(0.2, 0.45)
+				em.Rate = 70
+				em.Size = NumberSequence.new(0.7, 0)
+				em.LightEmission = 1
+				em.Color = ColorSequence.new(Color3.fromRGB(0, 255, 255), Color3.fromRGB(255, 0, 200))
+				em.SpreadAngle = Vector2.new(12, 12)
+				em.Enabled = false
+				em.Parent = emitPart
+				table.insert(b.NitroEmitters, em)
 			end
 			local sp = Instance.new("Sparkles")
 			sp.SparkleColor = col
@@ -712,7 +809,20 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	chassis.Parent = model
 	model.PrimaryPart = chassis
 
-	local b: Builder = { Model = model, Chassis = chassis, CF = cf, Collidable = { chassis }, TailLights = {}, CargoSlots = {} }
+	local b: Builder = {
+		Model = model,
+		Chassis = chassis,
+		CF = cf,
+		Collidable = { chassis },
+		TailLights = {},
+		CargoSlots = {},
+		NitroOuterFlames = {},
+		NitroInnerFlames = {},
+		NitroLights = {},
+		NitroEmitters = {},
+		NitroTrails = {},
+		NitroFires = {},
+	}
 
 	local seatCF = buildBody(b, style, v, spec)
 
@@ -741,11 +851,15 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	local motors: { HingeConstraint } = {}
 	local steers: { HingeConstraint } = {}
 	local wheels: { BasePart } = {}
+	local rearWheels: { BasePart } = {}
 	local wx = spec.CW / 2 + spec.WheelW / 2 + 0.25
 	local wz = spec.Base / 2
 	local tireColor = Color3.fromRGB(25, 25, 28)
 	local rimColor = (style == "sports") and Color3.fromRGB(30, 30, 30) or Color3.fromRGB(200, 200, 205)
 	local wheelVol = math.pi * r * r * spec.WheelW
+	local rearNormalProps = physProps(wheelMass / wheelVol, 2, 0, 100, 100)
+	local rearDriftProps = physProps(wheelMass / wheelVol, DRIFT_REAR_FRICTION, 0, 100, 100)
+	local motorMaxAccel = accel * BRAKE_MULT * MOTOR_ACCEL_MULT / r
 
 	for _, def in { { "FL", -1, -1, true }, { "FR", 1, -1, true }, { "RL", -1, 1, false }, { "RR", 1, 1, false } } do
 		local name, sx, sz, front = def[1], def[2], def[3], def[4]
@@ -763,9 +877,12 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		wheel.BottomSurface = Enum.SurfaceType.Smooth
 		wheel.Anchored = false
 		wheel.CanCollide = true
-		wheel.CustomPhysicalProperties = physProps(wheelMass / wheelVol, 2, 0, 100, 100)
+		wheel.CustomPhysicalProperties = rearNormalProps
 		wheel.Parent = model
 		table.insert(wheels, wheel)
+		if not front then
+			table.insert(rearWheels, wheel)
+		end
 
 		local rim = Instance.new("Part")
 		rim.Name = "Rim"
@@ -861,7 +978,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		motor.Attachment1 = wheelAtt
 		motor.ActuatorType = Enum.ActuatorType.Motor
 		motor.MotorMaxTorque = torque * PARK_BRAKE
-		motor.MotorMaxAcceleration = accel * BRAKE_MULT * MOTOR_ACCEL_MULT / r
+		motor.MotorMaxAcceleration = motorMaxAccel
 		motor.AngularVelocity = 0
 		motor.Parent = wheel
 		table.insert(motors, motor)
@@ -914,6 +1031,35 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	stab.MaxTorque = 0
 	stab.Parent = chassis
 
+	local driftEmitters: { ParticleEmitter } = {}
+	if v.Id ~= "scooter" then
+		model:SetAttribute("Drifting", false)
+		for _, sx in { -1, 1 } do
+			local att = Instance.new("Attachment")
+			att.Name = "DriftSmokeAtt" .. (sx < 0 and "L" or "R")
+			att.Position = Vector3.new(sx * wx, -r + 0.35, wz)
+			att.Parent = chassis
+			local smoke = Instance.new("ParticleEmitter")
+			smoke.Name = "DriftSmoke"
+			smoke.EmissionDirection = Enum.NormalId.Back
+			smoke.Speed = NumberRange.new(4, 9)
+			smoke.Lifetime = NumberRange.new(0.35, 0.6)
+			smoke.Rate = 28
+			smoke.Size = NumberSequence.new(0.7, 2.2)
+			smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) })
+			smoke.Color = ColorSequence.new(Color3.fromRGB(235, 235, 245))
+			smoke.SpreadAngle = Vector2.new(18, 12)
+			smoke.Enabled = false
+			smoke.Parent = att
+			table.insert(driftEmitters, smoke)
+		end
+	end
+	if v.Id == "rocket" then
+		model:SetAttribute("NitroActive", false)
+		model:SetAttribute("NitroEndAt", 0)
+		model:SetAttribute("NitroReadyAt", 0)
+	end
+
 	local state: VState = {
 		Model = model,
 		Owner = owner,
@@ -928,11 +1074,27 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		StabTorque = yawInertia * STAB_ANG_ACCEL,
 		MaxSpeed = maxSpeed,
 		DriveTorque = torque,
+		MotorMaxAccel = motorMaxAccel,
 		SteerCur = 0,
 		DownCur = 0,
 		OnRampAt = 0,
 		KickUntil = 0,
 		TailLights = b.TailLights,
+		RearWheels = rearWheels,
+		RearWheelNormalProps = rearNormalProps,
+		RearWheelDriftProps = rearDriftProps,
+		NitroActive = false,
+		NitroEndClock = 0,
+		NitroReadyClock = 0,
+		NitroOuterFlames = b.NitroOuterFlames,
+		NitroInnerFlames = b.NitroInnerFlames,
+		NitroLights = b.NitroLights,
+		NitroEmitters = b.NitroEmitters,
+		NitroTrails = b.NitroTrails,
+		NitroFires = b.NitroFires,
+		HandbrakeHeld = false,
+		Drifting = false,
+		DriftEmitters = driftEmitters,
 		Mass = totalMass,
 		EmptySince = os.clock(),
 		FlipSince = nil,
@@ -1073,6 +1235,45 @@ local function checkRam(st: VState, driver: Player)
 	end
 end
 
+local function setNitroVisuals(st: VState, active: boolean)
+	for _, p in st.NitroOuterFlames do
+		p.Transparency = if active then 0.2 else 1
+	end
+	for _, p in st.NitroInnerFlames do
+		p.Transparency = if active then 0 else 1
+	end
+	for _, l in st.NitroLights do
+		l.Enabled = active
+	end
+	for _, em in st.NitroEmitters do
+		em.Enabled = active
+	end
+	for _, tr in st.NitroTrails do
+		tr.Enabled = active
+	end
+	for _, f in st.NitroFires do
+		f.Size = if active then 9 else 3
+		f.Color = if active then Color3.fromRGB(0, 240, 255) else Color3.fromRGB(255, 120, 30)
+		f.SecondaryColor = Color3.fromRGB(255, 0, 180)
+	end
+end
+
+local function setDriftState(st: VState, active: boolean)
+	if st.Drifting == active then
+		return
+	end
+	st.Drifting = active
+	if st.Def.Id ~= "scooter" then
+		st.Model:SetAttribute("Drifting", active)
+	end
+	local props = if active then st.RearWheelDriftProps else st.RearWheelNormalProps
+	for _, w in st.RearWheels do
+		if w.Parent then
+			w.CustomPhysicalProperties = props
+		end
+	end
+end
+
 local function stepVehicle(st: VState, dt: number)
 	local ch = st.Chassis
 	if not ch.Parent or not st.Seat.Parent then
@@ -1081,8 +1282,6 @@ local function stepVehicle(st: VState, dt: number)
 	end
 	local spec = st.Spec
 	local r = spec.WheelR
-	local torque = st.DriveTorque
-	local maxSpeed = st.MaxSpeed
 
 	local driver = occupantPlayer(st)
 	local now = os.clock()
@@ -1112,6 +1311,7 @@ local function stepVehicle(st: VState, dt: number)
 		end
 		steer = math.clamp(steer, -1, 1)
 	else
+		st.HandbrakeHeld = false
 		if not st.EmptySince then
 			st.EmptySince = now
 		end
@@ -1122,11 +1322,42 @@ local function stepVehicle(st: VState, dt: number)
 		end
 	end
 
+	-- Nitro boost expiration / exit cleanup
+	if st.NitroActive and (not driver or now >= st.NitroEndClock) then
+		st.NitroActive = false
+		st.Model:SetAttribute("NitroActive", false)
+		st.Model:SetAttribute("NitroEndAt", 0)
+		setNitroVisuals(st, false)
+	end
+
+	-- Drift state hysteresis: enters above 20, exits below 15 or on seat exit/release
+	local wantDrift = false
+	if driver and st.HandbrakeHeld and st.Def.Id ~= "scooter" then
+		if absSpeed > DRIFT_ENTER_SPEED or (st.Drifting and absSpeed >= DRIFT_EXIT_SPEED) then
+			wantDrift = true
+		end
+	end
+	if wantDrift ~= st.Drifting then
+		setDriftState(st, wantDrift)
+	end
+
+	local nitroOn = st.NitroActive
+	local maxSpeed = if nitroOn then NITRO_MAX_SPEED else st.MaxSpeed
+	local torque = st.DriveTorque * (if nitroOn then NITRO_ACCEL_MULT else 1)
+	local motorMaxAccel = st.MotorMaxAccel * (if nitroOn then NITRO_ACCEL_MULT else 1)
+
 	-- napęd 4x4
 	local braking = false
 	for _, m in st.Motors do
+		if math.abs(m.MotorMaxAcceleration - motorMaxAccel) > 0.1 then
+			m.MotorMaxAcceleration = motorMaxAccel
+		end
 		if (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2) then
 			-- gaz przeciwnie do ruchu = hamulec (mocny), a dopiero po zatrzymaniu wsteczny
+			braking = true
+			m.AngularVelocity = 0
+			m.MotorMaxTorque = torque * BRAKE_MULT
+		elseif st.HandbrakeHeld and throttle == 0 and driver then
 			braking = true
 			m.AngularVelocity = 0
 			m.MotorMaxTorque = torque * BRAKE_MULT
@@ -1134,7 +1365,7 @@ local function stepVehicle(st: VState, dt: number)
 			m.AngularVelocity = -throttle * maxSpeed / r
 			m.MotorMaxTorque = torque
 		elseif throttle < 0 then
-			local revSpeed = math.max(maxSpeed * REVERSE_MULT, REVERSE_MIN)
+			local revSpeed = math.max(st.MaxSpeed * REVERSE_MULT, REVERSE_MIN)
 			m.AngularVelocity = -throttle * revSpeed / r
 			m.MotorMaxTorque = torque
 		else
@@ -1145,7 +1376,9 @@ local function stepVehicle(st: VState, dt: number)
 
 	-- wygładzony skręt (bez szarpnięć od tapnięcia A/D)
 	local cur = st.SteerCur
-	local rate = (steer == 0 or (cur ~= 0 and math.sign(steer) ~= math.sign(cur))) and STEER_RATE_OUT or STEER_RATE_IN
+	local rateIn = if st.Drifting then STEER_RATE_IN * DRIFT_STEER_IN_MULT else STEER_RATE_IN
+	local rateOut = if st.Drifting then STEER_RATE_OUT * DRIFT_STEER_OUT_MULT else STEER_RATE_OUT
+	local rate = (steer == 0 or (cur ~= 0 and math.sign(steer) ~= math.sign(cur))) and rateOut or rateIn
 	local diff = steer - cur
 	local stepMax = rate * dt
 	if math.abs(diff) <= stepMax then
@@ -1158,8 +1391,10 @@ local function stepVehicle(st: VState, dt: number)
 	-- kąt skrętu ograniczony przyspieszeniem bocznym: tan(kąt) = L * a / v^2
 	-- (wcześniej 14° przy 140 studs/s = ~5 rad/s obrotu od jednego tapnięcia)
 	local vAbs = math.max(math.abs(speed), 1)
-	local latAngle = math.deg(math.atan(spec.Base * MAX_LAT_ACCEL / (vAbs * vAbs)))
-	local maxAngle = math.clamp(latAngle, STEER_MIN_ANGLE, STEER_MAX_ANGLE)
+	local latAccel = if st.Drifting then MAX_LAT_ACCEL * DRIFT_LAT_ACCEL_MULT else MAX_LAT_ACCEL
+	local minAngle = if st.Drifting then DRIFT_MIN_ANGLE else STEER_MIN_ANGLE
+	local latAngle = math.deg(math.atan(spec.Base * latAccel / (vAbs * vAbs)))
+	local maxAngle = math.clamp(latAngle, minAngle, STEER_MAX_ANGLE)
 	local wheelAngle = -cur * maxAngle -- dodatni = w lewo
 	for _, s in st.Steers do
 		if math.abs(s.TargetAngle - wheelAngle) > 0.05 or (wheelAngle == 0 and s.TargetAngle ~= 0) then
@@ -1171,7 +1406,7 @@ local function stepVehicle(st: VState, dt: number)
 	for _, t in st.TailLights do
 		local l = t:FindFirstChildOfClass("PointLight")
 		if l then
-			l.Brightness = braking and 3 or 0.6
+			l.Brightness = (braking or st.HandbrakeHeld) and 3 or 0.6
 		end
 	end
 
@@ -1208,21 +1443,35 @@ local function stepVehicle(st: VState, dt: number)
 	end
 	st.Downforce.Force = Vector3.new(0, lift - st.DownCur, 0)
 
+	for _, em in st.DriftEmitters do
+		local wantSmoke = st.Drifting and grounded
+		if em.Enabled ~= wantSmoke then
+			em.Enabled = wantSmoke
+		end
+	end
+
 	-- stabilizator: yaw rate = kinematyka roweru (v * tan(kąt) / rozstaw osi),
 	-- czyli dokładnie to, co dają koła -> nie walczy ze skrętem, tylko zabija
 	-- losowe odbicia (szwy, krawędzie, żyroskop). W powietrzu yaw -> 0.
+	-- Podczas driftu luzujemy moment i lekko podbijamy yaw pod kontrolowany poślizg.
 	local stab = st.Stabilizer
 	if driver and upright then
 		local yawRate = 0
 		if grounded then
-			yawRate = math.clamp(speed * math.tan(math.rad(wheelAngle)) / spec.Base, -STAB_MAX_YAW, STAB_MAX_YAW)
+			local baseYaw = speed * math.tan(math.rad(wheelAngle)) / spec.Base
+			if st.Drifting then
+				yawRate = math.clamp(baseYaw * DRIFT_YAW_MULT, -STAB_MAX_YAW * 1.25, STAB_MAX_YAW * 1.25)
+			else
+				yawRate = math.clamp(baseYaw, -STAB_MAX_YAW, STAB_MAX_YAW)
+			end
 		end
 		local target = Vector3.new(0, yawRate, 0)
 		if (stab.AngularVelocity - target).Magnitude > 0.01 then
 			stab.AngularVelocity = target
 		end
-		if stab.MaxTorque ~= st.StabTorque then
-			stab.MaxTorque = st.StabTorque
+		local targetTorque = if st.Drifting then st.StabTorque * DRIFT_STAB_TORQUE_MULT else st.StabTorque
+		if math.abs(stab.MaxTorque - targetTorque) > 1 then
+			stab.MaxTorque = targetTorque
 		end
 	elseif stab.MaxTorque ~= 0 then
 		stab.MaxTorque = 0
@@ -1716,6 +1965,51 @@ function VehicleService:Init()
 			return
 		end
 		VehicleService.BuyVehicle(player, vehicleId)
+	end)
+	Remotes.Event("VehicleAction").OnServerEvent:Connect(function(player, action, active)
+		if type(action) ~= "string" or type(active) ~= "boolean" or #action > 32 then
+			return
+		end
+		local st = vehicles[player]
+		if not st or not st.Model.Parent or not st.Chassis.Parent or not st.Seat.Parent then
+			return
+		end
+		if st.Model:GetAttribute("OwnerUserId") ~= player.UserId then
+			return
+		end
+		local hum = getHumanoid(player)
+		if not hum or hum.SeatPart ~= st.Seat or occupantPlayer(st) ~= player then
+			return
+		end
+		if action == "Nitro" then
+			if not active or st.Def.Id ~= "rocket" or st.Model:GetAttribute("VehicleId") ~= "rocket" then
+				return
+			end
+			local now = os.clock()
+			if st.NitroActive or now < st.NitroReadyClock then
+				return
+			end
+			local wallNow = workspace:GetServerTimeNow()
+			st.NitroActive = true
+			st.NitroEndClock = now + NITRO_DURATION
+			st.NitroReadyClock = now + NITRO_COOLDOWN
+			st.Model:SetAttribute("NitroActive", true)
+			st.Model:SetAttribute("NitroEndAt", wallNow + NITRO_DURATION)
+			st.Model:SetAttribute("NitroReadyAt", wallNow + NITRO_COOLDOWN)
+			setNitroVisuals(st, true)
+			if CollectionService:HasTag(st.Chassis, "SFX:NitroBoost") then
+				CollectionService:RemoveTag(st.Chassis, "SFX:NitroBoost")
+			end
+			CollectionService:AddTag(st.Chassis, "SFX:NitroBoost")
+		elseif action == "Handbrake" then
+			if st.Def.Id == "scooter" or st.Model:GetAttribute("VehicleId") == "scooter" then
+				return
+			end
+			st.HandbrakeHeld = active
+			if not active and st.Drifting then
+				setDriftState(st, false)
+			end
+		end
 	end)
 
 	local function hookCharacter(player: Player, char: Model)

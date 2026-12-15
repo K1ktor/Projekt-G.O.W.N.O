@@ -38,21 +38,30 @@ local AUTOSAVE_INTERVAL = 60
 local MAX_ATTEMPTS = 4
 local RETRY_BASE_DELAY = 1.5
 local PUSH_COALESCE_DELAY = 0.2
-local MAX_STORED_RECEIPTS = 200
+local MAX_STORED_RECEIPTS = 50
+local LOCK_TIMEOUT_SECONDS = 1800
+local LOCK_RETRY_BACKOFFS = { 1, 2, 3, 4, 5 }
+local SETTINGS_RATE_WINDOW = 1.0
+local SETTINGS_RATE_MAX = 2
 local IS_STUDIO = RunService:IsStudio()
+local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
 
 -- Fields that only live for the session and are never written to the DataStore.
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
-local PRIVATE_FIELDS = { Receipts = true }
+local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true }
 
 ----------------------------------------------------------------------
 -- State
 ----------------------------------------------------------------------
 type Session = {
 	Data: any,
-	SaveDisabled: boolean, -- true when the DataStore is unavailable (Studio) -> never write
+	SaveDisabled: boolean, -- true when the DataStore is unavailable (Studio) or lock was lost -> never write
 	Saving: boolean,
+	Closing: boolean,
+	LockReleased: boolean,
+	RemovingFired: boolean,
+	RemovingDone: boolean,
 	OfflineSeconds: number, -- seconds away since last session, computed at load
 	OfflineGranted: boolean,
 	PushQueued: boolean,
@@ -62,6 +71,7 @@ type Session = {
 local sessions: { [Player]: Session } = {}
 local loading: { [Player]: boolean } = {}
 local rebirthBusy: { [Player]: boolean } = {}
+local settingsCallTimes: { [Player]: { number } } = {}
 local started = false
 local startedSignal = Signal.new()
 local store: DataStore? = nil
@@ -128,6 +138,36 @@ local function deepCopy(t: any): any
 	return out
 end
 
+local function pruneReceipts(receipts: any): { [string]: number }
+	if type(receipts) ~= "table" then
+		return {}
+	end
+	local list = {}
+	for id, t in receipts do
+		if id ~= nil then
+			local ts = if isFiniteNumber(t) and t >= 0 then t else (tonumber(t) or 0)
+			if not isFiniteNumber(ts) or ts < 0 then
+				ts = 0
+			end
+			table.insert(list, { id = tostring(id), t = ts })
+		end
+	end
+	if #list > MAX_STORED_RECEIPTS then
+		table.sort(list, function(a, b)
+			if a.t ~= b.t then
+				return a.t > b.t
+			end
+			return a.id > b.id
+		end)
+	end
+	local kept: { [string]: number } = {}
+	local limit = math.min(#list, MAX_STORED_RECEIPTS)
+	for i = 1, limit do
+		kept[list[i].id] = list[i].t
+	end
+	return kept
+end
+
 local function defaultData(): any
 	local now = os.time()
 	return {
@@ -142,7 +182,20 @@ local function defaultData(): any
 		Buildings = {},
 		Vehicles = { scooter = true },
 		Weapons = { selfie_stick = true },
-		Stats = { CratesOpened = 0, Steals = 0, TimesRobbed = 0 },
+		Stats = {
+			CratesOpened = 0,
+			Steals = 0,
+			TimesRobbed = 0,
+			ArenaWins = 0,
+			ArenaLosses = 0,
+			ArenaRating = 1000,
+		},
+		Settings = {
+			MusicMuted = false,
+			SfxMuted = false,
+			MusicVolume = 0.5,
+			SfxVolume = 1,
+		},
 		LastOnline = now,
 		JoinTime = now,
 		FirstJoin = now,
@@ -178,6 +231,30 @@ local function reconcile(data: any): any
 	end
 	data.Rebirths = math.floor(data.Rebirths)
 	data.Cash = math.floor(data.Cash)
+
+	-- Stats (including Arena stats) must be finite non-negative numbers.
+	for _, statField in { "CratesOpened", "Steals", "TimesRobbed", "ArenaWins", "ArenaLosses" } do
+		if not isFiniteNumber(data.Stats[statField]) or data.Stats[statField] < 0 then
+			data.Stats[statField] = defaults.Stats[statField]
+		else
+			data.Stats[statField] = math.floor(data.Stats[statField])
+		end
+	end
+	if not isFiniteNumber(data.Stats.ArenaRating) or data.Stats.ArenaRating < 0 then
+		data.Stats.ArenaRating = defaults.Stats.ArenaRating
+	end
+
+	-- Settings must be valid booleans and finite clamped 0..1 volumes.
+	local s = data.Settings
+	data.Settings = {
+		MusicMuted = s.MusicMuted == true,
+		SfxMuted = s.SfxMuted == true,
+		MusicVolume = if isFiniteNumber(s.MusicVolume) then math.clamp(s.MusicVolume, 0, 1) else defaults.Settings.MusicVolume,
+		SfxVolume = if isFiniteNumber(s.SfxVolume) then math.clamp(s.SfxVolume, 0, 1) else defaults.Settings.SfxVolume,
+	}
+
+	-- Receipts must remain a clean bounded map of [purchaseId] = timestamp.
+	data.Receipts = pruneReceipts(data.Receipts)
 
 	-- Influencers: keep only valid records for influencers that still exist.
 	local validMutations = {}
@@ -287,23 +364,10 @@ local function serialize(data: any): any
 		out[field] = nil
 	end
 	-- Keep receipts bounded (oldest are dropped).
-	local receipts = out.Receipts
-	if type(receipts) == "table" then
-		local list = {}
-		for id, t in receipts do
-			table.insert(list, { id = id, t = tonumber(t) or 0 })
-		end
-		if #list > MAX_STORED_RECEIPTS then
-			table.sort(list, function(a, b)
-				return a.t > b.t
-			end)
-			local kept = {}
-			for i = 1, MAX_STORED_RECEIPTS do
-				kept[list[i].id] = list[i].t
-			end
-			out.Receipts = kept
-			data.Receipts = deepCopy(kept)
-		end
+	local kept = pruneReceipts(out.Receipts)
+	out.Receipts = kept
+	if type(data.Receipts) == "table" then
+		data.Receipts = deepCopy(kept)
 	end
 	return out
 end
@@ -352,7 +416,42 @@ end
 ----------------------------------------------------------------------
 -- Save / load
 ----------------------------------------------------------------------
+local function releaseLockAsync(key: string)
+	if not store then
+		return
+	end
+	pcall(function()
+		(store :: DataStore):UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old._SessionLock) == "table" and old._SessionLock.Id == SESSION_ID then
+				local nextData = deepCopy(old)
+				nextData._SessionLock = nil
+				return nextData
+			end
+			return nil
+		end)
+	end)
+end
+
+local function fireRemovingOnce(player: Player, session: Session)
+	if not session.RemovingFired then
+		session.RemovingFired = true
+		DataService.Removing:Fire(player, session.Data)
+		task.wait() -- give the spawned Removing handlers a frame to run
+		session.RemovingDone = true
+	else
+		local waited = 0
+		while not session.RemovingDone and waited < 2 do
+			task.wait(0.05)
+			waited += 0.05
+		end
+	end
+end
+
 local function saveSession(player: Player, session: Session, reason: string): boolean
+	local isClose = reason == "leave" or reason == "shutdown"
+	if isClose then
+		session.Closing = true
+	end
 	if session.SaveDisabled or not store then
 		return IS_STUDIO -- in Studio a disabled save counts as "ok"
 	end
@@ -362,20 +461,66 @@ local function saveSession(player: Player, session: Session, reason: string): bo
 		task.wait(0.1)
 		waited += 0.1
 	end
+	if session.SaveDisabled then
+		return IS_STUDIO
+	end
+	if isClose and session.LockReleased then
+		return true
+	end
+	if not isClose and (session.Closing or sessions[player] ~= session) then
+		return reason ~= "manual"
+	end
+
 	session.Saving = true
 	session.Data.LastOnline = os.time()
 	local payload = serialize(session.Data)
+	if isClose then
+		payload._SessionLock = nil
+	else
+		payload._SessionLock = { Id = SESSION_ID, At = os.time() }
+	end
+
 	local key = keyFor(player)
+	local lockStolen = false
 	local ok, err = withRetries("Save(" .. reason .. ") " .. key, function()
-		return (store :: DataStore):UpdateAsync(key, function(_old)
+		return (store :: DataStore):UpdateAsync(key, function(old)
+			lockStolen = false
+			if old ~= nil and type(old) == "table" then
+				local lock = old._SessionLock
+				if type(lock) == "table" and lock.Id ~= nil and lock.Id ~= SESSION_ID then
+					lockStolen = true
+					return nil
+				end
+			end
 			return payload
 		end)
 	end)
 	session.Saving = false
-	if not ok then
-		warn("[DataService] Could not save " .. key .. ": " .. tostring(err))
+
+	if lockStolen then
+		session.SaveDisabled = true
+		warn(string.format("[DataService] Save(%s) aborted for %s: session lock taken by another server", reason, key))
+		if not IS_STUDIO and not isClose and player.Parent == Players then
+			player:Kick("Your data was loaded on another server. Please rejoin.")
+		end
+		return false
 	end
-	return ok
+
+	if ok then
+		if isClose then
+			session.LockReleased = true
+			session.Data._SessionLock = nil
+		else
+			session.Data._SessionLock = payload._SessionLock
+		end
+		return true
+	end
+
+	if isNoAccessError(err) then
+		session.SaveDisabled = true
+	end
+	warn("[DataService] Could not save " .. key .. ": " .. tostring(err))
+	return false
 end
 
 local function loadPlayer(player: Player)
@@ -384,38 +529,151 @@ local function loadPlayer(player: Player)
 	end
 	loading[player] = true
 
-	local data
+	local data = nil
+	local isNew = true
 	local saveDisabled = false
+	local claimedLock = false
+	local key = keyFor(player)
 
 	if store and storeAvailable then
-		local key = keyFor(player)
-		local ok, result = withRetries("Load " .. key, function()
-			return (store :: DataStore):GetAsync(key)
-		end)
-		if ok then
-			data = result
-		elseif IS_STUDIO then
-			warn("[DataService] DataStore unavailable in Studio, using fresh data (no saving). " .. tostring(result))
-			saveDisabled = true
-			if isNoAccessError(result) then
-				storeAvailable = false
+		local lockRetries = 0
+		local errAttempts = 0
+		local lockedOut = false
+		local aborted = false
+		local lastErr: any = nil
+
+		while true do
+			if player.Parent ~= Players or not loading[player] then
+				aborted = true
+				break
 			end
-		else
-			-- Live server: never risk overwriting real data with a fresh profile.
+
+			local lockDenied = false
+			local wasNew = false
+			local ok, result = pcall(function()
+				return (store :: DataStore):UpdateAsync(key, function(old)
+					lockDenied = false
+					wasNew = false
+					local now = os.time()
+					if old ~= nil and type(old) == "table" then
+						local lock = old._SessionLock
+						if type(lock) == "table" and lock.Id ~= nil and lock.Id ~= SESSION_ID then
+							local lockAt = tonumber(lock.At) or 0
+							if (now - lockAt) < LOCK_TIMEOUT_SECONDS then
+								lockDenied = true
+								return nil
+							end
+						end
+						local nextData = deepCopy(old)
+						nextData._SessionLock = { Id = SESSION_ID, At = now }
+						return nextData
+					else
+						wasNew = true
+						local fresh = serialize(defaultData())
+						fresh._SessionLock = { Id = SESSION_ID, At = now }
+						return fresh
+					end
+				end)
+			end)
+
+			if ok and not lockDenied and type(result) == "table" then
+				data = result
+				isNew = wasNew
+				claimedLock = true
+				break
+			elseif ok and lockDenied then
+				lockRetries += 1
+				if lockRetries <= #LOCK_RETRY_BACKOFFS then
+					local waitSec = LOCK_RETRY_BACKOFFS[lockRetries]
+					warn(string.format("[DataService] Session lock active for %s (retry %d/%d in %ds)", key, lockRetries, #LOCK_RETRY_BACKOFFS, waitSec))
+					local sleepUntil = os.clock() + waitSec
+					while os.clock() < sleepUntil do
+						if player.Parent ~= Players or not loading[player] then
+							aborted = true
+							break
+						end
+						task.wait(math.min(0.25, sleepUntil - os.clock()))
+					end
+					if aborted then
+						break
+					end
+				else
+					lockedOut = true
+					break
+				end
+			else
+				lastErr = if not ok then result else "unexpected nil/non-table result from UpdateAsync"
+				if isNoAccessError(lastErr) then
+					break
+				end
+				errAttempts += 1
+				warn(string.format("[DataService] Load %s failed (attempt %d/%d): %s", key, errAttempts, MAX_ATTEMPTS, tostring(lastErr)))
+				if errAttempts < MAX_ATTEMPTS then
+					local delaySec = RETRY_BASE_DELAY * 2 ^ (errAttempts - 1)
+					local sleepUntil = os.clock() + delaySec
+					while os.clock() < sleepUntil do
+						if player.Parent ~= Players or not loading[player] then
+							aborted = true
+							break
+						end
+						task.wait(math.min(0.25, sleepUntil - os.clock()))
+					end
+					if aborted then
+						break
+					end
+				else
+					break
+				end
+			end
+		end
+
+		if aborted or player.Parent ~= Players or not loading[player] then
 			loading[player] = nil
-			player:Kick("Could not load your data (Roblox DataStore issue). Please rejoin in a moment.")
+			if claimedLock then
+				releaseLockAsync(key)
+			end
 			return
+		end
+
+		if not claimedLock then
+			if lockedOut then
+				if IS_STUDIO then
+					warn("[DataService] Data locked by another server in Studio for " .. key .. ", using fresh data (no saving).")
+					saveDisabled = true
+					data = nil
+					isNew = true
+				else
+					loading[player] = nil
+					player:Kick("Your data is currently loaded on another server. Please rejoin in a moment.")
+					return
+				end
+			elseif IS_STUDIO then
+				warn("[DataService] DataStore unavailable in Studio, using fresh data (no saving). " .. tostring(lastErr))
+				saveDisabled = true
+				data = nil
+				isNew = true
+				if isNoAccessError(lastErr) then
+					storeAvailable = false
+				end
+			else
+				-- Live server: never risk overwriting real data with a fresh profile.
+				loading[player] = nil
+				player:Kick("Could not load your data (Roblox DataStore issue). Please rejoin in a moment.")
+				return
+			end
 		end
 	else
 		saveDisabled = true
 	end
 
-	if player.Parent ~= Players then
+	if player.Parent ~= Players or not loading[player] then
 		loading[player] = nil
+		if claimedLock and not saveDisabled then
+			releaseLockAsync(key)
+		end
 		return
 	end
 
-	local isNew = data == nil
 	data = reconcile(data)
 
 	local offlineSeconds = 0
@@ -428,6 +686,10 @@ local function loadPlayer(player: Player)
 		Data = data,
 		SaveDisabled = saveDisabled,
 		Saving = false,
+		Closing = false,
+		LockReleased = false,
+		RemovingFired = false,
+		RemovingDone = false,
 		OfflineSeconds = offlineSeconds,
 		OfflineGranted = isNew,
 		PushQueued = false,
@@ -446,14 +708,14 @@ local function loadPlayer(player: Player)
 end
 
 local function onPlayerRemoving(player: Player)
+	settingsCallTimes[player] = nil
 	local session = sessions[player]
 	if not session then
 		loading[player] = nil
 		return
 	end
 	-- Let other services clean up (StealService.Drop etc.) before we save.
-	DataService.Removing:Fire(player, session.Data)
-	task.wait() -- give the spawned Removing handlers a frame to run
+	fireRemovingOnce(player, session)
 	saveSession(player, session, "leave")
 	sessions[player] = nil
 	rebirthBusy[player] = nil
@@ -517,7 +779,7 @@ function DataService.BuildSnapshot(player: Player): any
 	local snap = {}
 	for k, v in data do
 		if not PRIVATE_FIELDS[k] then
-			snap[k] = v
+			snap[k] = if k == "Settings" then deepCopy(v) else v
 		end
 	end
 
@@ -533,6 +795,9 @@ function DataService.BuildSnapshot(player: Player): any
 
 	ok, v = safeGet("MonetizationService", "PassesSnapshot", player)
 	snap.Passes = (ok and type(v) == "table") and v or {}
+
+	ok, v = safeGet("MonetizationService", "GetLivePrices")
+	snap.LivePrices = (ok and type(v) == "table") and v or { Passes = {}, Products = {} }
 
 	-- Lock state: PlotService may expose any of these; fall back to attributes.
 	local lockedUntil, lockReadyAt
@@ -779,12 +1044,61 @@ function DataService:Init()
 		doRebirth(player)
 	end)
 
+	Remotes.Event("SaveSettings").OnServerEvent:Connect(function(player: Player, incoming: any)
+		local session = sessions[player]
+		if not session then
+			return
+		end
+		if type(incoming) ~= "table" then
+			return
+		end
+
+		local now = os.clock()
+		local times = settingsCallTimes[player]
+		if not times then
+			times = {}
+			settingsCallTimes[player] = times
+		end
+		while #times > 0 and (now - times[1]) >= SETTINGS_RATE_WINDOW do
+			table.remove(times, 1)
+		end
+		if #times >= SETTINGS_RATE_MAX then
+			return
+		end
+		table.insert(times, now)
+
+		local data = session.Data
+		if type(data.Settings) ~= "table" then
+			data.Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 }
+		end
+		local settings = data.Settings
+
+		if type(incoming.MusicMuted) == "boolean" then
+			settings.MusicMuted = incoming.MusicMuted
+		end
+		if type(incoming.SfxMuted) == "boolean" then
+			settings.SfxMuted = incoming.SfxMuted
+		end
+		if isFiniteNumber(incoming.MusicVolume) then
+			settings.MusicVolume = math.clamp(incoming.MusicVolume, 0, 1)
+		end
+		if isFiniteNumber(incoming.SfxVolume) then
+			settings.SfxVolume = math.clamp(incoming.SfxVolume, 0, 1)
+		end
+
+		DataService.Push(player)
+	end)
+
 	game:BindToClose(function()
-		local pending = 0
+		local toSave = {}
 		for player, session in sessions do
-			pending += 1
+			table.insert(toSave, { player = player, session = session })
+		end
+		local pending = #toSave
+		for _, entry in toSave do
 			task.spawn(function()
-				pcall(saveSession, player, session, "shutdown")
+				pcall(fireRemovingOnce, entry.player, entry.session)
+				pcall(saveSession, entry.player, entry.session, "shutdown")
 				pending -= 1
 			end)
 		end

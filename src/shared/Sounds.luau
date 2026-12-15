@@ -118,6 +118,11 @@ Sounds.Library = {
 	BattleFaint = { Layers = { { "Oof", 0, 0.8, 0.7 }, { "Robbed", 0.1, 1, 0.5 } } },
 	BattleWin = { Id = rbx(1836860398), Volume = 0.6, Dur = 4 },
 	BattleLose = { Id = rbx(10066914500), Volume = 0.6, Pitch = 0.5 },
+	RankUp = { Layers = { { "WinRare", 0, 1.1, 0.7 }, { "Announce", 0.12, 1.35, 0.65 }, { "Coins", 0.22, 1.4, 0.45 } }, Dist = 140 },
+
+	-- Combat UI / Vehicle Nitro
+	HitMarker = { Id = rbx(15675059323), Volume = 0.55, Pitch = 1.6, Jitter = 0.05 }, -- crisp short hit confirmation tick
+	NitroBoost = { Layers = { { "Lock", 0, 1.35, 0.55 }, { "Boom", 0.02, 1.25, 0.65 }, { "Whoosh", 0.04, 0.75, 0.85 } }, Dist = 180 },
 }
 
 -- If a Creator Store id fails to load on this client, play a sound that ships with the client instead
@@ -130,6 +135,7 @@ Sounds.Fallback = {
 	Boom = LOCAL .. "impact_explosion_03.mp3", Land = LOCAL .. "action_jump_land.mp3", JumpLaunch = LOCAL .. "action_jump.mp3",
 	Swing = LOCAL .. "action_jump.mp3", Whoosh = LOCAL .. "action_jump.mp3", PropFly = LOCAL .. "action_jump.mp3",
 	Robbed = LOCAL .. "oof.ogg", BattleLose = LOCAL .. "oof.ogg", LootDrop = LOCAL .. "action_jump_land.mp3",
+	NitroBoost = LOCAL .. "action_jump.mp3", HitMarker = LOCAL .. "volume_slider.ogg", RankUp = LOCAL .. "action_get_up.mp3",
 	Engine = "", CrateHum = "", SupplyHum = "", -- loops: better silent than a looping click
 }
 function Sounds.MarkFailed(id: string)
@@ -221,7 +227,7 @@ local function layered(e: any, opts: any?, fn: (string, any) -> any): boolean
 	for _, L in e.Layers do
 		local key, delay, lp, lv = L[1], L[2] or 0, L[3] or 1, L[4]
 		local base = Sounds.Library[key]
-		local o = { Pitch = lp * pitch, Volume = (lv or (base and base.Volume) or 0.5) * vol, MaxDistance = opts and opts.MaxDistance }
+		local o = { Pitch = lp * pitch, Volume = (lv or (base and base.Volume) or 0.5) * vol, MaxDistance = (opts and opts.MaxDistance) or e.Dist }
 		if delay > 0 then
 			task.delay(delay, fn, key, o)
 		else
@@ -328,6 +334,10 @@ function Sounds.PlayAt(...: any): Sound?
 		p.Parent = workspace
 		holder = p
 	elseif typeof(where) == "Instance" and (where:IsA("BasePart") or where:IsA("Attachment")) then
+		if not where.Parent then
+			s:Destroy()
+			return nil
+		end
 		s.Parent = where
 	else
 		s:Destroy()

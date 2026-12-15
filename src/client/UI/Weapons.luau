@@ -1,9 +1,13 @@
 -- Weapons: shop panel (buy / owned / locked) + client-side tool activation -> WeaponFire.
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local Sounds = require(Shared:WaitForChild("Sounds"))
 local Theme = require(script.Parent.Theme)
 
 local Weapons = {}
@@ -147,7 +151,9 @@ local function refresh()
 			e.status.TextColor3 = Theme.Colors.Green
 		elseif w.GamePass then
 			local pass = Config.GamePasses[w.GamePass]
-			e.btn.Text = "R$ " .. tostring(pass and pass.Price or "?")
+			local live = s and type(s.LivePrices) == "table" and type(s.LivePrices.Passes) == "table" and s.LivePrices.Passes[w.GamePass] or nil
+			local price = if type(live) == "number" and live > 0 then live else (pass and pass.Price or "?")
+			e.btn.Text = "R$ " .. tostring(price)
 			Theme.SetButtonColor(e.btn, Theme.Colors.Robux)
 			e.status.Text = "⭐ Game Pass weapon"
 			e.status.TextColor3 = Theme.Colors.Yellow
@@ -261,6 +267,127 @@ local function initTools()
 	player.CharacterAdded:Connect(onChar)
 end
 
+----------------------------------------------------------------------
+-- Crosshair X hit marker
+----------------------------------------------------------------------
+local HIT_NORMAL_COLOR = Color3.fromRGB(255, 240, 170) -- crisp white/gold
+local HIT_RED_COLOR = Color3.fromRGB(255, 48, 65) -- bright red for thief/kill
+local HIT_FADE_DURATION = 0.25
+
+local hitHolder: Frame
+local hitScale: UIScale
+local hitTicks: { { bar: Frame, stroke: UIStroke } } = {}
+local hitToken = 0
+local lastHitAt = 0
+local lastHitPriority = 0
+local lastHitSoundAt = 0
+
+local function buildHitMarker()
+	hitHolder = Theme.new("Frame", {
+		Name = "HitMarker",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(72, 72),
+		Visible = false,
+		Active = false,
+		Selectable = false,
+		ZIndex = 85,
+		Parent = ctx.Gui,
+	})
+	Theme.AutoScale(hitHolder, 80, 80)
+
+	local container = Theme.new("Frame", {
+		Name = "CrosshairX",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		Active = false,
+		Selectable = false,
+		ZIndex = 85,
+		Parent = hitHolder,
+	})
+	hitScale = Theme.new("UIScale", { Scale = 1, Parent = container })
+
+	local layout = {
+		{ x = -11, y = -11, rot = 45 },
+		{ x = 11, y = -11, rot = -45 },
+		{ x = -11, y = 11, rot = -45 },
+		{ x = 11, y = 11, rot = 45 },
+	}
+	for i, d in layout do
+		local bar = Theme.new("Frame", {
+			Name = "Tick" .. i,
+			BackgroundColor3 = HIT_NORMAL_COLOR,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, d.x, 0.5, d.y),
+			Size = UDim2.fromOffset(15, 4),
+			Rotation = d.rot,
+			Active = false,
+			Selectable = false,
+			ZIndex = 85,
+			Parent = container,
+		})
+		Theme.Corner(bar, 2)
+		local st = Theme.Stroke(bar, Theme.Colors.Dark, 1.5, 0.15)
+		table.insert(hitTicks, { bar = bar, stroke = st })
+	end
+end
+
+local function showHitMarker(_targetPos: any, isKillArg: any, isThiefArg: any, _damageArg: any)
+	if not hitHolder then
+		return
+	end
+	local isKill = isKillArg == true
+	local isThief = isThiefArg == true
+	local isImportant = isKill or isThief
+	local priority = if isKill then 3 elseif isThief then 2 else 1
+
+	local now = os.clock()
+	-- If multiple hits land in the same frame (AoE), keep the higher-priority visual (kill/thief > knock).
+	if now - lastHitAt < 0.06 and priority < lastHitPriority then
+		return
+	end
+	lastHitAt = now
+	lastHitPriority = priority
+
+	hitToken += 1
+	local token = hitToken
+
+	local color = if isImportant then HIT_RED_COLOR else HIT_NORMAL_COLOR
+	local startScale = if isKill then 1.55 elseif isThief then 1.35 else 1.12
+	local endScale = if isImportant then 0.78 else 0.68
+
+	hitHolder.Visible = true
+	hitScale.Scale = startScale
+	TweenService:Create(hitScale, TweenInfo.new(HIT_FADE_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = endScale }):Play()
+
+	for _, t in hitTicks do
+		t.bar.BackgroundColor3 = color
+		t.bar.BackgroundTransparency = 0
+		t.stroke.Transparency = 0.15
+		TweenService:Create(t.bar, TweenInfo.new(HIT_FADE_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(t.stroke, TweenInfo.new(HIT_FADE_DURATION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 1 }):Play()
+	end
+
+	if now - lastHitSoundAt >= 0.03 then
+		lastHitSoundAt = now
+		local soundKey = if Sounds.Library and Sounds.Library.HitMarker then "HitMarker" else "Tick"
+		pcall(Sounds.Play, soundKey, {
+			Volume = if isImportant then 0.7 else 0.55,
+			Pitch = if isKill then 1.25 elseif isThief then 1.1 else 1.0,
+		})
+	end
+
+	task.delay(HIT_FADE_DURATION + 0.02, function()
+		if hitToken == token and hitHolder then
+			hitHolder.Visible = false
+		end
+	end)
+end
+
 function Weapons.Init(c: any)
 	ctx = c
 	panel = Theme.Panel(ctx.Gui, { Title = "⚔️ WEAPONS", Color = Theme.Colors.Red, Width = 900, Height = 600 })
@@ -285,6 +412,10 @@ function Weapons.Init(c: any)
 		end
 	end)
 	refresh()
+	buildHitMarker()
+	task.spawn(function()
+		Remotes.Event("HitConfirm").OnClientEvent:Connect(showHitMarker)
+	end)
 	task.spawn(initTools)
 end
 

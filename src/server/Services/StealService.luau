@@ -142,22 +142,22 @@ end
 -- Wizualia
 ----------------------------------------------------------------------
 local function buildCarryModel(record: any, head: BasePart, char: Model): Model?
-	local ok, model = svcCall("InfluencerService", "BuildInfluencerModel", record.Id, record.Mutation)
+	local ok, model = svcCall("InfluencerService", "BuildInfluencerModel", record.Id, record.Mutation, { includeSet = false })
 	if not ok or typeof(model) ~= "Instance" or not model:IsA("Model") then
 		return nil
 	end
 	model.Name = "CarriedInfluencer"
 	-- usuń wszystko, co nie powinno chodzić razem ze złodziejem
 	for _, d in model:GetDescendants() do
-		if d:IsA("ProximityPrompt") or d:IsA("Humanoid") or d:IsA("Script") or d:IsA("LocalScript") then
+		if d:IsA("ProximityPrompt") or d:IsA("Humanoid") or d:IsA("Script") or d:IsA("LocalScript") or d:IsA("JointInstance") or d:IsA("WeldConstraint") then
 			d:Destroy()
 		end
 	end
 	pcall(function()
 		model:ScaleTo(CARRY_SCALE)
 	end)
-	local _, size = model:GetBoundingBox()
-	local target = head.CFrame * CFrame.new(0, head.Size.Y / 2 + size.Y / 2 + 0.4, 0)
+	-- pivot modelu jest na stopach (y=0), więc kładziemy stopy tuż nad głową złodzieja
+	local target = head.CFrame * CFrame.new(0, head.Size.Y / 2 + 0.35, 0)
 	model:PivotTo(target)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -314,6 +314,14 @@ local function returnToOwner(item: Item, quiet: boolean?)
 		end
 		return true
 	end
+	-- Jeśli właściciel właśnie wychodzi, ale DataService jeszcze nie zapisał sesji -> włóż prosto do danych
+	if owner then
+		local okData, odata = svcCall("DataService", "Get", owner)
+		if okData and type(odata) == "table" then
+			putIntoData(odata, item.Record)
+			return true
+		end
+	end
 	warn("[StealService] owner offline, record lost: " .. tostring(item.Record.Id))
 	return false
 end
@@ -375,6 +383,27 @@ local function removePickup(uid: string): Pickup?
 	return p
 end
 
+local function lootGroundPos(target: Vector3): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local excl: { Instance } = {}
+	if pickupFolder then
+		table.insert(excl, pickupFolder)
+	end
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(excl, p.Character)
+		end
+	end
+	params.FilterDescendantsInstances = excl
+	params.IgnoreWater = true
+	local hit = workspace:Raycast(target + Vector3.new(0, 4, 0), Vector3.new(0, -40, 0), params)
+	if hit then
+		return hit.Position
+	end
+	return target - Vector3.new(0, 2.5, 0)
+end
+
 local function spawnPickup(item: Item, position: Vector3, killer: Player, index: number)
 	local uid = item.Record.Uid
 	removePickup(uid)
@@ -382,18 +411,20 @@ local function spawnPickup(item: Item, position: Vector3, killer: Player, index:
 	pickups[uid] = p
 
 	local ok, err = pcall(function()
-		local _, model = svcCall("InfluencerService", "BuildInfluencerModel", item.Record.Id, item.Record.Mutation)
+		local _, model = svcCall("InfluencerService", "BuildInfluencerModel", item.Record.Id, item.Record.Mutation, { includeSet = false })
 		if typeof(model) ~= "Instance" or not model:IsA("Model") then
 			return
 		end
-		model.Name = "Loot_" .. uid
+		model.Name = "DroppedInfluencer"
 		for _, d in model:GetDescendants() do
 			if d:IsA("ProximityPrompt") or d:IsA("Script") or d:IsA("LocalScript") then
 				d:Destroy()
 			elseif d:IsA("BasePart") then
 				d.Anchored = true
+				d.Massless = true
 				d.CanCollide = false
 				d.CanTouch = false
+				d.CanQuery = false
 			end
 		end
 		pcall(function()
@@ -401,8 +432,8 @@ local function spawnPickup(item: Item, position: Vector3, killer: Player, index:
 		end)
 		local angle = index * 2.4
 		local offset = Vector3.new(math.cos(angle) * 3, 0, math.sin(angle) * 3)
-		local _, size = model:GetBoundingBox()
-		model:PivotTo(CFrame.new(position + offset + Vector3.new(0, size.Y / 2 - 2, 0)))
+		local ground = lootGroundPos(position + offset)
+		model:PivotTo(CFrame.new(ground))
 		model:SetAttribute("LootUid", uid)
 		model:SetAttribute("KillerUserId", killer.UserId)
 
@@ -453,6 +484,18 @@ local function claimPickup(uid: string, player: Player)
 	local p = pickups[uid]
 	if not p then
 		return
+	end
+	if not isOnline(player) then
+		return
+	end
+	local hum, root = getHumanoid(player)
+	if not hum or not root or hum.Health <= 0 or isKnocked(player) then
+		return
+	end
+	if p.Model and p.Model.Parent then
+		if (p.Model:GetPivot().Position - root.Position).Magnitude > 18 then
+			return
+		end
 	end
 	if p.Killer ~= player then
 		notify(player, ("This loot belongs to %s!"):format(p.Killer.DisplayName), ORANGE, 3)
@@ -678,17 +721,26 @@ local function onOwnerRemoving(owner: Player, data: any)
 			end
 		end
 	end
-	for _, thief in Players:GetPlayers() do
-		if thief ~= owner then
-			for _, item in getCargo(thief) do
-				if type(item) == "table" and item.OwnerUserId == uid and type(item.Record) == "table" then
-					local ok, removed = svcCall("VehicleService", "RemoveCargo", thief, item.Record.Uid)
-					if ok and removed then
-						putIntoData(data, item.Record)
-					end
+	local checkedThieves: { [Player]: boolean } = {}
+	local function restoreCargoFrom(thief: Player)
+		if thief == owner or checkedThieves[thief] then
+			return
+		end
+		checkedThieves[thief] = true
+		for _, item in getCargo(thief) do
+			if type(item) == "table" and item.OwnerUserId == uid and type(item.Record) == "table" then
+				local ok, removed = svcCall("VehicleService", "RemoveCargo", thief, item.Record.Uid)
+				if ok and removed then
+					putIntoData(data, item.Record)
 				end
 			end
 		end
+	end
+	for _, thief in Players:GetPlayers() do
+		restoreCargoFrom(thief)
+	end
+	for thief in cargoSince do
+		restoreCargoFrom(thief)
 	end
 	for puid, p in pickups do
 		if p.Item.OwnerUserId == uid then
@@ -696,7 +748,13 @@ local function onOwnerRemoving(owner: Player, data: any)
 			putIntoData(data, p.Item.Record)
 		end
 	end
-	lastCompensation[uid] = nil
+	local now = os.clock()
+	local cooldown = Config.Game.StealCompensationCooldown or 0
+	for k, t in lastCompensation do
+		if now - t >= cooldown then
+			lastCompensation[k] = nil
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -730,7 +788,7 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 	lastTrigger[thief] = now
 
 	local model = findInfluencerModel(prompt)
-	if not model then
+	if not model or not model:IsDescendantOf(workspace) then
 		return
 	end
 	local uid = model:GetAttribute("Uid")
@@ -760,11 +818,20 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 	if isKnocked(thief) then
 		return
 	end
-	local anchorPart = prompt.Parent
-	if anchorPart and anchorPart:IsA("BasePart") then
-		if (anchorPart.Position - root.Position).Magnitude > MAX_STEAL_DISTANCE then
-			return
+	local anchorPos: Vector3? = nil
+	local promptParent = prompt.Parent
+	if promptParent then
+		if promptParent:IsA("BasePart") then
+			anchorPos = promptParent.Position
+		elseif promptParent:IsA("Attachment") then
+			anchorPos = promptParent.WorldPosition
 		end
+	end
+	if not anchorPos then
+		anchorPos = model:GetPivot().Position
+	end
+	if (anchorPos - root.Position).Magnitude > MAX_STEAL_DISTANCE then
+		return
 	end
 
 	local okPlot, thiefPlot = svcCall("PlotService", "GetPlot", thief)
@@ -799,7 +866,7 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 	-- Od tej chwili rekord żyje TYLKO w carried[thief]. Jeśli złodziej zniknął w międzyczasie -> zwrot.
 	local hum2, root2, head2 = getHumanoid(thief)
 	local char = thief.Character
-	if not isOnline(thief) or not hum2 or not root2 or not head2 or not char or hum2.Health <= 0 or carried[thief] then
+	if not isOnline(thief) or not hum2 or not root2 or not head2 or not char or hum2.Health <= 0 or isKnocked(thief) or carried[thief] then
 		svcCall("InfluencerService", "AddRecord", owner, record)
 		pushData(owner)
 		return
@@ -998,6 +1065,9 @@ function StealService:Init()
 	game:BindToClose(function()
 		for thief in carried do
 			StealService:Drop(thief, "shutdown")
+		end
+		for thief in cargoSince do
+			settle(unloadAllCargo(thief), nil, nil)
 		end
 		for uid, p in pickups do
 			removePickup(uid)

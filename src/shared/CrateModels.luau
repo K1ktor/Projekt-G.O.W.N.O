@@ -124,14 +124,39 @@ function CrateModels.Build(crateId: string, size: number?): Model
 	local crate = Config.Crates[crateId] or Config.CrateList[1]
 	local st = CrateModels.Style(crate.Id)
 
-	local model, groups = ModelLibrary.Crate(crate.Id, { origin = CFrame.new() })
+	local model, rawGroups = ModelLibrary.Crate(crate.Id, { origin = CFrame.new() })
+	local groups: { [string]: any } = if type(rawGroups) == "table" then rawGroups else {}
 	model.Name = "Crate_" .. crate.Id
 	model:SetAttribute("CrateId", crate.Id)
-	local root = model.PrimaryPart :: BasePart
-	root.Transparency = 1
-	root.CanTouch = false
 
-	local hingeLocal: CFrame = model:GetAttribute("LidHinge") or CFrame.new()
+	local root = model.PrimaryPart :: BasePart?
+	if not root then
+		local existingRoot = model:FindFirstChild("Root")
+		if existingRoot and existingRoot:IsA("BasePart") then
+			root = existingRoot
+		else
+			local fallbackRoot = Instance.new("Part")
+			fallbackRoot.Name = "Root"
+			fallbackRoot.Size = Vector3.new(1, 1, 1)
+			fallbackRoot.CFrame = CFrame.new()
+			fallbackRoot.Anchored = true
+			fallbackRoot.Parent = model
+			root = fallbackRoot
+		end
+		model.PrimaryPart = root
+	end
+	local rootPart = root :: BasePart
+	rootPart.Transparency = 1
+	rootPart.CanCollide = false
+	rootPart.CanTouch = false
+	rootPart.CanQuery = false
+	rootPart.CastShadow = false
+
+	local rawHinge = model:GetAttribute("LidHinge")
+	local hingeLocal: CFrame = if typeof(rawHinge) == "CFrame"
+		then rawHinge
+		elseif typeof(groups.lidHinge) == "CFrame" then groups.lidHinge
+		else CFrame.new()
 	local _, ext = model:GetBoundingBox()
 	local factor = S / math.max(ext.X, ext.Z, 0.1)
 	if math.abs(factor - 1) > 0.01 then
@@ -142,36 +167,56 @@ function CrateModels.Build(crateId: string, size: number?): Model
 	end
 
 	-- wieko
-	if groups.lid and #groups.lid > 0 then
+	local lidParts: { BasePart } = {}
+	if type(groups.lid) == "table" then
+		for _, p in groups.lid do
+			if typeof(p) == "Instance" and p:IsA("BasePart") and p.Parent then
+				table.insert(lidParts, p)
+			end
+		end
+	end
+	if #lidParts > 0 then
 		local lid = Instance.new("Model")
 		lid.Name = "Lid"
 		lid.Parent = model
 		local hinge = invisiblePart(lid, "Hinge", hingeLocal)
-		for _, p in groups.lid do
+		for _, p in lidParts do
 			p.Parent = lid
 		end
 		lid.PrimaryPart = hinge
 	end
 	-- elementy unoszące się / obracające
-	if groups.float and #groups.float > 0 then
+	local floatParts: { BasePart } = {}
+	if type(groups.float) == "table" then
+		for _, p in groups.float do
+			if typeof(p) == "Instance" and p:IsA("BasePart") and p.Parent then
+				table.insert(floatParts, p)
+			end
+		end
+	end
+	if #floatParts > 0 then
 		local orbit = Instance.new("Model")
 		orbit.Name = "Orbit"
 		orbit.Parent = model
 		local sum = Vector3.zero
-		for _, p in groups.float do
+		for _, p in floatParts do
 			sum += p.Position
 		end
-		local center = invisiblePart(orbit, "Center", CFrame.new(sum / #groups.float))
-		for _, p in groups.float do
+		local center = invisiblePart(orbit, "Center", CFrame.new(sum / #floatParts))
+		for _, p in floatParts do
 			p.Parent = orbit
 		end
 		orbit.PrimaryPart = center
 	end
 	-- wnętrze widać dopiero po otwarciu
-	for _, p in groups.inner or {} do
-		p:SetAttribute("Inner", true)
-		p:SetAttribute("InnerT", p.Transparency)
-		p.Transparency = 1
+	if type(groups.inner) == "table" then
+		for _, p in groups.inner do
+			if typeof(p) == "Instance" and p:IsA("BasePart") and p.Parent then
+				p:SetAttribute("Inner", true)
+				p:SetAttribute("InnerT", p.Transparency)
+				p.Transparency = 1
+			end
+		end
 	end
 
 	local light = Instance.new("PointLight")
@@ -180,7 +225,7 @@ function CrateModels.Build(crateId: string, size: number?): Model
 	light.Range = S * 3
 	light.Brightness = if st.Tier >= 3 then 1.5 else 0.6
 	light.Shadows = false
-	light.Parent = root
+	light.Parent = rootPart
 	if st.Particles then
 		local pe = Instance.new("ParticleEmitter")
 		pe.Name = "Aura"
@@ -195,7 +240,7 @@ function CrateModels.Build(crateId: string, size: number?): Model
 		pe.Acceleration = Vector3.new(0, 1, 0)
 		local att = Instance.new("Attachment")
 		att.Position = Vector3.new(0, S * 0.5, 0)
-		att.Parent = root
+		att.Parent = rootPart
 		pe.Parent = att
 	end
 	return model
@@ -215,6 +260,9 @@ function CrateModels.WeldTo(model: Model, anchor: BasePart)
 		if d:IsA("BasePart") then
 			d.Anchored = false
 			d.Massless = true
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
 			local w = Instance.new("WeldConstraint")
 			w.Part0 = anchor
 			w.Part1 = d

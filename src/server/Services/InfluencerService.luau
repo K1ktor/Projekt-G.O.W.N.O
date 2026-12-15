@@ -32,6 +32,8 @@ local plotModels: { [Player]: { [string]: { Model: Model, Slot: number, Key: str
 local lastPush: { [Player]: number } = {}
 local pushQueued: { [Player]: boolean } = {}
 local lastSell: { [Player]: number } = {}
+local sellBusy: { [Player]: boolean } = {}
+local lastFav: { [Player]: number } = {}
 
 -- animowane elementy (słabe klucze – zniszczone instancje znikają same)
 local rainbowItems: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
@@ -788,32 +790,69 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 	local mutation = mutationOf(mutationName)
 	local rarity = Config.Rarities[inf.Rarity] or Config.Rarities.Common
 
-	local model, groups = ModelLibrary.Influencer(inf.Id, { origin = CFrame.new() })
+	local model, rawGroups = ModelLibrary.Influencer(inf.Id, { origin = CFrame.new() })
+	local groups: { [string]: any } = if type(rawGroups) == "table" then rawGroups else {}
 	model.Name = inf.Name
 	model:SetAttribute("InfluencerId", inf.Id)
 	model:SetAttribute("Mutation", mutation.Name)
-	local root = model.PrimaryPart :: BasePart
-	root.Transparency = 1
-	root.CastShadow = false
-	root.CanTouch = false
+	local root = model.PrimaryPart :: BasePart?
+	if not root then
+		local existingRoot = model:FindFirstChild("Root")
+		if existingRoot and existingRoot:IsA("BasePart") then
+			root = existingRoot
+		else
+			local fallbackRoot = Instance.new("Part")
+			fallbackRoot.Name = "Root"
+			fallbackRoot.Size = Vector3.new(1, 1, 1)
+			fallbackRoot.CFrame = CFrame.new()
+			fallbackRoot.Anchored = true
+			fallbackRoot.Parent = model
+			root = fallbackRoot
+		end
+		model.PrimaryPart = root
+	end
+	local rootPart = root :: BasePart
+	rootPart.Transparency = 1
+	rootPart.CastShadow = false
+	rootPart.CanTouch = false
+	rootPart.CanCollide = false
+	rootPart.CanQuery = false
+	rootPart.Massless = true
+
+	local includeSet = if opts.includeSet ~= nil then opts.includeSet == true else opts.Prop == true
 
 	-- bez sceny: usuń części grupy "set" i opuść postać na ziemię
-	if not opts.Prop and groups.set then
-		local floorY = math.huge
-		for _, p in groups.set do
-			p:Destroy()
+	if not includeSet then
+		if type(groups.set) == "table" then
+			for _, p in groups.set do
+				if typeof(p) == "Instance" and p.Parent then
+					p:Destroy()
+				end
+			end
+			groups.set = nil
 		end
-		groups.set = nil
 		for _, d in model:GetDescendants() do
-			if d:IsA("BasePart") and d ~= root then
+			if d:GetAttribute("Group") == "set" then
+				d:Destroy()
+			end
+		end
+		local floorY = math.huge
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") and d ~= rootPart then
 				floorY = math.min(floorY, d.Position.Y - d.Size.Y / 2)
 			end
 		end
 		if floorY ~= math.huge and math.abs(floorY) > 0.01 then
 			for _, d in model:GetDescendants() do
-				if d:IsA("BasePart") and d ~= root then
+				if d:IsA("BasePart") and d ~= rootPart then
 					d.CFrame = d.CFrame - Vector3.new(0, floorY, 0)
 				end
+			end
+		end
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Massless = true
+				d.CanCollide = false
 			end
 		end
 	end
@@ -830,7 +869,7 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 		end
 		return list[1]
 	end
-	local head = find("head", "Head") or root
+	local head = find("head", "Head") or rootPart
 	local torso = find("body", "Torso") or find("body", "Body") or head
 
 	local bob: { BasePart } = {}
@@ -846,7 +885,7 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 		end
 	end
 
-	addMutationVisuals(model, root, torso, mutation)
+	addMutationVisuals(model, rootPart, torso, mutation)
 	buildBillboard(model, head, inf, mutation, rarity, 0.5)
 
 	animParts[model] = { Bob = bob, Arm = find("armR", "ArmR"), ArmParts = armParts }
@@ -967,16 +1006,21 @@ function InfluencerService.RefreshPlot(...: any)
 
 			model:SetAttribute("Favorite", rec.Favorite == true)
 			local inf = Config.Influencers[rec.Id]
-			local prompt = if rec.Favorite then nil else Instance.new("ProximityPrompt")
-			if prompt then
-			prompt.Name = "StealPrompt"
-			prompt.ActionText = "Steal"
-			prompt.ObjectText = inf and inf.Name or rec.Id
-			prompt.HoldDuration = Config.Game.StealHoldTime
-			prompt.MaxActivationDistance = 8
-			prompt.RequiresLineOfSight = false
-			prompt.KeyboardKeyCode = Enum.KeyCode.E
-			prompt.Parent = model.PrimaryPart
+			if not rec.Favorite and model.PrimaryPart then
+				local promptAnchor = Instance.new("Attachment")
+				promptAnchor.Name = "PromptAnchor"
+				promptAnchor.Position = Vector3.new(0, 3.2, 0)
+				promptAnchor.Parent = model.PrimaryPart
+
+				local prompt = Instance.new("ProximityPrompt")
+				prompt.Name = "StealPrompt"
+				prompt.ActionText = "Steal"
+				prompt.ObjectText = inf and inf.Name or rec.Id
+				prompt.HoldDuration = Config.Game.StealHoldTime
+				prompt.MaxActivationDistance = 8
+				prompt.RequiresLineOfSight = false
+				prompt.KeyboardKeyCode = Enum.KeyCode.E
+				prompt.Parent = promptAnchor
 			end
 
 			model.Parent = folder
@@ -1183,24 +1227,39 @@ end
 
 function InfluencerService.Sell(...: any): number?
 	local player, uid = strip(...)
-	if type(uid) ~= "string" or #uid > 80 then
+	if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent ~= Players then
+		return nil
+	end
+	if type(uid) ~= "string" or #uid == 0 or #uid > 80 then
 		return nil
 	end
 	local now = os.clock()
-	if lastSell[player] and now - lastSell[player] < SELL_COOLDOWN then
+	if sellBusy[player] or (lastSell[player] and now - lastSell[player] < SELL_COOLDOWN) then
 		return nil
 	end
 	lastSell[player] = now
-	local data = getData(player)
-	if not data or type(data.Influencers) ~= "table" or not data.Influencers[uid] then
+	sellBusy[player] = true
+
+	local okCarried, carriedRec = svcCall("StealService", "GetCarried", 1, player)
+	if okCarried and type(carriedRec) == "table" and carriedRec.Uid == uid then
+		sellBusy[player] = nil
 		return nil
 	end
-	local refund = InfluencerService.GetSellValue(data.Influencers[uid])
+
+	local data = getData(player)
+	local rec = data and type(data.Influencers) == "table" and data.Influencers[uid]
+	if type(rec) ~= "table" or type(rec.Id) ~= "string" or not Config.Influencers[rec.Id] then
+		sellBusy[player] = nil
+		return nil
+	end
+	local refund = InfluencerService.GetSellValue(rec)
 	local record = InfluencerService.RemoveInfluencer(player, uid)
 	if not record then
+		sellBusy[player] = nil
 		return nil
 	end
-	data.Cash = (tonumber(data.Cash) or 0) + refund
+	data.Cash = math.floor(tonumber(data.Cash) or 0) + refund
+	sellBusy[player] = nil
 	local inf = Config.Influencers[record.Id]
 	notify(player, `Sold {inf and inf.Name or record.Id} for ${Config.FormatNumber(refund)}`, GREEN)
 	push(player)
@@ -1287,15 +1346,20 @@ end
 function InfluencerService:Init()
 	NotifyEvent = Remotes.Event("Notify")
 	Remotes.Event("SellInfluencer").OnServerEvent:Connect(function(player: Player, uid: any)
-		if type(uid) ~= "string" then
+		if type(uid) ~= "string" or #uid == 0 or #uid > 80 then
 			return
 		end
 		InfluencerService.Sell(player, uid)
 	end)
 	Remotes.Event("SetFavorite").OnServerEvent:Connect(function(player: Player, uid: any, on: any)
-		if type(uid) ~= "string" or #uid > 80 then
+		if type(uid) ~= "string" or #uid == 0 or #uid > 80 then
 			return
 		end
+		local now = os.clock()
+		if lastFav[player] and now - lastFav[player] < 0.2 then
+			return
+		end
+		lastFav[player] = now
 		InfluencerService.SetFavorite(player, uid, on == true)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
@@ -1303,6 +1367,8 @@ function InfluencerService:Init()
 		lastPush[player] = nil
 		pushQueued[player] = nil
 		lastSell[player] = nil
+		sellBusy[player] = nil
+		lastFav[player] = nil
 	end)
 end
 

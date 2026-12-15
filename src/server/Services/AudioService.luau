@@ -179,12 +179,18 @@ end
 ----------------------------------------------------------------------
 local function playTagged(inst: Instance, key: string, tag: string)
 	local where: any = inst
-	if inst:IsA("Model") then
+	if inst:IsA("Player") then
+		where = rootOf(inst)
+	elseif inst:IsA("Model") then
 		where = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
 	end
 	if where and (where:IsA("BasePart") or where:IsA("Attachment")) then
-		local pos = if where:IsA("BasePart") then where.Position else where.WorldPosition
-		Sounds.PlayAt(key, pos)
+		if key == "NitroBoost" then
+			Sounds.PlayAt(key, where)
+		else
+			local pos = if where:IsA("BasePart") then where.Position else where.WorldPosition
+			Sounds.PlayAt(key, pos)
+		end
 	end
 	task.defer(function()
 		CollectionService:RemoveTag(inst, tag)

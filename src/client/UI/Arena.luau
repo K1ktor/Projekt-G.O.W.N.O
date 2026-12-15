@@ -1,6 +1,7 @@
 -- Arena: client UI for PvP influencer battles (ArenaService).
 -- Lobby panel (team picker + find match / fight bot) opens when you step on the arena floor;
 -- battle HUD at the bottom of the screen with HP bars, moves and a battle log.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -12,12 +13,47 @@ local Sounds = require(Shared:WaitForChild("Sounds"))
 
 local Arena = {}
 
+local TIER_INFO: { [string]: { Emoji: string, Color: Color3 } } = {
+	Bronze = { Emoji = "🥉", Color = Color3.fromRGB(205, 127, 50) },
+	Silver = { Emoji = "🥈", Color = Color3.fromRGB(190, 205, 220) },
+	Gold = { Emoji = "🥇", Color = Color3.fromRGB(255, 214, 40) },
+	Diamond = { Emoji = "💎", Color = Color3.fromRGB(70, 220, 255) },
+	["Viral Legend"] = { Emoji = "👑", Color = Color3.fromRGB(255, 70, 200) },
+}
+
+local function tierForRating(rating: number): string
+	if rating >= 1650 then
+		return "Viral Legend"
+	elseif rating >= 1400 then
+		return "Diamond"
+	elseif rating >= 1200 then
+		return "Gold"
+	elseif rating >= 1050 then
+		return "Silver"
+	end
+	return "Bronze"
+end
+
+local function tierInfo(tier: string?): { Emoji: string, Color: Color3 }
+	return (tier and TIER_INFO[tier]) or TIER_INFO.Bronze
+end
+
 local ctx: any
 local panel: any
 local state: any = { Phase = "Out", Team = {} }
 local lastPhase = "Out"
+local activeTab = "Team"
 local openBtn: TextButton
 local list: ScrollingFrame
+local leaderboardWrap: Frame
+local leaderboardList: ScrollingFrame
+local leaderboardSummary: TextLabel
+local leaderboardEmpty: TextLabel
+local teamTabBtn: TextButton
+local topTabBtn: TextButton
+local myRankLabel: TextLabel
+local myRecordLabel: TextLabel
+local rankStroke: UIStroke
 local teamLabels: { TextLabel } = {}
 local statusLabel: TextLabel
 local queueBtn: TextButton
@@ -67,10 +103,159 @@ end
 ----------------------------------------------------------------------
 -- lobby
 ----------------------------------------------------------------------
+local function myArenaStats(): (number, number, number, string)
+	local snapStats = ctx and ctx.Snapshot and ctx.Snapshot.Stats
+	local rating = tonumber(state.MyRating)
+		or (type(snapStats) == "table" and tonumber(snapStats.ArenaRating))
+		or 1000
+	rating = math.max(100, math.floor(rating))
+	local wins = tonumber(state.MyWins)
+		or (type(snapStats) == "table" and tonumber(snapStats.ArenaWins))
+		or 0
+	local losses = tonumber(state.MyLosses)
+		or (type(snapStats) == "table" and tonumber(snapStats.ArenaLosses))
+		or 0
+	local tier = if type(state.MyTier) == "string" and TIER_INFO[state.MyTier] then state.MyTier else tierForRating(rating)
+	return rating, math.max(0, math.floor(wins)), math.max(0, math.floor(losses)), tier
+end
+
+local function refreshRankCard()
+	if not myRankLabel then
+		return
+	end
+	local rating, wins, losses, tier = myArenaStats()
+	local ti = tierInfo(tier)
+	myRankLabel.Text = ("%s %s  •  %d ELO"):format(ti.Emoji, tier, rating)
+	myRankLabel.TextColor3 = ti.Color
+	myRecordLabel.Text = ("Record: %dW - %dL"):format(wins, losses)
+	if rankStroke then
+		rankStroke.Color = ti.Color
+	end
+	if leaderboardSummary then
+		leaderboardSummary.Text = ("You: %s %s • %d ELO • %dW-%dL"):format(ti.Emoji, tier, rating, wins, losses)
+	end
+end
+
+local function refreshLeaderboard()
+	if not leaderboardList then
+		return
+	end
+	for _, ch in leaderboardList:GetChildren() do
+		if ch:IsA("Frame") then
+			ch:Destroy()
+		end
+	end
+	local rows = if type(state.Leaderboard) == "table" then state.Leaderboard else {}
+	leaderboardEmpty.Visible = #rows == 0
+	local localUserId = Players.LocalPlayer and Players.LocalPlayer.UserId or 0
+
+	for i, entry in rows do
+		if type(entry) ~= "table" then
+			continue
+		end
+		local isMe = entry.UserId == localUserId
+		local rankColor = if i == 1
+			then Theme.Colors.Yellow
+			elseif i == 2 then Color3.fromRGB(215, 225, 240)
+			elseif i == 3 then Color3.fromRGB(225, 145, 75)
+			else Theme.Colors.SubText
+		local row = Theme.new("Frame", {
+			Name = "Rank_" .. tostring(i),
+			BackgroundColor3 = if isMe then Theme.Colors.CardLight else Theme.Colors.BgLight,
+			Size = UDim2.new(1, 0, 0, 46),
+			LayoutOrder = i,
+			Parent = leaderboardList,
+		})
+		Theme.Corner(row, 12)
+		Theme.Stroke(row, if isMe then Theme.Colors.Yellow else Theme.Colors.Dark, if isMe then 3 else 2)
+
+		Theme.Label({
+			Text = "#" .. tostring(i),
+			TextSize = 18,
+			TextColor3 = rankColor,
+			Position = UDim2.fromOffset(6, 0),
+			Size = UDim2.fromOffset(38, 46),
+			Parent = row,
+		})
+
+		local nameLabel = Theme.Label({
+			Text = tostring(entry.Name or "Player") .. (if isMe then " (You)" else ""),
+			TextSize = 16,
+			Font = Theme.FontBold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = if isMe then Theme.Colors.Yellow else Theme.Colors.White,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(46, 0),
+			Size = UDim2.new(1, -214, 1, 0),
+			Parent = row,
+		})
+		nameLabel.TextYAlignment = Enum.TextYAlignment.Center
+
+		local rating = math.floor(tonumber(entry.Rating) or 1000)
+		local tier = if type(entry.Tier) == "string" and TIER_INFO[entry.Tier] then entry.Tier else tierForRating(rating)
+		local ti = tierInfo(tier)
+		local badge = Theme.new("Frame", {
+			BackgroundColor3 = Theme.Darken(ti.Color, 0.55),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -72, 0.5, 0),
+			Size = UDim2.fromOffset(92, 28),
+			Parent = row,
+		})
+		Theme.Corner(badge, 8)
+		Theme.Stroke(badge, ti.Color, 2)
+		local badgeLbl = Theme.Label({
+			Text = ti.Emoji .. " " .. tier,
+			TextSize = 13,
+			Font = Theme.FontBold,
+			TextColor3 = ti.Color,
+			TextWrapped = false,
+			TextScaled = true,
+			Size = UDim2.new(1, -6, 1, -2),
+			Position = UDim2.fromOffset(3, 1),
+			Parent = badge,
+		})
+		Theme.new("UITextSizeConstraint", { MinTextSize = 10, MaxTextSize = 13, Parent = badgeLbl })
+
+		Theme.Label({
+			Text = tostring(rating),
+			TextSize = 17,
+			Font = Theme.FontBold,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextColor3 = Theme.Colors.Yellow,
+			TextWrapped = false,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -8, 0.5, 0),
+			Size = UDim2.fromOffset(58, 30),
+			Parent = row,
+		})
+	end
+end
+
+local function setTab(tab: string)
+	activeTab = tab
+	if not list or not leaderboardWrap then
+		return
+	end
+	local isTeam = tab == "Team"
+	list.Visible = isTeam
+	leaderboardWrap.Visible = not isTeam
+	if teamTabBtn then
+		Theme.SetButtonColor(teamTabBtn, if isTeam then Theme.Colors.Pink else Theme.Colors.Card)
+	end
+	if topTabBtn then
+		Theme.SetButtonColor(topTabBtn, if not isTeam then Theme.Colors.Orange else Theme.Colors.Card)
+	end
+	if not isTeam then
+		refreshLeaderboard()
+	end
+end
+
 local function refreshLobby()
 	if not panel then
 		return
 	end
+	refreshRankCard()
 	local team = currentTeam()
 	local inTeam = {}
 	for _, uid in team do
@@ -160,6 +345,9 @@ local function refreshLobby()
 		queueBtn.Text = "FIND MATCH"
 		Theme.SetButtonColor(queueBtn, Theme.Colors.Green)
 	end
+	if activeTab == "Top10" then
+		refreshLeaderboard()
+	end
 end
 
 local function buildLobby()
@@ -167,8 +355,73 @@ local function buildLobby()
 	ctx.RegisterPanel("Arena", panel)
 	local content = panel.Content
 	local left = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.6, -8, 1, 0), Parent = content })
-	list = Theme.Scroller(left)
+
+	local tabs = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Parent = left })
+	teamTabBtn = Theme.Button({
+		Text = "⚔️ TEAM",
+		Color = Theme.Colors.Pink,
+		Position = UDim2.fromScale(0, 0),
+		Size = UDim2.new(0.5, -4, 1, 0),
+		TextSize = 18,
+		Parent = tabs,
+		Callback = function()
+			setTab("Team")
+		end,
+	})
+	topTabBtn = Theme.Button({
+		Text = "🏆 TOP 10",
+		Color = Theme.Colors.Card,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(0.5, -4, 1, 0),
+		TextSize = 18,
+		Parent = tabs,
+		Callback = function()
+			setTab("Top10")
+		end,
+	})
+
+	local leftBody = Theme.new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 1, -46), Parent = left })
+	list = Theme.Scroller(leftBody)
 	Theme.List(list, 8)
+
+	leaderboardWrap = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.Card,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		Parent = leftBody,
+	})
+	Theme.Corner(leaderboardWrap, 16)
+	Theme.Stroke(leaderboardWrap, Theme.Colors.Dark, 3)
+
+	leaderboardSummary = Theme.Label({
+		Text = "You: 🥉 Bronze • 1000 ELO • 0W-0L",
+		TextSize = 14,
+		Font = Theme.FontBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Theme.Colors.Yellow,
+		TextWrapped = false,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(12, 6),
+		Size = UDim2.new(1, -24, 0, 26),
+		Parent = leaderboardWrap,
+	})
+	leaderboardList = Theme.Scroller(leaderboardWrap, {
+		Position = UDim2.fromOffset(0, 34),
+		Size = UDim2.new(1, 0, 1, -36),
+	})
+	Theme.List(leaderboardList, 6)
+	leaderboardEmpty = Theme.Label({
+		Text = "No ranked players yet — play a match to climb to #1!",
+		TextSize = 17,
+		Font = Theme.FontBody,
+		TextColor3 = Theme.Colors.SubText,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.new(1, -40, 0, 60),
+		Visible = false,
+		Parent = leaderboardWrap,
+	})
 
 	local right = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Colors.Card,
@@ -179,42 +432,75 @@ local function buildLobby()
 	})
 	Theme.Corner(right, 16)
 	Theme.Stroke(right, Theme.Colors.Dark, 3)
-	Theme.Label({ Text = "YOUR TEAM", TextSize = 26, Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 30), Parent = right })
+
+	local rankCard = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.BgLight,
+		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.new(1, -20, 0, 56),
+		Parent = right,
+	})
+	Theme.Corner(rankCard, 12)
+	rankStroke = Theme.Stroke(rankCard, TIER_INFO.Bronze.Color, 2)
+	myRankLabel = Theme.Label({
+		Text = "🥉 Bronze  •  1000 ELO",
+		TextSize = 17,
+		TextColor3 = TIER_INFO.Bronze.Color,
+		TextWrapped = false,
+		TextScaled = true,
+		Position = UDim2.fromOffset(8, 4),
+		Size = UDim2.new(1, -16, 0, 26),
+		Parent = rankCard,
+	})
+	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 18, Parent = myRankLabel })
+	myRecordLabel = Theme.Label({
+		Text = "Record: 0W - 0L",
+		TextSize = 14,
+		Font = Theme.FontBody,
+		TextColor3 = Theme.Colors.SubText,
+		TextWrapped = false,
+		Position = UDim2.fromOffset(8, 30),
+		Size = UDim2.new(1, -16, 0, 20),
+		Parent = rankCard,
+	})
+
+	Theme.Label({ Text = "YOUR TEAM", TextSize = 21, Position = UDim2.fromOffset(0, 72), Size = UDim2.new(1, 0, 0, 24), Parent = right })
 	for i = 1, ArenaStats.TEAM_SIZE do
 		teamLabels[i] = Theme.Label({
 			Text = "",
-			TextSize = 18,
+			TextSize = 15,
 			Font = Theme.FontBold,
 			TextXAlignment = Enum.TextXAlignment.Left,
-			Position = UDim2.fromOffset(16, 46 + (i - 1) * 32),
-			Size = UDim2.new(1, -32, 0, 28),
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(14, 98 + (i - 1) * 24),
+			Size = UDim2.new(1, -28, 0, 22),
 			Parent = right,
 		})
 	end
 	Theme.Label({
-		Text = "No team picked = your 3 strongest fight. Summon them, pick moves, knock out all 3 enemies to win cash!",
-		TextSize = 14,
+		Text = "Empty = 3 strongest fight. Beat players for ELO!",
+		TextSize = 12,
 		Font = Theme.FontBody,
 		TextColor3 = Theme.Colors.SubText,
-		Position = UDim2.fromOffset(12, 150),
-		Size = UDim2.new(1, -24, 0, 54),
+		Position = UDim2.fromOffset(12, 174),
+		Size = UDim2.new(1, -24, 0, 34),
 		Parent = right,
 	})
 	statusLabel = Theme.Label({
 		Text = "",
-		TextSize = 15,
+		TextSize = 14,
 		Font = Theme.FontBold,
 		TextColor3 = Theme.Colors.Yellow,
-		Position = UDim2.fromOffset(12, 212),
-		Size = UDim2.new(1, -24, 0, 44),
+		Position = UDim2.fromOffset(12, 210),
+		Size = UDim2.new(1, -24, 0, 38),
 		Parent = right,
 	})
 	queueBtn = Theme.Button({
 		Text = "FIND MATCH",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -82),
-		Size = UDim2.new(1, -24, 0, 58),
-		TextSize = 26,
+		Position = UDim2.new(0.5, 0, 1, -72),
+		Size = UDim2.new(1, -24, 0, 52),
+		TextSize = 22,
 		Parent = right,
 		Callback = function()
 			send(if state.Phase == "Queue" then "Cancel" else "Queue")
@@ -224,9 +510,9 @@ local function buildLobby()
 		Text = "🤖 FIGHT BOT",
 		Color = Theme.Colors.Purple,
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.new(1, -24, 0, 58),
-		TextSize = 24,
+		Position = UDim2.new(0.5, 0, 1, -12),
+		Size = UDim2.new(1, -24, 0, 52),
+		TextSize = 21,
 		Parent = right,
 		Callback = function()
 			send("Bot")
@@ -420,15 +706,19 @@ local function refreshBattle()
 	if state.Phase == "Result" and state.Result then
 		local r = state.Result
 		resultLabel.Visible = true
+		local eloTxt = ""
+		if type(r.RatingDelta) == "number" and r.RatingDelta ~= 0 then
+			eloTxt = if r.RatingDelta > 0 then ("  (+%d ELO)"):format(r.RatingDelta) else ("  (%d ELO)"):format(r.RatingDelta)
+		end
 		if r.Won then
-			resultLabel.Text = if (r.Reward or 0) > 0 then "🏆 VICTORY! +" .. Theme.Money(r.Reward) else "🏆 VICTORY!"
+			resultLabel.Text = (if (r.Reward or 0) > 0 then "🏆 VICTORY! +" .. Theme.Money(r.Reward) else "🏆 VICTORY!") .. eloTxt
 			resultLabel.TextColor3 = Theme.Colors.Yellow
 			if lastPhase ~= "Result" then
 				pcall(ctx.Effects.Confetti, 80)
 				pcall(Sounds.Play, "BattleWin")
 			end
 		else
-			resultLabel.Text = if (r.Reward or 0) > 0 then "💀 DEFEAT  +" .. Theme.Money(r.Reward) else "💀 DEFEAT"
+			resultLabel.Text = (if (r.Reward or 0) > 0 then "💀 DEFEAT  +" .. Theme.Money(r.Reward) else "💀 DEFEAT") .. eloTxt
 			resultLabel.TextColor3 = Theme.Colors.Red
 			if lastPhase ~= "Result" then
 				pcall(Sounds.Play, "BattleLose")

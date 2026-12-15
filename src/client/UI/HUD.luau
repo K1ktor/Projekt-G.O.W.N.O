@@ -1,4 +1,5 @@
 -- HUD: cash (count-up), income/s, pending + collect, menu buttons, lock, rebirth, boost/shield timers.
+local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -145,12 +146,13 @@ function HUD.Rebirth()
 		return
 	end
 	local newMult = 1 + (rebirths + 1) * Config.Game.RebirthMultiplierStep
+	local newMultStr = string.format("%.2f", newMult):gsub("%.?0+$", "")
 	ctx.Confirm(
 		"REBIRTH?",
 		string.format(
-			"Costs %s. Resets your cash, buildings, influencers and cars.\nYou get a PERMANENT x%s income multiplier!",
+			"Costs %s.\nResets ONLY Cash, Pending & Buildings.\nYour Influencers, Index, Vehicles & Weapons STAY!\nGet a PERMANENT x%s income multiplier!",
 			Theme.Money(cost),
-			tostring(newMult)
+			newMultStr
 		),
 		"REBIRTH!",
 		Theme.Colors.Pink,
@@ -187,6 +189,14 @@ function HUD.Init(c: any)
 		Size = UDim2.fromOffset(640, 216),
 		Parent = gui,
 	})
+	local function updateTopInset()
+		local inset = GuiService:GetGuiInset()
+		top.Position = UDim2.new(0.5, 0, 0, math.max(8, math.ceil(inset.Y) + 6))
+	end
+	updateTopInset()
+	pcall(function()
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateTopInset)
+	end)
 	ctx.HudTop = top
 	Theme.AutoScale(top, 640, nil)
 	local topRow = Theme.new("Frame", {
@@ -439,7 +449,9 @@ function HUD.Init(c: any)
 		end,
 	})
 	carBtn.Name = "Car"
-	-- emoji go in a Label (like Lock/Car); as button text they didn't render
+	Theme.Label({ Text = "🚗", TextSize = 34, TextStrokeTransparency = 1, Position = UDim2.fromOffset(0, 2), Size = UDim2.new(1, 0, 0, 42), Parent = carBtn })
+	Theme.Label({ Text = "SPAWN CAR" .. Theme.KeyHint("F"), TextSize = 16, TextStrokeTransparency = 0, Position = UDim2.new(0, 0, 1, -32), Size = UDim2.new(1, 0, 0, 26), Parent = carBtn })
+
 	local settingsBtn = Theme.Button({
 		Text = "",
 		Color = Theme.Colors.Purple,
@@ -452,10 +464,58 @@ function HUD.Init(c: any)
 		end,
 	})
 	settingsBtn.Name = "Settings"
-	Theme.Label({ Text = "🔧", TextSize = 26, TextStrokeTransparency = 1, Position = UDim2.fromOffset(8, 0), Size = UDim2.new(0, 36, 1, 0), Parent = settingsBtn })
-	Theme.Label({ Text = "SETTINGS", TextSize = 18, TextStrokeTransparency = 0, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -46, 1, 0), Parent = settingsBtn })
-	Theme.Label({ Text = "🚗", TextSize = 34, TextStrokeTransparency = 1, Position = UDim2.fromOffset(0, 2), Size = UDim2.new(1, 0, 0, 42), Parent = carBtn })
-	Theme.Label({ Text = "SPAWN CAR" .. Theme.KeyHint("F"), TextSize = 16, TextStrokeTransparency = 0, Position = UDim2.new(0, 0, 1, -32), Size = UDim2.new(1, 0, 0, 26), Parent = carBtn })
+	-- Crisp primitive vector gear icon (guaranteed visible regardless of OS emoji fonts)
+	local gearIcon = Theme.new("Frame", {
+		Name = "GearIcon",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 12, 0.5, 0),
+		Size = UDim2.fromOffset(26, 26),
+		ZIndex = 2,
+		Parent = settingsBtn,
+	})
+	for _, rot in { 0, 45, 90, 135 } do
+		local tooth = Theme.new("Frame", {
+			BackgroundColor3 = Theme.Colors.White,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(6, 24),
+			Rotation = rot,
+			ZIndex = 2,
+			Parent = gearIcon,
+		})
+		Theme.Corner(tooth, 2)
+	end
+	local gearRing = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.White,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(17, 17),
+		ZIndex = 3,
+		Parent = gearIcon,
+	})
+	Theme.Corner(gearRing, 9)
+	local gearHole = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Darken(Theme.Colors.Purple, 0.25),
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(7, 7),
+		ZIndex = 4,
+		Parent = gearIcon,
+	})
+	Theme.Corner(gearHole, 4)
+	Theme.Label({
+		Text = "SETTINGS",
+		TextSize = 18,
+		TextStrokeTransparency = 0,
+		Position = UDim2.fromOffset(42, 0),
+		Size = UDim2.new(1, -48, 1, 0),
+		ZIndex = 2,
+		Parent = settingsBtn,
+	})
 
 	------------------------------------------------------------------ updates
 	ctx.SnapshotChanged:Connect(function(s)

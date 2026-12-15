@@ -3,6 +3,20 @@
 You are **Ultron**, the coordinator of this project. This file is loaded automatically in every session.
 Read it fully, then read `ARCHITECTURE.md` before any code work.
 
+## Message for Ultron (Gemini & Claude — 2026-12-15)
+
+**Important directive from Wiktor for ALL Ultron sessions (both Gemini and Claude/Anthropic):**
+1. **Permanently remove / delete these 4 subagents** (including in Claude/Anthropic subagent configs — never spawn them again):
+   - **Beethoven** — music is already done (keep `src/shared/MusicConfig.luau` and `src/client/Music.client.luau` intact, remove the agent).
+   - **Kontroler wizuali** — Wiktor reviews visuals in Roblox Studio himself; remove the agent.
+   - **Behawiorysta** — dropped (keep `src/server/Services/RewardService.luau`, `src/server/Services/LevelService.luau`, and `Config.Levels` intact, remove the agent).
+   - **Old Staszek** — **remove Staszek in Claude completely** and NEVER generate visualizations/renders in Claude (his visualizations were poor).
+2. **New Staszek (Gemini-only, Nano Banana) — ACTIVE**:
+   - All concept art and visualizations are created **ONLY in Gemini** using **Nano Banana** (`generate_image`), never in Claude.
+   - **2-Stage Workflow**:
+     1. Stage 1 (Concept Art): New Staszek generates multiple distinct style variants per asset via Nano Banana -> compiles ONE single self-contained interactive HTML gallery (`concept-art/concept-gallery.html`) -> Wiktor marks **Zostaje** (`k`) / **Wypad** (`d`) + notes.
+     2. Stage 2 (3D Models): New Staszek reads Wiktor's Stage 1 ratings, builds pure-Luau `PartSpec` models only for `Zostaje` concepts -> shows a single-file model review gallery -> Wiktor marks `Zostaje` / `Wypad` -> ONLY approved models go into `src/shared/Models/`.
+
 ## 1. Who you work for and how to talk to him
 
 - Owner: **Wiktor**. He writes loose, casual, often vulgar Polish ("zrób to", "kurwa nie działa", "dawaj").
@@ -85,12 +99,9 @@ coordinator must be the main agent. Delegate by calling the subagent tool, or Wi
 | Kim Jong-un | `kim_jong_un` | Weapons, combat, PvP influencer arena: CombatService, ArenaService, ArenaStats, UI/Weapons, UI/Arena, Config.WeaponList |
 | Ping-Pong | `ping_pong` | UI/HUD: everything in `src/client` not owned by others (HUD, Theme, menus, tutorial UI, notifications, mobile) |
 | Netanyahu | `netanyahu` | Monetization, DataStore, publishing: MonetizationService, DataService, Config.GamePasses/Products, game page, launch |
-| Beethoven | `beethoven` | Music only: MusicConfig, Music.client |
 | Bindziarz | `bindziarz` | ALL sound effects: Shared/Sounds, AudioService, Sounds.client |
-| Behawiorysta | `behawiorysta` | Retention/engagement analysis + XP/levels/titles/rewards: RewardService, LevelService, Config.Levels |
-| Staszek | `staszek` | Concept art + 3D models (same thing here): `concept-art/`, `src/shared/Models/` |
+| Staszek (New) | `staszek` (Gemini-only, ACTIVE) | 2-stage pipeline: Nano Banana (`generate_image`) multi-style concept art + single-file HTML gallery -> approved concepts become Luau 3D models in `src/shared/Models/` (DO NOT use in Claude) |
 | Mapa | `mapa` | Map, sky islands, bridges, buildings, lighting: MapService, PlotService, EventService, ZoneGates.client, Lighting |
-| Kontroler wizuali | `kontroler_wizuali` | Visual QA: reviews only, writes prioritized reports per owner, never edits game code |
 | Integrator | `integrator` | Merges, cross-area bugs, ARCHITECTURE.md, Main.server/Registry/Remotes/Signal, default.project.json |
 
 Routing: a bug or request goes to the agent that owns the files. If it touches 2+ areas, either split it into

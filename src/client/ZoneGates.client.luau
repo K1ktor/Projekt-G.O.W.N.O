@@ -36,12 +36,20 @@ local function refreshGates()
 			field.CanCollide = locked
 			field.Color = if locked then LOCKED else OPEN
 			field.Transparency = if locked then 0.15 else 0.75
-			local beam = field.Parent and field.Parent:FindFirstChild("GateBeam")
-			local sg = beam and beam:FindFirstChildWhichIsA("SurfaceGui")
-			local label = sg and sg:FindFirstChild("GateLabel")
-			if label and label:IsA("TextLabel") then
-				local name = string.upper(tostring(field:GetAttribute("ZoneName") or ""))
-				label.Text = if locked then string.format("🔒 %s\nLEVEL %d", name, need) else string.format("✅ %s\nLEVEL %d", name, need)
+			local parent = field.Parent
+			if parent then
+				for _, child in parent:GetChildren() do
+					if child:IsA("BasePart") and child.Name == "GateScanLine" then
+						child.Color = if locked then LOCKED else OPEN
+						child.Transparency = if locked then 0.2 else 0.85
+					end
+				end
+				local beam = parent:FindFirstChild("GateBeam")
+				local label = beam and beam:FindFirstChild("GateLabel", true)
+				if label and label:IsA("TextLabel") then
+					local name = string.upper(tostring(field:GetAttribute("ZoneName") or ""))
+					label.Text = if locked then string.format("🔒 %s\nLEVEL %d", name, need) else string.format("✅ %s\nLEVEL %d", name, need)
+				end
 			end
 		end
 	end

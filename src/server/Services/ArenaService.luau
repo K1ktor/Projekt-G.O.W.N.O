@@ -15,6 +15,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
+local DataStoreService = game:GetService("DataStoreService")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
@@ -36,9 +38,19 @@ local BOT_REWARD_COOLDOWN = 45
 local RESULT_SHOW = 6
 local ACTION_PAUSE = 1.0
 local SLOT_SPACING = 30
-local PAD_DISTANCE = 9
+local PAD_DISTANCE = 9 -- fallback half-distance between the two teams
 local ARENA_XP_PVP = 60
-local ARENA_XP_BOT = 15 -- fallback half-distance between the two teams
+local ARENA_XP_BOT = 15
+
+local ELO_DEFAULT = 1000
+local ELO_K = 32
+local ELO_MIN_DELTA = 8
+local ELO_FLOOR = 100
+local BOT_ELO_GAIN = 5
+local BOT_ELO_CAP = 1100
+local RATING_STORE_NAME = "InfluencerCrates_ArenaRating_v1"
+local LEADERBOARD_LIMIT = 10
+local LEADERBOARD_REFRESH = 60
 
 type Fighter = {
 	Id: string,
@@ -56,6 +68,8 @@ type Fighter = {
 }
 type Side = {
 	Player: Player?,
+	UserId: number?,
+	StartRating: number?,
 	Name: string,
 	Team: { Fighter },
 	Active: number,
@@ -90,7 +104,15 @@ local states: { [Player]: PState } = {}
 local queue: { Player } = {}
 local arenas: { any } = {}
 local slotsUsed: { [any]: { [number]: boolean } } = {}
+local leaving: { [Player]: boolean } = {}
 local StateEvent: RemoteEvent
+
+local ratingStore: OrderedDataStore? = nil
+local ratingStoreAvailable = true
+local nameCache: { [number]: string } = {}
+local knownStats: { [number]: { Name: string, Rating: number, Wins: number } } = {}
+local leaderboardCache: { { Name: string, UserId: number, Rating: number, Wins: number, Tier: string } } = {}
+local refreshingBoard = false
 
 ----------------------------------------------------------------------
 -- helpers
@@ -115,7 +137,7 @@ local function svc(name: string, fn: string, ...: any): (boolean, any)
 end
 
 local function notify(player: Player?, text: string, color: Color3?)
-	if player and player.Parent then
+	if player and player.Parent == Players and not leaving[player] then
 		pcall(function()
 			Remotes.Event("Notify"):FireClient(player, text, color)
 		end)
@@ -481,6 +503,257 @@ local function faintFx(f: Fighter)
 end
 
 ----------------------------------------------------------------------
+-- ELO ranking & top-10 leaderboard
+----------------------------------------------------------------------
+local TIERS = {
+	{ Name = "Bronze", Min = 0, Order = 1 },
+	{ Name = "Silver", Min = 1050, Order = 2 },
+	{ Name = "Gold", Min = 1200, Order = 3 },
+	{ Name = "Diamond", Min = 1400, Order = 4 },
+	{ Name = "Viral Legend", Min = 1650, Order = 5 },
+}
+
+local function tierFor(rating: number): (string, number)
+	local r = if type(rating) == "number" and rating == rating then rating else ELO_DEFAULT
+	local name, order = TIERS[1].Name, TIERS[1].Order
+	for _, t in TIERS do
+		if r >= t.Min then
+			name, order = t.Name, t.Order
+		end
+	end
+	return name, order
+end
+
+function ArenaService.TierFor(...: any): string
+	local rating = strip(...)
+	local name = tierFor(tonumber(rating) or ELO_DEFAULT)
+	return name
+end
+
+local function isNoAccessError(err: any): boolean
+	local s = tostring(err)
+	return s:find("StudioAccessToApisNotAllowed") ~= nil
+		or s:find("API Services") ~= nil
+		or s:find("must publish") ~= nil
+		or s:find("Place has to be published") ~= nil
+end
+
+local function ratingFromData(data: any): number
+	local stats = type(data) == "table" and data.Stats
+	local raw = type(stats) == "table" and stats.ArenaRating
+	if type(raw) == "number" and raw == raw then
+		return math.max(ELO_FLOOR, math.floor(raw + 0.5))
+	end
+	return ELO_DEFAULT
+end
+
+local function readPlayerStats(p: Player): (number, number, number, string)
+	local ok, data = svc("DataService", "Get", p)
+	local rating = ELO_DEFAULT
+	local wins = 0
+	local losses = 0
+	if ok and type(data) == "table" then
+		rating = ratingFromData(data)
+		local stats = type(data.Stats) == "table" and data.Stats or nil
+		if stats then
+			wins = if type(stats.ArenaWins) == "number" then math.max(0, math.floor(stats.ArenaWins)) else 0
+			losses = if type(stats.ArenaLosses) == "number" then math.max(0, math.floor(stats.ArenaLosses)) else 0
+		end
+		knownStats[p.UserId] = { Name = p.Name, Rating = rating, Wins = wins }
+		nameCache[p.UserId] = p.Name
+	elseif knownStats[p.UserId] then
+		rating = knownStats[p.UserId].Rating
+		wins = knownStats[p.UserId].Wins
+	end
+	local tier = tierFor(rating)
+	return rating, wins, losses, tier
+end
+
+local function resolveName(userId: number): string
+	local plr = Players:GetPlayerByUserId(userId)
+	if plr then
+		nameCache[userId] = plr.Name
+		return plr.Name
+	end
+	if nameCache[userId] then
+		return nameCache[userId]
+	end
+	if userId > 0 then
+		local ok, name = pcall(Players.GetNameFromUserIdAsync, Players, userId)
+		if ok and type(name) == "string" and name ~= "" then
+			nameCache[userId] = name
+			return name
+		end
+	end
+	return "Player " .. tostring(userId)
+end
+
+local function buildFallbackLeaderboard(): { { Name: string, UserId: number, Rating: number, Wins: number, Tier: string } }
+	local entries = {}
+	for _, p in Players:GetPlayers() do
+		local rating, wins, _, tier = readPlayerStats(p)
+		table.insert(entries, {
+			Name = p.Name,
+			UserId = p.UserId,
+			Rating = rating,
+			Wins = wins,
+			Tier = tier,
+		})
+	end
+	table.sort(entries, function(a, b)
+		if a.Rating ~= b.Rating then
+			return a.Rating > b.Rating
+		end
+		if a.Wins ~= b.Wins then
+			return a.Wins > b.Wins
+		end
+		return a.UserId < b.UserId
+	end)
+	local out = {}
+	for i = 1, math.min(LEADERBOARD_LIMIT, #entries) do
+		out[i] = entries[i]
+	end
+	return out
+end
+
+local function copyLeaderboard(src: { any }): { any }
+	local out = table.create(#src)
+	for i, row in src do
+		out[i] = {
+			Name = row.Name,
+			UserId = row.UserId,
+			Rating = row.Rating,
+			Wins = row.Wins,
+			Tier = row.Tier,
+		}
+	end
+	return out
+end
+
+local function upsertLocalLeaderboard(userId: number, name: string, rating: number, wins: number)
+	knownStats[userId] = { Name = name, Rating = rating, Wins = wins }
+	if not ratingStoreAvailable or #leaderboardCache == 0 then
+		leaderboardCache = buildFallbackLeaderboard()
+		return
+	end
+	local tier = tierFor(rating)
+	local updated = false
+	for _, row in leaderboardCache do
+		if row.UserId == userId then
+			row.Name = name
+			row.Rating = rating
+			row.Wins = wins
+			row.Tier = tier
+			updated = true
+			break
+		end
+	end
+	if not updated then
+		table.insert(leaderboardCache, {
+			Name = name,
+			UserId = userId,
+			Rating = rating,
+			Wins = wins,
+			Tier = tier,
+		})
+	end
+	table.sort(leaderboardCache, function(a, b)
+		if a.Rating ~= b.Rating then
+			return a.Rating > b.Rating
+		end
+		if a.Wins ~= b.Wins then
+			return a.Wins > b.Wins
+		end
+		return a.UserId < b.UserId
+	end)
+	while #leaderboardCache > LEADERBOARD_LIMIT do
+		table.remove(leaderboardCache)
+	end
+end
+
+local function saveOrderedRating(userId: number?, rating: number)
+	if not userId or userId <= 0 or not ratingStore or not ratingStoreAvailable then
+		return
+	end
+	local val = math.max(ELO_FLOOR, math.floor(rating + 0.5))
+	task.spawn(function()
+		local ok, err = pcall(function()
+			(ratingStore :: OrderedDataStore):SetAsync(tostring(userId), val)
+		end)
+		if not ok then
+			if isNoAccessError(err) or RunService:IsStudio() then
+				ratingStoreAvailable = false
+			else
+				warn("[ArenaService] OrderedDataStore SetAsync failed: " .. tostring(err))
+			end
+		end
+	end)
+end
+
+local function refreshLeaderboard()
+	if refreshingBoard then
+		return
+	end
+	refreshingBoard = true
+	if ratingStore and ratingStoreAvailable then
+		local ok, pages = pcall(function()
+			return (ratingStore :: OrderedDataStore):GetSortedAsync(false, LEADERBOARD_LIMIT)
+		end)
+		if ok and pages then
+			local okPage, items = pcall(function()
+				return pages:GetCurrentPage()
+			end)
+			if okPage and type(items) == "table" then
+				local nextBoard = {}
+				for _, entry in items do
+					local uid = tonumber(entry.key)
+					local rating = tonumber(entry.value)
+					if uid and rating then
+						rating = math.max(ELO_FLOOR, math.floor(rating))
+						local plr = Players:GetPlayerByUserId(uid)
+						local wins = 0
+						if plr then
+							local _, w = readPlayerStats(plr)
+							wins = w
+						elseif knownStats[uid] then
+							wins = knownStats[uid].Wins or 0
+						end
+						local tier = tierFor(rating)
+						table.insert(nextBoard, {
+							Name = resolveName(uid),
+							UserId = uid,
+							Rating = rating,
+							Wins = wins,
+							Tier = tier,
+						})
+					end
+				end
+				if #nextBoard > 0 then
+					leaderboardCache = nextBoard
+					refreshingBoard = false
+					return
+				end
+			end
+		else
+			if isNoAccessError(pages) or RunService:IsStudio() then
+				ratingStoreAvailable = false
+			else
+				warn("[ArenaService] OrderedDataStore GetSortedAsync failed: " .. tostring(pages))
+			end
+		end
+	end
+	leaderboardCache = buildFallbackLeaderboard()
+	refreshingBoard = false
+end
+
+local function getLeaderboardSnapshot(): { any }
+	if #leaderboardCache > 0 and ratingStoreAvailable then
+		return copyLeaderboard(leaderboardCache)
+	end
+	return buildFallbackLeaderboard()
+end
+
+----------------------------------------------------------------------
 -- state push
 ----------------------------------------------------------------------
 local function sideView(s: Side)
@@ -503,11 +776,21 @@ local function sideView(s: Side)
 end
 
 local function push(p: Player?)
-	if not p or not p.Parent then
+	if not p or p.Parent ~= Players or leaving[p] then
 		return
 	end
 	local st = getState(p)
-	local view: any = { Phase = st.Phase, Team = st.Team, Result = st.Result }
+	local myRating, myWins, myLosses, myTier = readPlayerStats(p)
+	local view: any = {
+		Phase = st.Phase,
+		Team = st.Team,
+		Result = st.Result,
+		MyRating = myRating,
+		MyWins = myWins,
+		MyLosses = myLosses,
+		MyTier = myTier,
+		Leaderboard = getLeaderboardSnapshot(),
+	}
 	if st.Phase == "Queue" then
 		view.QueueTime = os.clock() - st.QueuedAt
 		view.BotAfter = QUEUE_BOT_AFTER
@@ -531,6 +814,14 @@ end
 local function pushBattle(b: Battle)
 	push(b.A.Player)
 	push(b.B.Player)
+end
+
+local function pushLobbyPlayers()
+	for p, st in states do
+		if p.Parent == Players and not leaving[p] and (st.Phase == "Lobby" or st.Phase == "Queue") then
+			push(p)
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -566,7 +857,8 @@ local function buildSide(p: Player, spot: CFrame): Side?
 	for _, r in recs do
 		table.insert(team, newFighter(r.Id, r.Mutation))
 	end
-	return { Player = p, Name = p.DisplayName, Team = team, Active = 1, Choice = nil, Guarding = false, Spot = spot }
+	local rating = readPlayerStats(p)
+	return { Player = p, UserId = p.UserId, StartRating = rating, Name = p.DisplayName, Team = team, Active = 1, Choice = nil, Guarding = false, Spot = spot }
 end
 
 local function botSide(against: Side, spot: CFrame): Side
@@ -830,6 +1122,22 @@ local function rewardFor(p: Player, vsBot: boolean, won: boolean): number
 	return if won then win else math.floor(win * 0.15)
 end
 
+local function applyRankUp(p: Player?, oldRating: number, newRating: number)
+	if not p or p.Parent ~= Players or leaving[p] then
+		return
+	end
+	local _, oldOrder = tierFor(oldRating)
+	local newTier, newOrder = tierFor(newRating)
+	if newOrder > oldOrder then
+		local char = p.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			CollectionService:AddTag(root, "SFX:RankUp")
+		end
+		notify(p, "🏆 ARENA RANK UP: " .. newTier .. "!", Color3.fromRGB(255, 214, 40))
+	end
+end
+
 endBattle = function(b: Battle, winner: Side?, reason: string?)
 	if b.Ended then
 		return
@@ -842,26 +1150,89 @@ endBattle = function(b: Battle, winner: Side?, reason: string?)
 	if winner then
 		addLog(b, "🏆 " .. winner.Name .. " wins!")
 	end
+
+	-- Compute ELO adjustments
+	local ratingDeltas: { [Side]: number } = {}
+	local newRatings: { [Side]: number } = {}
+
+	if not b.VsBot and winner and loser then
+		local rWinner = if winner.Player then (readPlayerStats(winner.Player)) else (winner.StartRating or ELO_DEFAULT)
+		local rLoser = if loser.Player then (readPlayerStats(loser.Player)) else (loser.StartRating or ELO_DEFAULT)
+		local expected = 1 / (1 + 10 ^ ((rLoser - rWinner) / 400))
+		local delta = math.max(ELO_MIN_DELTA, math.floor(ELO_K * (1 - expected) + 0.5))
+		local nextW = math.max(ELO_FLOOR, rWinner + delta)
+		local nextL = math.max(ELO_FLOOR, rLoser - delta)
+		ratingDeltas[winner] = nextW - rWinner
+		ratingDeltas[loser] = nextL - rLoser
+		newRatings[winner] = nextW
+		newRatings[loser] = nextL
+	end
+
 	for _, s in { b.A, b.B } do
 		local p = s.Player
-		if p and p.Parent then
-			local won = s == winner
-			local reward = rewardFor(p, b.VsBot, won)
-			if reward > 0 then
-				svc("DataService", "AddCash", p, reward)
+		local won = s == winner
+		local reward = if p and p.Parent == Players and not leaving[p] then rewardFor(p, b.VsBot, won) else 0
+		if reward > 0 and p then
+			svc("DataService", "AddCash", p, reward)
+		end
+
+		local ok, data = false, nil
+		if p then
+			ok, data = svc("DataService", "Get", p)
+		end
+		local newRating = newRatings[s]
+		if ok and type(data) == "table" and p then
+			data.Stats = data.Stats or {}
+			local key = if won then "ArenaWins" else "ArenaLosses"
+			data.Stats[key] = (data.Stats[key] or 0) + 1
+			local oldRating = ratingFromData(data)
+			if b.VsBot then
+				if won and oldRating < BOT_ELO_CAP then
+					newRating = oldRating + BOT_ELO_GAIN
+					ratingDeltas[s] = BOT_ELO_GAIN
+					data.Stats.ArenaRating = newRating
+				else
+					newRating = oldRating
+					data.Stats.ArenaRating = oldRating
+				end
+			elseif newRating then
+				data.Stats.ArenaRating = newRating
+			else
+				newRating = oldRating
 			end
-			local ok, data = svc("DataService", "Get", p)
-			if ok and data then
-				data.Stats = data.Stats or {}
-				local key = if won then "ArenaWins" else "ArenaLosses"
-				data.Stats[key] = (data.Stats[key] or 0) + 1
+			if newRating ~= oldRating then
+				applyRankUp(p, oldRating, newRating)
+				upsertLocalLeaderboard(p.UserId, p.Name, newRating, data.Stats.ArenaWins or 0)
+			else
+				knownStats[p.UserId] = { Name = p.Name, Rating = newRating, Wins = data.Stats.ArenaWins or 0 }
 			end
+			if not leaving[p] then
+				svc("DataService", "QueuePush", p)
+			end
+		end
+
+		if not b.VsBot and s.UserId and newRatings[s] then
+			saveOrderedRating(s.UserId, newRatings[s])
+		end
+
+		if p and p.Parent == Players and not leaving[p] then
 			local st = getState(p)
+			local finalRating = newRating or readPlayerStats(p)
+			local finalTier = tierFor(finalRating)
 			st.Phase = "Result"
-			st.Result = { Won = won, Reward = reward, VsBot = b.VsBot, Foe = (if s == b.A then b.B else b.A).Name }
+			st.Result = {
+				Won = won,
+				Reward = reward,
+				VsBot = b.VsBot,
+				Foe = (if s == b.A then b.B else b.A).Name,
+				RatingDelta = ratingDeltas[s] or 0,
+				NewRating = finalRating,
+				NewTier = finalTier,
+			}
 			if won then
 				svc("LevelService", "AddXP", p, if b.VsBot then ARENA_XP_BOT else ARENA_XP_PVP, "Arena")
-				notify(p, ("🏆 Arena win! +$%s"):format(Config.FormatNumber(reward)), Color3.fromRGB(255, 214, 40))
+				local eloSuffix = if (ratingDeltas[s] or 0) > 0 then (" (+%d ELO)"):format(ratingDeltas[s]) else ""
+				notify(p, ("🏆 Arena win! +$%s%s"):format(Config.FormatNumber(reward), eloSuffix), Color3.fromRGB(255, 214, 40))
 			end
 		end
 	end
@@ -875,7 +1246,7 @@ endBattle = function(b: Battle, winner: Side?, reason: string?)
 		end
 		for _, s in { b.A, b.B } do
 			local p = s.Player
-			if p and p.Parent then
+			if p and p.Parent == Players and not leaving[p] then
 				local st = getState(p)
 				if st.Battle == b then
 					st.Battle = nil
@@ -1061,23 +1432,73 @@ end
 ----------------------------------------------------------------------
 -- lifecycle
 ----------------------------------------------------------------------
+local function handleLeave(p: Player, clearState: boolean)
+	leaving[p] = true
+	removeFromQueue(p)
+	local st = states[p]
+	local b = st and st.Battle
+	if b and not b.Ended then
+		local mine = if b.A.Player == p then b.A else b.B
+		endBattle(b, if mine == b.A then b.B else b.A, mine.Name .. " left the game.")
+		if clearState then
+			mine.Player = nil
+		end
+	end
+	if clearState then
+		states[p] = nil
+		task.delay(5, function()
+			leaving[p] = nil
+		end)
+	end
+end
+
 function ArenaService:Init()
 	StateEvent = Remotes.Event("ArenaState")
 	Remotes.Event("ArenaAction").OnServerEvent:Connect(onAction)
+
+	local okStore, store = pcall(function()
+		return DataStoreService:GetOrderedDataStore(RATING_STORE_NAME)
+	end)
+	if okStore and store then
+		ratingStore = store
+	else
+		ratingStoreAvailable = false
+		warn("[ArenaService] OrderedDataStore unavailable: " .. tostring(store))
+	end
+
 	Players.PlayerRemoving:Connect(function(p)
-		removeFromQueue(p)
-		local st = states[p]
-		local b = st and st.Battle
-		if b and not b.Ended then
-			local mine = if b.A.Player == p then b.A else b.B
-			mine.Player = nil
-			endBattle(b, if mine == b.A then b.B else b.A, mine.Name .. " left the game.")
-		end
-		states[p] = nil
+		handleLeave(p, true)
 	end)
 end
 
 function ArenaService:Start()
+	local ds = Registry.DataService
+	if ds then
+		if ds.Loaded and ds.Loaded.Connect then
+			ds.Loaded:Connect(function(player: Player)
+				readPlayerStats(player)
+				if not ratingStoreAvailable or #leaderboardCache == 0 then
+					leaderboardCache = buildFallbackLeaderboard()
+				end
+				push(player)
+			end)
+		end
+		if ds.Removing and ds.Removing.Connect then
+			ds.Removing:Connect(function(player: Player)
+				handleLeave(player, false)
+			end)
+		end
+	end
+
+	for _, p in Players:GetPlayers() do
+		readPlayerStats(p)
+	end
+
+	task.spawn(function()
+		refreshLeaderboard()
+		pushLobbyPlayers()
+	end)
+
 	-- wait a bit for the map to build its arena, then fall back
 	local deadline = os.clock() + 20
 	repeat
@@ -1097,10 +1518,18 @@ function ArenaService:Start()
 		end
 	end)
 
-	-- zone + queue + turn timer loop
+	-- zone + queue + turn timer + leaderboard refresh loop
+	local lastBoardRefresh = os.clock()
 	while true do
 		task.wait(0.4)
 		local now = os.clock()
+		if now - lastBoardRefresh >= LEADERBOARD_REFRESH then
+			lastBoardRefresh = now
+			task.spawn(function()
+				refreshLeaderboard()
+				pushLobbyPlayers()
+			end)
+		end
 		for _, p in Players:GetPlayers() do
 			local st = getState(p)
 			if st.Phase == "Out" or st.Phase == "Lobby" or st.Phase == "Queue" then

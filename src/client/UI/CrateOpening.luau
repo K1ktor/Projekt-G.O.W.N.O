@@ -216,6 +216,9 @@ function CrateOpening.Chance(crate: any, influencerId: string, mutation: string?
 	end
 	local mutTotal, mutMine = 0, 0
 	for _, m in Config.Mutations do
+		if crate.NoNormalMutation and m.Name == "Normal" then
+			continue
+		end
 		local w = m.Weight * (if m.Name ~= "Normal" then (crate.MutationBoost or 1) else 1)
 		mutTotal += w
 		if m.Name == (mutation or "Normal") then
@@ -249,15 +252,35 @@ local function playRevealSound(order: number, volume: number)
 	Theme.PlaySound(key, volume)
 end
 
+local fovToken = 0
+local fovBase: number? = nil
+local fovTweens: { Tween } = {}
+
 local function fovPunch(amount: number, time: number)
 	local cam = workspace.CurrentCamera
 	if not cam then
 		return
 	end
-	local base = cam.FieldOfView
-	Theme.Tween(cam, 0.12, { FieldOfView = base - amount }, Enum.EasingStyle.Quad)
+	fovToken += 1
+	local token = fovToken
+	for _, tw in fovTweens do
+		tw:Cancel()
+	end
+	table.clear(fovTweens)
+	local base = fovBase or cam.FieldOfView
+	fovBase = base
+	table.insert(fovTweens, Theme.Tween(cam, 0.12, { FieldOfView = base - amount }, Enum.EasingStyle.Quad))
 	task.delay(0.14, function()
-		Theme.Tween(cam, time, { FieldOfView = base }, Enum.EasingStyle.Elastic)
+		if fovToken ~= token or not cam.Parent then
+			return
+		end
+		local restore = Theme.Tween(cam, time, { FieldOfView = base }, Enum.EasingStyle.Elastic)
+		table.insert(fovTweens, restore)
+		restore.Completed:Connect(function()
+			if fovToken == token then
+				fovBase = nil
+			end
+		end)
 	end)
 end
 
@@ -357,6 +380,38 @@ end
 ----------------------------------------------------------------------
 local function play(entry: Entry)
 	busy = true
+	local model: Model? = nil
+	local figure: Model? = nil
+	local pillar: Part? = nil
+	local tweens: { Tween } = {}
+	local conns: { RBXScriptConnection } = {}
+	local cancelled = false
+	local cardShown = false
+
+	local function cleanup()
+		cancelled = true
+		for _, conn in conns do
+			conn:Disconnect()
+		end
+		table.clear(conns)
+		for _, tw in tweens do
+			tw:Cancel()
+		end
+		table.clear(tweens)
+		if model and model.Parent then
+			model:Destroy()
+		end
+		model = nil
+		if figure and figure.Parent then
+			figure:Destroy()
+		end
+		figure = nil
+		if pillar and pillar.Parent then
+			pillar:Destroy()
+		end
+		pillar = nil
+	end
+
 	local ok, err = pcall(function()
 		local crate = Config.Crates[entry.crateId] or Config.CrateList[1]
 		local result = entry.result or {}
@@ -371,20 +426,29 @@ local function play(entry: Entry)
 
 		local base = placeCFrame()
 		if not base then
+			cardShown = true
 			showCard(crate, result, isNew)
 			return
 		end
 
+		table.insert(
+			conns,
+			player.CharacterRemoving:Connect(function()
+				cancelled = true
+			end)
+		)
+
 		local size = if tier >= 4 then CRATE_SIZE * 1.15 else CRATE_SIZE
-		local model = CrateModels.Build(crate.Id, size)
-		local lid = model:FindFirstChild("Lid") :: Model?
-		local orbit = model:FindFirstChild("Orbit") :: Model?
+		local built = CrateModels.Build(crate.Id, size)
+		model = built
+		local lid = built:FindFirstChild("Lid") :: Model?
+		local orbit = built:FindFirstChild("Orbit") :: Model?
 		local lidRel = lid and lid:GetPivot() or CFrame.new()
 		local orbitRel = orbit and orbit:GetPivot() or CFrame.new()
-		local height = model:GetExtentsSize().Y
+		local height = built:GetExtentsSize().Y
 		local lidAngle = 0
-		local glow = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Glow") :: PointLight?
-		model.Parent = worldFolder
+		local glow = built.PrimaryPart and built.PrimaryPart:FindFirstChild("Glow") :: PointLight?
+		built.Parent = worldFolder
 
 		local dropTime = if fast then 0.25 else 0.4
 		local chargeTime = if fast then 0.45 else (0.7 + tier * 0.3 + order * 0.12)
@@ -393,17 +457,20 @@ local function play(entry: Entry)
 		-- 1) zrzut
 		local t0 = os.clock()
 		local spinAngle = 0
-		while true do
+		while not cancelled and built.Parent do
 			local a = math.min((os.clock() - t0) / dropTime, 1)
 			local h = 18 * (1 - a) ^ 2
-			model:PivotTo(base * CFrame.new(0, h, 0) * CFrame.Angles(0, (1 - a) * math.pi, 0))
-			if orbit then
-				orbit:PivotTo(model:GetPivot() * orbitRel)
+			built:PivotTo(base * CFrame.new(0, h, 0) * CFrame.Angles(0, (1 - a) * math.pi, 0))
+			if orbit and orbit.Parent then
+				orbit:PivotTo(built:GetPivot() * orbitRel)
 			end
 			if a >= 1 then
 				break
 			end
 			RunService.RenderStepped:Wait()
+		end
+		if cancelled or not built.Parent then
+			return
 		end
 		shockwave(base * CFrame.new(0, 0.1, 0), accent, 5 + tier, 0.5)
 		burstParticles(base * CFrame.new(0, 0.3, 0), Color3.fromRGB(200, 190, 170), 12, 10)
@@ -413,25 +480,24 @@ local function play(entry: Entry)
 		end
 
 		-- 2) napięcie: trzęsienie, światło przechodzi przez kolory rzadkości
-		local pillar: Part? = nil
 		if not fast then
 			pillar = neonPart("Pillar", Enum.PartType.Cylinder, Vector3.new(60, 0.2, 0.2), base * CFrame.new(0, 30, 0) * CFrame.Angles(0, 0, math.rad(90)), accent, 0.6)
 		end
 		local lastStep = 0
 		t0 = os.clock()
-		while true do
+		while not cancelled and built.Parent do
 			local u = math.min((os.clock() - t0) / chargeTime, 1)
 			local amp = (u ^ 2) * (0.25 + tier * 0.08)
 			local jitter = CFrame.new((math.random() - 0.5) * amp, 0, (math.random() - 0.5) * amp)
 				* CFrame.Angles((math.random() - 0.5) * amp * 0.3, 0, (math.random() - 0.5) * amp * 0.3)
 			local hop = if u > 0.6 then math.abs(math.sin(u * 40)) * amp * 0.6 else 0
 			local cf = base * CFrame.new(0, hop, 0) * jitter
-			model:PivotTo(cf)
+			built:PivotTo(cf)
 			spinAngle += 0.02 + u * 0.08
-			if orbit then
+			if orbit and orbit.Parent then
 				orbit:PivotTo(cf * orbitRel * CFrame.new(0, math.sin(spinAngle * 2) * 0.2, 0) * CFrame.Angles(0, spinAngle, 0))
 			end
-			if lid then
+			if lid and lid.Parent then
 				-- wieko podskakuje coraz wyżej
 				lidAngle = math.max(0, math.sin(u * 30)) * u * math.rad(14)
 				lid:PivotTo(cf * lidRel * CFrame.Angles(lidAngle, 0, 0))
@@ -445,7 +511,7 @@ local function play(entry: Entry)
 				if glow then
 					glow.Color = c
 				end
-				if pillar then
+				if pillar and pillar.Parent then
 					pillar.Color = c
 				end
 				Theme.PlaySound("Tick", 0.35, 0.9 + step * 0.12)
@@ -454,7 +520,7 @@ local function play(entry: Entry)
 				glow.Brightness = 1 + u * (2 + tier)
 				glow.Range = size * (3 + u * 3)
 			end
-			if pillar then
+			if pillar and pillar.Parent then
 				pillar.Size = Vector3.new(60, 0.2 + u * (0.8 + order * 0.25), 0.2 + u * (0.8 + order * 0.25))
 				pillar.Transparency = 0.6 - u * 0.3
 			end
@@ -463,38 +529,49 @@ local function play(entry: Entry)
 			end
 			RunService.RenderStepped:Wait()
 		end
-		model:PivotTo(base)
+		if cancelled or not built.Parent then
+			return
+		end
+		built:PivotTo(base)
 
 		-- 3) wybuch
 		local topCF = base * CFrame.new(0, height * 0.85, 0)
-		CrateModels.ShowInner(model)
+		CrateModels.ShowInner(built)
 		local flash = neonPart("Flash", Enum.PartType.Ball, Vector3.new(1, 1, 1), topCF, rc, 0.1)
-		TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		local flashTw = TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 			Size = Vector3.new(1, 1, 1) * (6 + order * 1.5),
 			Transparency = 1,
-		}):Play()
+		})
+		table.insert(tweens, flashTw)
+		flashTw:Play()
 		Debris:AddItem(flash, 0.5)
 		shockwave(base * CFrame.new(0, 0.2, 0), rc, 10 + order * 2, 0.7)
 		if order >= 6 then
 			task.delay(0.15, function()
-				shockwave(base * CFrame.new(0, 0.4, 0), Color3.new(1, 1, 1), 16 + order * 2, 0.9)
+				if not cancelled and worldFolder.Parent then
+					shockwave(base * CFrame.new(0, 0.4, 0), Color3.new(1, 1, 1), 16 + order * 2, 0.9)
+				end
 			end)
 		end
 		burstParticles(topCF, rc, 25 + order * 12, 22 + order * 2)
 		if order >= 5 then
 			confetti3D(topCF, 60 + order * 15, { rc, Theme.Colors.Yellow, Color3.new(1, 1, 1), Theme.Colors.Pink })
 		end
-		if pillar then
-			pillar.Color = rc
+		if pillar and pillar.Parent then
+			local p = pillar
+			pillar = nil -- Debris owns its lifetime from here
+			p.Color = rc
 			local w = 1.5 + order * 0.5
-			pillar.Size = Vector3.new(80, w, w)
-			pillar.CFrame = base * CFrame.new(0, 40, 0) * CFrame.Angles(0, 0, math.rad(90))
-			pillar.Transparency = if order >= 4 then 0.15 else 0.5
-			TweenService:Create(pillar, TweenInfo.new(revealTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			p.Size = Vector3.new(80, w, w)
+			p.CFrame = base * CFrame.new(0, 40, 0) * CFrame.Angles(0, 0, math.rad(90))
+			p.Transparency = if order >= 4 then 0.15 else 0.5
+			local pTw = TweenService:Create(p, TweenInfo.new(revealTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 				Transparency = 1,
 				Size = Vector3.new(80, 0.2, 0.2),
-			}):Play()
-			Debris:AddItem(pillar, revealTime + 0.2)
+			})
+			table.insert(tweens, pTw)
+			pTw:Play()
+			Debris:AddItem(p, revealTime + 0.2)
 		end
 		if glow then
 			glow.Color = rc
@@ -510,14 +587,13 @@ local function play(entry: Entry)
 			end
 		end
 
-		-- wieko odlatuje
 		-- wieko odskakuje na zawiasie (z odbiciem), premium mocniej
-		if lid then
+		if lid and lid.Parent then
 			local openTo = math.rad(if tier >= 3 then 125 else 105)
 			local from = lidAngle
 			local lt0 = os.clock()
 			task.spawn(function()
-				while lid.Parent do
+				while not cancelled and lid.Parent do
 					local a = math.min((os.clock() - lt0) / 0.35, 1)
 					-- easeOutBack
 					local c1 = 1.70158
@@ -532,49 +608,56 @@ local function play(entry: Entry)
 		end
 
 		-- 4) influencer wyskakuje
-		local folder = ReplicatedStorage:FindFirstChild("CrateReveals")
+		local folder = ReplicatedStorage:FindFirstChild("CrateReveals") or ReplicatedStorage:WaitForChild("CrateReveals", 0.5)
 		local template = folder and folder:FindFirstChild(tostring(result.Uid))
 		if not template and folder then
 			template = folder:WaitForChild(tostring(result.Uid), 1.5)
 		end
-		local figure: Model? = nil
+		if cancelled or not built.Parent then
+			return
+		end
 		if template and template:IsA("Model") then
-			figure = template:Clone()
-			for _, d in (figure :: Model):GetDescendants() do
+			local cloned = template:Clone()
+			for _, d in cloned:GetDescendants() do
 				if d:IsA("BasePart") then
 					d.Anchored = true
 					d.CanCollide = false
 				end
 			end
-			figure.Parent = worldFolder
+			cloned.Parent = worldFolder
+			figure = cloned
 		end
+		cardShown = true
 		showCard(crate, result, isNew)
 
 		local riseTo = height * 0.8 + 0.5
 		t0 = os.clock()
-		while os.clock() - t0 < revealTime do
+		while not cancelled and built.Parent and os.clock() - t0 < revealTime do
 			local tt = os.clock() - t0
 			local a = math.min(tt / 0.7, 1)
 			local ease = 1 - (1 - a) ^ 3
-			if figure then
+			if figure and figure.Parent then
 				local bob = math.sin(tt * 4) * 0.25 * a
 				local spin = (1 - ease) * math.pi * 2 + math.pi -- kończy przodem do gracza
 				figure:PivotTo(base * CFrame.new(0, height * 0.3 + (riseTo - height * 0.3) * ease + bob, 0) * CFrame.Angles(0, spin, 0))
 			end
 			spinAngle += 0.03
-			if orbit then
+			if orbit and orbit.Parent then
 				orbit:PivotTo(base * orbitRel * CFrame.new(0, math.sin(spinAngle * 2) * 0.2, 0) * CFrame.Angles(0, spinAngle, 0))
 			end
 			RunService.RenderStepped:Wait()
+		end
+		if cancelled or not built.Parent then
+			return
 		end
 
 		-- 5) sprzątanie: zanik
 		t0 = os.clock()
 		local fade = if fast then 0.25 else 0.45
-		while true do
+		while not cancelled and built.Parent do
 			local a = math.min((os.clock() - t0) / fade, 1)
-			setModelTransparency(model, a)
-			if figure then
+			setModelTransparency(built, a)
+			if figure and figure.Parent then
 				setModelTransparency(figure, a)
 				figure:PivotTo(figure:GetPivot() * CFrame.new(0, 0.15, 0))
 			end
@@ -583,14 +666,17 @@ local function play(entry: Entry)
 			end
 			RunService.RenderStepped:Wait()
 		end
-		model:Destroy()
-		if figure then
-			figure:Destroy()
-		end
 	end)
+	cleanup()
 	if not ok then
 		warn("[CrateOpening] " .. tostring(err))
-		pcall(showCard, Config.Crates[entry.crateId], entry.result or {}, false)
+	end
+	if not cardShown then
+		local crate = Config.Crates[entry.crateId] or Config.CrateList[1]
+		local snap = ctx and ctx.Snapshot
+		local res = entry.result or {}
+		local isNew = not (snap and type(snap.Discovered) == "table" and snap.Discovered[res.Id])
+		pcall(showCard, crate, res, isNew)
 	end
 	busy = false
 	local nextEntry = table.remove(queue, 1)

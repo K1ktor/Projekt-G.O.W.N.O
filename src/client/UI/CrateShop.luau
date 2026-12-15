@@ -93,6 +93,11 @@ end
 
 local function priceText(crate: any): string
 	if crate.RobuxProduct then
+		local s = ctx and ctx.Snapshot
+		local live = s and type(s.LivePrices) == "table" and type(s.LivePrices.Products) == "table" and s.LivePrices.Products[crate.RobuxProduct] or nil
+		if type(live) == "number" and live > 0 then
+			return "R$ " .. tostring(live)
+		end
 		local prod = Config.Products[crate.RobuxProduct]
 		return "R$ " .. tostring(prod and prod.Price or "?")
 	end
@@ -255,7 +260,10 @@ local function refresh()
 		if need > 0 and (s and s.Rebirths or 0) < need then
 			entry.buy.Text = string.format("♻️ REBIRTH %d", need)
 			Theme.SetButtonColor(entry.buy, Theme.Colors.Grey)
-		elseif not entry.crate.RobuxProduct then
+		elseif entry.crate.RobuxProduct then
+			entry.buy.Text = priceText(entry.crate)
+			Theme.SetButtonColor(entry.buy, Theme.Colors.Robux)
+		else
 			entry.buy.Text = priceText(entry.crate)
 			local afford = s and (s.Cash or 0) >= entry.crate.Price
 			Theme.SetButtonColor(entry.buy, if afford then Theme.Colors.Green else Theme.Colors.Grey)
