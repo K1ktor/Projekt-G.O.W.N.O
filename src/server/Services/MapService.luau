@@ -2242,25 +2242,6 @@ local function buildWorld()
 			end
 		end
 	end
-	-- ... plus open ground on every other island
-	for _, z in zones do
-		if z.Id ~= "hub" then
-			local want = math.floor(z.Radius / 9)
-			local tries = 0
-			local got = 0
-			while got < want and tries < want * 12 do
-				tries += 1
-				local p = z.Center + polar(rng:NextNumber(15, z.Radius - 14), rng:NextNumber(0, 360), ROAD_TOP)
-				if not isBlocked(p, 5) and not nearAny(p, rampSpots, 14) then
-					table.insert(crateSpawnPoints, p)
-					got += 1
-					if z.MinLevel <= 1 then
-						table.insert(extraRandomPoints, p)
-					end
-				end
-			end
-		end
-	end
 
 	-- random road point pool: ungated roads only (hub + market + hub<->market bridge)
 	for _, seg in roadSegments do
