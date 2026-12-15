@@ -101,6 +101,8 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - `BuyCrate` remote: validate crate exists, not RobuxProduct, SpendCash(price) -> OpenCrate.
 - `OpenCrate(player, crateId, free:boolean) -> record` : roll rarity by Odds (Luck pass: multiply weights of rarities with Order>=4 by Config.LuckPassMult), pick influencer of that rarity matching crate Tags (fallback any of rarity; if rarity empty fallback down), roll mutation (non-Normal weights * MutationBoost), `InfluencerService.AddInfluencer`, Stats.CratesOpened+=1, fire `CrateOpened` with reelIds (30 ids rolled from same crate, winner at index 25), Announce when rarity Order >= AnnounceRarityOrder ("Wiktor pulled MYTHIC xQz Jucer from Galaxy Crate!").
 - `Roll(crateId, player?) -> (influencerId, mutation)` public.
+- Crate models: `Shared.CrateModels.Build(crateId, size?) -> Model` (pivot = bottom center, front -Z, child Model "Lid", optional "Orbit"), used by map crates and by the client opening animation. `CrateModels.Style(id)` / `AccentColor(id)`.
+- Opening: before firing `CrateOpened`, the server puts a template influencer model at `ReplicatedStorage.CrateReveals[<uid>]` (destroyed after 30s). The client (`UI/CrateOpening`) plays the whole opening in the world in front of the player (no fullscreen overlay, panels stay usable) and shows a small result card at the bottom. `reelIds` is no longer used by the client.
 - Crate fields: `RequiresRebirths` (BuyCrate refused below it), `NoNormalMutation` (every drop has a mutation).
 
 ### StealService (Ochne Pixel) — current contract (overrides the original notes below)

@@ -143,8 +143,8 @@ local list: { Influencer } = {
 	-- LEGENDARY
 	{ Id = "sigma_guru", Name = "Sigma Grindset Guru", Rarity = "Legendary", Income = 180, Color = C(20, 20, 20), Hat = "TopHat", Quote = "Wake up at 3AM", Tags = { "brainrot" } },
 	{ Id = "drip_duchess", Name = "Drip Duchess", Rarity = "Legendary", Income = 200, Color = C(120, 220, 255), Hat = "Crown", Quote = "Drip too hard", Tags = {} },
-	{ Id = "kai_cenot", Name = "Kai Cenot", Rarity = "Legendary", Income = 230, Color = C(220, 30, 30), Hat = "Beanie", Quote = "W CHAT!", Tags = { "parody" } },
-	{ Id = "ishowspeedo", Name = "IShowSpeedo", Rarity = "Legendary", Income = 260, Color = C(255, 255, 255), Hat = nil, Quote = "SEWEYYY!", Tags = { "parody" } },
+	{ Id = "kai_cenot", Name = "Kai Cenot", Rarity = "Legendary", Income = 230, Color = C(220, 30, 30), Skin = C(105, 70, 50), Hat = "Beanie", Quote = "W CHAT!", Tags = { "parody" } },
+	{ Id = "ishowspeedo", Name = "IShowSpeedo", Rarity = "Legendary", Income = 260, Color = C(255, 255, 255), Skin = C(105, 70, 50), Hat = nil, Quote = "SEWEYYY!", Tags = { "parody" } },
 	{ Id = "ninjo", Name = "Ninjo", Rarity = "Legendary", Income = 290, Color = C(255, 230, 0), Hat = "Headset", Quote = "Let's get it!", Tags = { "parody" } },
 	{ Id = "markiplyer", Name = "Markiplyer", Rarity = "Legendary", Income = 320, Color = C(200, 0, 0), Hat = nil, Quote = "Hello everybody!", Tags = { "parody" } },
 	{ Id = "ksy", Name = "KSY", Rarity = "Legendary", Income = 350, Color = C(40, 40, 40), Hat = "Cap", Quote = "Thick of it!", Tags = { "parody" } },

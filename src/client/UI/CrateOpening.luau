@@ -1,125 +1,173 @@
--- Crate opening: CS:GO-style horizontal reel, lands on index 25, rarity flash, result card.
+-- CrateOpening: otwieranie skrzynki W ŚWIECIE, bez zasłaniania ekranu.
+-- Skrzynka (CrateModels) spada przed graczem, trzęsie się coraz mocniej, a światło przechodzi
+-- przez kolory rzadkości aż do wylosowanej. Potem wieko wylatuje w powietrze, błysk, fala,
+-- filar światła (Epic+), konfetti (Legendary+), a influencer wyskakuje ze skrzynki.
+-- Na dole ekranu pojawia się tylko mała karta wyniku. Gracz cały czas może chodzić i klikać.
+-- Model influencera: serwer kładzie szablon w ReplicatedStorage.CrateReveals[uid].
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local CrateModels = require(Shared:WaitForChild("CrateModels"))
 local Theme = require(script.Parent.Theme)
 
 local CrateOpening = {}
 
-local WIN_INDEX = 25
-local ITEM_W = 140
-local ITEM_H = 170
-local GAP = 8
-local STEP = ITEM_W + GAP
-local WINDOW_W = 900
-local SPIN_TIME = 5.6
-
+local player = Players.LocalPlayer
 local ctx: any
-local overlay: Frame
-local stage: Frame
-local titleLabel: TextLabel
-local reelWindow: Frame
-local strip: Frame
-local skipBtn: TextButton
-local resultHolder: Frame
-local popLayer: Frame
+local card: Frame
+local cardScale: UIScale?
+local cardToken = 0
 
-local queue: { { crateId: string, result: any, reelIds: { string }? } } = {}
+type Entry = { crateId: string, result: any, reelIds: { string }? }
+local queue: { Entry } = {}
 local busy = false
-local skipRequested = false
+local worldFolder: Folder
+
+local CRATE_SIZE = 4
+local DISTANCE = 10
 
 function CrateOpening.IsBusy(): boolean
 	return busy
 end
 
 ----------------------------------------------------------------------
--- Fallback reel generation (if server did not send reelIds)
+-- Pomocnicze
 ----------------------------------------------------------------------
-local function randomIdForCrate(crate: any): string
-	local total = 0
-	for _, w in crate.Odds do
-		total += w
+local function rarityOf(result: any): (any, number)
+	local inf = Config.Influencers[result.Id or ""]
+	local r = inf and Config.Rarities[inf.Rarity] or Config.Rarities.Common
+	return r, r.Order or 1
+end
+
+local function rarityColor(r: any): Color3
+	if r.Name == "Secret" then
+		return Color3.fromRGB(255, 0, 255) -- czarny byłby niewidoczny
 	end
-	local r = math.random() * total
-	local rarity = "Common"
-	for _, name in Config.RarityList do
-		local w = crate.Odds[name]
-		if w then
-			r -= w
-			if r <= 0 then
-				rarity = name
-				break
+	return r.Color
+end
+
+local function placeCFrame(): CFrame?
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return nil
+	end
+	local cam = workspace.CurrentCamera
+	local look = cam and cam.CFrame.LookVector or root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.1 then
+		flat = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	end
+	flat = flat.Unit
+	local pos = root.Position + flat * DISTANCE
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { char, worldFolder }
+	local hit = workspace:Raycast(pos + Vector3.new(0, 12, 0), Vector3.new(0, -40, 0), params)
+	local ground = if hit then hit.Position else pos - Vector3.new(0, 3, 0)
+	local face = Vector3.new(root.Position.X, ground.Y, root.Position.Z)
+	if (face - ground).Magnitude < 0.1 then
+		return CFrame.new(ground)
+	end
+	return CFrame.lookAt(ground, face)
+end
+
+local function neonPart(name: string, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, transparency: number): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Shape = shape
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = Enum.Material.Neon
+	p.Transparency = transparency
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = false
+	p.CastShadow = false
+	p.Parent = worldFolder
+	return p
+end
+
+local function burstParticles(at: CFrame, color: Color3, count: number, speed: number)
+	local holder = neonPart("Burst", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at, color, 1)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(0.6, 1.3)
+	pe.Speed = NumberRange.new(speed * 0.5, speed)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Acceleration = Vector3.new(0, -18, 0)
+	pe.Drag = 2
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-200, 200)
+	pe.Rate = 0
+	pe.Parent = holder
+	pe:Emit(count)
+	Debris:AddItem(holder, 2)
+end
+
+local function confetti3D(at: CFrame, count: number, colors: { Color3 })
+	local holder = neonPart("Confetti", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at, colors[1], 1)
+	for _, c in colors do
+		local pe = Instance.new("ParticleEmitter")
+		pe.Color = ColorSequence.new(c)
+		pe.LightEmission = 0.3
+		pe.Size = NumberSequence.new(0.25)
+		pe.Squash = NumberSequence.new(0.6)
+		pe.Lifetime = NumberRange.new(1.5, 2.5)
+		pe.Speed = NumberRange.new(18, 30)
+		pe.SpreadAngle = Vector2.new(35, 35)
+		pe.EmissionDirection = Enum.NormalId.Top
+		pe.Acceleration = Vector3.new(0, -25, 0)
+		pe.Drag = 1.5
+		pe.Rotation = NumberRange.new(0, 360)
+		pe.RotSpeed = NumberRange.new(-400, 400)
+		pe.Rate = 0
+		pe.Parent = holder
+		pe:Emit(math.floor(count / #colors))
+	end
+	Debris:AddItem(holder, 3)
+end
+
+local function shockwave(at: CFrame, color: Color3, radius: number, time: number)
+	local ring = neonPart("Shockwave", Enum.PartType.Cylinder, Vector3.new(0.15, 1, 1), at * CFrame.Angles(0, 0, math.rad(90)), color, 0.2)
+	TweenService:Create(ring, TweenInfo.new(time, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.15, radius * 2, radius * 2),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(ring, time + 0.1)
+end
+
+local function setModelTransparency(model: Instance, alpha: number)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			local base = d:GetAttribute("BaseT")
+			if base == nil then
+				base = d.Transparency
+				d:SetAttribute("BaseT", base)
 			end
+			d.Transparency = base + (1 - base) * alpha
+		elseif d:IsA("Decal") or d:IsA("Texture") then
+			d.Transparency = alpha
+		elseif d:IsA("SurfaceGui") or d:IsA("BillboardGui") then
+			d.Enabled = alpha < 0.9
+		elseif d:IsA("ParticleEmitter") then
+			d.Enabled = alpha < 0.5
 		end
 	end
-	local pool = {}
-	for _, inf in Config.InfluencerList do
-		if inf.Rarity == rarity then
-			table.insert(pool, inf.Id)
-		end
-	end
-	if #pool == 0 then
-		return Config.InfluencerList[1].Id
-	end
-	return pool[math.random(1, #pool)]
 end
 
 ----------------------------------------------------------------------
--- Reel item
-----------------------------------------------------------------------
-local function makeItem(parent: Instance, id: string, index: number): Frame
-	local inf = Config.Influencers[id]
-	local rarity = inf and inf.Rarity or "Common"
-	local rc = Theme.RarityBg(rarity)
-	local item = Theme.new("Frame", {
-		Name = "Item" .. index,
-		BackgroundColor3 = Theme.Colors.Card,
-		Position = UDim2.fromOffset((index - 1) * STEP, 0),
-		Size = UDim2.fromOffset(ITEM_W, ITEM_H),
-		Parent = parent,
-	})
-	Theme.Corner(item, 12)
-	Theme.Stroke(item, rc, 3)
-	Theme.new("UIGradient", {
-		Color = ColorSequence.new(Theme.Colors.Card, Theme.Darken(rc, 0.35)),
-		Rotation = 90,
-		Parent = item,
-	})
-	Theme.Avatar(item, id, UDim2.fromOffset(72, 84)).Position = UDim2.new(0.5, -36, 0, 12)
-	Theme.Label({
-		Text = inf and inf.Name or id,
-		TextSize = 16,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(4, 98),
-		Size = UDim2.new(1, -8, 0, 38),
-		Parent = item,
-	})
-	local bar = Theme.new("Frame", {
-		BackgroundColor3 = rc,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 24),
-		Parent = item,
-	})
-	Theme.Corner(bar, 10)
-	Theme.Label({
-		Text = string.upper(rarity),
-		TextSize = 14,
-		Font = Theme.FontBold,
-		TextColor3 = if rarity == "Secret" then Color3.new(1, 1, 1) else Theme.Colors.White,
-		TextStrokeTransparency = 0.2,
-		Size = UDim2.fromScale(1, 1),
-		Parent = bar,
-	})
-	return item
-end
-
-----------------------------------------------------------------------
--- Real odds ("1 in 1,234,567") from Config, mirroring CrateService's roll:
--- rarity weight (x Luck pass for Epic+) -> uniform pick in the rarity (tagged pool if the crate
--- has tags) -> mutation weight (x crate.MutationBoost for non-Normal).
+-- Prawdziwe szanse ("1 in 1,234,567") z Config, tak jak losuje CrateService
 ----------------------------------------------------------------------
 local function hasTag(inf: any, tags: { string }): boolean
 	for _, t in tags do
@@ -195,31 +243,12 @@ function CrateOpening.OddsText(chance: number): string
 	return "1 in " .. commas(n) .. " chance!"
 end
 
--- 0 = simple roll, 1 = big reveal (Epic), 2 = huge (Legendary), 3 = insane (Mythic+ or < 1 in 50,000).
--- Scaled by what you pulled, not by the crate: a Common from a Gold crate stays simple.
-local function revealTier(rarityOrder: number, chance: number): number
-	local tier = 0
-	if rarityOrder >= 4 then
-		tier = 1
-	end
-	if rarityOrder >= 5 or (chance > 0 and chance < 1 / 5_000) then
-		tier = 2
-	end
-	if rarityOrder >= 6 or (chance > 0 and chance < 1 / 50_000) then
-		tier = 3
-	end
-	return tier
-end
-
 local function playRevealSound(order: number, volume: number)
 	-- keys from Shared.Sounds (Bindziarz)
 	local key = if order >= 5 then "WinLegendary" elseif order == 4 then "WinEpic" elseif order == 3 then "WinRare" else "Ping"
 	Theme.PlaySound(key, volume)
 end
 
-----------------------------------------------------------------------
--- Cinematic reveal (premium crates / rare pulls)
-----------------------------------------------------------------------
 local function fovPunch(amount: number, time: number)
 	local cam = workspace.CurrentCamera
 	if not cam then
@@ -232,490 +261,338 @@ local function fovPunch(amount: number, time: number)
 	end)
 end
 
--- light rays + glow + flying sparks behind the popped item (pop layer coords)
-local function spawnRays(center: UDim2, color: Color3, count: number, length: number): Frame
-	local holder = Theme.new("Frame", {
-		Name = "Rays",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = center,
-		Size = UDim2.fromOffset(length * 2, length * 2),
-		ZIndex = 1,
-		Parent = popLayer,
-	})
-	for i = 1, count do
-		local ray = Theme.new("Frame", {
-			BackgroundColor3 = color,
-			BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(0, 26, 1, 0),
-			Rotation = (i - 1) * (180 / count),
-			ZIndex = 1,
-			Parent = holder,
-		})
-		Theme.new("UIGradient", {
-			Rotation = 90,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.4, 0.35),
-				NumberSequenceKeypoint.new(0.5, 0.15),
-				NumberSequenceKeypoint.new(0.6, 0.35),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Parent = ray,
-		})
-	end
-	local sc = Theme.new("UIScale", { Scale = 0.1, Parent = holder })
-	Theme.Tween(sc, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
-	task.spawn(function()
-		while holder.Parent do
-			holder.Rotation += 0.6
-			RunService.RenderStepped:Wait()
-		end
-	end)
-	return holder
-end
-
-local function sparks(center: UDim2, color: Color3, count: number)
-	for _ = 1, count do
-		local sz = math.random(6, 14)
-		local f = Theme.new("Frame", {
-			BackgroundColor3 = if math.random() < 0.5 then color else Color3.new(1, 1, 1),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = center,
-			Size = UDim2.fromOffset(sz, sz),
-			Rotation = math.random(0, 90),
-			BorderSizePixel = 0,
-			ZIndex = 4,
-			Parent = popLayer,
-		})
-		Theme.Corner(f, sz // 2)
-		local a = math.random() * math.pi * 2
-		local d = math.random(160, 520)
-		local t = math.random(6, 12) / 10
-		Theme.Tween(f, t, { Position = center + UDim2.fromOffset(math.cos(a) * d, math.sin(a) * d), BackgroundTransparency = 1, Size = UDim2.fromOffset(2, 2) }, Enum.EasingStyle.Quint)
-		task.delay(t + 0.05, function()
-			f:Destroy()
-		end)
-	end
-end
-
-local function bigBanner(rarity: string, color: Color3, oddsText: string, tier: number)
-	local title = Theme.Label({
-		Text = string.upper(rarity) .. "!",
-		TextSize = 84 + tier * 10,
-		TextColor3 = color,
-		TextStrokeTransparency = 0,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, -40),
-		Size = UDim2.fromOffset(900, 100),
-		ZIndex = 10,
-		Parent = popLayer,
-	})
-	local stroke = Theme.Stroke(title, Theme.Colors.Dark, 6)
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-	local sc = Theme.new("UIScale", { Scale = 3, Parent = title })
-	title.TextTransparency = 1
-	Theme.Tween(sc, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
-	Theme.Tween(title, 0.2, { TextTransparency = 0 })
-	local odds = Theme.Label({
-		Text = "🎲 " .. oddsText,
-		TextSize = 40,
-		TextColor3 = Theme.Colors.Yellow,
-		TextStrokeTransparency = 0,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 330),
-		Size = UDim2.fromOffset(900, 50),
-		TextTransparency = 1,
-		ZIndex = 10,
-		Parent = popLayer,
-	})
-	task.delay(0.35, function()
-		local osc = Theme.new("UIScale", { Scale = 0.4, Parent = odds })
-		Theme.Tween(odds, 0.2, { TextTransparency = 0 })
-		Theme.Tween(osc, 0.4, { Scale = 1 }, Enum.EasingStyle.Elastic)
-	end)
-	if tier >= 3 then
-		-- rainbow cycling title for the insane pulls
-		task.spawn(function()
-			while title.Parent do
-				title.TextColor3 = Color3.fromHSV((os.clock() * 0.6) % 1, 0.8, 1)
-				RunService.RenderStepped:Wait()
-			end
-		end)
-	end
-end
-
 ----------------------------------------------------------------------
--- Result card
+-- Karta wyniku (mała, na dole, nie blokuje)
 ----------------------------------------------------------------------
-local function showResult(crate: any, result: any, onDone: () -> ())
-	for _, ch in resultHolder:GetChildren() do
-		if ch:IsA("GuiObject") then
+local function showCard(crate: any, result: any, isNew: boolean)
+	local chance = if crate then CrateOpening.Chance(crate, result.Id or "", result.Mutation) else 0
+	cardToken += 1
+	local token = cardToken
+	for _, ch in card:GetChildren() do
+		if not ch:IsA("UICorner") and not ch:IsA("UIStroke") and not ch:IsA("UIScale") then
 			ch:Destroy()
 		end
 	end
-	local inf = Config.Influencers[result.Id]
-	local rarity = inf and inf.Rarity or "Common"
-	local rc = Theme.RarityBg(rarity)
+	local inf = Config.Influencers[result.Id or ""]
+	local r = rarityOf(result)
+	local rc = rarityColor(r)
 	local mut = Theme.Mutation(result.Mutation)
+	local stroke = card:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Color = rc
+	end
+	card.BackgroundColor3 = Theme.Darken(rc, 0.25)
 
-	resultHolder.Visible = true
-	local card = Theme.new("Frame", {
-		BackgroundColor3 = Theme.Colors.Bg,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		Parent = resultHolder,
-	})
-	Theme.Corner(card, 24)
-	Theme.Stroke(card, rc, 6)
-	Theme.Gradient(card, Theme.Darken(rc, 0.3), Theme.Colors.Bg, 90)
-	local pop = Theme.new("UIScale", { Scale = 0.3, Parent = card })
-	Theme.Tween(pop, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
-
-	-- rotating rays behind avatar
-	local rays = Theme.new("Frame", {
-		BackgroundColor3 = rc,
-		BackgroundTransparency = 0.6,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 120),
-		Size = UDim2.fromOffset(170, 170),
-		Parent = card,
-	})
-	Theme.Corner(rays, 30)
-	local rays2 = rays:Clone()
-	rays2.Rotation = 45
-	rays2.Parent = card
-	task.spawn(function()
-		while rays.Parent do
-			rays.Rotation += 1
-			rays2.Rotation += 1
-			RunService.RenderStepped:Wait()
-		end
+	local avatarOk = pcall(function()
+		local av = Theme.Avatar(card, result.Id, UDim2.fromOffset(64, 64), result.Mutation)
+		av.Position = UDim2.fromOffset(10, 10)
 	end)
-
-	local av = Theme.Avatar(card, result.Id, UDim2.fromOffset(120, 140), result.Mutation)
-	av.AnchorPoint = Vector2.new(0.5, 0.5)
-	av.Position = UDim2.new(0.5, 0, 0, 120)
-	av.ZIndex = 3
-
+	local textX = if avatarOk then 84 else 14
+	local top = string.upper(r.Name) .. (if mut.Name ~= "Normal" then "  •  " .. string.upper(mut.Name) else "")
 	Theme.Label({
-		Text = inf and inf.Name or result.Id,
-		TextSize = 40,
-		TextColor3 = Theme.RarityColor(rarity),
+		Text = top,
+		TextSize = 15,
+		TextColor3 = if mut.Name ~= "Normal" and mut.Color then mut.Color else rc,
+		TextStrokeTransparency = 0.2,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(textX, 8),
+		Size = UDim2.new(1, -textX - 10, 0, 18),
+		Parent = card,
+	})
+	Theme.Label({
+		Text = inf and inf.Name or tostring(result.Id),
+		TextSize = 24,
 		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(10, 212),
-		Size = UDim2.new(1, -20, 0, 46),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(textX, 26),
+		Size = UDim2.new(1, -textX - 10, 0, 28),
 		Parent = card,
 	})
-	local tagRow = Theme.new("Frame", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 262),
-		Size = UDim2.new(1, 0, 0, 34),
-		Parent = card,
-	})
-	Theme.List(tagRow, 10, true, Enum.HorizontalAlignment.Center)
-	local function tag(text: string, color: Color3)
-		local t = Theme.new("Frame", {
-			BackgroundColor3 = color,
-			Size = UDim2.fromOffset(150, 34),
-			Parent = tagRow,
-		})
-		Theme.Corner(t, 10)
-		Theme.Stroke(t, Theme.Colors.Dark, 3)
-		Theme.Label({ Text = text, TextSize = 18, Font = Theme.FontBold, TextStrokeTransparency = 0.2, Size = UDim2.fromScale(1, 1), Parent = t })
-	end
-	tag(string.upper(rarity), rc)
-	if mut and mut.Name ~= "Normal" then
-		tag("✨ " .. string.upper(mut.Name) .. " x" .. tostring(mut.Mult), mut.Color or Theme.Colors.Yellow)
-	end
-
+	local odds = if chance > 0 and chance < 0.01 then "   " .. CrateOpening.OddsText(chance) else ""
 	Theme.Label({
-		Text = "+" .. Theme.Money(Theme.RecordIncome(result)) .. "/s",
-		TextSize = 34,
-		TextColor3 = Theme.Colors.Cash,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(0, 302),
-		Size = UDim2.new(1, 0, 0, 40),
+		Text = "+" .. Theme.Money(Theme.RecordIncome(result)) .. "/s" .. odds,
+		TextSize = 14,
+		TextColor3 = Theme.Colors.Green,
+		TextStrokeTransparency = 0.3,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(textX, 56),
+		Size = UDim2.new(1, -textX - 10, 0, 18),
 		Parent = card,
 	})
-	Theme.Label({
-		Text = inf and ('"' .. inf.Quote .. '"') or "",
-		TextSize = 18,
-		Font = Theme.FontBody,
-		TextColor3 = Theme.Colors.SubText,
-		Position = UDim2.fromOffset(20, 342),
-		Size = UDim2.new(1, -40, 0, 26),
-		Parent = card,
-	})
-	local oddsText = CrateOpening.OddsText(CrateOpening.Chance(crate, result.Id, result.Mutation))
-	if oddsText ~= "" then
-		Theme.Label({
-			Text = "🎲 " .. oddsText,
-			TextSize = 20,
-			TextColor3 = Theme.Colors.Yellow,
-			TextStrokeTransparency = 0.2,
-			Position = UDim2.fromOffset(20, 372),
-			Size = UDim2.new(1, -40, 0, 26),
+	if isNew then
+		local badge = Theme.Label({
+			Text = "NEW!",
+			TextSize = 16,
+			TextColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = Theme.Colors.Yellow,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, 8, 0, -10),
+			Size = UDim2.fromOffset(56, 24),
+			Rotation = 8,
 			Parent = card,
 		})
+		Theme.Corner(badge, 8)
 	end
 
-	local finished = false
-	local function finish()
-		if finished then
+	card.Visible = true
+	card.Position = UDim2.new(0.5, 0, 1, 120)
+	Theme.Tween(card, 0.35, { Position = UDim2.new(0.5, 0, 1, -112) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	task.delay(3.2, function()
+		if cardToken ~= token then
 			return
 		end
-		finished = true
-		Theme.Tween(pop, 0.15, { Scale = 0.6 })
-		task.wait(0.15)
-		card:Destroy()
-		resultHolder.Visible = false
-		onDone()
-	end
-
-	Theme.Button({
-		Text = "AWESOME!",
-		Color = Theme.Colors.Green,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(0.5, -8, 1, -18),
-		Size = UDim2.fromOffset(200, 58),
-		TextSize = 26,
-		Parent = card,
-		Callback = function()
-			task.spawn(finish)
-		end,
-	})
-	local againText = if crate.RobuxProduct
-		then "AGAIN R$ " .. tostring((Config.Products[crate.RobuxProduct] or {}).Price or "?")
-		else "AGAIN " .. Theme.Money(crate.Price)
-	Theme.Button({
-		Text = againText,
-		Color = if crate.RobuxProduct then Theme.Colors.Robux else Theme.Colors.Orange,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0.5, 8, 1, -18),
-		Size = UDim2.fromOffset(200, 58),
-		TextSize = 22,
-		Parent = card,
-		Callback = function()
-			if crate.RobuxProduct then
-				ctx.Fire("PromptPurchase", "Product", crate.RobuxProduct)
-			else
-				local s = ctx.Snapshot
-				if s and (s.Cash or 0) < crate.Price then
-					ctx.Toast("Not enough cash for another " .. crate.Name .. "!", Theme.Colors.Red)
-					return
-				end
-				ctx.Fire("BuyCrate", crate.Id)
+		Theme.Tween(card, 0.3, { Position = UDim2.new(0.5, 0, 1, 120) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(0.32, function()
+			if cardToken == token then
+				card.Visible = false
 			end
-			task.spawn(finish)
-		end,
-	})
-
-	-- auto advance
-	task.delay(if #queue > 0 then 2.5 else 12, function()
-		task.spawn(finish)
+		end)
 	end)
 end
 
 ----------------------------------------------------------------------
--- Spin
+-- Animacja w świecie
 ----------------------------------------------------------------------
-local function play(entry: { crateId: string, result: any, reelIds: { string }? })
+local function play(entry: Entry)
 	busy = true
-	skipRequested = false
-	local crate = Config.Crates[entry.crateId] or Config.CrateList[1]
-	local result = entry.result or {}
-	local ids: { string } = {}
-	if entry.reelIds then
-		for i, id in entry.reelIds do
-			ids[i] = id
+	local ok, err = pcall(function()
+		local crate = Config.Crates[entry.crateId] or Config.CrateList[1]
+		local result = entry.result or {}
+		local style = CrateModels.Style(crate.Id)
+		local tier = style.Tier
+		local r, order = rarityOf(result)
+		local rc = rarityColor(r)
+		local accent = CrateModels.AccentColor(crate.Id)
+		local fast = #queue >= 2
+		local snap = ctx.Snapshot
+		local isNew = not (snap and type(snap.Discovered) == "table" and snap.Discovered[result.Id])
+
+		local base = placeCFrame()
+		if not base then
+			showCard(crate, result, isNew)
+			return
 		end
-	end
-	for i = 1, math.max(30, WIN_INDEX + 4) do
-		if not ids[i] or not Config.Influencers[ids[i]] then
-			ids[i] = randomIdForCrate(crate)
-		end
-	end
-	if result.Id and Config.Influencers[result.Id] then
-		ids[WIN_INDEX] = result.Id
-	else
-		result.Id = ids[WIN_INDEX]
-	end
 
-	ctx.CloseAll()
-	overlay.Visible = true
-	overlay.BackgroundTransparency = 1
-	Theme.Tween(overlay, 0.25, { BackgroundTransparency = 0.35 })
-	stage.Visible = true
-	titleLabel.Text = "Opening " .. crate.Name .. "..."
-	titleLabel.TextColor3 = Theme.Lighten(crate.Color, 0.4)
-	skipBtn.Visible = true
+		local size = if tier >= 4 then CRATE_SIZE * 1.15 else CRATE_SIZE
+		local model = CrateModels.Build(crate.Id, size)
+		local lid = model:FindFirstChild("Lid") :: Model?
+		local orbit = model:FindFirstChild("Orbit") :: Model?
+		local lidRel = lid and lid:GetPivot() or CFrame.new()
+		local orbitRel = orbit and orbit:GetPivot() or CFrame.new()
+		local glow = model.PrimaryPart and model.PrimaryPart:FindFirstChild("Glow") :: PointLight?
+		model.Parent = worldFolder
 
-	strip:ClearAllChildren()
-	for i, id in ids do
-		makeItem(strip, id, i)
-	end
+		local dropTime = if fast then 0.25 else 0.4
+		local chargeTime = if fast then 0.45 else (0.7 + tier * 0.3 + order * 0.12)
+		local revealTime = if fast then 1.4 else 2.6
 
-	local center = WINDOW_W / 2
-	local function xFor(index: number, offset: number): number
-		return center - ((index - 1) * STEP + ITEM_W / 2 + offset)
-	end
-	local startX = xFor(3, 0)
-	local endX = xFor(WIN_INDEX, (math.random() - 0.5) * ITEM_W * 0.4)
-	strip.Position = UDim2.fromOffset(startX, 0)
-
-	local t0 = os.clock()
-	local lastIdx = -1
-	while true do
-		local t = math.clamp((os.clock() - t0) / SPIN_TIME, 0, 1)
-		if skipRequested then
-			t = 1
-		end
-		local e = 1 - (1 - t) ^ 4.2
-		local x = startX + (endX - startX) * e
-		strip.Position = UDim2.fromOffset(x, 0)
-		local idx = math.floor((center - x) / STEP)
-		if idx ~= lastIdx then
-			lastIdx = idx
-			if not skipRequested then
-				Theme.PlaySound("Tick", 0.25, 1 + (1 - t) * 0.4)
+		-- 1) zrzut
+		local t0 = os.clock()
+		local spinAngle = 0
+		while true do
+			local a = math.min((os.clock() - t0) / dropTime, 1)
+			local h = 18 * (1 - a) ^ 2
+			model:PivotTo(base * CFrame.new(0, h, 0) * CFrame.Angles(0, (1 - a) * math.pi, 0))
+			if orbit then
+				orbit:PivotTo(model:GetPivot() * orbitRel)
 			end
-		end
-		if t >= 1 then
-			break
-		end
-		RunService.RenderStepped:Wait()
-	end
-	skipBtn.Visible = false
-	-- settle so the winner sits exactly under the marker
-	local settle = Theme.Tween(strip, 0.25, { Position = UDim2.fromOffset(xFor(WIN_INDEX, 0), 0) }, Enum.EasingStyle.Quad)
-	settle.Completed:Wait()
-
-	-- winner pops OUT of the reel: a copy on the unclipped pop layer, scaled from its center
-	local winItem = strip:FindFirstChild("Item" .. WIN_INDEX) :: Frame?
-	local inf = Config.Influencers[result.Id]
-	local rarity = inf and inf.Rarity or "Common"
-	local rc = Theme.RarityBg(rarity)
-	local order = Theme.RarityOrder(rarity)
-	local chance = CrateOpening.Chance(crate, result.Id, result.Mutation)
-	local tier = revealTier(order, chance)
-	local center = UDim2.fromOffset(strip.Position.X.Offset + (WIN_INDEX - 1) * STEP + ITEM_W / 2, 70 + 15 + ITEM_H / 2)
-	pcall(function()
-		SoundService:SetAttribute("CrateRevealTier", tier) -- music can duck harder on big reveals
-	end)
-
-	popLayer:ClearAllChildren()
-	popLayer.Visible = true
-	local glow = Theme.new("Frame", {
-		BackgroundColor3 = rc,
-		BackgroundTransparency = 0.35,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = center,
-		Size = UDim2.fromOffset(ITEM_W + 40, ITEM_H + 40),
-		ZIndex = 2,
-		Parent = popLayer,
-	})
-	Theme.Corner(glow, 26)
-	local popped = makeItem(popLayer, result.Id, WIN_INDEX)
-	popped.AnchorPoint = Vector2.new(0.5, 0.5)
-	popped.Position = center
-	popped.ZIndex = 5
-	for _, d in popped:GetDescendants() do
-		if d:IsA("GuiObject") then
-			d.ZIndex += 5
-		end
-	end
-	if winItem then
-		winItem.Visible = false
-	end
-	local sc = Theme.new("UIScale", { Parent = popped })
-	local gsc = Theme.new("UIScale", { Scale = 0.6, Parent = glow })
-	local popScale = if tier >= 2 then 1.35 else 1.25
-	Theme.Tween(sc, 0.35, { Scale = popScale }, Enum.EasingStyle.Back)
-	Theme.Tween(gsc, 0.45, { Scale = popScale + 0.1 }, Enum.EasingStyle.Back)
-	task.spawn(function()
-		while glow.Parent do
-			glow.BackgroundTransparency = 0.35 + (math.sin(os.clock() * 6) + 1) * 0.2
+			if a >= 1 then
+				break
+			end
 			RunService.RenderStepped:Wait()
 		end
-	end)
+		shockwave(base * CFrame.new(0, 0.1, 0), accent, 5 + tier, 0.5)
+		burstParticles(base * CFrame.new(0, 0.3, 0), Color3.fromRGB(200, 190, 170), 12, 10)
+		Theme.PlaySound("Hit", 0.5, 0.8)
+		if tier >= 3 and ctx.Effects then
+			ctx.Effects.Shake(0.25, 0.6)
+		end
 
-	if tier == 0 then
-		ctx.Effects.Flash(rc, 0.55, 0.7)
+		-- 2) napięcie: trzęsienie, światło przechodzi przez kolory rzadkości
+		local pillar: Part? = nil
+		if not fast then
+			pillar = neonPart("Pillar", Enum.PartType.Cylinder, Vector3.new(60, 0.2, 0.2), base * CFrame.new(0, 30, 0) * CFrame.Angles(0, 0, math.rad(90)), accent, 0.6)
+		end
+		local lastStep = 0
+		t0 = os.clock()
+		while true do
+			local u = math.min((os.clock() - t0) / chargeTime, 1)
+			local amp = (u ^ 2) * (0.25 + tier * 0.08)
+			local jitter = CFrame.new((math.random() - 0.5) * amp, 0, (math.random() - 0.5) * amp)
+				* CFrame.Angles((math.random() - 0.5) * amp * 0.3, 0, (math.random() - 0.5) * amp * 0.3)
+			local hop = if u > 0.6 then math.abs(math.sin(u * 40)) * amp * 0.6 else 0
+			local cf = base * CFrame.new(0, hop, 0) * jitter
+			model:PivotTo(cf)
+			spinAngle += 0.02 + u * 0.08
+			if orbit then
+				orbit:PivotTo(cf * orbitRel * CFrame.Angles(spinAngle, 0, 0))
+			end
+			if lid then
+				-- wieko podskakuje coraz wyżej
+				lid:PivotTo(cf * lidRel * CFrame.new(0, math.max(0, math.sin(u * 30)) * u * 0.35, 0))
+			end
+			-- kolory rzadkości od Common w górę, aż do wylosowanej
+			local step = math.clamp(math.floor(u * order) + 1, 1, order)
+			if step ~= lastStep then
+				lastStep = step
+				local rname = Config.RarityList[step]
+				local c = rarityColor(Config.Rarities[rname] or r)
+				if glow then
+					glow.Color = c
+				end
+				if pillar then
+					pillar.Color = c
+				end
+				Theme.PlaySound("Tick", 0.35, 0.9 + step * 0.12)
+			end
+			if glow then
+				glow.Brightness = 1 + u * (2 + tier)
+				glow.Range = size * (3 + u * 3)
+			end
+			if pillar then
+				pillar.Size = Vector3.new(60, 0.2 + u * (0.8 + order * 0.25), 0.2 + u * (0.8 + order * 0.25))
+				pillar.Transparency = 0.6 - u * 0.3
+			end
+			if u >= 1 then
+				break
+			end
+			RunService.RenderStepped:Wait()
+		end
+		model:PivotTo(base)
+
+		-- 3) wybuch
+		local topCF = base * CFrame.new(0, size * 0.9, 0)
+		local flash = neonPart("Flash", Enum.PartType.Ball, Vector3.new(1, 1, 1), topCF, rc, 0.1)
+		TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(1, 1, 1) * (6 + order * 1.5),
+			Transparency = 1,
+		}):Play()
+		Debris:AddItem(flash, 0.5)
+		shockwave(base * CFrame.new(0, 0.2, 0), rc, 10 + order * 2, 0.7)
+		if order >= 6 then
+			task.delay(0.15, function()
+				shockwave(base * CFrame.new(0, 0.4, 0), Color3.new(1, 1, 1), 16 + order * 2, 0.9)
+			end)
+		end
+		burstParticles(topCF, rc, 25 + order * 12, 22 + order * 2)
+		if order >= 5 then
+			confetti3D(topCF, 60 + order * 15, { rc, Theme.Colors.Yellow, Color3.new(1, 1, 1), Theme.Colors.Pink })
+		end
+		if pillar then
+			pillar.Color = rc
+			local w = 1.5 + order * 0.5
+			pillar.Size = Vector3.new(80, w, w)
+			pillar.CFrame = base * CFrame.new(0, 40, 0) * CFrame.Angles(0, 0, math.rad(90))
+			pillar.Transparency = if order >= 4 then 0.15 else 0.5
+			TweenService:Create(pillar, TweenInfo.new(revealTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Transparency = 1,
+				Size = Vector3.new(80, 0.2, 0.2),
+			}):Play()
+			Debris:AddItem(pillar, revealTime + 0.2)
+		end
+		if glow then
+			glow.Color = rc
+		end
 		playRevealSound(order, 0.6)
-		task.wait(0.9)
-	else
-		-- big reveal: flash, rays, sparks, explosions, banner with real odds; intensity by tier
-		local oddsText = CrateOpening.OddsText(chance)
-		titleLabel.Text = ""
-		-- one soft rarity-colored flash only (photosensitivity), overlay stays as is
-		ctx.Effects.Flash(rc, 0.35 + tier * 0.05, 0.8)
-		fovPunch(6 + tier * 4, 1.2)
-		ctx.Effects.Shake(0.5 + tier * 0.35, 0.8 + tier * 0.6)
-		spawnRays(center, rc, 6 + tier * 3, 260 + tier * 80)
-		if tier >= 2 then
-			spawnRays(center, Color3.new(1, 1, 1), 4 + tier, 200 + tier * 40).Rotation = 15
+		if order >= 5 then
+			fovPunch(6 + (order - 5) * 3, 0.8)
 		end
-		sparks(center, rc, 20 + tier * 15)
-		playRevealSound(math.max(order, 3), 0.6 + tier * 0.1)
-		bigBanner(rarity, rc, oddsText, tier)
-		ctx.Effects.Confetti(25 + tier * 25, { rc, Theme.Colors.Yellow, Theme.Colors.White })
-		if tier >= 2 then
-			task.delay(0.6, function()
-				sparks(center, Theme.Colors.Yellow, 15 + tier * 10)
-				ctx.Effects.Confetti(20 * tier, { rc, Theme.Colors.Pink, Theme.Colors.Cyan })
-			end)
+		if ctx.Effects then
+			if order >= 5 then
+				ctx.Effects.Shake(0.5 + (order - 5) * 0.2, 1 + (order - 5) * 0.5)
+				ctx.Effects.Flash(rc, 0.25, 0.4)
+			end
 		end
-		if tier >= 3 then
-			task.delay(1.1, function()
-				ctx.Effects.Shake(0.6, 2)
-				sparks(center, Color3.new(1, 1, 1), 40)
-			end)
-		end
-		task.wait(1.4 + tier * 0.5)
-	end
-	-- shrink/fade the reveal into the result card instead of a hard cut
-	Theme.Tween(sc, 0.22, { Scale = 0.2 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-	Theme.Tween(gsc, 0.22, { Scale = 0.2 })
-	for _, d in popLayer:GetDescendants() do
-		if d:IsA("TextLabel") then
-			Theme.Tween(d, 0.2, { TextTransparency = 1, TextStrokeTransparency = 1 })
-		elseif d:IsA("Frame") and d.BackgroundTransparency < 1 then
-			Theme.Tween(d, 0.2, { BackgroundTransparency = 1 })
-		end
-	end
-	for _, d in stage:GetChildren() do
-		if d:IsA("GuiObject") and d ~= popLayer then
-			d.Visible = false
-		end
-	end
-	task.wait(0.22)
-	stage.Visible = false
-	for _, d in stage:GetChildren() do
-		if d:IsA("GuiObject") and d ~= popLayer and d ~= skipBtn then
-			d.Visible = true
-		end
-	end
-	popLayer.Visible = false
-	popLayer:ClearAllChildren()
-	Theme.Tween(overlay, 0.2, { BackgroundTransparency = 0.35 })
-	pcall(function()
-		SoundService:SetAttribute("CrateRevealTier", 0)
-	end)
 
-	showResult(crate, result, function()
-		if #queue > 0 then
-			play(table.remove(queue, 1) :: any)
-		else
-			Theme.Tween(overlay, 0.2, { BackgroundTransparency = 1 })
-			task.wait(0.2)
-			overlay.Visible = false
-			busy = false
+		-- wieko odlatuje
+		if lid then
+			local lcf = base * lidRel
+			local vel = Vector3.new((math.random() - 0.5) * 8, 22 + tier * 4, (math.random() - 0.5) * 8)
+			local rot = Vector3.new(math.random() * 8 - 4, math.random() * 8 - 4, math.random() * 8 - 4)
+			local lt0 = os.clock()
+			task.spawn(function()
+				while lid.Parent do
+					local dt = os.clock() - lt0
+					if dt > 1.2 then
+						break
+					end
+					local p = lcf.Position + vel * dt + Vector3.new(0, -40, 0) * dt * dt / 2
+					lid:PivotTo(CFrame.new(p) * (lcf - lcf.Position) * CFrame.Angles(rot.X * dt, rot.Y * dt, rot.Z * dt))
+					setModelTransparency(lid, math.clamp((dt - 0.6) / 0.6, 0, 1))
+					RunService.RenderStepped:Wait()
+				end
+				lid:Destroy()
+			end)
+		end
+
+		-- 4) influencer wyskakuje
+		local folder = ReplicatedStorage:FindFirstChild("CrateReveals")
+		local template = folder and folder:FindFirstChild(tostring(result.Uid))
+		if not template and folder then
+			template = folder:WaitForChild(tostring(result.Uid), 1.5)
+		end
+		local figure: Model? = nil
+		if template and template:IsA("Model") then
+			figure = template:Clone()
+			for _, d in (figure :: Model):GetDescendants() do
+				if d:IsA("BasePart") then
+					d.Anchored = true
+					d.CanCollide = false
+				end
+			end
+			figure.Parent = worldFolder
+		end
+		showCard(crate, result, isNew)
+
+		local riseTo = size * 0.9 + 0.5
+		t0 = os.clock()
+		while os.clock() - t0 < revealTime do
+			local tt = os.clock() - t0
+			local a = math.min(tt / 0.7, 1)
+			local ease = 1 - (1 - a) ^ 3
+			if figure then
+				local bob = math.sin(tt * 4) * 0.25 * a
+				local spin = (1 - ease) * math.pi * 2 + math.pi -- kończy przodem do gracza
+				figure:PivotTo(base * CFrame.new(0, size * 0.3 + (riseTo - size * 0.3) * ease + bob, 0) * CFrame.Angles(0, spin, 0))
+			end
+			spinAngle += 0.03
+			if orbit then
+				orbit:PivotTo(base * orbitRel * CFrame.Angles(spinAngle, 0, 0))
+			end
+			RunService.RenderStepped:Wait()
+		end
+
+		-- 5) sprzątanie: zanik
+		t0 = os.clock()
+		local fade = if fast then 0.25 else 0.45
+		while true do
+			local a = math.min((os.clock() - t0) / fade, 1)
+			setModelTransparency(model, a)
+			if figure then
+				setModelTransparency(figure, a)
+				figure:PivotTo(figure:GetPivot() * CFrame.new(0, 0.15, 0))
+			end
+			if a >= 1 then
+				break
+			end
+			RunService.RenderStepped:Wait()
+		end
+		model:Destroy()
+		if figure then
+			figure:Destroy()
 		end
 	end)
+	if not ok then
+		warn("[CrateOpening] " .. tostring(err))
+		pcall(showCard, Config.Crates[entry.crateId], entry.result or {}, false)
+	end
+	busy = false
+	local nextEntry = table.remove(queue, 1)
+	if nextEntry then
+		task.spawn(play, nextEntry)
+	end
 end
 
 function CrateOpening.Play(crateId: string, result: any, reelIds: { string }?)
@@ -730,143 +607,33 @@ end
 ----------------------------------------------------------------------
 function CrateOpening.Init(c: any)
 	ctx = c
-	overlay = Theme.new("Frame", {
-		Name = "CrateOpening",
-		BackgroundColor3 = Color3.fromRGB(5, 0, 15),
-		BackgroundTransparency = 0.35,
-		Size = UDim2.fromScale(1, 1),
+	local f = workspace:FindFirstChild("LocalCrateReveal")
+	if not f then
+		f = Instance.new("Folder")
+		f.Name = "LocalCrateReveal"
+		f.Parent = workspace
+	end
+	worldFolder = f :: Folder
+
+	card = Theme.new("Frame", {
+		Name = "CrateResultCard",
+		BackgroundColor3 = Theme.Colors.Dark,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 120),
+		Size = UDim2.fromOffset(360, 84),
 		Visible = false,
-		Active = true,
-		ZIndex = 40,
+		Active = false,
+		ZIndex = 30,
 		Parent = ctx.Gui,
 	})
+	Theme.Corner(card, 14)
+	Theme.Stroke(card, Theme.Colors.Yellow, 3)
+	cardScale = Theme.AutoScale(card, 380, 100)
 
-	stage = Theme.new("Frame", {
-		Name = "Stage",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(WINDOW_W, 360),
-		Visible = false,
-		Parent = overlay,
-	})
-	Theme.AutoScale(stage, WINDOW_W + 20, 370)
-
-	titleLabel = Theme.Label({
-		Text = "Opening...",
-		TextSize = 44,
-		TextStrokeTransparency = 0,
-		Size = UDim2.new(1, 0, 0, 56),
-		Parent = stage,
-	})
-
-	reelWindow = Theme.new("Frame", {
-		Name = "Reel",
-		BackgroundColor3 = Theme.Colors.Dark,
-		ClipsDescendants = true,
-		Position = UDim2.fromOffset(0, 70),
-		Size = UDim2.fromOffset(WINDOW_W, ITEM_H + 30),
-		Parent = stage,
-	})
-	Theme.Corner(reelWindow, 18)
-	Theme.Stroke(reelWindow, Theme.Colors.Yellow, 5)
-	strip = Theme.new("Frame", {
-		Name = "Strip",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(STEP * 32, ITEM_H),
-		Parent = Theme.new("Frame", {
-			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(0, 15),
-			Size = UDim2.new(1, 0, 0, ITEM_H),
-			Parent = reelWindow,
-		}),
-	})
-	-- edge fades
-	for i, x in { 0, 1 } do
-		local fade = Theme.new("Frame", {
-			BackgroundColor3 = Theme.Colors.Dark,
-			AnchorPoint = Vector2.new(x, 0),
-			Position = UDim2.fromScale(x, 0),
-			Size = UDim2.new(0, 140, 1, 0),
-			BorderSizePixel = 0,
-			ZIndex = 6,
-			Parent = reelWindow,
-		})
-		Theme.new("UIGradient", {
-			Transparency = NumberSequence.new(if i == 1 then 0 else 1, if i == 1 then 1 else 0),
-			Parent = fade,
-		})
+	-- panele nie są blokowane podczas otwierania
+	ctx.IsOpeningCrate = function()
+		return false
 	end
-	-- center marker
-	local marker = Theme.new("Frame", {
-		BackgroundColor3 = Theme.Colors.Yellow,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 70 - 6),
-		Size = UDim2.fromOffset(6, ITEM_H + 42),
-		BorderSizePixel = 0,
-		ZIndex = 8,
-		Parent = stage,
-	})
-	Theme.Corner(marker, 3)
-	Theme.Label({
-		Text = "▼",
-		TextSize = 34,
-		TextColor3 = Theme.Colors.Yellow,
-		TextStrokeTransparency = 0,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 0, 74),
-		Size = UDim2.fromOffset(40, 34),
-		ZIndex = 9,
-		Parent = stage,
-	})
-	Theme.Label({
-		Text = "▲",
-		TextSize = 34,
-		TextColor3 = Theme.Colors.Yellow,
-		TextStrokeTransparency = 0,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 70 + ITEM_H + 26),
-		Size = UDim2.fromOffset(40, 34),
-		ZIndex = 9,
-		Parent = stage,
-	})
-
-	-- layer above the reel for the winner pop-out, rays and the banner (not clipped)
-	popLayer = Theme.new("Frame", {
-		Name = "PopLayer",
-		BackgroundTransparency = 1,
-		ClipsDescendants = false,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 20,
-		Visible = false,
-		Parent = stage,
-	})
-
-	skipBtn = Theme.Button({
-		Text = "SKIP ⏩",
-		Color = Theme.Colors.Grey,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 70 + ITEM_H + 62),
-		Size = UDim2.fromOffset(160, 50),
-		TextSize = 22,
-		Parent = stage,
-		Callback = function()
-			skipRequested = true
-		end,
-	})
-
-	resultHolder = Theme.new("Frame", {
-		Name = "Result",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(500, 490),
-		Visible = false,
-		Parent = overlay,
-	})
-	Theme.AutoScale(resultHolder, 500, 500)
-
-	ctx.IsOpeningCrate = CrateOpening.IsBusy
 end
 
 return CrateOpening
