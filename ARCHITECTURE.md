@@ -191,6 +191,16 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - Modern style: UICorner, UIStroke, gradients, scale-aware (UIScale for mobile), works on mobile (buttons sized), no images required (text/emoji only).
 - Stage notes: client is UI only; all logic on server.
 
+## Models (Staszek — concept art / 3D models)
+`src/shared/Models/` -> `ReplicatedStorage.Shared.Models`. Final in-game models chosen by Wiktor from the concept gallery.
+Each `X.luau` generator is pure Luau: `G.build(params) -> PartSpec`; `ModelSpec.Build(spec, opts) -> (Model, groups)`
+turns a spec into Parts (no asset IDs). Use `ModelLibrary` as the entry point:
+- `ModelLibrary.Influencer(id, opts)` — influencer on a mini studio set (style "Studio na Podium"). Groups: head (bob), armR (wave/phone), body, set.
+- `ModelLibrary.Crate(crateId, opts)` (groups.lidHinge = world CFrame of the lid hinge, attribute LidHinge = local) — crates mixed by tier (Order 1-3 PR package, 4-8 loot chest, 9-12 mystery pod; `ModelLibrary.CrateStyle`). Groups: lid (opens, hinge at back top edge), inner (show only when opened), float (spin/bob), body.
+- `ModelLibrary.HatchbackSpec("tuner"|"vlog", color, accent)` — Vlog Hatchback body; skip g=="wheel" parts and offset y by -WheelR for VehicleService.
+opts = { origin: CFrame?, anchored: boolean? (default true; false = welded to Root, massless), parent: Instance?, name: string? }.
+Model space: bottom at y=0, front = -Z. Add only; ask Staszek's thread to change model looks.
+
 ### Sounds (owner: Bindziarz / sound thread) — every sound effect in the game
 - `Shared.Sounds` is the only sound library: `Sounds.Library[key] = {Id, Volume, ...}`. Play with `Sounds.Play(key, opts?)` (2D, client), `Sounds.PlayAt(key, Vector3|BasePart|Attachment, opts?)` (3D, server = everyone hears), `Sounds.Attach(key, part)` (loops). opts = `{Volume?, Pitch?, MaxDistance?, Duration?}`. Don't create `Sound` instances with raw ids in other services: add a key here (or ask the sound thread).
 - The live client ships only 11 `rbxasset://sounds` files (action_*, impact_explosion_03.mp3, impact_water.mp3, oof.ogg, ouch.ogg, volume_slider.ogg). Old paths (clickfast, electronicpingshort, victory, swordlunge, Rocket shot, collide...) are silent; `Sounds.Legacy` remaps them automatically (server `AudioService` and client `Sounds.client` watch workspace), but new code should use keys.
