@@ -286,17 +286,19 @@ workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(hookCamera)
 hookCamera()
 
 ----------------------------------------------------------------------
--- Sounds (only built-in rbxasset sounds)
+-- Sounds: thin wrapper over Shared.Sounds (owner: sound thread). Keys below are
+-- Theme's old names -> Sounds.Library keys; any Library key also works directly.
 ----------------------------------------------------------------------
+local SoundsLib = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Sounds"))
 Theme.Sounds = {
-	Click = "rbxasset://sounds/clickfast.wav",
-	Tick = "rbxasset://sounds/clickfast.wav",
-	Ping = "rbxasset://sounds/electronicpingshort.wav",
-	Win = "rbxasset://sounds/victory.wav",
-	Swoosh = "rbxasset://sounds/swoosh.wav",
-	Hit = "rbxasset://sounds/hit.wav",
-	Alarm = "rbxasset://sounds/electronicpingshort.wav",
-	Error = "rbxasset://sounds/button.wav",
+	Click = "Click",
+	Tick = "Tick",
+	Ping = "Notify",
+	Win = "WinEpic",
+	Swoosh = "Whoosh",
+	Hit = "Hit",
+	Alarm = "AlarmBeep",
+	Error = "Error",
 }
 
 local SoundService = game:GetService("SoundService")
@@ -314,17 +316,7 @@ function Theme.SoundGroup(name: string): SoundGroup
 end
 
 function Theme.PlaySound(key: string, volume: number?, pitch: number?)
-	local id = Theme.Sounds[key] or key
-	local s = Instance.new("Sound")
-	s.SoundGroup = Theme.SoundGroup("SFX")
-	s.SoundId = id
-	s.Volume = volume or 0.5
-	s.PlaybackSpeed = pitch or 1
-	s.Parent = SoundService
-	s:Play()
-	task.delay(4, function()
-		s:Destroy()
-	end)
+	SoundsLib.Play(Theme.Sounds[key] or key, { Volume = volume, Pitch = pitch })
 end
 
 ----------------------------------------------------------------------

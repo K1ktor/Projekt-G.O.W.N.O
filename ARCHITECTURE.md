@@ -173,6 +173,17 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - Modern style: UICorner, UIStroke, gradients, scale-aware (UIScale for mobile), works on mobile (buttons sized), no images required (text/emoji only).
 - Stage notes: client is UI only; all logic on server.
 
+### Sounds (owner: Bindziarz / sound thread) — every sound effect in the game
+- `Shared.Sounds` is the only sound library: `Sounds.Library[key] = {Id, Volume, ...}`. Play with `Sounds.Play(key, opts?)` (2D, client), `Sounds.PlayAt(key, Vector3|BasePart|Attachment, opts?)` (3D, server = everyone hears), `Sounds.Attach(key, part)` (loops). opts = `{Volume?, Pitch?, MaxDistance?, Duration?}`. Don't create `Sound` instances with raw ids in other services: add a key here (or ask the sound thread).
+- The live client ships only 11 `rbxasset://sounds` files (action_*, impact_explosion_03.mp3, impact_water.mp3, oof.ogg, ouch.ogg, volume_slider.ogg). Old paths (clickfast, electronicpingshort, victory, swordlunge, Rocket shot, collide...) are silent; `Sounds.Legacy` remaps them automatically (server `AudioService` and client `Sounds.client` watch workspace), but new code should use keys.
+- All SFX go to `SoundService.SFX` (SoundGroup); music uses `SoundService.Music`. Settings mutes them locally.
+- `AudioService` (server) hooks from outside: steal prompt hold/grab + siren, turret laser zap, explosion bass, map crate hum (supply drops louder), car spawn poof, horn (`Horn` remote, H / gamepad Y / touch button while driving), loot drop/pickup for models named `DroppedInfluencer`/`LootDrop`/`DroppedLoot` or with attribute `LootUid`, `CombatService.PlayerKilled`.
+- `Sounds.client` (client): engine loop per car (pitch from speed), crash/skid, cargo load/unload (vehicle attribute `CargoCount`), equip, knock "oof", and my-data diffs (purchase, build, unlock, rebirth, steal success, robbed, lock). Prints `[Sounds] all N sounds loaded` or lists failing ids.
+- **Sound contracts for new features** (no need to touch sound code):
+  - Server: `CollectionService:AddTag(partOrModel, "SFX:<Key>")` → everyone hears that key there once (tag auto-removed). Client-only: tag `"LSFX:<Key>"`. Or call `Sounds.PlayAt(key, pos)` directly.
+  - Keys ready: `Smash` (vehicle hits a lamp/tree), `PropFly`, `Firework`, `JumpLaunch`/`Land` (auto for every car via raycast), `CrateOpen`, `LevelUp`, `TitleUnlock`, `XP`, `ZoneEnter`, `ZoneLocked`, `BattleStart`, `Summon`, `BattleHit`, `BattleCrit`, `BattleSpecial`, `BattleFaint`, `BattleWin`, `BattleLose`. Library entries can be `Layers` combos.
+  - Snapshot fields the client reacts to automatically: `Level` up → LevelUp, `XP` up → XP tick, `Titles` count up or `Title` change → TitleUnlock. Player attribute `Zone` change → ZoneEnter; `ZoneLocked = true` → ZoneLocked. Ground loot: attribute `LootUid` → drop + pickup sounds.
+
 ### Music (Beethoven — soundtrack only, no SFX)
 - `src/shared/MusicConfig.luau` — playlists per context (`City`, `Base`, `Drive`, `Chase`), volumes, crossfade. Only Roblox-licensed Creator Store tracks (uploader @DistrokidOfficial / @APMOfficial). Tracks that fail to load are skipped.
 - `src/client/Music.client.luau` — self-contained LocalScript: context priority Chase (player attribute `CarryingInfluencer` or recent `StealAlert`) > Drive (Humanoid.SeatPart is VehicleSeat) > Base (inside own `workspace.Plots` plot) > City; crossfade + resume position per context; ducks on `CrateOpened`, muffles on `Knocked`. Own ScreenGui `MusicUI` with 🎵 button top-right (now playing, volume, mute, skip).

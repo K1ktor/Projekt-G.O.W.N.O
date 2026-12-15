@@ -34,6 +34,7 @@ Remotes.EventNames = {
 	"ClaimPlaytime", -- (index: number) odbiera nagrodę za czas gry
 	"TutorialSkip", -- () pomija samouczek
 	"RewardsUIReady", -- () klient ma UI nagród; serwer nie odbiera ich automatycznie
+	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
 }
 
 Remotes.FunctionNames = {
