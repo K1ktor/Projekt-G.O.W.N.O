@@ -143,6 +143,14 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - Remotes (client -> server): `ClaimDaily()`, `ClaimPlaytime(index)`, `TutorialSkip()`, `RewardsUIReady()`. A client that never fires RewardsUIReady gets its rewards auto-claimed after `Config.Rewards.AutoClaimGraceSeconds` with toasts, so the feature works before the UI exists.
 - `GetTutorialStep(player) -> string?`.
 
+### LevelService (Behawiorysta — XP, levels, titles)
+- XP (Config.Levels.XP): online time, every new influencer by rarity (each uid once per session), buildings by price, steals, kills (1 per victim per minute), rebirths, daily/playtime/tutorial claims. Curve `Config.XPToNext(level)`, titles `Config.TitleFor(level)`, max level 100.
+- Saved: `data.Level`, `data.XP` (XP inside the current level).
+- Player attributes: `Level` (integer, set as soon as data loads) and `Title`. Map zone gates read `Level`. leaderstats gets IntValue `Level`. Nametag BillboardGui `LevelTag` on Head: "Lv 12 · Viral".
+- Snapshot fields (merged through RewardService.SnapshotFields): `Level, XP, XPToNext, Title, TitleColor`.
+- API: `AddXP(player, amount, reason?)`, `GetLevel(player)`, `GetTitle(player)`, `LevelChanged: Signal(player, new, old)`.
+- Level up: cash (2 min of income, min $200), free crate every 5 levels (Config.Levels.CrateByLevel), sparkle burst, toast, server announce for new titles from Lv 20.
+
 ### Client (agent I — UI, everything in src/client)
 - `Main.client.luau`: requires UI modules, listens `DataUpdate` (keeps latest snapshot), `Notify`, `Announce`, `CrateOpened`, `StealAlert`, `Knocked`.
 - HUD: cash (big, animated count-up), income/s, pending, buttons left side: Crates, Inventory, Garage, Weapons, Store(Robux), Rebirth; Lock button with cooldown timer; event/boost timer.
