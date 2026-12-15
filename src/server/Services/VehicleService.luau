@@ -19,14 +19,21 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Signal = require(ReplicatedStorage.Shared.Signal)
 
 local VehicleService = {}
+
+-- Paka na kradzionych influencerów (kontrakt w ARCHITECTURE.md). Rekordy należą do StealService,
+-- tu trzymamy tylko nieprzezroczyste itemy { Record = {Uid, Id, Mutation}, ... } i ich wizualia.
+VehicleService.CargoLoadRequested = Signal.new() -- (player) właściciel kliknął "Load" przy pace
+VehicleService.CargoEjected = Signal.new() -- (player, items, reason, position) auto znikło z łupem
 
 ----------------------------------------------------------------------
 -- Stałe
 ----------------------------------------------------------------------
 local SPAWN_COOLDOWN = 5
 local SPAWN_DISTANCE = 10
+local SEAT_DELAY = 0.6 -- s: czas na replikację nowego auta zanim posadzimy gracza
 local EMPTY_DESPAWN = 120
 local RAM_SPEED = 25
 local RAM_DEBOUNCE = 1.5
@@ -35,7 +42,11 @@ local TARGET_ACCEL = 40 -- studs/s^2 przy pełnym momencie -> z tego liczona mas
 local COAST_BRAKE = 0.08 -- ułamek momentu gdy gaz puszczony (hamowanie silnikiem)
 local PARK_BRAKE = 0.6 -- gdy nikt nie siedzi
 local MAX_SPEED_CAP = 120 -- twardy limit prędkości (rocket 140 był niestabilny)
-local MOTOR_ACCEL_MULT = 2.5 -- limit przyspieszenia kątowego silnika = TARGET_ACCEL * mult / r
+local MOTOR_ACCEL_MULT = 2.5 -- limit przyspieszenia kątowego silnika = accel * mult / r
+local REVERSE_MULT = 0.4 -- wsteczny: ułamek MaxSpeed (pełna prędkość do tyłu = niesterowalne)
+local REVERSE_MIN = 18 -- studs/s, żeby hulajnoga też dała radę cofnąć
+local BRAKE_MULT = 2.2 -- hamowanie (gaz w przeciwną stronę) mocniejsze niż przyspieszanie
+local DRIVER_MASS_MARGIN = 1.1 -- zapas momentu na masę kierowcy
 -- Sterowanie
 local STEER_DEADZONE = 0.12 -- analog (pad/mobile) – szum przy środku = 0
 local STEER_RATE_IN = 4 -- jak szybko koła skręcają (pełny skręt / s)
@@ -60,11 +71,16 @@ local SPECS = {
 	sports = { WheelR = 1.35, WheelW = 1.3, CW = 4.8, CH = 0.9, CL = 10, Base = 7 },
 	van = { WheelR = 1.7, WheelW = 1.3, CW = 5.2, CH = 1.2, CL = 12, Base = 8.6 },
 	monster = { WheelR = 2.8, WheelW = 2.0, CW = 5.0, CH = 1.2, CL = 11, Base = 7.8 },
+	pickup = { WheelR = 1.6, WheelW = 1.2, CW = 5.0, CH = 1.1, CL = 10, Base = 7.2, TrailerLen = 10 },
 }
+local CARGO_MODEL_HEIGHT = 2.6 -- wysokość mini-influencera na pace
+local CARGO_PROMPT_DIST = 12
 
 local function styleFor(v: any): string
 	if v.Id == "monster" then
 		return "monster"
+	elseif v.Trailer then
+		return "pickup"
 	elseif v.Id == "sports" or v.Id == "rocket" then
 		return "sports"
 	elseif v.Size == "Small" then
@@ -91,6 +107,7 @@ type VState = {
 	Stabilizer: AngularVelocity,
 	StabTorque: number,
 	MaxSpeed: number,
+	DriveTorque: number,
 	SteerCur: number,
 	DownCur: number,
 	TailLights: { BasePart },
@@ -101,6 +118,10 @@ type VState = {
 	RamHits: { [Player]: number },
 	DriverOwned: Player?,
 	Conns: { RBXScriptConnection },
+	Cargo: { any },
+	CargoVisuals: { Model? },
+	CargoSlots: { CargoSlot },
+	LoadPrompt: ProximityPrompt?,
 }
 
 local vehicles: { [Player]: VState } = {}
@@ -178,12 +199,15 @@ local function physProps(density: number, friction: number, elasticity: number, 
 	return PhysicalProperties.new(math.clamp(density, 0.01, 100), friction, elasticity, fw or 1, ew or 1)
 end
 
+type CargoSlot = { Part: BasePart, CF: CFrame } -- CF lokalnie względem Part, środek podłogi slotu
+
 type Builder = {
 	Model: Model,
 	Chassis: BasePart,
 	CF: CFrame,
 	Collidable: { BasePart },
 	TailLights: { BasePart },
+	CargoSlots: { CargoSlot },
 }
 
 -- Część karoserii przyspawana do podwozia (Massless). localCF względem podwozia.
@@ -338,6 +362,26 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 			sp.Parent = b.Chassis
 		end
 		return CFrame.new(0, top + 1.3, 0.6)
+	elseif style == "pickup" then
+		-- ciężarówka-ciągnik: kabina z przodu, krótka skrzynia, hak; naczepa budowana osobno
+		local bw = spec.CW + 0.4
+		addPart(b, "Body", Vector3.new(bw, 1.3, spec.CL + 0.4), CFrame.new(0, top + 0.65, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
+		local cabZ = -hl + 2.6
+		addPart(b, "Cab", Vector3.new(bw, 2.8, 4.4), CFrame.new(0, top + 1.3 + 1.4, cabZ + 0.4), col, Enum.Material.SmoothPlastic, { Collide = true })
+		addPart(b, "CabGlass", Vector3.new(bw - 0.3, 1.6, 0.2), CFrame.new(0, top + 1.3 + 1.9, cabZ - 1.85), GLASS, Enum.Material.Glass, { Transparency = 0.4 })
+		addPart(b, "Hood", Vector3.new(bw - 0.2, 0.5, 1.8), CFrame.new(0, top + 1.55, -hl + 0.6), darker(col, 0.8))
+		addPart(b, "Exhaust", Vector3.new(0.4, 3.4, 0.4), CFrame.new(bw / 2 - 0.2, top + 1.3 + 1.7, cabZ + 2.8), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+		addPart(b, "BedRail", Vector3.new(bw, 0.6, spec.CL - 5), CFrame.new(0, top + 1.6, hl - (spec.CL - 5) / 2), darker(col, 0.6))
+		addPart(b, "Bumper", Vector3.new(bw, 0.6, 0.5), CFrame.new(0, top + 0.2, -hl - 0.45), DARK)
+		addPart(b, "Stripe", Vector3.new(bw + 0.06, 0.3, spec.CL - 1), CFrame.new(0, top + 0.9, 0), Color3.fromRGB(255, 200, 0), Enum.Material.Neon)
+		for _, sx in { -1, 1 } do
+			addHeadlight(b, Vector3.new(sx * (bw / 2 - 0.6), top + 0.9, -hl - 0.22), Vector3.new(0.9, 0.45, 0.15))
+			addTailLight(b, Vector3.new(sx * (bw / 2 - 0.5), top + 0.9, hl + 0.22), Vector3.new(0.7, 0.45, 0.15))
+			for _, sz in { -1, 1 } do
+				addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.35, spec.WheelR * 2 + 0.5), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.35, sz * spec.Base / 2), col)
+			end
+		end
+		return CFrame.new(0, top + 1.6, cabZ + 0.6)
 	elseif style == "van" then
 		local bw = spec.CW + 0.4
 		-- część ładunkowa (pudło) od z=-1.6 do tyłu
@@ -360,6 +404,10 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 			addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.35, spec.WheelR * 2 + 0.5), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.35, -spec.Base / 2), col)
 			addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.35, spec.WheelR * 2 + 0.5), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.35, spec.Base / 2), col)
 		end
+		-- łup jedzie na bagażniku dachowym (widać z daleka, że van wiezie kradzione)
+		for i = -1, 1 do
+			table.insert(b.CargoSlots, { Part = b.Chassis, CF = CFrame.new(0, top + 5.65, boxFront + boxLen / 2 + i * 2.4) })
+		end
 		return CFrame.new(0, top + 1.3, boxFront - 1.3)
 	else -- monster
 		local bw = spec.CW + 0.6
@@ -379,8 +427,168 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 			addPart(b, "Flame", Vector3.new(0.05, 0.6, spec.CL - 2), CFrame.new(sx * (bw / 2 + 0.03), by + 0.7, 0), Color3.fromRGB(255, 140, 0), Enum.Material.Neon)
 		end
 		addPart(b, "Bumper", Vector3.new(bw, 0.7, 0.6), CFrame.new(0, by + 0.2, -hl - 0.6), Color3.fromRGB(80, 80, 90), Enum.Material.Metal)
+		for _, sx in { -1, 1 } do
+			table.insert(b.CargoSlots, { Part = b.Chassis, CF = CFrame.new(sx * 1.2, by + 1.4, hl - 1.8) })
+		end
 		return CFrame.new(0, by + 1.7, -0.6)
 	end
+end
+
+-- Naczepa: osobny klocek na 2 wolnych kołach, połączony z hakiem BallSocketem (stożek +
+-- ograniczony twist, żeby nie składała się w scyzoryk ani nie przewracała na boki).
+local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): number
+	local cf = b.CF
+	local len = spec.TrailerLen
+	local hl = spec.CL / 2
+	local gap = 1.6 -- odległość hak -> przód naczepy
+	local deckW = spec.CW + 0.6
+	local deckH = 0.7
+	local r = spec.WheelR * 0.85
+	local wheelW = spec.WheelW
+	local trailerMass = truckMass * 0.3
+	local zc = hl + gap + len / 2 -- środek naczepy względem podwozia
+	local deckCF = cf * CFrame.new(0, 0, zc)
+
+	local deck = Instance.new("Part")
+	deck.Name = "TrailerDeck"
+	deck.Size = Vector3.new(deckW, deckH, len)
+	deck.CFrame = deckCF
+	deck.Color = Color3.fromRGB(60, 60, 66)
+	deck.Material = Enum.Material.DiamondPlate
+	deck.TopSurface = Enum.SurfaceType.Smooth
+	deck.BottomSurface = Enum.SurfaceType.Smooth
+	deck.Anchored = false
+	deck.CanCollide = true
+	deck.CustomPhysicalProperties = physProps(trailerMass * 0.85 / (deckW * deckH * len), 0.3, 0)
+	deck.Parent = b.Model
+
+	local trailerParts: { BasePart } = { deck }
+	local function deco(name: string, size: Vector3, localCF: CFrame, color: Color3, mat: Enum.Material?)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = deckCF * localCF
+		p.Color = color
+		p.Material = mat or Enum.Material.SmoothPlastic
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Anchored = false
+		p.Massless = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.Parent = b.Model
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = deck
+		w.Part1 = p
+		w.Parent = p
+		return p
+	end
+	local col: Color3 = v.Color
+	for _, sx in { -1, 1 } do
+		deco("TrailerRail", Vector3.new(0.3, 1.0, len), CFrame.new(sx * (deckW / 2 - 0.15), deckH / 2 + 0.5, 0), Color3.fromRGB(255, 200, 0), Enum.Material.Metal)
+		deco("TrailerFender", Vector3.new(wheelW + 0.4, 0.3, r * 2 + 0.6), CFrame.new(sx * (deckW / 2 + wheelW / 2 + 0.2), r + 0.3, 1.5), col)
+		local tl = deco("TailLight", Vector3.new(0.7, 0.4, 0.15), CFrame.new(sx * (deckW / 2 - 0.6), 0, len / 2 + 0.08), Color3.fromRGB(200, 20, 20), Enum.Material.Neon)
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 30, 30)
+		light.Brightness = 0.6
+		light.Range = 6
+		light.Parent = tl
+		table.insert(b.TailLights, tl)
+	end
+	deco("TrailerBack", Vector3.new(deckW, 1.0, 0.3), CFrame.new(0, deckH / 2 + 0.5, len / 2 - 0.15), Color3.fromRGB(255, 200, 0), Enum.Material.Metal)
+	deco("Tongue", Vector3.new(0.5, 0.4, gap + 0.6), CFrame.new(0, 0, -len / 2 - (gap + 0.6) / 2 + 0.3), DARK, Enum.Material.Metal)
+
+	-- koła naczepy: wolne (bez napędu), trochę za środkiem żeby nacisk na hak był mały, ale dodatni
+	local wheelZ = 1.5
+	local wheelVol = math.pi * r * r * wheelW
+	for _, sx in { -1, 1 } do
+		local localPos = Vector3.new(sx * (deckW / 2 + wheelW / 2 + 0.2), 0, wheelZ)
+		local wheel = Instance.new("Part")
+		wheel.Name = "TrailerWheel"
+		wheel.Shape = Enum.PartType.Cylinder
+		wheel.Size = Vector3.new(wheelW, r * 2, r * 2)
+		wheel.CFrame = deckCF * CFrame.new(localPos)
+		wheel.Color = Color3.fromRGB(25, 25, 28)
+		wheel.Material = Enum.Material.Rubber
+		wheel.Anchored = false
+		wheel.CanCollide = true
+		wheel.CustomPhysicalProperties = physProps(trailerMass * 0.075 / wheelVol, 1.2, 0, 100, 100)
+		wheel.Parent = b.Model
+		local rim = Instance.new("Part")
+		rim.Name = "Rim"
+		rim.Shape = Enum.PartType.Cylinder
+		rim.Size = Vector3.new(wheelW + 0.08, r * 1.1, r * 1.1)
+		rim.CFrame = wheel.CFrame
+		rim.Color = Color3.fromRGB(200, 200, 205)
+		rim.Material = Enum.Material.Metal
+		rim.Massless = true
+		rim.CanCollide = false
+		rim.CanQuery = false
+		rim.Parent = b.Model
+		local rw = Instance.new("WeldConstraint")
+		rw.Part0 = wheel
+		rw.Part1 = rim
+		rw.Parent = rim
+		local a0 = Instance.new("Attachment")
+		a0.Position = localPos
+		a0.Parent = deck
+		local a1 = Instance.new("Attachment")
+		a1.Parent = wheel
+		local hinge = Instance.new("HingeConstraint")
+		hinge.Attachment0 = a0
+		hinge.Attachment1 = a1
+		hinge.Parent = wheel
+		table.insert(trailerParts, wheel)
+	end
+
+	-- hak: oś X attachmentów = do tyłu (stożek liczony wokół niej), Y = góra
+	local back, up = Vector3.new(0, 0, 1), Vector3.new(0, 1, 0)
+	local hitchLocal = Vector3.new(0, 0, hl + 0.6)
+	local hA = Instance.new("Attachment")
+	hA.Name = "HitchAtt"
+	hA.CFrame = CFrame.fromMatrix(hitchLocal, back, up)
+	hA.Parent = b.Chassis
+	local tA = Instance.new("Attachment")
+	tA.Name = "HitchAtt"
+	tA.CFrame = CFrame.fromMatrix(Vector3.new(0, 0, -len / 2 - (gap - 0.6)), back, up)
+	tA.Parent = deck
+	local ball = Instance.new("BallSocketConstraint")
+	ball.Name = "Hitch"
+	ball.Attachment0 = hA
+	ball.Attachment1 = tA
+	ball.LimitsEnabled = true
+	ball.UpperAngle = 55
+	ball.TwistLimitsEnabled = true
+	ball.TwistLowerAngle = -12
+	ball.TwistUpperAngle = 12
+	ball.Parent = deck
+	deco("HitchBall", Vector3.new(0.6, 0.6, 0.6), CFrame.new(0, 0, -len / 2 - (gap - 0.6)), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+
+	-- naczepa nie koliduje z ciężarówką (ciasno przy haku na zakrętach)
+	for _, tp in trailerParts do
+		for _, p in b.Collidable do
+			local nc = Instance.new("NoCollisionConstraint")
+			nc.Part0 = tp
+			nc.Part1 = p
+			nc.Parent = tp
+		end
+	end
+	for _, w in b.Model:GetChildren() do
+		if w.Name:sub(1, 5) == "Wheel" and w:IsA("BasePart") then
+			local nc = Instance.new("NoCollisionConstraint")
+			nc.Part0 = deck
+			nc.Part1 = w
+			nc.Parent = deck
+		end
+	end
+
+	-- 6 slotów: 2 kolumny x 3 rzędy na podłodze naczepy
+	for row = -1, 1 do
+		for _, sx in { -1, 1 } do
+			table.insert(b.CargoSlots, { Part = deck, CF = CFrame.new(sx * deckW / 4, deckH / 2, row * (len / 3)) })
+		end
+	end
+	return trailerMass
 end
 
 local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
@@ -392,14 +600,18 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	model:SetAttribute("VehicleId", v.Id)
 	model:SetAttribute("OwnerName", owner.Name)
 
-	local torque = v.Torque or 3000
 	local r = spec.WheelR
-	-- masa podwozia dobrana tak, żeby przyspieszenie przy pełnym momencie ~TARGET_ACCEL
-	local chassisMass = math.clamp(torque * 4 / r / TARGET_ACCEL, 120, 900)
+	-- masa podwozia rośnie z Torque (cięższe auto = mocniej taranuje), ale samo
+	-- przyspieszenie bierze się z v.Accel – każde auto ma inny "kop".
+	local chassisMass = math.clamp((v.Torque or 3000) * 4 / r / TARGET_ACCEL, 120, 900)
 	-- lekkie koła: mniejszy efekt żyroskopowy (ciężkie koła kręcące się ~100 rad/s
 	-- zamieniały każde przechylenie na wybicie w bok)
 	local wheelMass = chassisMass * 0.04
 	local maxSpeed = math.min(v.MaxSpeed or 50, MAX_SPEED_CAP)
+	local accel = v.Accel or TARGET_ACCEL
+	-- moment na koło: F = m * a rozłożone na 4 koła, M = F * r (z naczepą liczymy też jej masę)
+	local towMass = if v.Trailer then chassisMass * 0.3 else 0
+	local torque = accel * (chassisMass * 1.16 + towMass) * DRIVER_MASS_MARGIN * r / 4
 
 	local chassis = Instance.new("Part")
 	chassis.Name = "Chassis"
@@ -416,7 +628,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	chassis.Parent = model
 	model.PrimaryPart = chassis
 
-	local b: Builder = { Model = model, Chassis = chassis, CF = cf, Collidable = { chassis }, TailLights = {} }
+	local b: Builder = { Model = model, Chassis = chassis, CF = cf, Collidable = { chassis }, TailLights = {}, CargoSlots = {} }
 
 	local seatCF = buildBody(b, style, v, spec)
 
@@ -565,7 +777,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		motor.Attachment1 = wheelAtt
 		motor.ActuatorType = Enum.ActuatorType.Motor
 		motor.MotorMaxTorque = torque * PARK_BRAKE
-		motor.MotorMaxAcceleration = TARGET_ACCEL * MOTOR_ACCEL_MULT / r
+		motor.MotorMaxAcceleration = accel * BRAKE_MULT * MOTOR_ACCEL_MULT / r
 		motor.AngularVelocity = 0
 		motor.Parent = wheel
 		table.insert(motors, motor)
@@ -580,6 +792,18 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			nc.Parent = w
 		end
 	end
+
+	if v.Trailer and spec.TrailerLen then
+		buildTrailer(b, spec, v, chassisMass)
+	end
+	-- tylko tyle slotów, ile auto ma w Config
+	local cargoCap = math.min(v.CargoSlots or 0, #b.CargoSlots)
+	local slots: { CargoSlot } = {}
+	for i = 1, cargoCap do
+		slots[i] = b.CargoSlots[i]
+	end
+	model:SetAttribute("CargoCapacity", cargoCap)
+	model:SetAttribute("CargoCount", 0)
 
 	-- docisk (tylko na ziemi, rośnie z prędkością) – stabilność w zakrętach
 	local cAttCenter = Instance.new("Attachment")
@@ -619,6 +843,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		Stabilizer = stab,
 		StabTorque = yawInertia * STAB_ANG_ACCEL,
 		MaxSpeed = maxSpeed,
+		DriveTorque = torque,
 		SteerCur = 0,
 		DownCur = 0,
 		TailLights = b.TailLights,
@@ -629,6 +854,10 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		RamHits = {},
 		DriverOwned = nil,
 		Conns = {},
+		Cargo = {},
+		CargoVisuals = {},
+		CargoSlots = slots,
+		LoadPrompt = nil,
 	}
 	return state
 end
@@ -653,12 +882,19 @@ end
 ----------------------------------------------------------------------
 -- Usuwanie
 ----------------------------------------------------------------------
-local function destroyVehicle(player: Player)
+local function destroyVehicle(player: Player, reason: string?)
 	local st = vehicles[player]
 	if not st then
 		return
 	end
 	vehicles[player] = nil
+	-- łup z paki: oddajemy StealService (tylko to, co jeszcze leży na pace)
+	if #st.Cargo > 0 then
+		local items = st.Cargo
+		st.Cargo = {}
+		local pos = st.Chassis.Position
+		VehicleService.CargoEjected:Fire(player, items, reason or "destroyed", pos)
+	end
 	for _, c in st.Conns do
 		c:Disconnect()
 	end
@@ -754,13 +990,12 @@ end
 local function stepVehicle(st: VState, dt: number)
 	local ch = st.Chassis
 	if not ch.Parent or not st.Seat.Parent then
-		destroyVehicle(st.Owner)
+		destroyVehicle(st.Owner, "destroyed")
 		return
 	end
-	local v = st.Def
 	local spec = st.Spec
 	local r = spec.WheelR
-	local torque = v.Torque or 3000
+	local torque = st.DriveTorque
 	local maxSpeed = st.MaxSpeed
 
 	local driver = occupantPlayer(st)
@@ -768,7 +1003,7 @@ local function stepVehicle(st: VState, dt: number)
 
 	-- fall-out-of-world
 	if ch.Position.Y < workspace.FallenPartsDestroyHeight + 50 then
-		destroyVehicle(st.Owner)
+		destroyVehicle(st.Owner, "destroyed")
 		return
 	end
 
@@ -796,7 +1031,7 @@ local function stepVehicle(st: VState, dt: number)
 		end
 		setOwnership(st, nil)
 		if now - (st.EmptySince :: number) > EMPTY_DESPAWN then
-			destroyVehicle(st.Owner)
+			destroyVehicle(st.Owner, "despawn")
 			return
 		end
 	end
@@ -804,12 +1039,18 @@ local function stepVehicle(st: VState, dt: number)
 	-- napęd 4x4
 	local braking = false
 	for _, m in st.Motors do
-		if throttle ~= 0 then
+		if (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2) then
+			-- gaz przeciwnie do ruchu = hamulec (mocny), a dopiero po zatrzymaniu wsteczny
+			braking = true
+			m.AngularVelocity = 0
+			m.MotorMaxTorque = torque * BRAKE_MULT
+		elseif throttle > 0 then
 			m.AngularVelocity = -throttle * maxSpeed / r
 			m.MotorMaxTorque = torque
-			if (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2) then
-				braking = true
-			end
+		elseif throttle < 0 then
+			local revSpeed = math.max(maxSpeed * REVERSE_MULT, REVERSE_MIN)
+			m.AngularVelocity = -throttle * revSpeed / r
+			m.MotorMaxTorque = torque
 		else
 			m.AngularVelocity = 0
 			m.MotorMaxTorque = torque * (driver and COAST_BRAKE or PARK_BRAKE)
@@ -899,6 +1140,15 @@ local function stepVehicle(st: VState, dt: number)
 		st.FlipSince = nil
 	end
 
+	-- prompt "Load" przy pace: tylko gdy właściciel niesie łup i jest miejsce
+	local lp = st.LoadPrompt
+	if lp then
+		local want = st.Owner:GetAttribute("CarryingInfluencer") ~= nil and #st.Cargo < #st.CargoSlots
+		if lp.Enabled ~= want then
+			lp.Enabled = want
+		end
+	end
+
 	-- taranowanie
 	if driver and absSpeed > RAM_SPEED then
 		checkRam(st, driver)
@@ -943,13 +1193,14 @@ local function findSpawnCFrame(player: Player, root: BasePart, spec: any): CFram
 	op.FilterType = Enum.RaycastFilterType.Exclude
 	op.FilterDescendantsInstances = exclude
 	op.RespectCanCollide = true
-	local box = Vector3.new(spec.CW + spec.WheelW * 2 + 1, 4, spec.CL + 1)
+	local tow = spec.TrailerLen and (spec.TrailerLen + 2) or 0 -- naczepa też musi się zmieścić
+	local box = Vector3.new(spec.CW + spec.WheelW * 2 + 1, 4, spec.CL + 1 + tow)
 	for i, pos in candidates do
 		local gy = groundAt(pos, exclude)
 		if gy then
 			local center = Vector3.new(pos.X, gy + spec.WheelR + 0.25, pos.Z)
 			local cf = CFrame.lookAt(center, center + flat)
-			local blocked = workspace:GetPartBoundsInBox(cf * CFrame.new(0, 2.5, 0), box, op)
+			local blocked = workspace:GetPartBoundsInBox(cf * CFrame.new(0, 2.5, tow / 2), box, op)
 			if #blocked == 0 or i == #candidates then
 				return cf
 			end
@@ -988,7 +1239,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		notify(player, ("You don't own %s!"):format(v.Name), RED)
 		return nil
 	end
-	if callSvc("StealService", "IsCarrying", player) == true then
+	if callSvc("StealService", "GetCarried", player) ~= nil then
 		notify(player, "Can't drive while carrying a stolen influencer!", RED)
 		return nil
 	end
@@ -1008,7 +1259,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 	if hum.SeatPart then
 		hum.Sit = false
 	end
-	destroyVehicle(player)
+	destroyVehicle(player, "respawn")
 
 	local spec = SPECS[styleFor(v)]
 	local cf = findSpawnCFrame(player, root, spec)
@@ -1036,7 +1287,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 				return
 			end
 			local p = occ.Parent and Players:GetPlayerFromCharacter(occ.Parent)
-			if p ~= st.Owner or callSvc("StealService", "IsCarrying", p) == true then
+			if p ~= st.Owner or callSvc("StealService", "GetCarried", p) ~= nil then
 				task.defer(function()
 					local weld = st.Seat:FindFirstChild("SeatWeld")
 					if weld then
@@ -1075,8 +1326,42 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		)
 	end
 
+	if #st.CargoSlots > 0 then
+		local anchor = st.CargoSlots[1].Part
+		local att = Instance.new("Attachment")
+		att.Name = "CargoPromptAtt"
+		local sum = Vector3.zero
+		for _, s in st.CargoSlots do
+			sum += s.CF.Position
+		end
+		att.Position = sum / #st.CargoSlots + Vector3.new(0, 1.5, 0)
+		att.Parent = anchor
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "LoadCargoPrompt"
+		prompt.ActionText = "Load loot"
+		prompt.ObjectText = ("%s (%d slots)"):format(v.Name, #st.CargoSlots)
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.HoldDuration = 0.3
+		prompt.MaxActivationDistance = CARGO_PROMPT_DIST
+		prompt.RequiresLineOfSight = false
+		prompt.Enabled = false
+		prompt.Parent = att
+		st.LoadPrompt = prompt
+		table.insert(
+			st.Conns,
+			prompt.Triggered:Connect(function(who: Player)
+				if who ~= st.Owner or vehicles[who] ~= st then
+					return
+				end
+				VehicleService.CargoLoadRequested:Fire(who)
+			end)
+		)
+	end
+
 	setOwnership(st, player)
-	task.defer(function()
+	-- Sit dopiero gdy auto dotrze do klienta: przy Sit w tej samej klatce klient dostaje
+	-- Seated z seatPart = nil i sterownik pojazdu się nie podpina (W nic nie robi).
+	task.delay(SEAT_DELAY, function()
 		if vehicles[player] ~= st then
 			return
 		end
@@ -1143,7 +1428,145 @@ function VehicleService.DespawnVehicle(player: Player, maybePlayer: Player?)
 	if player == (VehicleService :: any) then
 		player = maybePlayer :: Player
 	end
-	destroyVehicle(player)
+	destroyVehicle(player, "despawn")
+end
+
+----------------------------------------------------------------------
+-- Paka (cargo) – API dla StealService
+----------------------------------------------------------------------
+local function argPlayer(a: any, b: any): Player
+	if a == VehicleService then
+		return b
+	end
+	return a
+end
+
+local function buildCargoVisual(st: VState, item: any, slot: CargoSlot): Model?
+	local rec = type(item) == "table" and item.Record
+	if type(rec) ~= "table" then
+		return nil
+	end
+	local model = callSvc("InfluencerService", "BuildInfluencerModel", rec.Id, rec.Mutation)
+	if typeof(model) ~= "Instance" or not model:IsA("Model") then
+		return nil
+	end
+	model.Name = "CargoInfluencer"
+	for _, d in model:GetDescendants() do
+		if d:IsA("ProximityPrompt") or d:IsA("Humanoid") or d:IsA("Script") or d:IsA("LocalScript") or d:IsA("BillboardGui") then
+			d:Destroy()
+		end
+	end
+	local _, size = model:GetBoundingBox()
+	if size.Y > 0.1 then
+		pcall(function()
+			model:ScaleTo(model:GetScale() * math.min(1, CARGO_MODEL_HEIGHT / size.Y))
+		end)
+	end
+	local _, size2 = model:GetBoundingBox()
+	local base = slot.Part.CFrame * slot.CF -- przodem do kierunku jazdy
+	model:PivotTo(CFrame.new(base.Position + base.UpVector * (size2.Y / 2 + 0.05)) * base.Rotation)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.Massless = true
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = slot.Part
+			w.Part1 = d
+			w.Parent = d
+		end
+	end
+	model.Parent = st.Model
+	return model
+end
+
+local function refreshCargoVisuals(st: VState)
+	for _, m in st.CargoVisuals do
+		if m then
+			m:Destroy()
+		end
+	end
+	st.CargoVisuals = {}
+	for i, item in st.Cargo do
+		local slot = st.CargoSlots[i]
+		if slot then
+			local ok, m = pcall(buildCargoVisual, st, item, slot)
+			if not ok then
+				warn("[VehicleService] cargo visual failed: " .. tostring(m))
+			end
+			st.CargoVisuals[i] = ok and m or nil
+		end
+	end
+	st.Model:SetAttribute("CargoCount", #st.Cargo)
+end
+
+function VehicleService.GetCargoCapacity(a: any, b: any): number
+	local st = vehicles[argPlayer(a, b)]
+	return st and #st.CargoSlots or 0
+end
+
+function VehicleService.GetCargo(a: any, b: any): { any }
+	local st = vehicles[argPlayer(a, b)]
+	return st and table.clone(st.Cargo) or {}
+end
+
+-- Wkłada item na pakę. false = brak auta / brak miejsca (wtedy item zostaje u wołającego).
+function VehicleService.LoadCargo(a: any, b: any, c: any): boolean
+	local player, item
+	if a == VehicleService then
+		player, item = b, c
+	else
+		player, item = a, b
+	end
+	local st = vehicles[player]
+	if not st or type(item) ~= "table" or #st.Cargo >= #st.CargoSlots then
+		return false
+	end
+	table.insert(st.Cargo, item)
+	local slot = st.CargoSlots[#st.Cargo]
+	local ok, m = pcall(buildCargoVisual, st, item, slot)
+	if not ok then
+		warn("[VehicleService] cargo visual failed: " .. tostring(m))
+	end
+	st.CargoVisuals[#st.Cargo] = ok and m or nil
+	st.Model:SetAttribute("CargoCount", #st.Cargo)
+	return true
+end
+
+-- Zdejmuje wszystko z paki i zwraca (np. dostawa do bazy). Nie odpala CargoEjected.
+function VehicleService.UnloadCargo(a: any, b: any): { any }
+	local st = vehicles[argPlayer(a, b)]
+	if not st then
+		return {}
+	end
+	local items = st.Cargo
+	st.Cargo = {}
+	refreshCargoVisuals(st)
+	return items
+end
+
+-- Zdejmuje jeden item po Record.Uid (np. okradziony wychodzi z gry). Zwraca item albo nil.
+function VehicleService.RemoveCargo(a: any, b: any, c: any): any
+	local player, uid
+	if a == VehicleService then
+		player, uid = b, c
+	else
+		player, uid = a, b
+	end
+	local st = vehicles[player]
+	if not st then
+		return nil
+	end
+	for i, item in st.Cargo do
+		if type(item) == "table" and type(item.Record) == "table" and item.Record.Uid == uid then
+			table.remove(st.Cargo, i)
+			refreshCargoVisuals(st)
+			return item
+		end
+	end
+	return nil
 end
 
 ----------------------------------------------------------------------
@@ -1175,7 +1598,7 @@ function VehicleService:Init()
 		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
 		if hum then
 			hum.Died:Connect(function()
-				destroyVehicle(player)
+				destroyVehicle(player, "driver_died")
 			end)
 		end
 	end
@@ -1184,7 +1607,7 @@ function VehicleService:Init()
 			hookCharacter(player, char)
 		end)
 		player.CharacterRemoving:Connect(function()
-			destroyVehicle(player)
+			destroyVehicle(player, "driver_died")
 		end)
 		if player.Character then
 			task.spawn(hookCharacter, player, player.Character)
@@ -1195,7 +1618,7 @@ function VehicleService:Init()
 		onPlayer(p)
 	end
 	Players.PlayerRemoving:Connect(function(player)
-		destroyVehicle(player)
+		destroyVehicle(player, "leave")
 		lastSpawn[player] = nil
 	end)
 end

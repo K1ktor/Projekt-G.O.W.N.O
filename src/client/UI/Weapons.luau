@@ -215,7 +215,7 @@ local function hookTool(tool: Instance)
 		local def = Config.Weapons[id]
 		local cd = def and def.Cooldown or 0.3
 		local now = os.clock()
-		if lastFire[id] and now - lastFire[id] < cd * 0.9 then
+		if lastFire[id] and now - lastFire[id] < cd - 0.05 then
 			return
 		end
 		lastFire[id] = now
