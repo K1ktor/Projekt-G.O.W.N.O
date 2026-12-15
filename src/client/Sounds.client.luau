@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ContentProvider = game:GetService("ContentProvider")
 local ContextActionService = game:GetService("ContextActionService")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Sounds = require(Shared:WaitForChild("Sounds"))
@@ -69,6 +70,18 @@ local function onData(snap: any)
 		return -- rebirth resets everything; skip the rest
 	end
 	local playedBig = false
+	local lvl, plvl = tonumber(snap.Level) or 0, tonumber(prev.Level) or 0
+	if lvl > plvl and plvl > 0 then
+		Sounds.Play("LevelUp")
+		playedBig = true
+	elseif (tonumber(snap.XP) or 0) > (tonumber(prev.XP) or 0) then
+		Sounds.Play("XP")
+	end
+	local titles, ptitles = count(snap.Titles), count(prev.Titles)
+	if (titles > ptitles) or (snap.Title ~= nil and prev.Title ~= nil and snap.Title ~= prev.Title) then
+		Sounds.Play("TitleUnlock")
+		playedBig = true
+	end
 	if stat(snap, "Steals") > stat(prev, "Steals") then
 		Sounds.Play("StealSuccess")
 		playedBig = true
@@ -119,7 +132,9 @@ player.CharacterAdded:Connect(hookChar)
 ----------------------------------------------------------------------
 -- Vehicles: engine loop (pitch = speed), crash, skid, cargo load/unload
 ----------------------------------------------------------------------
-type Car = { Model: Model, Chassis: BasePart, Engine: Sound?, LastSpeed: number, LastCargo: number, CrashCd: number, SkidCd: number }
+type Car = { Model: Model, Chassis: BasePart, Engine: Sound?, LastSpeed: number, LastCargo: number, CrashCd: number, SkidCd: number, AirSince: number?, NextRay: number }
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
 local cars: { [Model]: Car } = {}
 
 local function addCar(model: Model)
@@ -143,6 +158,8 @@ local function addCar(model: Model)
 			LastCargo = tonumber(model:GetAttribute("CargoCount")) or 0,
 			CrashCd = 0,
 			SkidCd = 0,
+			AirSince = nil,
+			NextRay = 0,
 		}
 		cars[model] = car
 		model:GetAttributeChangedSignal("CargoCount"):Connect(function()
@@ -202,6 +219,26 @@ RunService.Heartbeat:Connect(function(dt)
 			car.SkidCd = now + 2.5
 			Sounds.PlayAt("Skid", ch)
 		end
+		-- ramp jumps: airborne check (only cars near the camera, ~20 rays/s each)
+		local cam = workspace.CurrentCamera
+		if now >= car.NextRay and cam and (cam.CFrame.Position - ch.Position).Magnitude < 220 then
+			car.NextRay = now + 0.05
+			rayParams.FilterDescendantsInstances = { model }
+			local grounded = workspace:Raycast(ch.Position, Vector3.new(0, -7, 0), rayParams) ~= nil
+			if not grounded and not car.AirSince then
+				car.AirSince = now
+				if vel.Y > 12 and speed > 25 then
+					Sounds.PlayAt("JumpLaunch", ch)
+				end
+			elseif grounded and car.AirSince then
+				local air = now - car.AirSince
+				car.AirSince = nil
+				if air > 0.45 then
+					Sounds.PlayAt("Land", ch, { Volume = math.clamp(air * 0.6, 0.4, 1) })
+					car.CrashCd = now + 0.6 -- landing slowdown is not a crash
+				end
+			end
+		end
 		car.LastSpeed = speed
 	end
 end)
@@ -249,3 +286,41 @@ if player.Character then
 	task.spawn(watchSeat, player.Character)
 end
 player.CharacterAdded:Connect(watchSeat)
+
+----------------------------------------------------------------------
+-- Local tag contract: AddTag(inst, "LSFX:<Key>") on a client-side instance -> only this client hears it.
+-- Zone contract: player attribute "Zone" (string) change -> ZoneEnter; server/UI may call
+-- Sounds.Play("ZoneLocked") themselves when a level gate blocks the player.
+----------------------------------------------------------------------
+for key in Sounds.Library do
+	local tag = "LSFX:" .. key
+	local function play(inst: Instance)
+		local where: any = inst
+		if inst:IsA("Model") then
+			where = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
+		end
+		if where and (where:IsA("BasePart") or where:IsA("Attachment")) then
+			Sounds.PlayAt(key, if where:IsA("BasePart") then where.Position else where.WorldPosition)
+		else
+			Sounds.Play(key)
+		end
+		task.defer(function()
+			CollectionService:RemoveTag(inst, tag)
+		end)
+	end
+	CollectionService:GetInstanceAddedSignal(tag):Connect(play)
+end
+
+local lastZone = player:GetAttribute("Zone")
+player:GetAttributeChangedSignal("Zone"):Connect(function()
+	local z = player:GetAttribute("Zone")
+	if z ~= nil and z ~= lastZone then
+		Sounds.Play("ZoneEnter")
+	end
+	lastZone = z
+end)
+player:GetAttributeChangedSignal("ZoneLocked"):Connect(function()
+	if player:GetAttribute("ZoneLocked") then
+		Sounds.Play("ZoneLocked")
+	end
+end)

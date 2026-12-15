@@ -3,6 +3,7 @@
 -- Library + API: ReplicatedStorage.Shared.Sounds. Client-only sounds: src/client/Sounds.client.luau.
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Registry = require(script.Parent.Parent.Registry)
@@ -171,7 +172,39 @@ function AudioService:Init()
 	end)
 end
 
+----------------------------------------------------------------------
+-- Tag contract: CollectionService:AddTag(partOrAttachmentOrModel, "SFX:<Key>")
+-- -> everyone hears Sounds.Library[Key] there once; the tag is removed after playing.
+-- e.g. smashed lamp: AddTag(lamp, "SFX:Smash"); firework: AddTag(part, "SFX:Firework")
+----------------------------------------------------------------------
+local function playTagged(inst: Instance, key: string, tag: string)
+	local where: any = inst
+	if inst:IsA("Model") then
+		where = inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
+	end
+	if where and (where:IsA("BasePart") or where:IsA("Attachment")) then
+		local pos = if where:IsA("BasePart") then where.Position else where.WorldPosition
+		Sounds.PlayAt(key, pos)
+	end
+	task.defer(function()
+		CollectionService:RemoveTag(inst, tag)
+	end)
+end
+
+local function hookTags()
+	for key in Sounds.Library do
+		local tag = "SFX:" .. key
+		for _, inst in CollectionService:GetTagged(tag) do
+			playTagged(inst, key, tag)
+		end
+		CollectionService:GetInstanceAddedSignal(tag):Connect(function(inst)
+			playTagged(inst, key, tag)
+		end)
+	end
+end
+
 function AudioService:Start()
+	hookTags()
 	for _, d in workspace:GetDescendants() do
 		if d:IsA("Model") and d.Name:sub(1, 9) == "MapCrate_" then
 			onMapCrate(d)

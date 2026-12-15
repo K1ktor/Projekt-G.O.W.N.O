@@ -93,6 +93,31 @@ Sounds.Library = {
 	CratePickup = { Id = rbx(9117885276), Volume = 0.7, Dist = 100 }, -- Power Up Sweeteners 14
 	CrateHum = { Id = rbx(9125636862), Volume = 0.12, Loop = true, Dist = 45, NoJitter = true }, -- Magic Glow Constant Sizzling
 	SupplyHum = { Id = rbx(9125636862), Volume = 0.35, Loop = true, Dist = 140, NoJitter = true, Pitch = 0.8 },
+	CrateOpen = { Layers = { { "StealGrab", 0, 1.1, 0.6 }, { "Coins", 0.08, 1.3, 0.5 } } },
+
+	-- Vehicle stunts / props
+	JumpLaunch = { Id = rbx(15675024286), Volume = 0.6, Pitch = 0.7, Dist = 120 }, -- whoosh, low
+	Land = { Id = rbx(9117969584), Volume = 0.8, Pitch = 0.6, Jitter = 0.08, Dist = 140 }, -- thud
+	PropFly = { Id = rbx(15675024286), Volume = 0.5, Pitch = 0.85, Jitter = 0.15, Dist = 100 },
+	Smash = { Layers = { { "Crash", 0, 1.1, 0.8 }, { "Boom", 0.02, 1.3, 0.6 }, { "PropFly", 0.05, 1, 0.5 } } },
+	Firework = { Layers = { { "Whoosh", 0, 1.6, 0.6 }, { "Explosion", 0.45, 1.5, 0.7 }, { "Coins", 0.55, 1.9, 0.6 } } },
+
+	-- Progression
+	XP = { Id = rbx(15675032796), Volume = 0.25, Pitch = 1.5 },
+	LevelUp = { Layers = { { "Unlock", 0, 1, 0.7 }, { "Announce", 0.15, 1.2, 0.6 } } },
+	TitleUnlock = { Layers = { { "WinEpic", 0, 1, 0.7 }, { "Announce", 0.2, 0.9, 0.6 } } },
+	ZoneLocked = { Layers = { { "Denied", 0, 1, 0.5 }, { "Error", 0.05, 0.9, 0.5 } } },
+	ZoneEnter = { Id = rbx(15675043410), Volume = 0.5, Pitch = 0.85 }, -- tonal stinger, new biome
+
+	-- PvP influencer battles
+	BattleStart = { Layers = { { "Announce", 0, 0.8, 0.7 }, { "AlarmBeep", 0.1, 1.3, 0.4 } } },
+	Summon = { Layers = { { "StealGrab", 0, 0.9, 0.7 }, { "Unlock", 0.1, 1.2, 0.5 } } },
+	BattleHit = { Id = rbx(9117969717), Volume = 0.8, Jitter = 0.12, Dist = 120 },
+	BattleCrit = { Layers = { { "HeavyHit", 0, 1, 0.8 }, { "Zap", 0.03, 1.2, 0.6 } } },
+	BattleSpecial = { Layers = { { "Zap", 0, 0.8, 0.7 }, { "Boom", 0.1, 1, 0.7 } } },
+	BattleFaint = { Layers = { { "Oof", 0, 0.8, 0.7 }, { "Robbed", 0.1, 1, 0.5 } } },
+	BattleWin = { Id = rbx(1836860398), Volume = 0.6, Dur = 4 },
+	BattleLose = { Id = rbx(10066914500), Volume = 0.6, Pitch = 0.5 },
 }
 
 -- Dead legacy paths -> library keys. Value can be a function(sound) -> key for context-dependent remaps.
@@ -171,6 +196,25 @@ local function entry(key: string): any
 	return nil
 end
 
+local function layered(e: any, opts: any?, fn: (string, any) -> any): boolean
+	if not (e and e.Layers) then
+		return false
+	end
+	local vol = (opts and opts.Volume) or 1
+	local pitch = (opts and opts.Pitch) or 1
+	for _, L in e.Layers do
+		local key, delay, lp, lv = L[1], L[2] or 0, L[3] or 1, L[4]
+		local base = Sounds.Library[key]
+		local o = { Pitch = lp * pitch, Volume = (lv or (base and base.Volume) or 0.5) * vol, MaxDistance = opts and opts.MaxDistance }
+		if delay > 0 then
+			task.delay(delay, fn, key, o)
+		else
+			fn(key, o)
+		end
+	end
+	return true
+end
+
 local function build(key: string, opts: any?): Sound?
 	local e = entry(key)
 	if not e then
@@ -219,6 +263,11 @@ function Sounds.Play(...: any): Sound?
 	if RunService:IsServer() then
 		return nil
 	end
+	if layered(entry(key), opts, function(k, o)
+		Sounds.Play(k, o)
+	end) then
+		return nil
+	end
 	local s = build(key, opts)
 	if not s then
 		return nil
@@ -232,6 +281,11 @@ end
 -- 3D at a position or instance
 function Sounds.PlayAt(...: any): Sound?
 	local key, where, opts = strip(...)
+	if layered(entry(key), opts, function(k, o)
+		Sounds.PlayAt(k, where, o)
+	end) then
+		return nil
+	end
 	local s = build(key, opts)
 	if not s then
 		return nil
@@ -325,7 +379,7 @@ end
 function Sounds.AllIds(): { string }
 	local seen, out = {}, {}
 	for _, e in Sounds.Library do
-		if not seen[e.Id] then
+		if e.Id and not seen[e.Id] then
 			seen[e.Id] = true
 			table.insert(out, e.Id)
 		end
