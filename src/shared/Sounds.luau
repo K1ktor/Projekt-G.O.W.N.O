@@ -120,6 +120,22 @@ Sounds.Library = {
 	BattleLose = { Id = rbx(10066914500), Volume = 0.6, Pitch = 0.5 },
 }
 
+-- If a Creator Store id fails to load on this client, play a sound that ships with the client instead
+-- (never silent). Filled by the client health check (Sounds.client) via Sounds.MarkFailed.
+Sounds.Failed = {} :: { [string]: boolean }
+local LOCAL = "rbxasset://sounds/"
+local FALLBACK_DEFAULT = LOCAL .. "volume_slider.ogg"
+Sounds.Fallback = {
+	Hit = LOCAL .. "ouch.ogg", HeavyHit = LOCAL .. "ouch.ogg", BattleHit = LOCAL .. "ouch.ogg", Crash = LOCAL .. "impact_explosion_03.mp3",
+	Boom = LOCAL .. "impact_explosion_03.mp3", Land = LOCAL .. "action_jump_land.mp3", JumpLaunch = LOCAL .. "action_jump.mp3",
+	Swing = LOCAL .. "action_jump.mp3", Whoosh = LOCAL .. "action_jump.mp3", PropFly = LOCAL .. "action_jump.mp3",
+	Robbed = LOCAL .. "oof.ogg", BattleLose = LOCAL .. "oof.ogg", LootDrop = LOCAL .. "action_jump_land.mp3",
+	Engine = "", CrateHum = "", SupplyHum = "", -- loops: better silent than a looping click
+}
+function Sounds.MarkFailed(id: string)
+	Sounds.Failed[id] = true
+end
+
 -- Dead legacy paths -> library keys. Value can be a function(sound) -> key for context-dependent remaps.
 local function ancestorNamed(inst: Instance, names: { string }): string?
 	local node = inst.Parent
@@ -222,9 +238,16 @@ local function build(key: string, opts: any?): Sound?
 		return nil
 	end
 	opts = opts or {}
+	local id = e.Id
+	if Sounds.Failed[id] then
+		id = Sounds.Fallback[key] or FALLBACK_DEFAULT
+		if id == "" then
+			return nil
+		end
+	end
 	local s = Instance.new("Sound")
 	s.Name = "SFX_" .. tostring(key)
-	s.SoundId = e.Id
+	s.SoundId = id
 	s.Volume = opts.Volume or e.Volume or 0.5
 	local pitch = (opts.Pitch or 1) * (e.Pitch or 1)
 	if not (e.NoJitter or opts.NoJitter) then
