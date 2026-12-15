@@ -212,6 +212,19 @@ function AudioService:Start()
 	end
 	workspace.DescendantAdded:Connect(onDescendant)
 
+	-- level up: nearby players hear a short chime (the leveler gets the full LevelUp from Sounds.client)
+	local ls = Registry.LevelService
+	if ls and ls.LevelChanged and ls.LevelChanged.Connect then
+		ls.LevelChanged:Connect(function(player: Player, newLevel: number, oldLevel: number)
+			if (tonumber(newLevel) or 0) > (tonumber(oldLevel) or 0) then
+				local root = rootOf(player)
+				if root then
+					Sounds.PlayAt("Unlock", root, { Volume = 0.4, Pitch = 1.15, MaxDistance = 60 })
+				end
+			end
+		end)
+	end
+
 	-- deaths (CombatService.PlayerKilled exists once the weapons PR is merged)
 	local cs = Registry.CombatService
 	if cs and cs.PlayerKilled and cs.PlayerKilled.Connect then
