@@ -35,6 +35,8 @@ Config.Game = {
 	StealVictimShield = 60, -- sekundy tarczy dla okradzionego po udanej kradzieży
 	StealCompensationSeconds = 120, -- okradziony dostaje tyle sekund dochodu ukradzionego influencera ("ubezpieczenie")
 	StealCompensationCooldown = 600, -- max 1 rekompensata na 10 min (żeby kumple nie farmili kradzieży)
+	FriendBonusPerFriend = 0.1, -- +10% dochodu za każdego znajomego na tym samym serwerze
+	FriendBonusMax = 0.3, -- maks. +30%
 }
 
 ----------------------------------------------------------------------

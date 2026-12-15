@@ -42,7 +42,7 @@ data = {
 ```
 PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fields:
 `IncomePerSecond`, `SlotCount`, `PlotIndex`, `Passes = {VIP=true,...}`, `LockedUntil`, `LockReadyAt`, `ServerBoostUntil`, `RebirthCost`, `IncomeMultiplier`,
-`IndexBonus` (number, 0.35 = +35% income from the Index), `IndexBonuses = {[setKey]=true}` (completed `Config.IndexSets`), `FavoriteLimit`.
+`IndexBonus` (number, 0.35 = +35% income from the Index), `IndexBonuses = {[setKey]=true}` (completed `Config.IndexSets`), `FavoriteLimit`. `FriendBonus` (0..0.3), `FriendsOnline`.
 
 ## Service APIs (exact names – implement yours, call others' freely)
 
@@ -59,7 +59,8 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 
 ### MonetizationService (agent A)
 - `HasPass(player, key) -> boolean` (cached; Studio + Id 0 => false unless simulated purchase this session)
-- `GetIncomeMultiplier(player) -> number` (VIP, DoubleCash, ServerBoost x2 from EventService, rebirth multiplier 1 + Rebirths*RebirthMultiplierStep)
+- `GetIncomeMultiplier(player) -> number` (VIP, DoubleCash, ServerBoost x2 from EventService, rebirth multiplier 1 + Rebirths*RebirthMultiplierStep, friend bonus 1 + min(FriendsOnline*FriendBonusPerFriend, FriendBonusMax))
+- `GetFriendBonus(player) -> (bonus, friendsOnline)`; also player attributes `FriendsOnline`, `FriendBonus`
 - `PassesSnapshot(player) -> {[key]=true}`
 - Handles `PromptPurchase` remote: if Id==0 and RunService:IsStudio() => simulate grant immediately (Notify "[TEST] ..."); else MarketplaceService prompt. ProcessReceipt for Products: ViralCrate -> `CrateService.OpenCrate(player, "viral", true)`; CashScaled -> AddCash(max(min, ips*Seconds)); Shield -> data.ShieldUntil = now+Seconds; SkipLock -> `PlotService.ResetLockCooldown(player)`; ServerBoost -> `EventService.StartServerBoost(seconds, player.Name)`.
 - `PassGranted: Signal(player, key)` (for RocketCar/BanHammer/ExtraSlots refresh).
