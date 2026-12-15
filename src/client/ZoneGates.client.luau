@@ -113,10 +113,10 @@ local function zoneAt(pos: Vector3): Configuration?
 	end
 	for _, z in zonesFolder:GetChildren() do
 		local c = z:GetAttribute("Center")
-		local r = z:GetAttribute("Radius")
-		if typeof(c) == "Vector3" and type(r) == "number" then
-			local d = Vector3.new(pos.X - c.X, 0, pos.Z - c.Z).Magnitude
-			if d <= r + 2 then
+		local hx = z:GetAttribute("HalfX")
+		local hz = z:GetAttribute("HalfZ")
+		if typeof(c) == "Vector3" and type(hx) == "number" and type(hz) == "number" then
+			if math.abs(pos.X - c.X) <= hx + 2 and math.abs(pos.Z - c.Z) <= hz + 2 then
 				return z :: Configuration
 			end
 		end
