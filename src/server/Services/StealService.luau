@@ -1,7 +1,9 @@
 -- StealService (agent F)
 -- Kradzież influencerów: ProximityPrompt "StealPrompt" na modelu influencera -> złodziej niesie
 -- model nad głową do własnej bazy. Jedyna autorytatywna tabela: `carried[player]`.
--- Rekord istnieje w dokładnie jednym miejscu: w danych właściciela ALBO w `carried` ALBO w danych złodzieja.
+-- Rekord istnieje w dokładnie jednym miejscu: w danych właściciela ALBO w `carried` ALBO na pace auta złodzieja
+-- (VehicleService cargo) ALBO jako leżący loot (`pickups`) ALBO w danych nowego właściciela.
+-- Śmierć złodzieja: łup zabójcy wraca do jego bazy, łup z innych baz leży na ziemi dla zabójcy (LOOT_LIFETIME s).
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
@@ -19,6 +21,8 @@ local TRIGGER_COOLDOWN = 1
 local MAX_STEAL_DISTANCE = 16 -- prompt ma 8, zostawiamy zapas na lag
 local NEARBY_NOTIFY_RADIUS = 120
 local CARRY_SCALE = 0.6
+local LOOT_LIFETIME = 30 -- sekundy; nieodebrany loot wraca do właściciela
+local CARGO_TIMEOUT = 240 -- łup na pace dłużej niż tyle -> wraca do właścicieli
 
 local RED = Color3.fromRGB(255, 60, 60)
 local GREEN = Color3.fromRGB(90, 230, 120)
@@ -238,56 +242,334 @@ local function takeCarry(player: Player): Carry?
 	return c
 end
 
+----------------------------------------------------------------------
+-- Łup w drodze: Item = { Record, OwnerUserId, OwnerName }
+-- Rekord żyje w dokładnie jednym miejscu: dane właściciela, carried[thief],
+-- paka auta złodzieja (VehicleService cargo), leżący loot (pickups) albo dane nowego właściciela.
+----------------------------------------------------------------------
+type Item = { Record: { Uid: string, Id: string, Mutation: string }, OwnerUserId: number, OwnerName: string }
+type Pickup = { Item: Item, Model: Model?, Killer: Player, ExpiresAt: number }
+
+local pickups: { [string]: Pickup } = {} -- [uid]
+local cargoSince: { [Player]: number } = {} -- kiedy złodziej załadował pierwszy łup na pakę
+local lastCompensation: { [number]: number } = {} -- [ownerUserId] = os.clock()
+
+local pickupFolder: Folder? = nil
+
+local function getCargo(player: Player): { Item }
+	local ok, res = svcCall("VehicleService", "GetCargo", player)
+	if ok and type(res) == "table" then
+		return res
+	end
+	return {}
+end
+
+local function getVehicle(player: Player): Model?
+	local ok, v = svcCall("VehicleService", "GetVehicle", player)
+	if ok and typeof(v) == "Instance" and v:IsA("Model") then
+		return v
+	end
+	return nil
+end
+
+local function vehiclePosition(vehicle: Model): Vector3
+	local pp = vehicle.PrimaryPart
+	return if pp then pp.Position else vehicle:GetPivot().Position
+end
+
+local function isSeatedIn(player: Player, vehicle: Model?): boolean
+	if not vehicle then
+		return false
+	end
+	local hum = getHumanoid(player)
+	local seat = hum and hum.SeatPart
+	return seat ~= nil and seat:IsDescendantOf(vehicle)
+end
+
+local function itemFromCarry(c: Carry): Item
+	return { Record = c.Record, OwnerUserId = c.OwnerUserId, OwnerName = c.OwnerName }
+end
+
+-- Wkłada rekord prosto do danych gracza (używane przy wychodzeniu właściciela, gdy serwisy już sprzątają).
+local function putIntoData(data: any, record: any)
+	if type(data) ~= "table" or type(record) ~= "table" then
+		return
+	end
+	data.Influencers = data.Influencers or {}
+	local uid = record.Uid
+	if type(uid) ~= "string" or data.Influencers[uid] then
+		uid = game:GetService("HttpService"):GenerateGUID(false)
+	end
+	data.Influencers[uid] = { Uid = uid, Id = record.Id, Mutation = record.Mutation or "Normal" }
+end
+
+-- Zwrot do bazy właściciela. Właściciel offline nie powinien się zdarzyć (patrz onOwnerRemoving).
+local function returnToOwner(item: Item, quiet: boolean?)
+	local owner = Players:GetPlayerByUserId(item.OwnerUserId)
+	if owner and isOnline(owner) then
+		svcCall("InfluencerService", "AddRecord", owner, item.Record)
+		pushData(owner)
+		if not quiet then
+			notify(owner, ("%s is back at your base!"):format(displayName(item.Record)), GREEN, 4)
+		end
+		return true
+	end
+	warn("[StealService] owner offline, record lost: " .. tostring(item.Record.Id))
+	return false
+end
+
+-- Okradziony naprawdę stracił influencera: statystyka, tarcza, rekompensata.
+local function finalizeLoss(item: Item, newOwner: Player, how: string)
+	local dname = displayName(item.Record)
+	local owner = Players:GetPlayerByUserId(item.OwnerUserId)
+	if not owner or not isOnline(owner) then
+		return
+	end
+	local _, odata = svcCall("DataService", "Get", owner)
+	local comp = 0
+	if odata then
+		odata.Stats = odata.Stats or {}
+		odata.Stats.TimesRobbed = (odata.Stats.TimesRobbed or 0) + 1
+		local shield = Config.Game.StealVictimShield or 0
+		if shield > 0 then
+			odata.ShieldUntil = math.max(tonumber(odata.ShieldUntil) or 0, os.time() + shield)
+		end
+		local now = os.clock()
+		local cooldown = Config.Game.StealCompensationCooldown or 0
+		local last = lastCompensation[owner.UserId]
+		if not last or now - last >= cooldown then
+			local _, inc = svcCall("InfluencerService", "GetRecordIncome", item.Record)
+			comp = math.floor((tonumber(inc) or 0) * (Config.Game.StealCompensationSeconds or 0))
+			if comp > 0 then
+				lastCompensation[owner.UserId] = now
+				svcCall("DataService", "AddCash", owner, comp)
+			end
+		end
+	end
+	pushData(owner)
+	local msg = if how == "loot"
+		then ("%s took your %s as loot!"):format(newOwner.DisplayName, dname)
+		else ("%s stole your %s!"):format(newOwner.DisplayName, dname)
+	if comp > 0 then
+		msg ..= (" Insurance paid $%s."):format(Config.FormatNumber(comp))
+	end
+	local shield = Config.Game.StealVictimShield or 0
+	if shield > 0 then
+		msg ..= (" Base shielded for %ds."):format(shield)
+	end
+	notify(owner, msg, RED, 6)
+end
+
+----------------------------------------------------------------------
+-- Leżący loot (po śmierci złodzieja)
+----------------------------------------------------------------------
+local function removePickup(uid: string): Pickup?
+	local p = pickups[uid]
+	if not p then
+		return nil
+	end
+	pickups[uid] = nil
+	if p.Model and p.Model.Parent then
+		p.Model:Destroy()
+	end
+	return p
+end
+
+local function spawnPickup(item: Item, position: Vector3, killer: Player, index: number)
+	local uid = item.Record.Uid
+	removePickup(uid)
+	local p: Pickup = { Item = item, Model = nil, Killer = killer, ExpiresAt = os.clock() + LOOT_LIFETIME }
+	pickups[uid] = p
+
+	local ok, err = pcall(function()
+		local _, model = svcCall("InfluencerService", "BuildInfluencerModel", item.Record.Id, item.Record.Mutation)
+		if typeof(model) ~= "Instance" or not model:IsA("Model") then
+			return
+		end
+		model.Name = "Loot_" .. uid
+		for _, d in model:GetDescendants() do
+			if d:IsA("ProximityPrompt") or d:IsA("Script") or d:IsA("LocalScript") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = false
+				d.CanTouch = false
+			end
+		end
+		pcall(function()
+			model:ScaleTo(0.8)
+		end)
+		local angle = index * 2.4
+		local offset = Vector3.new(math.cos(angle) * 3, 0, math.sin(angle) * 3)
+		local _, size = model:GetBoundingBox()
+		model:PivotTo(CFrame.new(position + offset + Vector3.new(0, size.Y / 2 - 2, 0)))
+		model:SetAttribute("LootUid", uid)
+		model:SetAttribute("KillerUserId", killer.UserId)
+
+		local anchor = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
+		if anchor then
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.Name = "LootPrompt"
+			prompt.ActionText = "Take loot"
+			prompt.ObjectText = displayName(item.Record)
+			prompt.HoldDuration = 0.5
+			prompt.MaxActivationDistance = 10
+			prompt.RequiresLineOfSight = false
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.Parent = anchor
+
+			local bb = Instance.new("BillboardGui")
+			bb.Size = UDim2.fromOffset(200, 40)
+			bb.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+			bb.AlwaysOnTop = true
+			bb.MaxDistance = 150
+			bb.LightInfluence = 0
+			local label = Instance.new("TextLabel")
+			label.Size = UDim2.fromScale(1, 1)
+			label.BackgroundTransparency = 1
+			label.TextScaled = true
+			label.Font = Enum.Font.FredokaOne
+			label.TextColor3 = Color3.fromRGB(255, 215, 0)
+			label.TextStrokeTransparency = 0
+			label.Text = ("💰 LOOT for %s"):format(killer.DisplayName)
+			label.Parent = bb
+			bb.Parent = anchor
+
+			local light = Instance.new("PointLight")
+			light.Color = Color3.fromRGB(255, 215, 0)
+			light.Range = 10
+			light.Brightness = 2
+			light.Parent = anchor
+		end
+		model.Parent = pickupFolder
+		p.Model = model
+	end)
+	if not ok then
+		warn("[StealService] loot visual failed: " .. tostring(err))
+	end
+end
+
+local function claimPickup(uid: string, player: Player)
+	local p = pickups[uid]
+	if not p then
+		return
+	end
+	if p.Killer ~= player then
+		notify(player, ("This loot belongs to %s!"):format(p.Killer.DisplayName), ORANGE, 3)
+		return
+	end
+	if carried[player] then
+		notify(player, "Drop what you're carrying first!", ORANGE, 3)
+		return
+	end
+	removePickup(uid)
+	local ok, added = svcCall("InfluencerService", "AddRecord", player, p.Item.Record)
+	if not ok or not added then
+		returnToOwner(p.Item)
+		return
+	end
+	local _, pdata = svcCall("DataService", "Get", player)
+	if pdata and pdata.Stats then
+		pdata.Stats.Steals = (pdata.Stats.Steals or 0) + 1
+	end
+	pushData(player)
+	notify(player, ("Looted %s! It's yours now."):format(displayName(p.Item.Record)), GREEN, 4)
+	finalizeLoss(p.Item, player, "loot")
+end
+
+-- Rozstrzyga los łupu złodzieja, który zginął / upuścił.
+-- killer: łup zabójcy wraca do jego bazy, łup z innych baz leży na ziemi dla zabójcy.
+-- bez zabójcy: wszystko wraca do właścicieli.
+local function settle(items: { Item }, killer: Player?, position: Vector3?)
+	local i = 0
+	for _, item in items do
+		if type(item) ~= "table" or type(item.Record) ~= "table" then
+			continue
+		end
+		if killer and isOnline(killer) and position and item.OwnerUserId ~= killer.UserId then
+			i += 1
+			spawnPickup(item, position, killer, i)
+		else
+			returnToOwner(item)
+		end
+	end
+	if killer and i > 0 then
+		notify(killer, ("%d influencer(s) dropped! Grab your loot (E) within %ds."):format(i, LOOT_LIFETIME), GREEN, 5)
+	end
+end
+
+local function unloadAllCargo(player: Player): { Item }
+	cargoSince[player] = nil
+	local ok, items = svcCall("VehicleService", "UnloadCargo", player)
+	if ok and type(items) == "table" then
+		return items
+	end
+	return {}
+end
+
+----------------------------------------------------------------------
+-- Dostawa
+----------------------------------------------------------------------
+local function deliverItem(thief: Player, item: Item): boolean
+	local ok, added = svcCall("InfluencerService", "AddRecord", thief, item.Record)
+	if not ok or not added then
+		returnToOwner(item)
+		return false
+	end
+	local _, tdata = svcCall("DataService", "Get", thief)
+	if tdata and tdata.Stats then
+		tdata.Stats.Steals = (tdata.Stats.Steals or 0) + 1
+	end
+	finalizeLoss(item, thief, "steal")
+
+	local _, rarity = getInfo(item.Record)
+	if rarity and rarity.Order >= Config.Game.AnnounceRarityOrder then
+		AnnounceEvent:FireAllClients(
+			("%s stole %s %s from %s!"):format(thief.DisplayName, string.upper(rarity.Name), displayName(item.Record), item.OwnerName),
+			rarity.Color
+		)
+	end
+	return true
+end
+
 local function deliver(thief: Player)
 	local c = takeCarry(thief)
 	if not c then
 		return
 	end
-	local record = c.Record
-	local ok = svcCall("InfluencerService", "AddRecord", thief, record)
-	if not ok then
-		-- awaria dodania: spróbuj oddać właścicielowi, żeby rekord nie zniknął
-		local owner = Players:GetPlayerByUserId(c.OwnerUserId)
-		if owner and isOnline(owner) then
-			svcCall("InfluencerService", "AddRecord", owner, record)
+	local item = itemFromCarry(c)
+	if deliverItem(thief, item) then
+		pushData(thief)
+		notify(thief, ("Stolen! %s is now yours!"):format(displayName(item.Record)), GREEN, 4)
+	end
+end
+
+local function deliverCargo(thief: Player)
+	local items = unloadAllCargo(thief)
+	local n = 0
+	for _, item in items do
+		if type(item) == "table" and type(item.Record) == "table" and deliverItem(thief, item) then
+			n += 1
 		end
-		return
 	end
-
-	local _, rarity = getInfo(record)
-	local dname = displayName(record)
-
-	local _, tdata = svcCall("DataService", "Get", thief)
-	if tdata and tdata.Stats then
-		tdata.Stats.Steals = (tdata.Stats.Steals or 0) + 1
-	end
-	pushData(thief)
-
-	local owner = Players:GetPlayerByUserId(c.OwnerUserId)
-	if owner and isOnline(owner) then
-		local _, odata = svcCall("DataService", "Get", owner)
-		if odata and odata.Stats then
-			odata.Stats.TimesRobbed = (odata.Stats.TimesRobbed or 0) + 1
-		end
-		pushData(owner)
-		notify(owner, ("%s stole your %s!"):format(thief.DisplayName, dname), RED, 5)
-	end
-
-	notify(thief, ("Stolen! %s is now yours!"):format(dname), GREEN, 4)
-
-	if rarity and rarity.Order >= Config.Game.AnnounceRarityOrder then
-		AnnounceEvent:FireAllClients(
-			("%s stole %s %s from %s!"):format(thief.DisplayName, string.upper(rarity.Name), dname, c.OwnerName),
-			rarity.Color
-		)
+	if n > 0 then
+		pushData(thief)
+		notify(thief, ("Delivered %d stolen influencer(s) from your truck!"):format(n), GREEN, 5)
 	end
 end
 
 ----------------------------------------------------------------------
 -- Publiczne API
 ----------------------------------------------------------------------
+-- Złodziej = niesie łup w rękach albo siedzi w swoim aucie z łupem na pace.
 function StealService:IsCarrying(player: Player): boolean
-	return carried[player] ~= nil
+	if carried[player] ~= nil then
+		return true
+	end
+	if cargoSince[player] and #getCargo(player) > 0 then
+		return isSeatedIn(player, getVehicle(player))
+	end
+	return false
 end
 
 function StealService:GetCarried(player: Player): any
@@ -295,24 +577,126 @@ function StealService:GetCarried(player: Player): any
 	return c and c.Record or nil
 end
 
--- Upuszczenie: rekord wraca do właściciela (jeśli jest w grze), w przeciwnym razie przepada.
-function StealService:Drop(player: Player, reason: string?)
+-- Upuszczenie łupu z rąk (i z paki, jeśli siedzi w aucie).
+-- killer: patrz settle(). Bez zabójcy wszystko wraca do właścicieli.
+function StealService:Drop(player: Player, reason: string?, killer: Player?)
+	if killer ~= nil and (typeof(killer) ~= "Instance" or not killer:IsA("Player") or killer == player) then
+		killer = nil
+	end
+	local items: { Item } = {}
+	local _, root = getHumanoid(player)
+	local position = root and root.Position
 	local c = takeCarry(player)
-	if not c then
+	if c then
+		table.insert(items, itemFromCarry(c))
+	end
+	local vehicle = getVehicle(player)
+	if vehicle and (reason == "leave" or reason == "shutdown" or isSeatedIn(player, vehicle)) then
+		position = position or vehiclePosition(vehicle)
+		for _, item in unloadAllCargo(player) do
+			table.insert(items, item)
+		end
+	end
+	if #items == 0 then
 		return
 	end
-	local record = c.Record
-	local dname = displayName(record)
-	local owner = Players:GetPlayerByUserId(c.OwnerUserId)
-	if owner and isOnline(owner) then
-		svcCall("InfluencerService", "AddRecord", owner, record)
-		pushData(owner)
-		notify(owner, ("%s is back at your base!"):format(dname), GREEN, 4)
-	end
+	settle(items, killer, position)
 	local msg = if reason == "timeout"
-		then ("Too slow! %s ran back home."):format(dname)
-		else ("You dropped %s!"):format(dname)
+		then "Too slow! Your loot ran back home."
+		elseif killer then ("%s took you out! You dropped your loot."):format(killer.DisplayName)
+		else "You dropped your loot!"
 	notify(player, msg, ORANGE, 4)
+end
+
+----------------------------------------------------------------------
+-- Paka auta (kontrakt z VehicleService)
+----------------------------------------------------------------------
+local function onCargoLoadRequested(player: Player)
+	local c = carried[player]
+	if not c then
+		notify(player, "Steal an influencer first, then load it here!", ORANGE, 3)
+		return
+	end
+	local okCap, cap = svcCall("VehicleService", "GetCargoCapacity", player)
+	cap = (okCap and tonumber(cap)) or 0
+	if cap <= 0 then
+		notify(player, "This car has no cargo space!", ORANGE, 3)
+		return
+	end
+	if #getCargo(player) >= cap then
+		notify(player, ("Cargo full (%d/%d)! Drive home to deliver."):format(cap, cap), ORANGE, 3)
+		return
+	end
+	local taken = takeCarry(player)
+	if not taken then
+		return
+	end
+	local item = itemFromCarry(taken)
+	local okLoad, loaded = svcCall("VehicleService", "LoadCargo", player, item)
+	if not okLoad or not loaded then
+		returnToOwner(item)
+		notify(player, "Loading failed, the influencer ran home.", ORANGE, 3)
+		return
+	end
+	cargoSince[player] = cargoSince[player] or os.clock()
+	notify(
+		player,
+		("Loaded %s (%d/%d). Steal more or drive home!"):format(displayName(item.Record), #getCargo(player), cap),
+		GREEN,
+		4
+	)
+end
+
+local function onCargoEjected(player: Player, items: any, reason: any, position: any)
+	if type(items) ~= "table" or #items == 0 then
+		return
+	end
+	if #getCargo(player) == 0 then
+		cargoSince[player] = nil
+	end
+	local killer = nil
+	if reason == "driver_died" then
+		local ok, k = svcCall("CombatService", "GetLastAttacker", player)
+		if ok and typeof(k) == "Instance" and k:IsA("Player") and k ~= player then
+			killer = k
+		end
+	end
+	settle(items, killer, if typeof(position) == "Vector3" then position else nil)
+end
+
+----------------------------------------------------------------------
+-- Okradziony wychodzi z gry: wszystko, co jest jego, wraca do jego danych przed zapisem.
+----------------------------------------------------------------------
+local function onOwnerRemoving(owner: Player, data: any)
+	local uid = owner.UserId
+	for thief, c in carried do
+		if c.OwnerUserId == uid then
+			local taken = takeCarry(thief)
+			if taken then
+				putIntoData(data, taken.Record)
+				notify(thief, ("%s left the game, %s went home."):format(taken.OwnerName, displayName(taken.Record)), ORANGE, 4)
+			end
+		end
+	end
+	for _, thief in Players:GetPlayers() do
+		if thief ~= owner then
+			for _, item in getCargo(thief) do
+				if type(item) == "table" and item.OwnerUserId == uid and type(item.Record) == "table" then
+					local ok, removed = svcCall("VehicleService", "RemoveCargo", thief, item.Record.Uid)
+					if ok and removed then
+						putIntoData(data, item.Record)
+					end
+				end
+			end
+		end
+	end
+	for puid, p in pickups do
+		if p.Item.OwnerUserId == uid then
+			removePickup(puid)
+			putIntoData(data, p.Item.Record)
+		end
+	end
+	lastCompensation[uid] = nil
 end
 
 ----------------------------------------------------------------------
@@ -357,6 +741,10 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 	if ownerUserId == thief.UserId then
 		return -- swojego nie kradniemy
 	end
+	if model:GetAttribute("Favorite") == true then
+		notify(thief, "That's their favorite, it can't be stolen!", ORANGE, 3)
+		return
+	end
 	local owner = Players:GetPlayerByUserId(ownerUserId)
 	if not owner or not isOnline(owner) then
 		return
@@ -396,6 +784,12 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 	end
 
 	busy[thief] = true
+	local _, fav = svcCall("InfluencerService", "IsFavorite", owner, uid)
+	if fav == true then
+		busy[thief] = nil
+		notify(thief, "That's their favorite, it can't be stolen!", ORANGE, 3)
+		return
+	end
 	local okRemove, record = svcCall("InfluencerService", "RemoveInfluencer", owner, uid)
 	busy[thief] = nil
 	if not okRemove or type(record) ~= "table" then
@@ -454,7 +848,11 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 	table.insert(
 		c.Connections,
 		hum2.Died:Connect(function()
-			StealService:Drop(thief, "death")
+			local _, killer = svcCall("CombatService", "GetLastAttacker", thief)
+			if typeof(killer) ~= "Instance" or not killer:IsA("Player") then
+				killer = nil
+			end
+			StealService:Drop(thief, "death", killer)
 		end)
 	)
 	table.insert(
@@ -466,7 +864,7 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 
 	-- powiadomienia
 	local dname = displayName(record)
-	StealAlertEvent:FireClient(owner, thief.DisplayName, dname)
+	StealAlertEvent:FireClient(owner, thief.DisplayName, dname, thief.UserId)
 	notify(owner, ("%s is stealing your %s! Stop them!"):format(thief.DisplayName, dname), RED, 5)
 	notify(thief, ("You grabbed %s! Run to your base!"):format(dname), GREEN, 4)
 	for _, p in Players:GetPlayers() do
@@ -480,7 +878,7 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 end
 
 ----------------------------------------------------------------------
--- Pętla: dostawa, timeout, utrzymanie prędkości
+-- Pętla: dostawa, timeouty, utrzymanie prędkości, wygasanie lootu
 ----------------------------------------------------------------------
 local accum = 0
 local function onHeartbeat(dt: number)
@@ -496,9 +894,12 @@ local function onHeartbeat(dt: number)
 			continue
 		end
 		local hum, root = getHumanoid(thief)
-		if not hum or not root or hum.Health <= 0 then
+		if not hum or not root then
 			StealService:Drop(thief, "death")
 			continue
+		end
+		if hum.Health <= 0 then
+			continue -- Died handler rozstrzyga (z zabójcą)
 		end
 		if now - c.StartedAt > CARRY_TIMEOUT then
 			StealService:Drop(thief, "timeout")
@@ -515,6 +916,38 @@ local function onHeartbeat(dt: number)
 			deliver(thief)
 		end
 	end
+	-- paka: dostawa autem do własnej bazy / timeout
+	for thief, since in cargoSince do
+		if thief.Parent ~= Players then
+			cargoSince[thief] = nil
+			continue
+		end
+		local cargo = getCargo(thief)
+		if #cargo == 0 then
+			cargoSince[thief] = nil
+			continue
+		end
+		local vehicle = getVehicle(thief)
+		if not vehicle then
+			continue
+		end
+		if now - since > CARGO_TIMEOUT then
+			settle(unloadAllCargo(thief), nil, nil)
+			notify(thief, "Too slow! Your cargo escaped back home.", ORANGE, 4)
+			continue
+		end
+		local ok, inPlot = svcCall("PlotService", "IsInPlot", thief, vehiclePosition(vehicle))
+		if ok and inPlot then
+			deliverCargo(thief)
+		end
+	end
+	-- loot: wygasa albo zabójca wyszedł -> wraca do właściciela
+	for uid, p in pickups do
+		if now > p.ExpiresAt or p.Killer.Parent ~= Players then
+			removePickup(uid)
+			returnToOwner(p.Item)
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -523,7 +956,23 @@ function StealService:Init()
 	AnnounceEvent = Remotes.Event("Announce")
 	StealAlertEvent = Remotes.Event("StealAlert")
 
+	local folder = Instance.new("Folder")
+	folder.Name = "StolenLoot"
+	folder.Parent = workspace
+	pickupFolder = folder
+
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
+		if prompt.Name == "LootPrompt" then
+			local model = prompt:FindFirstAncestorWhichIsA("Model")
+			local uid = model and model:GetAttribute("LootUid")
+			if type(uid) == "string" then
+				local ok, err = pcall(claimPickup, uid, player)
+				if not ok then
+					warn("[StealService] loot error: " .. tostring(err))
+				end
+			end
+			return
+		end
 		if prompt.Name ~= "StealPrompt" then
 			return
 		end
@@ -536,11 +985,11 @@ function StealService:Init()
 
 	Players.PlayerRemoving:Connect(function(player)
 		leaving[player] = true
-		-- złodziej wychodzi -> zwrot właścicielowi
+		-- złodziej wychodzi -> łup z rąk i z paki wraca do właścicieli
 		StealService:Drop(player, "leave")
 		busy[player] = nil
 		lastTrigger[player] = nil
-		-- właściciel wychodzi: złodziej dalej niesie; przy dostawie zatrzyma, przy upuszczeniu rekord przepada
+		cargoSince[player] = nil
 		task.delay(5, function()
 			leaving[player] = nil
 		end)
@@ -550,11 +999,47 @@ function StealService:Init()
 		for thief in carried do
 			StealService:Drop(thief, "shutdown")
 		end
+		for uid, p in pickups do
+			removePickup(uid)
+			returnToOwner(p.Item, true)
+		end
 	end)
 end
 
 function StealService:Start()
 	RunService.Heartbeat:Connect(onHeartbeat)
+
+	-- właściciel wychodzi: jego rekordy w drodze wracają do jego danych przed zapisem
+	local ds = Registry.DataService
+	if ds and type(ds.Removing) == "table" and ds.Removing.Connect then
+		ds.Removing:Connect(function(player, data)
+			local ok, err = pcall(onOwnerRemoving, player, data)
+			if not ok then
+				warn("[StealService] owner removing error: " .. tostring(err))
+			end
+		end)
+	end
+
+	-- paka auta (bez API w VehicleService po prostu nie ma paki)
+	local vs = Registry.VehicleService
+	if vs then
+		if type(vs.CargoLoadRequested) == "table" and vs.CargoLoadRequested.Connect then
+			vs.CargoLoadRequested:Connect(function(player)
+				local ok, err = pcall(onCargoLoadRequested, player)
+				if not ok then
+					warn("[StealService] cargo load error: " .. tostring(err))
+				end
+			end)
+		end
+		if type(vs.CargoEjected) == "table" and vs.CargoEjected.Connect then
+			vs.CargoEjected:Connect(function(player, items, reason, position)
+				local ok, err = pcall(onCargoEjected, player, items, reason, position)
+				if not ok then
+					warn("[StealService] cargo eject error: " .. tostring(err))
+				end
+			end)
+		end
+	end
 end
 
 -- Allow both StealService.X(player) and StealService:X(player) call styles

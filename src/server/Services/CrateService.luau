@@ -185,6 +185,8 @@ local function rollMutation(crate: any): string
 		local w = m.Weight
 		if m.Name ~= "Normal" then
 			w *= boost
+		elseif crate.NoNormalMutation then
+			continue
 		end
 		table.insert(entries, { value = m.Name, weight = w })
 	end
@@ -313,7 +315,13 @@ local function onBuyCrate(player: Player, crateId: any)
 		return
 	end
 	local ds = svc("DataService")
-	if not ds or not ds.Get(player) then
+	local pdata = ds and ds.Get(player)
+	if not pdata then
+		return
+	end
+	local needRebirths = crate.RequiresRebirths or 0
+	if (tonumber(pdata.Rebirths) or 0) < needRebirths then
+		notify(player, string.format("%s unlocks at Rebirth %d!", crate.Name, needRebirths), Color3.fromRGB(255, 80, 80))
 		return
 	end
 	local okSpend, spent = pcall(ds.SpendCash, player, crate.Price)
