@@ -16,6 +16,56 @@ if not ENABLED then
 	return
 end
 
+-- UI button (src/client/ShowroomButton.client.luau) fires this to teleport there / back
+local remote = Instance.new("RemoteEvent")
+remote.Name = "ShowroomTeleport"
+remote.Parent = ReplicatedStorage
+
+local spawnPos = SHOWROOM_ORIGIN + Vector3.new(0, 0, -40) -- updated once the platform is built
+do -- safety floor under the teleport point, in case the platform build below fails
+	local f = Instance.new("Part")
+	f.Name = "ShowroomSafetyFloor"
+	f.Anchored = true
+	f.Size = Vector3.new(16, 1, 16)
+	f.CFrame = CFrame.new(spawnPos - Vector3.new(0, 0.6, 0))
+	f.Color = Color3.fromRGB(40, 40, 46)
+	f.Parent = workspace
+end
+-- teleport: UI button (remote) or chat "showroom" / "back"
+local backCF = CFrame.new(0, 8, 30)
+local function teleport(player, where)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp then
+		return
+	end
+	if hum and hum.SeatPart then
+		hum.Sit = false
+		task.wait(0.1)
+	end
+	if where == "showroom" then
+		char:PivotTo(CFrame.lookAt(spawnPos + Vector3.new(0, 4, 0), spawnPos + Vector3.new(0, 4, 10)))
+	elseif where == "back" then
+		char:PivotTo(backCF)
+	end
+end
+remote.OnServerEvent:Connect(function(player, where)
+	if where == "showroom" or where == "back" then
+		teleport(player, where)
+	end
+end)
+local function hook(player)
+	player.Chatted:Connect(function(m)
+		local msg = string.gsub(string.lower(m), "^[/;!]", "")
+		teleport(player, msg)
+	end)
+end
+Players.PlayerAdded:Connect(hook)
+for _, p in ipairs(Players:GetPlayers()) do
+	hook(p)
+end
+
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Models = Shared:WaitForChild("Models")
 local ModelSpec = require(Models:WaitForChild("ModelSpec"))
@@ -147,6 +197,7 @@ newPart(root, "Rim", Vector3.new(platW + 2, 2.6, platD + 2), platCF * CFrame.new
 newPart(root, "Walkway", Vector3.new(platW - 4, 0.1, 8), CFrame.new(SHOWROOM_ORIGIN.X, SHOWROOM_ORIGIN.Y + 0.05, frontLine - 7), Color3.fromRGB(32, 33, 40), Enum.Material.SmoothPlastic)
 local spawnPad = newPart(root, "ShowroomSpawn", Vector3.new(6, 0.2, 6), CFrame.new(SHOWROOM_ORIGIN.X, SHOWROOM_ORIGIN.Y + 0.1, frontLine - 7), Color3.fromRGB(255, 200, 40), Enum.Material.Neon)
 spawnPad.CanCollide = false
+spawnPos = spawnPad.Position
 
 local cars = Instance.new("Folder")
 cars.Name = "Cars"
@@ -185,27 +236,3 @@ end
 root.Parent = workspace
 print(string.format("[Showroom] %d cars on the platform at %s. Chat /showroom to go there.", #entries, tostring(SHOWROOM_ORIGIN)))
 
--- chat teleport
-local backCF = CFrame.new(0, 8, 30)
-local function onChat(player, msg)
-	msg = string.gsub(string.lower(msg), "^[/;!]", "")
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp then
-		return
-	end
-	if msg == "showroom" then
-		hrp.CFrame = CFrame.lookAt(spawnPad.Position + Vector3.new(0, 4, 0), spawnPad.Position + Vector3.new(0, 4, 10))
-	elseif msg == "back" then
-		hrp.CFrame = backCF
-	end
-end
-local function hook(player)
-	player.Chatted:Connect(function(m)
-		onChat(player, m)
-	end)
-end
-Players.PlayerAdded:Connect(hook)
-for _, p in ipairs(Players:GetPlayers()) do
-	hook(p)
-end
