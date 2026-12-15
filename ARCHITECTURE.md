@@ -134,6 +134,13 @@ PlayerSnapshot sent to client via `DataUpdate` = the same table plus computed fi
 - `BuyWeapon` remote: requires Armory building if RequiresArmory; price; give tool immediately.
 - Explosive barrels: MapService places Parts named `ExplosiveBarrel` in `workspace.Map.Barrels`; CombatService makes them explode when hit by weapon/vehicle at speed >30 (respawn 30s), knocking players in radius.
 
+### ArenaService (Kim Jong-un — PvP influencer battles)
+- Pokemon-style turn battles between players' influencers. Battle math (stats from rarity + mutation + id hash, type triangle Hype > Drama > Chill > Hype, moves Hot Take / Special / Collab Guard / Swap) is in `Shared/ArenaStats.luau`; an influencer can force its type with `ArenaType = "Hype"|"Drama"|"Chill"` in Config.
+- Arena location, first found wins: `workspace.Map.Arena` with `ArenaFloor` (the zone; players standing on/above it are "in the arena") + optional `ArenaPadA` / `ArenaPadB` (where the two teams are summoned); else any BasePart tagged `ArenaZone`; else a fallback pad next to the plaza. Extra simultaneous battles are offset 30 studs along the floor's RightVector.
+- Flow: step on floor -> `ArenaState` Phase "Lobby" -> client picks up to 3 influencers (`ArenaAction("SetTeam", {uid})`, empty = 3 strongest) -> "Queue" (matches another queued player; after 15s a bot) or "Bot" -> "Battle" (12s per turn, auto Hot Take on timeout, max 40 turns) -> "Result" 6s -> back to Lobby/Out. Leaving the game or "Forfeit" loses.
+- Rewards: PvP win max(500, income/s*90) + 60 XP, PvP loss 15% of that; bot win max(150, income/s*30) at most once per 45s + 15 XP. `data.Stats.ArenaWins/ArenaLosses`.
+- API: `ArenaService.BattleEnded : Signal(winner: Player?, loser: Player?, vsBot: boolean)`, `ArenaService.IsInBattle(player) -> boolean`. Remotes: `ArenaAction` (client->server), `ArenaState` (server->client). Client UI: `src/client/UI/Arena.luau`.
+
 ### VehicleService (agent H)
 - `SpawnVehicle` remote: owns vehicle (or pass), Garage requirement if RequiresGarage when buying (spawning owned ok), not carrying stolen influencer, cooldown 5s; destroys previous vehicle of that player; spawns in front of player (or at plot Spawn) and seats him.
 - Car built fully from parts: chassis, body by Size, 4 wheels (cylinders) with HingeConstraint Motor + steering with HingeConstraint Servo on front, VehicleSeat; drive script = server Heartbeat reading VehicleSeat.ThrottleFloat/SteerFloat (works without client code). Set network ownership to driver. Model attribute `OwnerUserId`, `VehicleId`. Headlights, color by Config. Must actually drive on flat ground; tune for stability (low CenterOfMass: heavy chassis, CustomPhysicalProperties).

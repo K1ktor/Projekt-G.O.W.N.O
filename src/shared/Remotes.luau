@@ -17,6 +17,7 @@ Remotes.EventNames = {
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation}, reelIds: {string}) reelIds = 30 id do animacji ruletki, wygrany na pozycji 25
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego
 	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
+	"ArenaState", -- (state: {Phase, Team, Battle?, Result?}) stan areny PvP influencerów (ArenaService)
 	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
 	-- klient -> serwer
 	"BuyCrate", -- (crateId: string)
@@ -27,6 +28,7 @@ Remotes.EventNames = {
 	"SpawnVehicle", -- (vehicleId: string)
 	"BuyWeapon", -- (weaponId: string)
 	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
+	"ArenaAction", -- (action: "SetTeam"|"Queue"|"Bot"|"Cancel"|"Forfeit"|"Move"|"Swap"|"Refresh", arg: any)
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
 	"Rebirth", -- ()
 	"SetFavorite", -- (uid: string, on: boolean) ulubiony = nie do ukradzenia, limit snapshot.FavoriteLimit
