@@ -1,0 +1,14 @@
+<!DOCTYPE html><html><body style="margin:0"><canvas id=c></canvas>
+<script src="../lib/three.min.js"></script><script src="viewer-core.js"></script>
+<script>
+window.renderSpec=function(spec,W,H,hero){
+  const cv=document.getElementById('c');const r=new THREE.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true});
+  r.setSize(W,H);r.shadowMap.enabled=true;r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.NoToneMapping;r.setScissorTest(true);
+  const scene=new THREE.Scene();Staszek.stage(scene);const grp=Staszek.build(spec);scene.add(grp);
+  const {size,center,box}=Staszek.bounds(grp);const rad=Math.max(size.x,size.y,size.z)*.5+.5;Staszek.fit(scene,center,rad,box);
+  // Roblox front = -Z. views: front 3/4, side, back 3/4
+  const views=hero?[[-1,.5,-1.35]]:[[-1,.55,-1.25],[ -1.6,.35,0.0001],[1,.6,1.25]];const w=W/views.length;
+  views.forEach((v,i)=>{const cam=new THREE.PerspectiveCamera(32,w/H,.1,1000);const d=new THREE.Vector3(...v).normalize().multiplyScalar(rad/Math.sin(16*Math.PI/180)*1.05);
+    cam.position.copy(center).add(d);cam.lookAt(center);r.setViewport(i*w,0,w,H);r.setScissor(i*w,0,w,H);r.render(scene,cam);});
+  return true;};
+</script></body></html>
