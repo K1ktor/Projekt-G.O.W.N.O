@@ -27,6 +27,12 @@ local rebirthBtn: TextButton
 local carBtn: TextButton
 local eventPill: Frame
 local eventLabel: TextLabel
+local xpBar: Frame
+local xpFill: Frame
+local levelLabel: TextLabel
+local titleLabel: TextLabel
+local xpText: TextLabel
+local lastLevel: number? = nil
 
 local function snapshot(): any
 	return ctx.Snapshot
@@ -178,7 +184,7 @@ function HUD.Init(c: any)
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(640, 186),
+		Size = UDim2.fromOffset(640, 216),
 		Parent = gui,
 	})
 	ctx.HudTop = top
@@ -255,11 +261,62 @@ function HUD.Init(c: any)
 		Callback = HUD.Collect,
 	})
 
+	-- level + title + XP bar (LevelService snapshot fields), hidden until the server sends Level
+	xpBar = Theme.new("Frame", {
+		Name = "XPBar",
+		BackgroundColor3 = Theme.Colors.Dark,
+		BackgroundTransparency = 0.15,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 90),
+		Size = UDim2.fromOffset(610, 28),
+		Visible = false,
+		Parent = top,
+	})
+	Theme.Corner(xpBar, 14)
+	Theme.Stroke(xpBar, Theme.Colors.Dark, 3)
+	Theme.new("UIScale", { Name = "Pop", Parent = xpBar })
+	local xpTrack = Theme.new("Frame", { BackgroundTransparency = 1, ClipsDescendants = true, Size = UDim2.fromScale(1, 1), Parent = xpBar })
+	Theme.Corner(xpTrack, 14)
+	xpFill = Theme.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(0, 1), Parent = xpTrack })
+	Theme.Corner(xpFill, 14)
+	Theme.new("UIGradient", { Color = ColorSequence.new(Theme.Colors.Cyan, Theme.Colors.Purple), Parent = xpFill })
+	local lvChip = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.Yellow,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, -6, 0.5, 0),
+		Size = UDim2.fromOffset(78, 34),
+		ZIndex = 2,
+		Parent = xpBar,
+	})
+	Theme.Corner(lvChip, 12)
+	Theme.Stroke(lvChip, Theme.Colors.Dark, 3)
+	levelLabel = Theme.Label({ Text = "Lv 1", TextSize = 20, TextColor3 = Theme.Colors.Dark, TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = lvChip })
+	titleLabel = Theme.Label({
+		Text = "",
+		TextSize = 17,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(82, 0),
+		Size = UDim2.new(0.5, -82, 1, 0),
+		ZIndex = 2,
+		Parent = xpBar,
+	})
+	xpText = Theme.Label({
+		Text = "",
+		TextSize = 15,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.new(0.5, 0, 0, 0),
+		Size = UDim2.new(0.5, -12, 1, 0),
+		ZIndex = 2,
+		Parent = xpBar,
+	})
+
 	-- objective slot (tutorial step / next goal bar), filled by Objective.luau
 	ctx.ObjectiveSlot = Theme.new("Frame", {
 		Name = "ObjectiveSlot",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 92),
+		Position = UDim2.fromOffset(0, 124),
 		Size = UDim2.new(1, 0, 0, 44),
 		Parent = top,
 	})
@@ -267,7 +324,7 @@ function HUD.Init(c: any)
 	-- status row (boost / shield / event countdown)
 	local statusRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 144),
+		Position = UDim2.fromOffset(0, 176),
 		Size = UDim2.new(1, 0, 0, 40),
 		Parent = top,
 	})
@@ -430,6 +487,30 @@ function HUD.Init(c: any)
 			incomeLabel.Text ..= string.format("  👥+%d%%", math.floor(s.FriendBonus * 100 + 0.5))
 		end
 		pendingLabel.Text = Theme.Money(s.Pending or 0)
+		if type(s.Level) == "number" then
+			xpBar.Visible = true
+			levelLabel.Text = "Lv " .. s.Level
+			titleLabel.Text = tostring(s.Title or "")
+			titleLabel.TextColor3 = if typeof(s.TitleColor) == "Color3" then s.TitleColor else Theme.Colors.White
+			local need = tonumber(s.XPToNext) or 0
+			local xp = tonumber(s.XP) or 0
+			if need > 0 then
+				xpText.Text = string.format("%s / %s XP", Config.FormatNumber(math.floor(xp)), Config.FormatNumber(need))
+				Theme.Tween(xpFill, 0.4, { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) })
+			else
+				xpText.Text = "MAX LEVEL"
+				xpFill.Size = UDim2.fromScale(1, 1)
+			end
+			if lastLevel and s.Level > lastLevel then
+				local pop = xpBar:FindFirstChild("Pop") :: UIScale
+				pop.Scale = 1.25
+				Theme.Tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Elastic)
+				ctx.Effects.FloatText("⭐ LEVEL " .. s.Level .. "!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 160))
+				ctx.Effects.Confetti(30, { Theme.Colors.Yellow, Theme.Colors.Cyan, Theme.Colors.Purple })
+				Theme.PlaySound("LevelUp", 0.6)
+			end
+			lastLevel = s.Level
+		end
 		if s.Passes and s.Passes.AutoCollect then
 			collectBtn.Text = "AUTO ✓"
 			Theme.SetButtonColor(collectBtn, Theme.Colors.Green)
