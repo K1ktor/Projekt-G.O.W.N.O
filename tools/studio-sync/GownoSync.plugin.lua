@@ -86,13 +86,37 @@ local function resolveRoot(path)
 	return inst
 end
 
-local function apply(roots)
+local function applyProperties(list)
+	for _, entry in list or {} do
+		local okSvc, svc = pcall(game.GetService, game, entry.service)
+		if okSvc and svc then
+			for prop, value in entry.properties do
+				local okGet, current = pcall(function()
+					return svc[prop]
+				end)
+				if okGet and current ~= value then
+					local okSet, err = pcall(function()
+						svc[prop] = value
+					end)
+					if okSet then
+						changed += 1
+					else
+						warn(("[GownoSync] can't set %s.%s: %s"):format(entry.service, prop, tostring(err)))
+					end
+				end
+			end
+		end
+	end
+end
+
+local function apply(roots, properties)
 	changed = 0
 	local rec = ChangeHistoryService:TryBeginRecording("GownoSync")
 	local ok, err = pcall(function()
 		for _, root in roots do
 			mirror(resolveRoot(root.path), root.children)
 		end
+		applyProperties(properties)
 	end)
 	if rec then
 		ChangeHistoryService:FinishRecording(rec, Enum.FinishRecordingOperation.Commit)
@@ -117,7 +141,7 @@ task.spawn(function()
 				warnedOffline = false
 				local data = HttpService:JSONDecode(res)
 				if data.changed and data.roots then
-					if apply(data.roots) then
+					if apply(data.roots, data.properties) then
 						lastHash = data.hash
 					end
 				end
