@@ -17,17 +17,36 @@ local player = Players.LocalPlayer
 Sounds.Group()
 Sounds.Watch(workspace)
 
--- Health check: tells the tester which ids fail to load (moderated/removed asset)
+-- Health check: tells the tester which ids fail to load (moderated/removed asset).
+-- Preload real Sound instances: passing bare id strings to PreloadAsync makes Roblox
+-- guess the asset type and every audio id reports "Asset type does not match".
 task.spawn(function()
 	local ids = Sounds.AllIds()
-	local failed = {}
+	local probes: { Sound } = {}
+	local holder = Instance.new("Folder")
+	holder.Name = "SFXPreload"
+	holder.Parent = game:GetService("SoundService")
+	for _, id in ids do
+		local snd = Instance.new("Sound")
+		snd.SoundId = id
+		snd.Volume = 0
+		snd.Parent = holder
+		table.insert(probes, snd)
+	end
 	pcall(function()
-		ContentProvider:PreloadAsync(ids, function(id: string, status: Enum.AssetFetchStatus)
-			if status ~= Enum.AssetFetchStatus.Success then
-				table.insert(failed, id .. " (" .. status.Name .. ")")
-			end
-		end)
+		ContentProvider:PreloadAsync(probes)
 	end)
+	local t0 = os.clock()
+	local failed = {}
+	for _, snd in probes do
+		while not snd.IsLoaded and os.clock() - t0 < 15 do
+			task.wait(0.2)
+		end
+		if not snd.IsLoaded then
+			table.insert(failed, snd.SoundId)
+		end
+	end
+	holder:Destroy()
 	if #failed > 0 then
 		warn("[Sounds] failed to load " .. #failed .. "/" .. #ids .. ": " .. table.concat(failed, ", "))
 	else
