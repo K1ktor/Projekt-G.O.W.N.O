@@ -27,7 +27,9 @@ local PAD_CRATE_SIZE = 3.6
 local CARRY_CRATE_SIZE = 2.2
 local HITBOX_SIZE = Vector3.new(6, 7, 6)
 local HOVER_HEIGHT = 3.2
-local FREE_RADIUS = 15
+local FREE_RADIUS = 22
+local CUTSCENE_LOCK_SECONDS = 5.8
+local ORPHAN_SWEEP_INTERVAL = 10
 local REEL_LENGTH = 30
 local REEL_WIN_INDEX = 25
 local BUY_RATE_MAX = 4
@@ -88,6 +90,7 @@ local openPadBusy: { [Player]: boolean } = {}
 local toastCooldowns: { [Player]: { [string]: number } } = {}
 local buyLog: { [Player]: { number } } = {}
 local buyBusy: { [Player]: boolean } = {}
+local openingUntil: { [Player]: number } = {}
 local leaving: { [Player]: boolean } = {}
 local defaultRimColors: { [BasePart]: Color3 } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -453,6 +456,9 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 	local luck = hasLuck(player)
 	local infId, mutation = roll(crateId, player, luck)
 	if not infId then
+		if not free and crate.Price > 0 and not crate.RobuxProduct then
+			tryCall("DataService", "AddCash", player, crate.Price)
+		end
 		return nil
 	end
 
@@ -509,6 +515,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		Debris:AddItem(m, 30)
 	end)
 
+	openingUntil[player] = os.clock() + CUTSCENE_LOCK_SECONDS
 	Remotes.Event("CrateOpened"):FireClient(player, crateId, {
 		Uid = record.Uid,
 		Id = record.Id or infId,
@@ -1174,6 +1181,11 @@ local function openBaseCrate(player: Player, padIndex: any, requireNearPad: bool
 		end
 	end
 
+	if os.clock() < (openingUntil[player] or 0) then
+		notifyRateLimited(player, "crate_cutscene_busy", "⏳ Wait for the current crate cutscene to finish!", COL_AMBER, 3)
+		return
+	end
+
 	openPadBusy[player] = true
 	data.BaseCrates[key] = nil
 	if type(entry.Uid) == "string" then
@@ -1214,7 +1226,7 @@ local function openBaseCrate(player: Player, padIndex: any, requireNearPad: bool
 end
 
 ----------------------------------------------------------------------
--- Shop Purchase
+-- Shop Purchase (Opens Immediately)
 ----------------------------------------------------------------------
 local function onBuyCrate(player: Player, crateId: any)
 	local now = os.clock()
@@ -1259,8 +1271,8 @@ local function onBuyCrate(player: Player, crateId: any)
 		return
 	end
 
-	if countFreeBaseSlots(player, pdata) <= 0 then
-		notify(player, "📦 Base Unboxing Pads & Stash full! Open ready crates first!", COL_ERR, 4)
+	if os.clock() < (openingUntil[player] or 0) then
+		notifyRateLimited(player, "crate_cutscene_busy", "⏳ Wait for the current crate cutscene to finish!", COL_AMBER, 3)
 		return
 	end
 
@@ -1272,28 +1284,15 @@ local function onBuyCrate(player: Player, crateId: any)
 		return
 	end
 
-	local item = { Uid = newUid(), CrateId = crateId }
-	local placed, stashed, overflow = deliverCratesToBase(player, { item }, false)
+	local okOpen, record = pcall(openCrateInternal, player, crateId, false, nil, false)
 	buyBusy[player] = nil
-
-	if #overflow > 0 then
-		-- Safety refund if space disappeared synchronously during SpendCash
-		tryCall("DataService", "AddCash", player, crate.Price)
-		notify(player, "📦 Base Unboxing Pads & Stash full! Open ready crates first!", COL_ERR, 4)
-		return
-	end
-
-	if #placed > 0 then
-		local pInfo = placed[1]
-		local waitSec = math.max(0, (tonumber(pInfo.Entry.UnlockAt) or 0) - (tonumber(pInfo.Entry.PlacedAt) or 0))
-		if waitSec <= 0 then
-			notify(player, string.format("🎁 %s ready on Pad #%d — press [E]!", crate.Name, pInfo.PadIndex), COL_READY_GREEN, 4)
-		else
-			notify(player, string.format("📦 %s placed on Unboxing Pad! Wait %s", crate.Name, formatShortTimer(waitSec)), COL_AMBER, 4)
+	if not okOpen then
+		warn("[CrateService] BuyCrate open error:", record)
+		if crate.Price > 0 then
+			tryCall("DataService", "AddCash", player, crate.Price)
 		end
-	elseif #stashed > 0 then
-		local maxStash = Config.Game.MaxCrateStash or 20
-		notify(player, string.format("📦 %s queued in Base Stash (%d/%d)!", crate.Name, #pdata.CrateStash, maxStash), COL_INFO, 4)
+		notify(player, "Crate opening failed, try again!", COL_ERR)
+		return
 	end
 end
 
@@ -1417,7 +1416,7 @@ end
 ----------------------------------------------------------------------
 -- Map Crate Model
 ----------------------------------------------------------------------
-local function groundAt(pos: Vector3): Vector3
+local function raycastGround(pos: Vector3): RaycastResult?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local exclude: { Instance } = { cratesFolder }
@@ -1426,10 +1425,26 @@ local function groundAt(pos: Vector3): Vector3
 			table.insert(exclude, p.Character)
 		end
 	end
+	local vf = workspace:FindFirstChild("Vehicles")
+	if vf then
+		table.insert(exclude, vf)
+	end
 	params.FilterDescendantsInstances = exclude
 	params.IgnoreWater = true
-	local result = workspace:Raycast(pos + Vector3.new(0, 25, 0), Vector3.new(0, -80, 0), params)
-	if result then
+	return workspace:Raycast(pos + Vector3.new(0, 25, 0), Vector3.new(0, -60, 0), params)
+end
+
+local function hasGroundAt(pos: Vector3): Vector3?
+	local result = raycastGround(pos)
+	if result and result.Position.Y >= -10 then
+		return result.Position
+	end
+	return nil
+end
+
+local function groundAt(pos: Vector3): Vector3
+	local result = raycastGround(pos)
+	if result and result.Position.Y >= -10 then
 		return result.Position
 	end
 	return pos
@@ -1464,7 +1479,7 @@ local function crateMaterial(crateId: string): Enum.Material
 	return Enum.Material.SmoothPlastic
 end
 
-local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part, Motor6D, Part)
+local function buildCrateModel(crate: any, isEvent: boolean, startCF: CFrame): (Model, Part, Part, Motor6D, Part)
 	local model = Instance.new("Model")
 	model.Name = "MapCrate_" .. crate.Id
 	model:SetAttribute("CrateId", crate.Id)
@@ -1480,7 +1495,10 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 		Size = HITBOX_SIZE,
 		Transparency = 1,
 		Anchored = true,
+		CanCollide = false,
 		CanTouch = true,
+		CanQuery = false,
+		CFrame = startCF,
 	})
 	root.Parent = model
 	model.PrimaryPart = root
@@ -1492,12 +1510,13 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 		Material = crateMaterial(crate.Id),
 		Anchored = false,
 		Massless = true,
+		CanCollide = false,
+		CanTouch = false,
+		CanQuery = false,
 		Reflectance = if crate.Id == "diamond" or crate.Id == "gold" then 0.15 else 0,
+		CFrame = startCF,
 	})
-	if crate.Id == "diamond" then
-		box.Transparency = 0.2
-	end
-	box.CFrame = root.CFrame
+	box.Transparency = 1
 	box.Parent = model
 
 	local motor = Instance.new("Motor6D")
@@ -1508,7 +1527,6 @@ local function buildCrateModel(crate: any, isEvent: boolean): (Model, Part, Part
 	motor.C1 = CFrame.new()
 	motor.Parent = root
 
-	box.Transparency = 1
 	local visual = CrateModels.Build(crate.Id, CRATE_SIZE)
 	visual.Name = "Visual"
 	visual:PivotTo(box.CFrame * CFrame.new(0, -CRATE_SIZE / 2, 0))
@@ -1750,14 +1768,44 @@ end
 local function fadeAndDestroy(info: CrateInfo)
 	stopTweens(info)
 	local model = info.Model
+	if not model or not model.Parent then
+		return
+	end
+	model:SetAttribute("DespawningAt", os.clock())
+	local root = model.PrimaryPart
+	if root then
+		root.CanTouch = false
+		root.CanCollide = false
+		root.CanQuery = false
+	end
 	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") and d.Transparency < 1 then
-			TweenService:Create(d, TweenInfo.new(0.5), { Transparency = 1 }):Play()
-		elseif d:IsA("BillboardGui") or d:IsA("Beam") or d:IsA("PointLight") or d:IsA("ParticleEmitter") then
+		if d:IsA("BasePart") then
+			d.CanTouch = false
+			d.CanCollide = false
+			d.CanQuery = false
+			if d.Transparency < 1 then
+				TweenService:Create(d, TweenInfo.new(0.45), { Transparency = 1 }):Play()
+			end
+		elseif
+			d:IsA("BillboardGui")
+			or d:IsA("SurfaceGui")
+			or d:IsA("Beam")
+			or d:IsA("PointLight")
+			or d:IsA("SpotLight")
+			or d:IsA("SurfaceLight")
+			or d:IsA("ParticleEmitter")
+		then
 			(d :: any).Enabled = false
+		elseif d:IsA("Sound") then
+			d:Stop()
 		end
 	end
-	Debris:AddItem(model, 0.6)
+	Debris:AddItem(model, 0.7)
+	task.delay(0.55, function()
+		if model.Parent then
+			model:Destroy()
+		end
+	end)
 end
 
 ----------------------------------------------------------------------
@@ -1894,19 +1942,61 @@ end
 ----------------------------------------------------------------------
 -- Spawning (Biome-Tiered)
 ----------------------------------------------------------------------
+local function xzDist(a: Vector3, b: Vector3): number
+	local dx = a.X - b.X
+	local dz = a.Z - b.Z
+	return math.sqrt(dx * dx + dz * dz)
+end
+
 local function isFree(pos: Vector3): boolean
 	for _, info in active do
-		if (info.Position - pos).Magnitude < FREE_RADIUS then
+		if xzDist(info.Position, pos) < FREE_RADIUS then
 			return false
+		end
+		local root = info.Model and info.Model.PrimaryPart
+		if root and xzDist(root.Position, pos) < FREE_RADIUS then
+			return false
+		end
+	end
+	if cratesFolder then
+		for _, child in cratesFolder:GetChildren() do
+			if child:IsA("Model") then
+				local p = if child.PrimaryPart then child.PrimaryPart.Position else child:GetPivot().Position
+				if xzDist(p, pos) < FREE_RADIUS then
+					return false
+				end
+			end
 		end
 	end
 	return true
 end
 
+local function isInsideAnyPlot(pos: Vector3): boolean
+	local ok, plot = tryCall("PlotService", "GetPlotAt", pos)
+	return ok and plot ~= nil
+end
+
+local function findFreeNear(pos: Vector3): Vector3?
+	if isFree(pos) then
+		return pos
+	end
+	local baseAngle = rng:NextNumber(0, math.pi * 2)
+	for attempt = 1, 24 do
+		local angle = baseAngle + (attempt - 1) * (math.pi * 2 / 12) + rng:NextNumber(-0.18, 0.18)
+		local radius = rng:NextNumber(24, 38)
+		local candidate = Vector3.new(pos.X + math.cos(angle) * radius, pos.Y, pos.Z + math.sin(angle) * radius)
+		local ground = hasGroundAt(candidate)
+		if ground and isFree(ground) and not isInsideAnyPlot(ground) then
+			return ground
+		end
+	end
+	return nil
+end
+
 local function findSpawnPoint(): Vector3?
 	local ok, points = tryCall("MapService", "GetCrateSpawnPoints")
 	if ok and type(points) == "table" and #points > 0 then
-		for _ = 1, 12 do
+		for _ = 1, 24 do
 			local p = points[rng:NextInteger(1, #points)]
 			if typeof(p) == "CFrame" then
 				p = p.Position
@@ -1915,14 +2005,21 @@ local function findSpawnPoint(): Vector3?
 				return p
 			end
 		end
-		return nil
 	end
-	local ok2, p = tryCall("MapService", "GetRandomRoadPoint")
-	if ok2 and typeof(p) == "Vector3" and isFree(p) then
-		return p
+	for _ = 1, 12 do
+		local ok2, p = tryCall("MapService", "GetRandomRoadPoint")
+		if ok2 and typeof(p) == "Vector3" and isFree(p) then
+			return p
+		end
 	end
-	local fallback = Vector3.new(rng:NextNumber(-250, 250), 0, rng:NextNumber(-250, 250))
-	return if isFree(fallback) then fallback else nil
+	for _ = 1, 8 do
+		local fallback = Vector3.new(rng:NextNumber(-250, 250), 0, rng:NextNumber(-250, 250))
+		local ground = hasGroundAt(fallback)
+		if ground and isFree(ground) and not isInsideAnyPlot(ground) then
+			return ground
+		end
+	end
+	return nil
 end
 
 local function pickMapCrateId(pos: Vector3?): string
@@ -1971,10 +2068,9 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		return nil
 	end
 	local ground = groundAt(position)
-	local model, root, _box, motor, ring = buildCrateModel(crate, isEvent)
 	local restCF = CFrame.new(ground + Vector3.new(0, HOVER_HEIGHT, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
 	local startCF = if fromSky then restCF + Vector3.new(0, 180, 0) else restCF - Vector3.new(0, 4, 0)
-	model:PivotTo(startCF)
+	local model, root, _box, motor, ring = buildCrateModel(crate, isEvent, startCF)
 	ring.CFrame = CFrame.new(ground + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 
 	local trimColor = lighten(crate.Color, 0.35)
@@ -1991,13 +2087,12 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		Model = model,
 		CrateId = crateId,
 		IsEvent = isEvent,
-		Landed = false,
+		Landed = not fromSky,
 		Claimed = false,
 		Position = ground,
 		Tweens = {},
 	}
 
-	root.CFrame = startCF
 	model.Parent = cratesFolder
 	active[model] = info
 
@@ -2010,6 +2105,30 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		active[model] = nil
 	end)
 
+	local idleStarted = false
+	local function finishLanding(playLandFX: boolean)
+		if info.Claimed or model.Parent == nil then
+			return
+		end
+		if not info.Landed then
+			info.Landed = true
+			if playLandFX then
+				landingEffect(ground, trimColor)
+			end
+		end
+		if not idleStarted then
+			idleStarted = true
+			table.clear(info.Tweens)
+			root.CFrame = restCF
+			startIdleAnimation(info, root, motor)
+			checkOverlap(info)
+		end
+	end
+
+	if not fromSky then
+		checkOverlap(info)
+	end
+
 	task.spawn(function()
 		local tw
 		if fromSky then
@@ -2020,17 +2139,27 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		table.insert(info.Tweens, tw)
 		tw:Play()
 		tw.Completed:Wait()
-		if info.Claimed or model.Parent == nil then
-			return
-		end
-		table.clear(info.Tweens)
-		if fromSky then
-			landingEffect(ground, trimColor)
-		end
-		info.Landed = true
-		startIdleAnimation(info, root, motor)
-		checkOverlap(info)
+		finishLanding(fromSky)
 	end)
+
+	if fromSky then
+		task.delay(3.0, function()
+			if info.Claimed or model.Parent == nil then
+				return
+			end
+			if not info.Landed or not idleStarted then
+				stopTweens(info)
+				finishLanding(not info.Landed)
+			end
+		end)
+	else
+		task.delay(1.2, function()
+			if not info.Claimed and model.Parent ~= nil and not idleStarted then
+				stopTweens(info)
+				finishLanding(false)
+			end
+		end)
+	end
 
 	task.delay(if isEvent then EVENT_DESPAWN else MAP_DESPAWN, function()
 		if not info.Claimed and model.Parent then
@@ -2216,7 +2345,11 @@ function CrateService.SpawnMapCrate(a: any, b: any, c: any): Model?
 		position = position.Position
 	end
 	if typeof(position) == "Vector3" then
-		return spawnCrate(crateId, position, true, true)
+		local chosen = findFreeNear(position) or findSpawnPoint()
+		if not chosen then
+			return nil
+		end
+		return spawnCrate(crateId, chosen, true, true)
 	end
 	local p = findSpawnPoint()
 	if not p then
@@ -2293,6 +2426,12 @@ function CrateService:Init()
 		end
 	end)
 
+	Remotes.Event("CrateCutsceneDone").OnServerEvent:Connect(function(player)
+		if typeof(player) == "Instance" and player:IsA("Player") then
+			openingUntil[player] = nil
+		end
+	end)
+
 	local function onPlayerAdded(player: Player)
 		syncCarryAttributes(player)
 		player.CharacterAdded:Connect(function(char)
@@ -2312,6 +2451,7 @@ function CrateService:Init()
 		buyLog[player] = nil
 		buyBusy[player] = nil
 		openPadBusy[player] = nil
+		openingUntil[player] = nil
 		toastCooldowns[player] = nil
 		-- Defer carried/pad cleanup slightly so DataService.Removing always saves carried/trunk items first
 		task.defer(function()
@@ -2446,6 +2586,28 @@ function CrateService:Start()
 			local ok, err = pcall(stepPadTimers)
 			if not ok then
 				warn("[CrateService] timer step error:", err)
+			end
+		end
+	end)
+
+	-- Periodic orphan sweep (10s) to clean up any stray/ghost models in MapCrates
+	task.spawn(function()
+		while true do
+			task.wait(ORPHAN_SWEEP_INTERVAL)
+			if cratesFolder then
+				local now = os.clock()
+				for _, child in cratesFolder:GetChildren() do
+					if child:IsA("Model") then
+						if not active[child] then
+							local despawnAt = tonumber(child:GetAttribute("DespawningAt"))
+							if not despawnAt or (now - despawnAt) > 1.0 then
+								child:Destroy()
+							end
+						end
+					else
+						child:Destroy()
+					end
+				end
 			end
 		end
 	end)

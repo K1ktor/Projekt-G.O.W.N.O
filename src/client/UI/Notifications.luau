@@ -1,4 +1,5 @@
 -- Notifications: toast stack, announcement banner, steal alert, confirm dialog.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 
 local Theme = require(script.Parent.Theme)
@@ -33,32 +34,33 @@ function Notifications.Toast(text: string, color: Color3?, duration: number?)
 		BackgroundColor3 = Theme.Colors.Bg,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 0.05,
+		BackgroundTransparency = 0.12,
 		LayoutOrder = nextToastOrder(),
 		Parent = toastHolder,
 	})
-	Theme.Corner(toast, 14)
-	local stroke = Theme.Stroke(toast, accent, 3)
+	Theme.Corner(toast, 10)
+	local stroke = Theme.Stroke(toast, accent, 2)
 	local bar = Theme.new("Frame", {
 		BackgroundColor3 = accent,
-		Size = UDim2.new(0, 8, 1, 0),
+		Size = UDim2.new(0, 5, 1, 0),
 		BorderSizePixel = 0,
 		Parent = toast,
 	})
-	Theme.Corner(bar, 4)
+	Theme.Corner(bar, 3)
 	local lbl = Theme.Label({
 		Text = text,
-		TextSize = 20,
+		TextSize = 15,
 		Font = Theme.Font,
+		TextStrokeTransparency = 0.25,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.new(1, -30, 0, 0),
-		Position = UDim2.fromOffset(20, 0),
+		Size = UDim2.new(1, -20, 0, 0),
+		Position = UDim2.fromOffset(14, 0),
 		Parent = toast,
 	})
-	Theme.new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = toast })
+	Theme.new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), Parent = toast })
 	local sc = Theme.new("UIScale", { Scale = 0.5, Parent = toast })
-	Theme.Tween(sc, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+	Theme.Tween(sc, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
 
 	-- cap number of toasts
 	local toasts = {}
@@ -67,7 +69,7 @@ function Notifications.Toast(text: string, color: Color3?, duration: number?)
 			table.insert(toasts, c)
 		end
 	end
-	if #toasts > (if Theme.IsCompact() then 3 else 5) then
+	if #toasts > (if Theme.IsCompact() then 3 else 4) then
 		table.sort(toasts, function(a, b)
 			return a.LayoutOrder < b.LayoutOrder
 		end)
@@ -104,13 +106,14 @@ local function showNextAnnouncement()
 	local banner: Frame = Theme.new("Frame", {
 		Name = "Banner",
 		BackgroundColor3 = color,
+		BackgroundTransparency = 0.12,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, -140),
-		Size = UDim2.fromOffset(820, 76),
+		Position = UDim2.new(0.5, 0, 0, -220),
+		Size = UDim2.fromOffset(500, 40),
 		Parent = bannerHolder,
 	})
-	Theme.Corner(banner, 20)
-	Theme.Stroke(banner, Theme.Colors.Dark, 5)
+	Theme.Corner(banner, 12)
+	Theme.Stroke(banner, Theme.Colors.Dark, 2.5)
 	local grad = Theme.new("UIGradient", {
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Theme.Darken(color, 0.25)),
@@ -119,16 +122,19 @@ local function showNextAnnouncement()
 		}),
 		Parent = banner,
 	})
-	Theme.Label({
+	local bannerLbl = Theme.Label({
 		Text = "📢 " .. item.text,
-		TextSize = 28,
-		TextStrokeTransparency = 0,
-		Size = UDim2.new(1, -30, 1, 0),
-		Position = UDim2.fromOffset(15, 0),
+		TextSize = 18,
+		TextStrokeTransparency = 0.2,
+		TextWrapped = false,
+		TextScaled = true,
+		Size = UDim2.new(1, -24, 1, 0),
+		Position = UDim2.fromOffset(12, 0),
 		Parent = banner,
 	})
+	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 18, Parent = bannerLbl })
 	Theme.PlaySound("Ping", 0.6, 0.8)
-	Theme.Tween(banner, 0.45, { Position = UDim2.new(0.5, 0, 0, 0) }, Enum.EasingStyle.Back)
+	Theme.Tween(banner, 0.4, { Position = UDim2.new(0.5, 0, 0, 0) }, Enum.EasingStyle.Back)
 
 	task.spawn(function()
 		local t0 = os.clock()
@@ -136,7 +142,7 @@ local function showNextAnnouncement()
 			grad.Offset = Vector2.new(math.sin((os.clock() - t0) * 3) * 0.4, 0)
 			task.wait()
 		end
-		local t = Theme.Tween(banner, 0.35, { Position = UDim2.new(0.5, 0, 0, -140) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local t = Theme.Tween(banner, 0.35, { Position = UDim2.new(0.5, 0, 0, -220) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		t.Completed:Wait()
 		banner:Destroy()
 		announcing = false
@@ -244,7 +250,7 @@ function Notifications.StealAlert(thiefName: string, influencerName: string, thi
 			local t = os.clock() - t0
 			local a = (math.sin(t * 12) + 1) / 2
 			stealFrame.BackgroundColor3 = Color3.fromRGB(200, 0, 30):Lerp(Color3.fromRGB(255, 70, 70), a)
-			vignette.BackgroundTransparency = 0.6 + a * 0.3
+			vignette.BackgroundTransparency = 0.72 + a * 0.22
 			if t - lastBeep > 0.6 then
 				lastBeep = t
 				Theme.PlaySound("Alarm", 0.5, 0.6)
@@ -333,28 +339,24 @@ function Notifications.Init(c: any)
 	toastHolder = Theme.new("Frame", {
 		Name = "Toasts",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -16, 1, -110),
-		Size = UDim2.fromOffset(380, 420),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -92),
+		Size = UDim2.fromOffset(320, 220),
 		ZIndex = 60,
 		Parent = gui,
 	})
-	local layout = Theme.List(toastHolder, 8)
+	local layout = Theme.List(toastHolder, 6)
 	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	-- Desktop: bottom-right above the hotbar. Compact/phone: bottom-center, so toasts never
-	-- cover the Lock/Car buttons on the right or the jump button.
+	-- Anchored bottom-center above the hotbar without creeping into screen center.
 	Theme.CustomScale(toastHolder, function(sc, vp)
-		local base = Theme.BaseScale()
+		local s = math.min(Theme.HudBaseScale(), vp.X * 0.92 / 320)
+		sc.Scale = s
 		if vp.Y < 600 then
-			toastHolder.AnchorPoint = Vector2.new(0.5, 1)
-			toastHolder.Position = UDim2.new(0.5, 0, 1, -math.floor(vp.Y * 0.2))
-			toastHolder.Size = UDim2.fromOffset(420, 260)
-			sc.Scale = math.max(base, 0.72)
+			toastHolder.Position = UDim2.new(0.5, 0, 1, -math.max(82, math.floor(vp.Y * 0.2)))
+			toastHolder.Size = UDim2.fromOffset(320, 160)
 		else
-			toastHolder.AnchorPoint = Vector2.new(1, 1)
-			toastHolder.Position = UDim2.new(1, -16, 1, -110)
-			toastHolder.Size = UDim2.fromOffset(380, 420)
-			sc.Scale = base
+			toastHolder.Position = UDim2.new(0.5, 0, 1, -92)
+			toastHolder.Size = UDim2.fromOffset(320, 220)
 		end
 	end)
 
@@ -362,17 +364,17 @@ function Notifications.Init(c: any)
 		Name = "Announcements",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 150),
-		Size = UDim2.fromOffset(820, 90),
+		Position = UDim2.new(0.5, 0, 0, 128),
+		Size = UDim2.fromOffset(500, 44),
 		ZIndex = 70,
 		Parent = gui,
 	})
-	Theme.AutoScale(bannerHolder, 820, nil)
+	Theme.HudScale(bannerHolder, 500, nil)
 
 	vignette = Theme.new("Frame", {
 		Name = "StealVignette",
 		BackgroundColor3 = Color3.fromRGB(255, 0, 30),
-		BackgroundTransparency = 0.8,
+		BackgroundTransparency = 0.85,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
 		ZIndex = 50,
@@ -392,25 +394,39 @@ function Notifications.Init(c: any)
 	stealFrame = Theme.new("Frame", {
 		Name = "StealAlert",
 		BackgroundColor3 = Theme.Colors.Red,
+		BackgroundTransparency = 0.14,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 240),
-		Size = UDim2.fromOffset(760, 100),
+		Position = UDim2.new(0.5, 0, 0, 176),
+		Size = UDim2.fromOffset(440, 54),
 		Visible = false,
 		ZIndex = 75,
 		Parent = gui,
 	})
-	Theme.Corner(stealFrame, 20)
-	Theme.Stroke(stealFrame, Color3.new(1, 1, 1), 5)
-	Theme.AutoScale(stealFrame, 760, nil)
+	Theme.Corner(stealFrame, 12)
+	Theme.Stroke(stealFrame, Color3.new(1, 1, 1), 2.5)
+	Theme.HudScale(stealFrame, 440, nil)
 	stealLabel = Theme.Label({
 		Text = "",
-		TextSize = 28,
-		TextStrokeTransparency = 0,
-		Size = UDim2.new(1, -20, 1, 0),
-		Position = UDim2.fromOffset(10, 0),
+		TextSize = 16,
+		TextStrokeTransparency = 0.2,
+		TextScaled = true,
+		Size = UDim2.new(1, -20, 1, -6),
+		Position = UDim2.fromOffset(10, 3),
 		ZIndex = 76,
 		Parent = stealFrame,
 	})
+	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 16, Parent = stealLabel })
+
+	local function updateTopBannerPositions()
+		local inset = GuiService:GetGuiInset()
+		local baseTop = math.max(96, math.ceil(inset.Y) + 92)
+		bannerHolder.Position = UDim2.new(0.5, 0, 0, baseTop)
+		stealFrame.Position = UDim2.new(0.5, 0, 0, baseTop + 48)
+	end
+	updateTopBannerPositions()
+	pcall(function()
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateTopBannerPositions)
+	end)
 
 	confirmHolder = Theme.new("Frame", {
 		Name = "Confirm",

@@ -1,0 +1,237 @@
+--!nonstrict
+-- TEMPORARY DEV CONSOLE SERVICE (Studio & game.CreatorId only — remove before final public launch)
+-- Handles DevCommand remote events from the Studio/Creator dev console UI.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Registry = require(script.Parent.Parent.Registry)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local DevService = {}
+
+local DEV_COLOR = Color3.fromRGB(120, 220, 255)
+
+----------------------------------------------------------------------
+-- Helpers
+----------------------------------------------------------------------
+local function isAuthorized(player: Player): boolean
+	if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent ~= Players then
+		return false
+	end
+	return RunService:IsStudio() or (game.CreatorId > 0 and player.UserId == game.CreatorId)
+end
+
+local function isFiniteNumber(n: any): boolean
+	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+end
+
+local function callService(svcName: string, fnName: string, ...: any): (boolean, any)
+	local svc = Registry[svcName]
+	if type(svc) ~= "table" or type(svc[fnName]) ~= "function" then
+		return false, nil
+	end
+	local ok, res = pcall(svc[fnName], ...)
+	if not ok then
+		warn(string.format("[DevService] %s.%s failed: %s", svcName, fnName, tostring(res)))
+	end
+	return ok, res
+end
+
+local function notify(player: Player, text: string, color: Color3?)
+	if player.Parent ~= Players then
+		return
+	end
+	pcall(function()
+		Remotes.Event("Notify"):FireClient(player, text, color or DEV_COLOR)
+	end)
+end
+
+----------------------------------------------------------------------
+-- Command Handlers
+----------------------------------------------------------------------
+local function handleSetLevel(player: Player, data: any, arg1: any)
+	local raw = tonumber(arg1)
+	if not isFiniteNumber(raw) then
+		raw = 1
+	end
+	local maxLv = (Config.Levels and Config.Levels.MaxLevel) or 100
+	local lv = math.clamp(math.floor(raw :: number), 1, maxLv)
+
+	data.Level = lv
+	data.XP = 0
+
+	local title, titleColor = Config.TitleFor(lv)
+	player:SetAttribute("Level", lv)
+	player:SetAttribute("Title", title)
+
+	local leaderstats = player:FindFirstChild("leaderstats")
+	local lvStat = leaderstats and leaderstats:FindFirstChild("Level")
+	if lvStat and lvStat:IsA("IntValue") then
+		lvStat.Value = lv
+	end
+
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	local bb = head and head:FindFirstChild("LevelTag")
+	local lbl = bb and bb:FindFirstChild("Text")
+	if lbl and lbl:IsA("TextLabel") then
+		lbl.Text = string.format("Lv %d · %s", lv, title)
+		lbl.TextColor3 = titleColor
+	end
+
+	callService("DataService", "Push", player)
+	notify(player, "🛠️ [DEV] Level set to " .. lv)
+end
+
+local function handleAddCash(player: Player, _data: any, arg1: any)
+	local amt = tonumber(arg1)
+	if not isFiniteNumber(amt) or (amt :: number) <= 0 or (amt :: number) > 1e15 then
+		return
+	end
+	callService("DataService", "AddCash", player, amt)
+	callService("DataService", "Push", player)
+	notify(player, "🛠️ [DEV] Added $" .. Config.FormatNumber(amt :: number))
+end
+
+local function handleFinishTimers(player: Player, data: any)
+	if type(data.BaseCrates) == "table" then
+		local finishAt = os.time() - 1
+		for _, entry in data.BaseCrates do
+			if type(entry) == "table" then
+				entry.UnlockAt = finishAt
+			end
+		end
+	end
+	callService("CrateService", "RefreshBasePads", player)
+	callService("DataService", "Push", player)
+	notify(player, "🛠️ [DEV] All base crate timers finished!")
+end
+
+local function handleUnlockVehicles(player: Player, data: any)
+	if type(data.Vehicles) ~= "table" then
+		data.Vehicles = {}
+	end
+	for _, v in Config.VehicleList do
+		data.Vehicles[v.Id] = true
+	end
+	callService("DataService", "Push", player)
+	notify(player, "🛠️ [DEV] All vehicles unlocked!")
+end
+
+local function handleUnlockWeapons(player: Player, data: any)
+	if type(data.Weapons) ~= "table" then
+		data.Weapons = {}
+	end
+	for _, w in Config.WeaponList do
+		data.Weapons[w.Id] = true
+	end
+	callService("CombatService", "GiveWeapons", player)
+	callService("DataService", "Push", player)
+	notify(player, "🛠️ [DEV] All weapons unlocked (respawn to equip)")
+end
+
+local function handleAddRebirth(player: Player, data: any)
+	data.Rebirths = (tonumber(data.Rebirths) or 0) + 1
+	callService("DataService", "Push", player)
+	notify(player, "🛠️ [DEV] Rebirths set to " .. tostring(data.Rebirths))
+end
+
+local function handleGiveCrate(player: Player, _data: any, arg1: any)
+	local crateId = if type(arg1) == "string" and Config.Crates[arg1] then arg1 else "diamond"
+	callService("CrateService", "OpenCrate", player, crateId, true)
+	local crateDef = Config.Crates[crateId]
+	notify(player, "🛠️ [DEV] Opened " .. (crateDef and crateDef.Name or crateId))
+end
+
+local function handleTeleportZone(player: Player, _data: any, arg1: any)
+	local zoneId = tostring(arg1)
+	local okZones, zones = callService("MapService", "GetZones")
+	if not okZones or type(zones) ~= "table" then
+		return
+	end
+	local targetZone: any = nil
+	for _, z in zones do
+		if type(z) == "table" and z.Id == zoneId then
+			targetZone = z
+			break
+		end
+	end
+	if not targetZone or typeof(targetZone.Center) ~= "Vector3" then
+		return
+	end
+
+	local char = player.Character
+	if not char then
+		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		local seat = hum.SeatPart
+		if seat then
+			local weld = seat:FindFirstChild("SeatWeld")
+			if weld then
+				weld:Destroy()
+			end
+			hum.Sit = false
+		elseif hum.Sit then
+			hum.Sit = false
+		end
+	end
+
+	char:PivotTo(CFrame.new(targetZone.Center + Vector3.new(0, 6, 0)))
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+	notify(player, "🛠️ [DEV] Teleported to " .. tostring(targetZone.Name))
+end
+
+local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
+	SetLevel = handleSetLevel,
+	AddCash = handleAddCash,
+	FinishTimers = handleFinishTimers,
+	UnlockVehicles = handleUnlockVehicles,
+	UnlockWeapons = handleUnlockWeapons,
+	AddRebirth = handleAddRebirth,
+	GiveCrate = handleGiveCrate,
+	TeleportZone = handleTeleportZone,
+}
+
+local function onDevCommand(player: Player, cmd: any, arg1: any, arg2: any)
+	if not isAuthorized(player) then
+		return
+	end
+	if type(cmd) ~= "string" then
+		return
+	end
+	local handler = COMMANDS[cmd]
+	if not handler then
+		return
+	end
+
+	local okData, data = callService("DataService", "Get", player)
+	if not okData or type(data) ~= "table" then
+		return
+	end
+
+	local ok, err = pcall(handler, player, data, arg1, arg2)
+	if not ok then
+		warn(string.format("[DevService] Command %s failed for %s: %s", cmd, player.Name, tostring(err)))
+	end
+end
+
+----------------------------------------------------------------------
+-- Lifecycle
+----------------------------------------------------------------------
+function DevService:Init()
+	Remotes.Event("DevCommand").OnServerEvent:Connect(onDevCommand)
+end
+
+function DevService:Start()
+	-- No background loops needed for temporary dev console.
+end
+
+return DevService

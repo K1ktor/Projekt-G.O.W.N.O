@@ -20,6 +20,9 @@ local HatchbackTuner = require(script.Parent.HatchbackTuner)
 local HatchbackVlog = require(script.Parent.HatchbackVlog)
 local SkyIslandKit = require(script.Parent.SkyIslandKit)
 local ArenaBattleShow = require(script.Parent.ArenaBattleShow)
+local RocketCyber = require(script.Parent.RocketCyber)
+local GetawayCyber = require(script.Parent.GetawayCyber)
+local StudioCyber = require(script.Parent.StudioCyber)
 
 local ModelLibrary = {}
 
@@ -34,13 +37,12 @@ local function hex(c: any): string
 	return "#" .. c:ToHex()
 end
 
--- (self-call tolerant: ModelLibrary:Influencer(...) also works)
-local function args(...)
-	local a = { ... }
-	if a[1] == ModelLibrary then
-		table.remove(a, 1)
+-- (self-call tolerant: ModelLibrary:Influencer(...) also works; nil-hole safe)
+local function args(...: any): ...any
+	if (...) == ModelLibrary then
+		return select(2, ...)
 	end
-	return table.unpack(a)
+	return ...
 end
 
 function ModelLibrary.InfluencerSpec(...)
@@ -151,6 +153,61 @@ function ModelLibrary.Arena(...)
 	opts = table.clone(opts or {})
 	if opts.collide == nil then opts.collide = true end
 	return ModelSpec.Build(ArenaBattleShow.build(params), opts)
+end
+
+-- Viral Rocket Car (style "Neon Cyberpunk Hypercar"). Ground y=0, front -Z, wheels g="wheel" at y=1.4, x=±3.0, z=±3.4.
+-- spec.meta = { wheelR=1.4, nozzleX, nozzleY, nozzleZ, deckTopY, deckZ, seatY, seatZ, crateMounts, ... }
+function ModelLibrary.RocketSpec(...)
+	local color, accent = args(...)
+	return RocketCyber.build({
+		id = "rocket_cyber",
+		color = if color ~= nil then hex(color) else nil,
+		accent = if accent ~= nil then hex(accent) else nil,
+	})
+end
+
+-- Getaway Truck semi tractor cab (style "Tactical Neon Heist Rig"). Ground y=0, chassis centered z=0, front -Z, wheels g="wheel" at y=1.6.
+-- spec.meta = { wheelR=1.6, seatY, seatZ, hitchZ, cabLength, wheelBase, wheelAxlesZ, ... }
+function ModelLibrary.GetawayCabSpec(...)
+	local color, accent = args(...)
+	return GetawayCyber.buildCab({
+		id = "getaway_cab_cyber",
+		color = if color ~= nil then hex(color) else nil,
+		accent = if accent ~= nil then hex(accent) else nil,
+	})
+end
+
+-- Getaway Truck heist-cage trailer (no static crates; dynamic cargo/crates mount inside). Centered z=0, ground y=0, front -Z.
+-- spec.meta = { deckTopY, deckW, trailerLen, wheelR=1.6, wheelZ, cageTopY, ... }
+function ModelLibrary.GetawayTrailerSpec(...)
+	local color, accent, trailerLen = args(...)
+	return GetawayCyber.buildTrailer({
+		id = "getaway_trailer_cyber",
+		color = if color ~= nil then hex(color) else nil,
+		accent = if accent ~= nil then hex(accent) else nil,
+		trailerLen = trailerLen,
+	})
+end
+
+-- Tycoon Streamer Studio (style "Cyber RGB Gaming Pod"). params:
+--   { tier=1..6, accent?, accent2?, dark?, chrome?, includeSteps?, includeRoofHolo?, includeDoor?, includeInterior?, supportToY? }
+-- spec.meta = { floorTopY, interiorWidth, width, height, depth, slotZ, ... }
+function ModelLibrary.StudioSpec(...)
+	local params = args(...)
+	local p = if type(params) == "table" then table.clone(params) else {}
+	if p.accent ~= nil then p.accent = hex(p.accent) end
+	if p.accent2 ~= nil then p.accent2 = hex(p.accent2) end
+	if p.cyan ~= nil then p.cyan = hex(p.cyan) end
+	if p.pink ~= nil then p.pink = hex(p.pink) end
+	if p.dark ~= nil then p.dark = hex(p.dark) end
+	if p.chrome ~= nil then p.chrome = hex(p.chrome) end
+	return StudioCyber.build(p)
+end
+
+-- Builds StudioCyber directly via ModelSpec.Build (structural parts use col=true; glass/neon/holo use col=false).
+function ModelLibrary.Studio(...)
+	local params, opts = args(...)
+	return ModelSpec.Build(ModelLibrary.StudioSpec(params), opts)
 end
 
 function ModelLibrary.Build(...)

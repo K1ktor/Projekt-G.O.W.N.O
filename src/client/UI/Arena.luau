@@ -1,6 +1,7 @@
 -- Arena: client UI for PvP influencer battles (ArenaService).
 -- Lobby panel (team picker + find match / fight bot) opens when you step on the arena floor;
 -- battle HUD at the bottom of the screen with HP bars, moves and a battle log.
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -773,15 +774,36 @@ function Arena.Init(c: any)
 		Text = "⚔️ ARENA",
 		Color = Theme.Colors.Pink,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 70),
-		Size = UDim2.fromOffset(170, 52),
-		TextSize = 24,
+		Position = UDim2.new(0.5, 0, 0, 158),
+		Size = UDim2.fromOffset(170, 48),
+		TextSize = 22,
 		Parent = ctx.Gui,
 		Callback = function()
 			ctx.TogglePanel("Arena")
 		end,
 	})
 	openBtn.Visible = false
+	Theme.HudScale(openBtn, nil, nil)
+
+	local function updateOpenBtnPos()
+		local inset = GuiService:GetGuiInset()
+		local topY = math.max(4, math.ceil(inset.Y) + 2)
+		local topBarH = math.ceil(92 * Theme.HudBaseScale())
+		openBtn.Position = UDim2.new(0.5, 0, 0, topY + topBarH + 6)
+	end
+	updateOpenBtnPos()
+	pcall(function()
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateOpenBtnPos)
+	end)
+	local function hookViewportPos()
+		local cam = workspace.CurrentCamera
+		if cam then
+			cam:GetPropertyChangedSignal("ViewportSize"):Connect(updateOpenBtnPos)
+		end
+		updateOpenBtnPos()
+	end
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(hookViewportPos)
+	hookViewportPos()
 	ctx.SnapshotChanged:Connect(function()
 		if panel.IsOpen then
 			refreshLobby()

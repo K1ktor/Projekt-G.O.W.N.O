@@ -6,12 +6,21 @@
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+
+local okModelLib, ModelLibrary = pcall(function()
+	return require(ReplicatedStorage.Shared.Models.ModelLibrary)
+end)
+if not okModelLib then
+	warn("[PlotService] ModelLibrary unavailable: " .. tostring(ModelLibrary))
+	ModelLibrary = nil
+end
 
 local PlotService = {}
 PlotService.PlotAssigned = Signal.new() -- (player, plot)
@@ -93,6 +102,7 @@ local states: { [Player]: PlayerState } = {}
 local padTarget: { [BasePart]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
 local barrierDebounce: { [Player]: number } = {}
 local collectDebounce: { [Player]: number } = {}
+local liftDebounce: { [Player]: number } = {}
 
 ----------------------------------------------------------------------
 -- Generic helpers
@@ -427,6 +437,15 @@ local function bestGateId(data: any): string?
 	return best
 end
 
+local function bestFenceId(data: any): string?
+	if owns(data, "fence2") then
+		return "fence2"
+	elseif owns(data, "fence1") then
+		return "fence1"
+	end
+	return nil
+end
+
 local function hasUpperStudio(data: any): boolean
 	for _, def in Config.BuildingList do
 		if def.Kind == "Slot" and def.Offset.Y > 0 and owns(data, def.Id) then
@@ -436,14 +455,44 @@ local function hasUpperStudio(data: any): boolean
 	return false
 end
 
+local UPPER_TO_LOWER: { [string]: string } = {
+	studio4 = "studio1",
+	studio5 = "studio2",
+	studio6 = "studio3",
+	studio_left2 = "studio_left1",
+	studio_right2 = "studio_right1",
+	studio_sky = "studio5",
+}
+
+local LOWER_TO_UPPER: { [string]: string } = {}
+for upperId, lowerId in UPPER_TO_LOWER do
+	LOWER_TO_UPPER[lowerId] = upperId
+end
+
+local STUDIO_TIER: { [string]: number } = {
+	studio1 = 1,
+	studio2 = 2,
+	studio3 = 3,
+	studio4 = 4,
+	studio5 = 5,
+	studio6 = 6,
+	studio_left1 = 2,
+	studio_left2 = 4,
+	studio_right1 = 4,
+	studio_right2 = 5,
+	studio_sky = 6,
+}
+
 ----------------------------------------------------------------------
 -- Building constructors. `at(x,y,z)` = building origin (floor center) space.
 ----------------------------------------------------------------------
 type Built = { Model: Model, Pads: { BasePart }, TurretHead: BasePart?, BillboardLabel: TextLabel? }
 
-local function addPad(model: Model, pads: { BasePart }, cf: CFrame, color: Color3)
-	local pad = mk(model, "SlotPad", Vector3.new(2.8, 0.25, 2.8), cf * CFrame.new(0, 0.125, 0), Color3.fromRGB(35, 35, 45))
-	local glow = ghost(mk(model, "SlotGlow", Vector3.new(3.2, 0.12, 3.2), cf * CFrame.new(0, 0.06, 0), color, NEON))
+local function addPad(model: Model, pads: { BasePart }, cf: CFrame, color: Color3, padSize: number?, glowSize: number?)
+	local ps = padSize or 2.8
+	local gs = glowSize or (ps + 0.4)
+	local pad = mk(model, "SlotPad", Vector3.new(ps, 0.25, ps), cf * CFrame.new(0, 0.125, 0), Color3.fromRGB(35, 35, 45))
+	local glow = ghost(mk(model, "SlotGlow", Vector3.new(gs, 0.12, gs), cf * CFrame.new(0, 0.06, 0), color, NEON))
 	glow.Parent = pad
 	table.insert(pads, pad)
 end
@@ -588,7 +637,7 @@ local function studioRoof(model: Model, def: any, origin: CFrame, W: number, H: 
 	ghost(mk(model, "RoofSignGlowB", Vector3.new(sW + 0.3, 0.18, 0.18), at(0, top + postH - 0.1, D / 2 - 1.6 + 0.2), signCol, NEON))
 end
 
-local function buildStudio(def: any, origin: CFrame, model: Model): Built
+local function buildLegacyStudio(def: any, origin: CFrame, model: Model): Built
 	local W, H, D = def.Size.X, def.Size.Y, def.Size.Z
 	local function at(x: number, y: number, z: number): CFrame
 		return origin * CFrame.new(x, y, z)
@@ -646,6 +695,63 @@ local function buildStudio(def: any, origin: CFrame, model: Model): Built
 		addPad(model, pads, at(x, 0.4, 0.8), trim)
 	end
 	return { Model = model, Pads = pads }
+end
+
+local function buildStudio(def: any, origin: CFrame, model: Model, state: PlayerState?): Built
+	local data = state and getData(state.Player) or nil
+	local isUpperFloor = def.Offset.Y > 0
+	local upperId = LOWER_TO_UPPER[def.Id]
+	local hasAbove = upperId ~= nil and owns(data, upperId)
+	local tierIndex = STUDIO_TIER[def.Id] or (if def.Offset.Y >= 20 then 6 elseif isUpperFloor then 4 else 1)
+
+	if ModelLibrary and type(ModelLibrary.StudioSpec) == "function" and type(ModelLibrary.Build) == "function" then
+		local okCyber, spec, cyberModel = pcall(function()
+			local s = ModelLibrary.StudioSpec({
+				tier = tierIndex,
+				includeSteps = not isUpperFloor,
+				includeRoofHolo = not hasAbove,
+				includeDoor = false,
+				includeInterior = false,
+				supportToY = if hasAbove then 10 else nil,
+			})
+			local m = ModelLibrary.Build(s, {
+				origin = origin * CFrame.Angles(0, math.pi, 0),
+				anchored = true,
+				parent = model,
+				name = "StudioCyber",
+			})
+			return s, m
+		end)
+		if okCyber and spec and cyberModel then
+			local meta = spec.meta or {}
+			local floorTopY = tonumber(meta.floorTopY) or 0.5
+			local slotZ = tonumber(meta.slotZ) or 0.4
+			local interiorW = tonumber(meta.interiorWidth) or 12.6
+			local style = studioStyle(def)
+			local pads = {}
+			local n = def.Slots or 0
+			if n > 0 then
+				local padSize = if n >= 5 then 2.0 elseif n == 4 then 2.4 else 2.8
+				local glowSize = if n >= 5 then 2.3 elseif n == 4 then 2.7 else 3.2
+				local maxSpan = math.max(interiorW - glowSize - 0.3, 1)
+				local spacing = if n > 1 then math.min(if n >= 5 then 2.45 elseif n == 4 then 3.1 else 3.8, maxSpan / (n - 1)) else 0
+				for i = 1, n do
+					local x = (i - (n + 1) / 2) * spacing
+					-- Keep pad CFrame aligned with `origin` (so slotCFrameOfPad faces +Z plot front), at Z = -slotZ (rotated studio's +slotZ).
+					addPad(model, pads, origin * CFrame.new(x, floorTopY, -slotZ), style.Accent, padSize, glowSize)
+				end
+			end
+			return { Model = model, Pads = pads }
+		else
+			warn("[PlotService] StudioCyber failed for " .. tostring(def.Id) .. ": " .. tostring(spec))
+			local stray = model:FindFirstChild("StudioCyber")
+			if stray then
+				stray:Destroy()
+			end
+		end
+	end
+
+	return buildLegacyStudio(def, origin, model)
 end
 
 local function buildRingLight(def: any, origin: CFrame, model: Model): Built
@@ -865,7 +971,179 @@ local function buildGeneric(def: any, origin: CFrame, model: Model): Built
 	return { Model = model, Pads = {} }
 end
 
-local BUILDERS: { [string]: (any, CFrame, Model) -> Built } = {
+local function buildFence(def: any, _origin: CFrame, model: Model, state: PlayerState?): Built
+	local info = state and state.Info
+	local data = state and getData(state.Player)
+	if not info then
+		return { Model = model, Pads = {} }
+	end
+	local frame = info.Frame
+	local ez = info.EntranceZ
+	local hz = info.HalfZ
+	local minX = owns(data, "wing_left") and -(info.HalfX + 36) or -info.HalfX
+	local maxX = owns(data, "wing_right") and (info.HalfX + 36) or info.HalfX
+	local isLaser = def.Id == "fence2"
+	local H = isLaser and 11 or 9
+	local postCol = isLaser and Color3.fromRGB(22, 24, 36) or Color3.fromRGB(28, 32, 44)
+	local railCol = isLaser and Color3.fromRGB(255, 40, 140) or COL_CYAN
+	local panelCol = isLaser and Color3.fromRGB(255, 40, 140) or Color3.fromRGB(16, 44, 68)
+	local panelMat = isLaser and Enum.Material.ForceField or Enum.Material.Glass
+	local panelTrans = isLaser and 0.78 or 0.42
+	local gateGapHalf = 14
+
+	local function L(x: number, y: number, z: number): CFrame
+		return frame * CFrame.new(x, y, z)
+	end
+
+	local function addPost(x: number, z: number)
+		local pw = isLaser and 1.35 or 1.05
+		mk(model, "FencePost", Vector3.new(pw, H + 0.5, pw), L(x, (H + 0.5) / 2, z), postCol, Enum.Material.Metal)
+		ghost(mk(model, "FenceCap", Vector3.new(pw + 0.25, 0.35, pw + 0.25), L(x, H + 0.55, z), railCol, NEON))
+	end
+
+	local function addSegment(a: Vector3, b: Vector3)
+		local delta = b - a
+		local len = delta.Magnitude
+		if len < 0.5 then
+			return
+		end
+		local mid = (a + b) / 2
+		local look = CFrame.lookAt(mid, b)
+		local segCF = frame * look
+
+		-- Solid protective barrier panel (kept slightly above BoundaryCurb at 0.32 so faces never z-fight)
+		local plinth = mk(model, "FencePlinth", Vector3.new(0.9, 0.35, len), segCF * CFrame.new(0, 0.45, 0), postCol, Enum.Material.Metal)
+		plinth.CanCollide = true
+		local panel = mk(model, "FencePanel", Vector3.new(0.45, H - 0.65, len), segCF * CFrame.new(0, 0.65 + (H - 0.65) / 2, 0), panelCol, panelMat)
+		panel.Transparency = panelTrans
+		panel.CanCollide = true
+		panel.CastShadow = false
+
+		-- Top neon rail
+		ghost(mk(model, "FenceTopRail", Vector3.new(0.65, 0.28, len), segCF * CFrame.new(0, H + 0.14, 0), railCol, NEON))
+
+		if isLaser then
+			for _, barY in { 2.3, 4.6, 6.9, 9.2 } do
+				ghost(mk(model, "LaserBar", Vector3.new(0.22, 0.18, len), segCF * CFrame.new(0, barY, 0), railCol, NEON))
+			end
+		end
+
+		local nSpans = math.max(1, math.floor(len / 14))
+		for i = 0, nSpans do
+			local p = a + delta * (i / nSpans)
+			addPost(p.X, p.Z)
+		end
+	end
+
+	local leftX = minX + 0.55
+	local rightX = maxX - 0.55
+	local backZ = -hz + 0.55
+	-- Left side, Back side, Right side, and Front segments leaving X = -14..+14 at Z = 30 clear for Gate
+	addSegment(Vector3.new(leftX, 0, ez), Vector3.new(leftX, 0, backZ))
+	addSegment(Vector3.new(leftX, 0, backZ), Vector3.new(rightX, 0, backZ))
+	addSegment(Vector3.new(rightX, 0, backZ), Vector3.new(rightX, 0, ez))
+	if -gateGapHalf > leftX + 0.5 then
+		addSegment(Vector3.new(leftX, 0, ez), Vector3.new(-gateGapHalf, 0, ez))
+	end
+	if rightX - 0.5 > gateGapHalf then
+		addSegment(Vector3.new(gateGapHalf, 0, ez), Vector3.new(rightX, 0, ez))
+	end
+
+	return { Model = model, Pads = {} }
+end
+
+local function buildExpansion(def: any, _origin: CFrame, model: Model, state: PlayerState?): Built
+	local info = state and state.Info
+	if not info then
+		return { Model = model, Pads = {} }
+	end
+	local isLeft = def.Side == "Left"
+	local sideSign = isLeft and -1 or 1
+	local W = def.Size.X -- 36
+	local D = def.Size.Z -- 84
+	local centerX = sideSign * (info.HalfX + W / 2) -- ±66
+	local frame = info.Frame
+	local accent = isLeft and COL_CYAN or COL_PINK
+
+	local function L(x: number, y: number, z: number): CFrame
+		return frame * CFrame.new(x, y, z)
+	end
+
+	-- Main walkable platform deck flush with Base (top at local Y = 0, world Y = 1.0)
+	local deck = mk(model, "WingDeck", Vector3.new(W, 1, D), L(centerX, -0.5, 0), Color3.fromRGB(34, 38, 52), Enum.Material.Slate)
+	deck.CanCollide = true
+
+	-- Under-hull & subtle cyber underglow
+	mk(model, "WingHull", Vector3.new(W - 3, 0.8, D - 3), L(centerX, -1.4, 0), Color3.fromRGB(20, 24, 34), Enum.Material.Metal)
+	local under = ghost(mk(model, "WingUnderglow", Vector3.new(W - 1.5, 0.22, D - 1.5), L(centerX, -1.12, 0), accent, NEON))
+	under.Transparency = 0.35
+
+	-- Checkerboard cyber floor tiles matching Base (top at Y = 0.10)
+	local tile = 10
+	local cols = 3
+	local rows = 8
+	for ix = 0, cols - 1 do
+		for iz = 0, rows - 1 do
+			local tx = centerX - (cols - 1) * tile / 2 + ix * tile
+			local tz = -D / 2 + 7 + iz * tile
+			local tc = ((ix + iz) % 2 == 0) and Color3.fromRGB(40, 44, 58) or Color3.fromRGB(52, 52, 70)
+			local t = mk(model, "WingTile", Vector3.new(tile - 0.2, 0.1, tile - 0.2), L(tx, 0.05, tz), tc, Enum.Material.Slate)
+			t.CanQuery = false
+		end
+	end
+
+	-- Glowing connector path across from Base cross-path (Z = -4) to wing studio center
+	local pathW = W - 6
+	local pathCenterX = centerX - sideSign * 2
+	mk(model, "WingPath", Vector3.new(pathW, 0.12, 3.6), L(pathCenterX, 0.12, -4), Color3.fromRGB(28, 28, 36), Enum.Material.Slate).CanQuery = false
+	for _, sz in { -1, 1 } do
+		ghost(mk(model, "WingPathGlow", Vector3.new(pathW, 0.16, 0.3), L(pathCenterX, 0.18, -4 + sz * 1.9), accent, NEON))
+	end
+
+	-- Cyber edge curbs on the 3 outer edges (outer side, back, front)
+	local curbCol = Color3.fromRGB(26, 30, 44)
+	local outerX = centerX + sideSign * (W / 2 - 0.35)
+	ghost(mk(model, "WingCurbSide", Vector3.new(0.7, 0.25, D), L(outerX, 0.125, 0), curbCol, Enum.Material.Metal))
+	ghost(mk(model, "WingCurbSideGlow", Vector3.new(0.18, 0.08, D - 0.6), L(outerX, 0.29, 0), accent, NEON))
+	for _, sz in { -1, 1 } do
+		local cz = sz * (D / 2 - 0.35)
+		ghost(mk(model, "WingCurbEnd", Vector3.new(W, 0.25, 0.7), L(centerX, 0.125, cz), curbCol, Enum.Material.Metal))
+		ghost(mk(model, "WingCurbEndGlow", Vector3.new(W - 0.6, 0.08, 0.18), L(centerX, 0.29, cz), accent, NEON))
+	end
+
+	return { Model = model, Pads = {} }
+end
+
+local function buildSpeedStation(def: any, origin: CFrame, model: Model): Built
+	local col = def.Color
+	local H = def.Size.Y
+	-- Compact 4.4x4.4 cyber boost pad (clear of walkway ramp at X=-38.2 and Armory at X=-27)
+	local base = mk(model, "PadBase", Vector3.new(4.4, 0.32, 4.4), origin * CFrame.new(0, 0.16, 0), Color3.fromRGB(24, 28, 40), Enum.Material.Metal)
+	base.CanCollide = true
+	ghost(mk(model, "PadRim", Vector3.new(4.8, 0.12, 4.8), origin * CFrame.new(0, 0.06, 0), col, NEON))
+
+	-- Neon speed chevrons on the pad surface
+	for _, sz in { -0.9, 0.2, 1.3 } do
+		for _, sx in { -1, 1 } do
+			local chevCF = origin * CFrame.new(sx * 0.65, 0.36, sz) * CFrame.Angles(0, sx * math.rad(28), 0)
+			ghost(mk(model, "Chevron", Vector3.new(1.4, 0.08, 0.26), chevCF, col, NEON))
+		end
+	end
+
+	-- Sleek cyber kiosk pylon on the outer (-X) edge of the pad
+	mk(model, "KioskPost", Vector3.new(0.85, H, 1.4), origin * CFrame.new(-1.85, H / 2, 0), Color3.fromRGB(26, 28, 38), Enum.Material.Metal)
+	ghost(mk(model, "KioskNeon", Vector3.new(0.22, H - 0.8, 0.22), origin * CFrame.new(-1.38, H / 2, 0), col, NEON))
+	local orb = ghost(mk(model, "KioskOrb", Vector3.new(1.1, 1.1, 1.1), origin * CFrame.new(-1.85, H + 0.7, 0), col, NEON, Enum.PartType.Ball))
+	light(orb, col, 10, 0.8)
+
+	local bb = billboard(orb, model, Vector2.new(6.8, 2.2), 2.1, 70)
+	label(bb, string.format("⚡ +%d SPEED", def.SpeedBonus or 0), col, UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.58))
+	label(bb, string.format("+%d JUMP", def.JumpBonus or 0), Color3.new(1, 1, 1), UDim2.fromScale(0, 0.58), UDim2.fromScale(1, 0.42))
+
+	return { Model = model, Pads = {} }
+end
+
+local BUILDERS: { [string]: (any, CFrame, Model, PlayerState?) -> Built } = {
 	Slot = buildStudio,
 	Income = function(def, origin, model)
 		if def.Id == "server_room" then
@@ -874,6 +1152,9 @@ local BUILDERS: { [string]: (any, CFrame, Model) -> Built } = {
 		return buildRingLight(def, origin, model)
 	end,
 	Lock = buildGate,
+	Fence = buildFence,
+	Expansion = buildExpansion,
+	Speed = buildSpeedStation,
 	Garage = buildGarage,
 	Armory = buildArmory,
 	Offline = buildCloud,
@@ -961,7 +1242,7 @@ local function setupPlot(plot: Model): PlotInfo?
 	--   BaseStageGlow 0.34 | DropZoneGuides 0.34 | DropZoneTrim 0.36/0.42 | BaseStage 0.40 | Map spawn pad 0.40 | button rims 0.40
 	local pathLen = hz + 6
 	local pz = (hz + (-6)) / 2
-	local dropZ = 35.5
+	local dropZ = 37.5
 	local dropHalfD = 3
 	local dropGapBack = dropZ - dropHalfD - 0.36
 	local dropGapFront = dropZ + dropHalfD + 0.36
@@ -991,30 +1272,11 @@ local function setupPlot(plot: Model): PlotInfo?
 		ghost(flat("CrossGlow", Vector3.new(60, 0.16, 0.3), 0, 0.26, -4 + sz * 1.9, COL_PINK, NEON))
 	end
 
-	-- perimeter fence with an opening at the entrance line
-	local fenceCol = Color3.fromRGB(35, 35, 45)
-	local function fence(size: Vector3, cf: CFrame, glowAxisLen: Vector3)
-		mk(decor, "Fence", size, cf, fenceCol, Enum.Material.Concrete)
-		ghost(mk(decor, "FenceGlow", glowAxisLen, cf * CFrame.new(0, size.Y / 2 + 0.15, 0), COL_PINK, NEON))
-	end
-	if not plot:FindFirstChild("Walls") then -- MapService already builds walls
-		local sideLen = ez + hz
-		local sideZ = (ez - hz) / 2
-		fence(Vector3.new(1, FENCE_HEIGHT, sideLen), L(-hx + 0.5, FENCE_HEIGHT / 2, sideZ), Vector3.new(1.1, 0.3, sideLen))
-		fence(Vector3.new(1, FENCE_HEIGHT, sideLen), L(hx - 0.5, FENCE_HEIGHT / 2, sideZ), Vector3.new(1.1, 0.3, sideLen))
-		fence(Vector3.new(hx * 2, FENCE_HEIGHT, 1), L(0, FENCE_HEIGHT / 2, -hz + 0.5), Vector3.new(hx * 2, 0.3, 1.1))
-		local segLen = hx - GATE_OPENING / 2
-		for _, sx in { -1, 1 } do
-			fence(Vector3.new(segLen, FENCE_HEIGHT, 1), L(sx * (GATE_OPENING / 2 + segLen / 2), FENCE_HEIGHT / 2, ez), Vector3.new(segLen, 0.3, 1.1))
-		end
-	end
-
-	-- entrance arch with owner name
+	-- entrance arch with owner name (starting perimeter walls removed; Fence buildings are buyable)
 	local archH = 22
-	-- MapService already builds 3x3 arch pillars at X = +-13.5; an own post at the same spot shared
-	-- faces with them (inner side + top) and flickered, so reuse the map pillars when they exist.
-	local mapWalls = plot:FindFirstChild("Walls")
-	local mapPillar = mapWalls and mapWalls:FindFirstChild("Pillar")
+	-- MapService builds EntranceArch/EntrancePillar at X = +-13.5; reuse those pillars when they exist so nothing overlaps.
+	local mapWalls = plot:FindFirstChild("Walls") or plot:FindFirstChild("EntranceArch")
+	local mapPillar = mapWalls and (mapWalls:FindFirstChild("Pillar") or mapWalls:FindFirstChild("EntrancePillar"))
 	local postX = GATE_OPENING / 2 + 1
 	local postD = 2
 	if mapPillar and mapPillar:IsA("BasePart") then
@@ -1496,42 +1758,171 @@ local function refreshSlots(state: PlayerState)
 end
 
 local function buildWalkway(state: PlayerState, animate: boolean)
-	if state.Walkway and state.Walkway.Parent then
-		return
+	local hadWalkway = state.Walkway ~= nil and state.Walkway.Parent ~= nil
+	if state.Walkway then
+		state.Walkway:Destroy()
+		state.Walkway = nil
 	end
 	local info = state.Info
 	local frame = info.Frame
+	local data = getData(state.Player)
+	local hasLeft2 = owns(data, "studio_left2")
+	local hasRight2 = owns(data, "studio_right2")
+	local hasSky = owns(data, "studio_sky")
+
 	local model = Instance.new("Model")
 	model.Name = "Walkway"
 	local floorY = 10
-	-- balcony in front of the upper studios
-	local x0, x1 = -31, 27
+
+	local x0 = hasLeft2 and -74 or -40.5
+	local x1 = hasRight2 and 74 or 28
 	local bw = x1 - x0
 	mk(model, "Balcony", Vector3.new(bw, 0.6, 4), frame * CFrame.new((x0 + x1) / 2, floorY - 0.3, -7), Color3.fromRGB(45, 45, 55), Enum.Material.DiamondPlate)
-	local railStart = -27
-	local railLen = x1 - railStart
-	mk(model, "Rail", Vector3.new(railLen, 0.3, 0.3), frame * CFrame.new((railStart + x1) / 2, floorY + 3, -5.15), COL_CYAN, NEON)
-	mk(model, "RailGlass", Vector3.new(railLen, 3, 0.15), frame * CFrame.new((railStart + x1) / 2, floorY + 1.5, -5.15), Color3.fromRGB(180, 220, 255), Enum.Material.Glass).Transparency = 0.6
-	for x = railStart, x1, 6 do
-		mk(model, "RailPost", Vector3.new(0.3, 3, 0.3), frame * CFrame.new(x, floorY + 1.5, -5.15), Color3.fromRGB(40, 40, 40), Enum.Material.Metal)
+
+	-- Ramp up from ground at X = -38.2 (clear of speed_pad1..3 at X=-32 and wing_left button at X=-43.8)
+	local rampX = -38.2
+	local rampW = 3.6
+	local rampGapMin, rampGapMax = rampX - rampW / 2 - 0.3, rampX + rampW / 2 + 0.3
+	local liftGapMin, liftGapMax = if hasSky then -2.3 else 999, if hasSky then 2.3 else -999
+
+	local function addRailSpan(rx0: number, rx1: number)
+		if rx1 - rx0 < 0.8 then
+			return
+		end
+		local rlen = rx1 - rx0
+		local rcx = (rx0 + rx1) / 2
+		mk(model, "Rail", Vector3.new(rlen, 0.3, 0.3), frame * CFrame.new(rcx, floorY + 3, -5.15), COL_CYAN, NEON)
+		mk(model, "RailGlass", Vector3.new(rlen, 3, 0.15), frame * CFrame.new(rcx, floorY + 1.5, -5.15), Color3.fromRGB(180, 220, 255), Enum.Material.Glass).Transparency = 0.6
+		local x = rx0
+		while x <= rx1 do
+			mk(model, "RailPost", Vector3.new(0.3, 3, 0.3), frame * CFrame.new(x, floorY + 1.5, -5.15), Color3.fromRGB(40, 40, 40), Enum.Material.Metal)
+			x += 6
+		end
 	end
-	-- ramp up from the ground along the left side
-	local bottom = Vector3.new(-29, 0, 14)
-	local top = Vector3.new(-29, floorY, -5)
+
+	-- Front glass railings with clean openings at the ramp and (when built) the Floor-3 Jump Lift Pad
+	local railStart = hasLeft2 and -74 or -36.1
+	local gaps = { { rampGapMin, rampGapMax } }
+	if hasSky then
+		table.insert(gaps, { liftGapMin, liftGapMax })
+	end
+	table.sort(gaps, function(a, b)
+		return a[1] < b[1]
+	end)
+	local cursor = railStart
+	for _, gap in gaps do
+		if gap[1] > cursor then
+			addRailSpan(cursor, math.min(gap[1], x1))
+		end
+		cursor = math.max(cursor, gap[2])
+	end
+	if cursor < x1 then
+		addRailSpan(cursor, x1)
+	end
+
+	-- Wing end-cap railings
+	if hasLeft2 then
+		mk(model, "EndRailL", Vector3.new(0.3, 0.3, 4), frame * CFrame.new(-73.85, floorY + 3, -7), COL_CYAN, NEON)
+		mk(model, "EndGlassL", Vector3.new(0.15, 3, 4), frame * CFrame.new(-73.85, floorY + 1.5, -7), Color3.fromRGB(180, 220, 255), Enum.Material.Glass).Transparency = 0.6
+	end
+	if hasRight2 then
+		mk(model, "EndRailR", Vector3.new(0.3, 0.3, 4), frame * CFrame.new(73.85, floorY + 3, -7), COL_PINK, NEON)
+		mk(model, "EndGlassR", Vector3.new(0.15, 3, 4), frame * CFrame.new(73.85, floorY + 1.5, -7), Color3.fromRGB(180, 220, 255), Enum.Material.Glass).Transparency = 0.6
+	end
+
+	-- Ground-to-Floor-2 ramp
+	local bottom = Vector3.new(rampX, 0, 14)
+	local top = Vector3.new(rampX, floorY, -5)
 	local mid = (bottom + top) / 2
 	local len = (top - bottom).Magnitude
 	local rampCF = frame * CFrame.lookAt(mid, top) * CFrame.new(0, -0.3, 0)
-	mk(model, "Ramp", Vector3.new(4, 0.6, len + 0.6), rampCF, Color3.fromRGB(45, 45, 55), Enum.Material.DiamondPlate)
+	mk(model, "Ramp", Vector3.new(rampW, 0.6, len + 0.6), rampCF, Color3.fromRGB(45, 45, 55), Enum.Material.DiamondPlate)
 	for _, sx in { -1, 1 } do
-		ghost(mk(model, "RampGlow", Vector3.new(0.25, 0.2, len), rampCF * CFrame.new(sx * 2.05, 0.35, 0), COL_PINK, NEON))
+		ghost(mk(model, "RampGlow", Vector3.new(0.25, 0.2, len), rampCF * CFrame.new(sx * (rampW / 2 + 0.05), 0.35, 0), COL_PINK, NEON))
 	end
-	-- support pillars
-	for _, x in { -29, -9, 9 } do
-		mk(model, "Support", Vector3.new(0.8, floorY - 0.6, 0.8), frame * CFrame.new(x, (floorY - 0.6) / 2, -5.6), Color3.fromRGB(40, 40, 45), Enum.Material.Metal)
+
+	-- Support pillars (positioned along Z=-8.4 so ground buttons/pads stay unobstructed)
+	local pillars = { -26, -9, 9, 26 }
+	if hasLeft2 then
+		table.insert(pillars, -56)
+		table.insert(pillars, -73)
 	end
+	if hasRight2 then
+		table.insert(pillars, 46)
+		table.insert(pillars, 66)
+		table.insert(pillars, 73)
+	end
+	for _, px in pillars do
+		mk(model, "Support", Vector3.new(0.8, floorY - 0.6, 0.8), frame * CFrame.new(px, (floorY - 0.6) / 2, -8.4), Color3.fromRGB(40, 40, 45), Enum.Material.Metal)
+	end
+
+	-- Floor-3 Jump Lift Pad & Floor-3 Balcony (Y = 20) in front of studio_sky
+	if hasSky then
+		local skyY = 20
+		-- Floor-2 lift alcove at (0, 10, -4.2)
+		mk(model, "LiftAlcove", Vector3.new(4.8, 0.6, 3.6), frame * CFrame.new(0, floorY - 0.3, -4.2), Color3.fromRGB(35, 38, 52), Enum.Material.DiamondPlate)
+		local upPad = cylinderUp(model, "Floor3LiftUp", 3.8, 0.28, frame * CFrame.new(0, floorY, -4.0), Color3.fromRGB(16, 40, 58), Enum.Material.Metal)
+		ghost(cylinderUp(model, "Floor3LiftRing", 4.2, 0.14, frame * CFrame.new(0, floorY, -4.0), COL_CYAN, NEON))
+		local upBeam = ghost(cylinderUp(model, "Floor3LiftBeam", 2.6, 9.4, frame * CFrame.new(0, floorY + 0.28, -4.0), COL_CYAN, NEON))
+		upBeam.Transparency = 0.78
+		light(upPad, COL_CYAN, 14, 0.9)
+		local ubb = billboard(upPad, model, Vector2.new(7, 2.2), 3.4, 80)
+		label(ubb, "⬆ FLOOR 3 LIFT", COL_CYAN, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
+
+		-- Floor-3 balcony in front of studio_sky (X = -10..+10, Z = -9.5..-3.5)
+		mk(model, "SkyBalcony", Vector3.new(20, 0.6, 6), frame * CFrame.new(0, skyY - 0.3, -6.5), Color3.fromRGB(38, 36, 48), Enum.Material.DiamondPlate)
+		ghost(mk(model, "SkyBalconyTrimF", Vector3.new(20.4, 0.2, 0.24), frame * CFrame.new(0, skyY - 0.05, -3.45), COL_GOLD, NEON))
+		for _, sx in { -1, 1 } do
+			ghost(mk(model, "SkyBalconyTrimS", Vector3.new(0.24, 0.2, 6.2), frame * CFrame.new(sx * 10.1, skyY - 0.05, -6.5), COL_CYAN, NEON))
+			mk(model, "SkySupport", Vector3.new(0.75, skyY - floorY - 0.6, 0.75), frame * CFrame.new(sx * 9.2, floorY + (skyY - floorY - 0.6) / 2, -5.6), Color3.fromRGB(38, 38, 48), Enum.Material.Metal)
+			mk(model, "SkyRailS", Vector3.new(0.28, 0.28, 6), frame * CFrame.new(sx * 9.85, skyY + 3, -6.5), COL_GOLD, NEON)
+			mk(model, "SkyGlassS", Vector3.new(0.15, 3, 6), frame * CFrame.new(sx * 9.85, skyY + 1.5, -6.5), Color3.fromRGB(180, 220, 255), Enum.Material.Glass).Transparency = 0.6
+		end
+		mk(model, "SkyRailF", Vector3.new(20, 0.28, 0.28), frame * CFrame.new(0, skyY + 3, -3.65), COL_GOLD, NEON)
+		mk(model, "SkyGlassF", Vector3.new(20, 3, 0.15), frame * CFrame.new(0, skyY + 1.5, -3.65), Color3.fromRGB(180, 220, 255), Enum.Material.Glass).Transparency = 0.6
+
+		-- Convenience Floor-3 -> Floor-2 return pad
+		local downPad = cylinderUp(model, "Floor3LiftDown", 3.2, 0.24, frame * CFrame.new(7.2, skyY, -5.6), Color3.fromRGB(48, 24, 44), Enum.Material.Metal)
+		ghost(cylinderUp(model, "Floor3LiftDownRing", 3.5, 0.12, frame * CFrame.new(7.2, skyY, -5.6), COL_PINK, NEON))
+		local dbb = billboard(downPad, model, Vector2.new(6, 1.8), 2.8, 70)
+		label(dbb, "⬇ FLOOR 2", COL_PINK, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
+
+		local function wireLift(pad: BasePart, destLocal: Vector3, glowCol: Color3)
+			pad.Touched:Connect(function(hit)
+				local p = playerFromHit(hit)
+				if not p then
+					return
+				end
+				local root = aliveRoot(p)
+				if not root then
+					return
+				end
+				local now = os.clock()
+				if (liftDebounce[p] or 0) > now then
+					return
+				end
+				liftDebounce[p] = now + 0.85
+				local targetPos = frame:PointToWorldSpace(destLocal)
+				local look = frame:VectorToWorldSpace(Vector3.new(0, 0, -1))
+				local char = p.Character
+				if char then
+					pcall(function()
+						CollectionService:AddTag(pad, "SFX:JumpLaunch")
+					end)
+					burst(pad.CFrame, glowCol)
+					root.AssemblyLinearVelocity = Vector3.zero
+					char:PivotTo(CFrame.lookAt(targetPos, targetPos + look))
+					burst(CFrame.new(targetPos), glowCol)
+				end
+			end)
+		end
+		wireLift(upPad, Vector3.new(0, skyY + 3.2, -6.2), COL_CYAN)
+		wireLift(downPad, Vector3.new(7.2, floorY + 3.2, -7.0), COL_PINK)
+	end
+
 	model.Parent = info.Owned
 	state.Walkway = model
-	if animate then
+	if animate and not hadWalkway then
 		riseAnimate(model, floorY)
 	end
 end
@@ -1549,7 +1940,7 @@ local function buildBuilding(state: PlayerState, def: any, animate: boolean)
 	model:SetAttribute("Kind", def.Kind)
 	model:SetAttribute("OwnerUserId", state.Player.UserId)
 	local builder = BUILDERS[def.Kind] or buildGeneric
-	local ok, built = pcall(builder, def, origin, model)
+	local ok, built = pcall(builder, def, origin, model, state)
 	if not ok then
 		warn("[PlotService] building " .. def.Id .. " failed: " .. tostring(built))
 		model:ClearAllChildren()
@@ -1576,14 +1967,26 @@ local function buildBuilding(state: PlayerState, def: any, animate: boolean)
 	model.Parent = info.Owned
 	state.Buildings[def.Id] = model
 	if animate then
+		local animOrigin = origin
+		if def.Kind == "Expansion" then
+			local sideSign = (def.Side == "Left") and -1 or 1
+			animOrigin = info.Frame * CFrame.new(sideSign * (info.HalfX + def.Size.X / 2), 0, 0)
+		end
 		riseAnimate(model, def.Size.Y)
-		burst(origin * CFrame.new(0, 1, 0), def.Color)
+		burst(animOrigin * CFrame.new(0, 1, 0), def.Color)
 	end
 end
 
 local function buttonLocal(info: PlotInfo, def: any): Vector3
 	if def.Kind == "Lock" then
-		return Vector3.new(-20.2, 0, info.EntranceZ - 3.6)
+		return Vector3.new(28.5, 0, info.EntranceZ - 4.2)
+	end
+	if def.Kind == "Fence" then
+		return Vector3.new(-35.5, 0, info.EntranceZ - 4.5)
+	end
+	if def.Kind == "Expansion" then
+		local sideSign = (def.Side == "Left") and -1 or 1
+		return Vector3.new(sideSign * 43.8, 0, 0)
 	end
 	if def.Offset.Y > 0 then
 		return Vector3.new(def.Offset.X, 0, def.Offset.Z + def.Size.Z / 2 + 4)
@@ -1688,11 +2091,78 @@ local function clearOwned(state: PlayerState)
 	state.BillboardLabel = nil
 end
 
+local function applySpeedAndJump(player: Player)
+	local char = player.Character
+	if not char then
+		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
+		return
+	end
+	local walkBonus, jumpBonus = PlotService.GetSpeedBonus(player)
+	hum.UseJumpPower = true
+	hum.JumpPower = 50 + jumpBonus
+
+	local okC, carrying = call("StealService", "IsCarrying", player)
+	if not (okC and carrying == true) then
+		hum.WalkSpeed = Config.Game.NormalWalkSpeed + walkBonus
+	end
+
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		local existing = root:FindFirstChild("SpeedTrail")
+		if walkBonus > 0 then
+			if not existing then
+				local a0 = Instance.new("Attachment")
+				a0.Name = "SpeedTrailA0"
+				a0.Position = Vector3.new(0, 0.9, 0.35)
+				a0.Parent = root
+				local a1 = Instance.new("Attachment")
+				a1.Name = "SpeedTrailA1"
+				a1.Position = Vector3.new(0, -0.9, 0.35)
+				a1.Parent = root
+				local tr = Instance.new("Trail")
+				tr.Name = "SpeedTrail"
+				tr.Attachment0 = a0
+				tr.Attachment1 = a1
+				tr.Color = ColorSequence.new(COL_CYAN, COL_PINK)
+				tr.Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.45),
+					NumberSequenceKeypoint.new(1, 1),
+				})
+				tr.Lifetime = 0.28
+				tr.MinLength = 0.15
+				tr.WidthScale = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.8),
+					NumberSequenceKeypoint.new(1, 0.05),
+				})
+				tr.LightEmission = 0.9
+				tr.FaceCamera = true
+				tr.Parent = root
+			end
+		else
+			if existing then
+				existing:Destroy()
+			end
+			local a0 = root:FindFirstChild("SpeedTrailA0")
+			if a0 then
+				a0:Destroy()
+			end
+			local a1 = root:FindFirstChild("SpeedTrailA1")
+			if a1 then
+				a1:Destroy()
+			end
+		end
+	end
+end
+
 local function buildAllOwned(state: PlayerState)
 	local data = getData(state.Player)
 	local gate = bestGateId(data)
+	local fence = bestFenceId(data)
 	for _, def in Config.BuildingList do
-		if owns(data, def.Id) and (def.Kind ~= "Lock" or def.Id == gate) then
+		if owns(data, def.Id) and (def.Kind ~= "Lock" or def.Id == gate) and (def.Kind ~= "Fence" or def.Id == fence) then
 			buildBuilding(state, def, false)
 		end
 	end
@@ -1788,11 +2258,39 @@ tryBuy = function(state: PlayerState, id: string)
 		if best == id then
 			buildBuilding(state, def, true)
 		end
+	elseif def.Kind == "Fence" then
+		local best = bestFenceId(data)
+		for fid, model in state.Buildings do
+			local fdef = Config.Buildings[fid]
+			if fdef and fdef.Kind == "Fence" and fid ~= best then
+				model:Destroy()
+				state.Buildings[fid] = nil
+			end
+		end
+		if best == id then
+			buildBuilding(state, def, true)
+		end
 	else
 		buildBuilding(state, def, true)
+		if def.Kind == "Expansion" then
+			local activeFence = bestFenceId(data)
+			if activeFence and Config.Buildings[activeFence] then
+				buildBuilding(state, Config.Buildings[activeFence], false)
+			end
+		end
 	end
+
+	-- Rebuild lower studio seamlessly (no holo, support pillars to floor above) when upper studio is built
+	local lowerId = UPPER_TO_LOWER[id]
+	if lowerId and owns(data, lowerId) and Config.Buildings[lowerId] then
+		buildBuilding(state, Config.Buildings[lowerId], false)
+	end
+
 	if def.Kind == "Slot" and def.Offset.Y > 0 then
 		buildWalkway(state, true)
+	end
+	if def.Kind == "Speed" then
+		applySpeedAndJump(player)
 	end
 	refreshButtons(state)
 	state.BuyBusy[id] = nil
@@ -1804,6 +2302,12 @@ tryBuy = function(state: PlayerState, id: string)
 		msg ..= string.format(" +%d%% income", math.floor((def.IncomeBonus or 0) * 100 + 0.5))
 	elseif def.Kind == "Lock" then
 		msg ..= " Use the Lock button to lock your base."
+	elseif def.Kind == "Fence" then
+		msg ..= " Perimeter security walls online!"
+	elseif def.Kind == "Expansion" then
+		msg ..= " Base expanded!"
+	elseif def.Kind == "Speed" then
+		msg ..= string.format(" +%d Speed, +%d Jump!", def.SpeedBonus or 0, def.JumpBonus or 0)
 	elseif def.Kind == "Garage" then
 		msg ..= " You can now buy cars."
 	elseif def.Kind == "Armory" then
@@ -1915,12 +2419,21 @@ local function assign(player: Player)
 	clearOwned(state)
 	buildAllOwned(state)
 
-	state.CharConn = player.CharacterAdded:Connect(function()
+	state.CharConn = player.CharacterAdded:Connect(function(char)
 		task.wait(0.15)
-		teleportHome(player)
+		if states[player] == state then
+			teleportHome(player)
+			if not char:FindFirstChildOfClass("Humanoid") then
+				char:WaitForChild("Humanoid", 5)
+			end
+			applySpeedAndJump(player)
+		end
 	end)
 	if player.Character then
-		task.spawn(teleportHome, player)
+		task.spawn(function()
+			teleportHome(player)
+			applySpeedAndJump(player)
+		end)
 	end
 
 	PlotService.PlotAssigned:Fire(player, plot)
@@ -1976,6 +2489,7 @@ local function free(player: Player)
 	setOwnerLabels(info, nil)
 	barrierDebounce[player] = nil
 	collectDebounce[player] = nil
+	liftDebounce[player] = nil
 end
 
 ----------------------------------------------------------------------
@@ -2029,14 +2543,29 @@ function PlotService.GetSlotCFrames(...: any): { CFrame }
 	return table.clone(s.Slots)
 end
 
+local function isPointInPlotInfo(info: PlotInfo, position: Vector3): boolean
+	local lp = info.Frame:PointToObjectSpace(position)
+	local minX = -info.HalfX
+	local maxX = info.HalfX
+	if info.Owner then
+		local data = getData(info.Owner)
+		if owns(data, "wing_left") then
+			minX = -(info.HalfX + 36)
+		end
+		if owns(data, "wing_right") then
+			maxX = info.HalfX + 36
+		end
+	end
+	return lp.X >= minX and lp.X <= maxX and math.abs(lp.Z) <= info.HalfZ and lp.Y > -9 and lp.Y < 120
+end
+
 function PlotService.GetPlotAt(...: any): (Model?, Player?)
 	local position = norm(...)
 	if typeof(position) ~= "Vector3" then
 		return nil, nil
 	end
 	for _, info in plotInfos do
-		local lp = info.Base.CFrame:PointToObjectSpace(position)
-		if math.abs(lp.X) <= info.HalfX and math.abs(lp.Z) <= info.HalfZ and lp.Y > -8 and lp.Y < 120 then
+		if isPointInPlotInfo(info, position) then
 			return info.Plot, info.Owner
 		end
 	end
@@ -2052,8 +2581,7 @@ function PlotService.IsInPlot(...: any): boolean
 	if not s then
 		return false
 	end
-	local plot = PlotService.GetPlotAt(position)
-	return plot == s.Info.Plot
+	return isPointInPlotInfo(s.Info, position)
 end
 
 function PlotService.GetUnboxPadCount(...: any): number
@@ -2188,6 +2716,22 @@ function PlotService.HasBuildingKind(...: any): boolean
 	return false
 end
 
+function PlotService.GetSpeedBonus(...: any): (number, number)
+	local player = norm(...)
+	if not isPlayer(player) then
+		return 0, 0
+	end
+	local data = getData(player)
+	local walkBonus, jumpBonus = 0, 0
+	for _, def in Config.BuildingList do
+		if def.Kind == "Speed" and owns(data, def.Id) then
+			walkBonus += def.SpeedBonus or 0
+			jumpBonus += def.JumpBonus or 0
+		end
+	end
+	return walkBonus, jumpBonus
+end
+
 function PlotService.IsLocked(...: any): boolean
 	local player = norm(...)
 	local s = isPlayer(player) and states[player]
@@ -2260,6 +2804,7 @@ function PlotService.RebuildPlot(...: any)
 	end
 	clearOwned(s)
 	buildAllOwned(s)
+	applySpeedAndJump(player)
 	-- a gate may have been removed (rebirth): drop the lock
 	if PlotService.GetLockDuration(player) <= 0 and os.time() < s.LockedUntil then
 		s.LockedUntil = 0

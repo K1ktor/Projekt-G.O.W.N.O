@@ -111,11 +111,13 @@ one spec per owner, or give it to Integrator. Run independent agents in parallel
 
 - Start from fresh `main` (`git pull`). Small, focused commits in English, prefixed by area
   (e.g. `Cars: trailer hitch fix`).
-- Syntax-check changed Luau files, then commit and push **directly to `main`** (or a short branch merged
-  right away). No waiting for a tester. If push is rejected, `git pull --rebase` and retry; never force-push main.
+- **Push immediately when YOUR task finishes — NEVER wait for other agents to finish before pushing!**
+  Stage ONLY your own area's files (`git add <your files>`), syntax-check changed `.luau` files, commit, and
+  push **directly to `main`**. If push is rejected, `git pull --rebase --autostash origin main`, re-verify
+  syntax, and push; never force-push main.
 - Write only your own area's files. Update `ARCHITECTURE.md` when you change a public contract.
 - Never commit `.rbxl`/`.rbxlx` place files, secrets or API keys.
-- After finishing, report to Ultron: what changed, files, what Wiktor should test in Studio.
+- After finishing and pushing, report to Ultron: what changed, files, commit hash, what Wiktor should test in Studio.
 
 ## 7. Current state (2026-12-15)
 

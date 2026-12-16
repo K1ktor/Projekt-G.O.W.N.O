@@ -236,12 +236,10 @@ local function makeCard(parent: Instance, crate: any)
 	})
 	Theme.List(odds, 3)
 
-	local openTime = tonumber(crate.OpenTime) or 0
-	local isInstant = openTime <= 0
 	local timerBadge = Theme.new("Frame", {
 		Name = "TimerBadge",
-		BackgroundColor3 = if isInstant then Theme.Colors.GreenDark else Theme.Colors.Dark,
-		BackgroundTransparency = if isInstant then 0.1 else 0.2,
+		BackgroundColor3 = Theme.Colors.GreenDark,
+		BackgroundTransparency = 0.1,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -8, 0, 8),
 		Size = UDim2.fromOffset(92, 24),
@@ -249,12 +247,12 @@ local function makeCard(parent: Instance, crate: any)
 		Parent = card,
 	})
 	Theme.Corner(timerBadge, 8)
-	Theme.Stroke(timerBadge, if isInstant then Theme.Colors.Green else Theme.Colors.Orange, 2)
+	Theme.Stroke(timerBadge, Theme.Colors.Green, 2)
 	local timerLbl = Theme.Label({
-		Text = if isInstant then "⚡ INSTANT" else "⏳ " .. Theme.Time(openTime),
+		Text = "⚡ INSTANT",
 		TextSize = 13,
 		Font = Theme.FontBold,
-		TextColor3 = if isInstant then Theme.Colors.Cash else Theme.Colors.Yellow,
+		TextColor3 = Theme.Colors.Cash,
 		TextScaled = true,
 		Position = UDim2.fromOffset(4, 0),
 		Size = UDim2.new(1, -8, 1, 0),
@@ -319,7 +317,7 @@ function CrateShop.Init(c: any)
 	Theme.Corner(subBanner, 10)
 	local subLabel = Theme.Label({
 		Name = "Subtitle",
-		Text = "Cash crates are delivered to your Base Unboxing Pads (Viral Crate opens instantly!)",
+		Text = "Shop crates open INSTANTLY! Free crates found on islands unlock on Base Pads.",
 		TextSize = 15,
 		Font = Theme.FontBody,
 		TextColor3 = Theme.Colors.Yellow,

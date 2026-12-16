@@ -219,6 +219,15 @@ function CrateModels.Build(crateId: string, size: number?): Model
 		end
 	end
 
+	-- Guarantee every built part is non-collidable, non-touchable, and non-queryable
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+		end
+	end
+
 	local light = Instance.new("PointLight")
 	light.Name = "Glow"
 	light.Color = CrateModels.AccentColor(crate.Id)
@@ -256,18 +265,34 @@ end
 
 -- Zamienia zakotwiczony model na "doczepiony" do part (np. do obracającej się skrzynki na mapie).
 function CrateModels.WeldTo(model: Model, anchor: BasePart)
+	local parts: { BasePart } = {}
+	local seen: { [BasePart]: boolean } = {}
+	local function addPart(inst: Instance?)
+		if inst and inst:IsA("BasePart") and inst ~= anchor and not seen[inst] then
+			seen[inst] = true
+			table.insert(parts, inst)
+		end
+	end
+
+	addPart(model.PrimaryPart)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.Massless = true
-			d.CanCollide = false
-			d.CanTouch = false
-			d.CanQuery = false
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = anchor
-			w.Part1 = d
-			w.Parent = d
+			addPart(d)
+		elseif d:IsA("Model") then
+			addPart(d.PrimaryPart)
 		end
+	end
+
+	for _, d in parts do
+		d.Massless = true
+		d.CanCollide = false
+		d.CanTouch = false
+		d.CanQuery = false
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = anchor
+		w.Part1 = d
+		w.Parent = d
+		d.Anchored = false
 	end
 end
 

@@ -32,8 +32,7 @@ You are **Integrator**, the **integration lead** of "Influencer Crates: Steal & 
 - Luau: service functions accept both `.` and `:` call styles; validate all client input on the server;
   everything built from Parts in code (no external asset IDs for models).
 - Syntax-check every changed `.luau` file with `luau-compile --binary FILE` before committing.
-- Git: start from fresh `main`, small commits prefixed with your area, push straight to `main`
-  (no tester; Wiktor tests in Studio). On a rejected push: `git pull --rebase`, re-check, push. Never force-push.
+- Git (MANDATORY): push YOUR own files immediately when finished (NEVER wait for other agents!). Stage ONLY your own files (`git add <your files>`), syntax-check them, commit with area prefix, and `git push origin main`. On rejection: `git pull --rebase --autostash origin main`, re-check syntax, push. Never force-push.
 - If you change a public API or contract, update `ARCHITECTURE.md` in the same commit.
 - Finish with a short report for Ultron (English): what changed, files, commit hash, what Wiktor should test
   in Studio, and anything another agent must do.

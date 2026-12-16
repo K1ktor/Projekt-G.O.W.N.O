@@ -318,6 +318,9 @@ export type Building = {
 	IncomeBonus: number?,
 	LockDuration: number?,
 	OfflineBonus: number?,
+	SpeedBonus: number?,
+	JumpBonus: number?,
+	Side: string?,
 	Color: Color3,
 	Offset: Vector3,
 	Size: Vector3,
@@ -342,6 +345,18 @@ Config.BuildingList = {
 	{ Id = "ringlight3", Name = "Mega Ring Light", Price = 1_000_000, Kind = "Income", IncomeBonus = 0.5, Requires = "ringlight2", Color = C(255, 255, 100), Offset = Vector3.new(26, 0, -26), Size = Vector3.new(6, 26, 6) },
 	{ Id = "studio6", Name = "Penthouse Studio", Price = 2_500_000, Kind = "Slot", Slots = 4, Requires = "studio5", Color = C(255, 215, 120), Offset = Vector3.new(18, 10, -14), Size = Vector3.new(14, 10, 10) },
 	{ Id = "gate3", Name = "Laser Gate", Price = 5_000_000, Kind = "Lock", LockDuration = 120, Requires = "gate2", Color = C(255, 0, 60), Offset = Vector3.new(0, 0, 32), Size = Vector3.new(24, 16, 1) },
+	{ Id = "fence1", Name = "Cyber Perimeter Fence", Price = 1_000, Kind = "Fence", Requires = "studio1", Color = C(0, 220, 255), Offset = Vector3.new(-28, 0, 30), Size = Vector3.new(4, 9, 4) },
+	{ Id = "fence2", Name = "Laser Security Fence", Price = 60_000, Kind = "Fence", Requires = "fence1", Color = C(255, 40, 140), Offset = Vector3.new(-34, 0, 30), Size = Vector3.new(4, 11, 4) },
+	{ Id = "speed_pad1", Name = "Turbo Sneakers (+6 Speed)", Price = 1_200, Kind = "Speed", SpeedBonus = 6, JumpBonus = 6, Requires = "studio1", Color = C(0, 240, 255), Offset = Vector3.new(-32, 0, 14), Size = Vector3.new(6, 5, 6) },
+	{ Id = "speed_pad2", Name = "Hyper Energy Bar (+8 Speed)", Price = 25_000, Kind = "Speed", SpeedBonus = 8, JumpBonus = 10, Requires = "speed_pad1", Color = C(255, 220, 40), Offset = Vector3.new(-32, 0, 4), Size = Vector3.new(6, 6, 6) },
+	{ Id = "speed_pad3", Name = "Viral Overdrive (+10 Speed)", Price = 250_000, Kind = "Speed", SpeedBonus = 10, JumpBonus = 14, Requires = "speed_pad2", Color = C(255, 40, 210), Offset = Vector3.new(-32, 0, -6), Size = Vector3.new(6, 7, 6) },
+	{ Id = "wing_left", Name = "Expand Base LEFT", Price = 15_000, Kind = "Expansion", Side = "Left", Requires = "studio2", Color = C(0, 220, 255), Offset = Vector3.new(-46, 0, 0), Size = Vector3.new(36, 1, 84) },
+	{ Id = "studio_left1", Name = "West Cyber Studio", Price = 30_000, Kind = "Slot", Slots = 3, Requires = "wing_left", Color = C(0, 200, 255), Offset = Vector3.new(-66, 0, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "studio_left2", Name = "West Sky Studio", Price = 180_000, Kind = "Slot", Slots = 3, Requires = "studio_left1", Color = C(140, 100, 255), Offset = Vector3.new(-66, 10, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "wing_right", Name = "Expand Base RIGHT", Price = 35_000, Kind = "Expansion", Side = "Right", Requires = "studio3", Color = C(255, 60, 180), Offset = Vector3.new(46, 0, 0), Size = Vector3.new(36, 1, 84) },
+	{ Id = "studio_right1", Name = "East Cyber Studio", Price = 65_000, Kind = "Slot", Slots = 3, Requires = "wing_right", Color = C(255, 80, 180), Offset = Vector3.new(66, 0, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "studio_right2", Name = "East Sky Studio", Price = 320_000, Kind = "Slot", Slots = 3, Requires = "studio_right1", Color = C(255, 190, 60), Offset = Vector3.new(66, 10, -14), Size = Vector3.new(14, 10, 10) },
+	{ Id = "studio_sky", Name = "Floor 3 Mega Penthouse", Price = 5_000_000, Kind = "Slot", Slots = 5, Requires = "studio6", Color = C(255, 215, 70), Offset = Vector3.new(0, 20, -14), Size = Vector3.new(16, 10, 10) },
 } :: { Building }
 
 Config.Buildings = {} :: { [string]: Building }

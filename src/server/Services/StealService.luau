@@ -233,11 +233,9 @@ local function takeCarry(player: Player): Carry?
 	end
 	local hum = getHumanoid(player)
 	if hum and hum.Health > 0 then
-		local restore = c.PrevWalkSpeed
-		if restore <= Config.Game.StealCarrySpeed then
-			restore = Config.Game.NormalWalkSpeed
-		end
-		hum.WalkSpeed = restore
+		local okSpeed, bonus = svcCall("PlotService", "GetSpeedBonus", player)
+		local walkBonus = if okSpeed and type(bonus) == "number" then bonus else 0
+		hum.WalkSpeed = Config.Game.NormalWalkSpeed + walkBonus
 	end
 	return c
 end

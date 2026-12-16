@@ -336,14 +336,14 @@ local function showTutorial(t: any)
 	local text = if type(t.Text) == "string" and t.Text ~= "" then t.Text elseif def then def.Text else id
 	stepChip.Visible = true
 	stepLabel.Text = string.format("%d/%d", tonumber(t.Index) or 1, tonumber(t.Total) or 8)
-	textLabel.Text = text
-	textLabel.Position = UDim2.fromOffset(78, 0)
-	textLabel.Size = UDim2.new(1, -78 - 140, 1, 0)
-	textLabel.TextXAlignment = Enum.TextXAlignment.Left
 	local reward = if t.Reward ~= nil then tostring(t.Reward) else ""
 	rewardLabel.Text = if reward ~= "" then "🎁 " .. reward else ""
 	rewardLabel.Visible = reward ~= ""
 	skipBtn.Visible = true
+	textLabel.Text = text
+	textLabel.Position = UDim2.fromOffset(44, 0)
+	textLabel.Size = UDim2.new(1, if reward ~= "" then -146 else -74, 1, 0)
+	textLabel.TextXAlignment = Enum.TextXAlignment.Left
 	local idx, total = tonumber(t.Index) or 1, math.max(1, tonumber(t.Total) or 8)
 	fill.Size = UDim2.fromScale(math.clamp((idx - 1) / total, 0, 1), 1)
 	fillGrad.Color = ColorSequence.new(Theme.Colors.Yellow, Theme.Colors.Orange)
@@ -351,7 +351,7 @@ local function showTutorial(t: any)
 	if id ~= lastStepId then
 		if lastStepId ~= nil then
 			Theme.PlaySound("Win", 0.35, 1.4)
-			ctx.Effects.FloatText("✅ STEP DONE!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 200))
+			ctx.Effects.FloatText("✅ STEP DONE!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 140))
 		end
 		lastStepId = id
 		local pop = bar:FindFirstChild("Pop") :: UIScale
@@ -406,8 +406,8 @@ local function showGoal(s: any)
 	stepChip.Visible = false
 	skipBtn.Visible = false
 	rewardLabel.Visible = false
-	textLabel.Position = UDim2.fromOffset(14, 0)
-	textLabel.Size = UDim2.new(1, -28, 1, 0)
+	textLabel.Position = UDim2.fromOffset(10, 0)
+	textLabel.Size = UDim2.new(1, -20, 1, 0)
 	textLabel.TextXAlignment = Enum.TextXAlignment.Center
 	if lastStepId ~= nil then
 		lastStepId = nil
@@ -520,16 +520,16 @@ function Objective.Init(c: any)
 
 	bar = Theme.new("Frame", {
 		Name = "Objective",
-		BackgroundColor3 = Theme.Colors.Bg,
-		BackgroundTransparency = 0.1,
+		BackgroundColor3 = Theme.Colors.Dark,
+		BackgroundTransparency = 0.22,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.new(0, 610, 1, 0),
+		Size = UDim2.new(0, 420, 1, 0),
 		Visible = false,
 		Parent = slot,
 	})
-	Theme.Corner(bar, 14)
-	Theme.Stroke(bar, Theme.Colors.Dark, 4)
+	Theme.Corner(bar, 8)
+	Theme.Stroke(bar, Theme.Colors.Dark, 2)
 	Theme.new("UIScale", { Name = "Pop", Parent = bar })
 
 	local track = Theme.new("Frame", {
@@ -538,49 +538,60 @@ function Objective.Init(c: any)
 		ClipsDescendants = true,
 		Parent = bar,
 	})
-	Theme.Corner(track, 14)
+	Theme.Corner(track, 8)
 	fill = Theme.new("Frame", {
 		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.35,
+		BackgroundTransparency = 0.38,
 		Size = UDim2.fromScale(0, 1),
 		Parent = track,
 	})
-	Theme.Corner(fill, 14)
+	Theme.Corner(fill, 8)
 	fillGrad = Theme.new("UIGradient", { Parent = fill })
 
 	stepChip = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Colors.Yellow,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 6, 0.5, 0),
-		Size = UDim2.fromOffset(64, 32),
+		Position = UDim2.new(0, 4, 0.5, 0),
+		Size = UDim2.fromOffset(34, 18),
 		Visible = false,
 		ZIndex = 2,
 		Parent = bar,
 	})
-	Theme.Corner(stepChip, 10)
-	Theme.Stroke(stepChip, Theme.Colors.Dark, 2)
-	stepLabel = Theme.Label({ Text = "1/8", TextSize = 20, TextColor3 = Theme.Colors.Dark, TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 3, Parent = stepChip })
+	Theme.Corner(stepChip, 6)
+	Theme.Stroke(stepChip, Theme.Colors.Dark, 1.5)
+	stepLabel = Theme.Label({
+		Text = "1/8",
+		TextSize = 11,
+		TextColor3 = Theme.Colors.Dark,
+		TextStrokeTransparency = 1,
+		TextWrapped = false,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 3,
+		Parent = stepChip,
+	})
 
 	textLabel = Theme.Label({
 		Text = "",
-		TextSize = 19,
-		TextStrokeTransparency = 0,
-		TextWrapped = true,
+		TextSize = 13,
+		TextStrokeTransparency = 0.2,
+		TextWrapped = false,
 		TextScaled = false,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 2,
 		Parent = bar,
 	})
-	Theme.new("UITextSizeConstraint", { MaxTextSize = 19, MinTextSize = 12, Parent = textLabel })
-	textLabel.TextScaled = true
 
 	rewardLabel = Theme.Label({
 		Text = "",
-		TextSize = 18,
+		TextSize = 11,
 		TextColor3 = Theme.Colors.Yellow,
-		TextStrokeTransparency = 0,
+		TextStrokeTransparency = 0.2,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextWrapped = false,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -48, 0.5, 0),
-		Size = UDim2.fromOffset(96, 30),
+		Position = UDim2.new(1, -28, 0.5, 0),
+		Size = UDim2.fromOffset(68, 18),
 		Visible = false,
 		ZIndex = 2,
 		Parent = bar,
@@ -589,10 +600,11 @@ function Objective.Init(c: any)
 		Text = "✕",
 		Color = Theme.Colors.Grey,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -6, 0.5, 0),
-		Size = UDim2.fromOffset(34, 32),
-		TextSize = 18,
-		Radius = 10,
+		Position = UDim2.new(1, -4, 0.5, 0),
+		Size = UDim2.fromOffset(20, 18),
+		TextSize = 12,
+		Radius = 6,
+		StrokeThickness = 1.5,
 		ZIndex = 3,
 		Parent = bar,
 		Callback = function()

@@ -1,0 +1,321 @@
+-- Studio / Creator-only Dev Console for fast testing (invisible & unbound for normal players).
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Theme = require(script.Parent.Theme)
+local Icons = require(script.Parent.Icons)
+
+local DevConsole = {}
+
+local function isAuthorized(): boolean
+	local lp = Players.LocalPlayer
+	return RunService:IsStudio() or (lp ~= nil and game.CreatorId > 0 and lp.UserId == game.CreatorId)
+end
+
+local function makeSection(parent: Instance, title: string, accent: Color3, order: number, height: number): Frame
+	local card = Theme.new("Frame", {
+		Name = title .. "Section",
+		BackgroundColor3 = Color3.fromRGB(22, 26, 48),
+		Size = UDim2.new(1, 0, 0, height),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Theme.Corner(card, 10)
+	Theme.Stroke(card, Color3.fromRGB(48, 60, 105), 1.5)
+	Theme.new("UIPadding", {
+		PaddingTop = UDim.new(0, 6),
+		PaddingBottom = UDim.new(0, 6),
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
+		Parent = card,
+	})
+	Theme.Label({
+		Text = title,
+		TextSize = 11,
+		Font = Theme.FontBold,
+		TextColor3 = accent,
+		TextStrokeTransparency = 0.5,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.new(1, 0, 0, 14),
+		Parent = card,
+	})
+	return card
+end
+
+local function makeChip(parent: Instance, text: string, color: Color3, width: number, order: number, cb: () -> ()): TextButton
+	local b = Theme.Button({
+		Text = text,
+		Color = color,
+		Size = UDim2.fromOffset(width, 30),
+		TextSize = 12,
+		Font = Theme.FontBold,
+		Radius = 8,
+		StrokeThickness = 1.5,
+		LayoutOrder = order,
+		Parent = parent,
+		Callback = cb,
+	})
+	b.TextWrapped = false
+	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 12, Parent = b })
+	return b
+end
+
+function DevConsole.Init(ctx: any)
+	-- STRICT Studio/Creator Guard: do nothing & bind nothing for normal players.
+	if not isAuthorized() then
+		return
+	end
+
+	local panel = Theme.Panel(ctx.Gui, {
+		Title = "DEV CONSOLE",
+		Color = Color3.fromRGB(22, 34, 68),
+		Width = 520,
+		Height = 430,
+	})
+	ctx.RegisterPanel("DevConsole", panel)
+
+	-- Dark cyber theme styling on the modal
+	panel.Frame.BackgroundColor3 = Color3.fromRGB(14, 16, 30)
+	local frameStroke = panel.Frame:FindFirstChildOfClass("UIStroke")
+	if frameStroke then
+		frameStroke.Color = Theme.Colors.Cyan
+		frameStroke.Thickness = 3
+	end
+	local frameGrad = panel.Frame:FindFirstChildOfClass("UIGradient")
+	if frameGrad then
+		frameGrad.Color = ColorSequence.new(Color3.fromRGB(22, 26, 48), Color3.fromRGB(10, 12, 24))
+	end
+
+	local header = panel.Frame:FindFirstChild("Header")
+	if header then
+		local devIcon = Icons.Create(header, "Dev", 30)
+		devIcon.AnchorPoint = Vector2.new(0, 0.5)
+		devIcon.Position = UDim2.new(0, 16, 0.5, 0)
+		devIcon.ZIndex = 3
+	end
+	panel.Title.Position = UDim2.fromOffset(54, 0)
+	panel.Title.Size = UDim2.new(1, -130, 1, 0)
+	panel.Title.TextSize = 26
+	panel.Title.TextColor3 = Theme.Colors.Cyan
+
+	-- Tiny 44x22 DEV chip tucked cleanly above RightButtons
+	local chipParent: Instance
+	local rightButtons = ctx.Gui:FindFirstChild("RightButtons")
+	if rightButtons then
+		chipParent = rightButtons
+	else
+		local fallback = Theme.new("Frame", {
+			Name = "DevChipFallback",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -8, 1, -132),
+			Size = UDim2.fromOffset(44, 22),
+			Parent = ctx.Gui,
+		})
+		Theme.HudScale(fallback, nil, 130)
+		chipParent = fallback
+	end
+
+	local devChip = Theme.Button({
+		Name = "DevChip",
+		Text = "",
+		Color = Color3.fromRGB(16, 24, 48),
+		Size = UDim2.fromOffset(44, 22),
+		Radius = 7,
+		StrokeThickness = 1.5,
+		LayoutOrder = 0,
+		Parent = chipParent,
+		Callback = function()
+			ctx.TogglePanel("DevConsole")
+		end,
+	})
+	local chipStroke = devChip:FindFirstChild("Stroke") :: UIStroke?
+	if chipStroke then
+		chipStroke.Color = Theme.Colors.Cyan
+	end
+	local chipIcon = Icons.Create(devChip, "Dev", 13)
+	chipIcon.AnchorPoint = Vector2.new(0, 0.5)
+	chipIcon.Position = UDim2.new(0, 4, 0.5, 0)
+	chipIcon.ZIndex = 2
+	local chipLbl = Theme.Label({
+		Text = "DEV",
+		TextSize = 10,
+		Font = Theme.FontBold,
+		TextColor3 = Theme.Colors.Cyan,
+		TextStrokeTransparency = 0.4,
+		TextWrapped = false,
+		TextScaled = true,
+		Position = UDim2.fromOffset(18, 0),
+		Size = UDim2.new(1, -21, 1, 0),
+		ZIndex = 2,
+		Parent = devChip,
+	})
+	Theme.new("UITextSizeConstraint", { MinTextSize = 7, MaxTextSize = 10, Parent = chipLbl })
+
+	-- Panel content body
+	local scroller = Theme.Scroller(panel.Content, {
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = Theme.Colors.Cyan,
+	})
+	local pad = scroller:FindFirstChildOfClass("UIPadding")
+	if pad then
+		pad.PaddingTop = UDim.new(0, 0)
+		pad.PaddingBottom = UDim.new(0, 4)
+		pad.PaddingLeft = UDim.new(0, 2)
+		pad.PaddingRight = UDim.new(0, 8)
+	end
+	Theme.List(scroller, 6, false, Enum.HorizontalAlignment.Center)
+
+	local statusLabel = Theme.Label({
+		Name = "Status",
+		Text = "STUDIO / CREATOR MODE  •  KEY [~]",
+		TextSize = 12,
+		Font = Theme.FontBold,
+		TextColor3 = Theme.Colors.SubText,
+		TextStrokeTransparency = 0.5,
+		TextWrapped = false,
+		Size = UDim2.new(1, 0, 0, 18),
+		LayoutOrder = 1,
+		Parent = scroller,
+	})
+
+	-- 1. Level Section
+	local levelCard = makeSection(scroller, "LEVEL", Theme.Colors.Cyan, 2, 58)
+	local levelRow = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = levelCard,
+	})
+	Theme.List(levelRow, 4, true, Enum.HorizontalAlignment.Left)
+	for i, lv in { 1, 5, 10, 20, 35, 50, 100 } do
+		makeChip(levelRow, "Lv " .. tostring(lv), Color3.fromRGB(36, 118, 185), 44, i, function()
+			ctx.Fire("DevCommand", "SetLevel", lv)
+		end)
+	end
+	local lvInput: TextBox = Theme.new("TextBox", {
+		Name = "LevelInput",
+		BackgroundColor3 = Color3.fromRGB(12, 15, 30),
+		Size = UDim2.fromOffset(66, 30),
+		Text = "",
+		PlaceholderText = "1-100",
+		PlaceholderColor3 = Theme.Colors.Grey,
+		Font = Theme.FontBold,
+		TextSize = 13,
+		TextColor3 = Theme.Colors.White,
+		ClearTextOnFocus = false,
+		LayoutOrder = 8,
+		Parent = levelRow,
+	})
+	Theme.Corner(lvInput, 8)
+	Theme.Stroke(lvInput, Theme.Colors.Cyan, 1.5, 0.2)
+	makeChip(levelRow, "SET", Theme.Colors.Cyan, 52, 9, function()
+		local n = tonumber(lvInput.Text)
+		if not n then
+			ctx.Toast("Enter a numeric level (1-100)", Theme.Colors.Orange)
+			return
+		end
+		local lv = math.clamp(math.floor(n), 1, 100)
+		lvInput.Text = tostring(lv)
+		ctx.Fire("DevCommand", "SetLevel", lv)
+	end)
+
+	-- 2. Cash Section
+	local cashCard = makeSection(scroller, "CASH", Theme.Colors.Cash, 3, 58)
+	local cashRow = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = cashCard,
+	})
+	Theme.List(cashRow, 6, true, Enum.HorizontalAlignment.Left)
+	local cashGrants = {
+		{ Label = "+$10K", Amount = 10_000 },
+		{ Label = "+$1M", Amount = 1_000_000 },
+		{ Label = "+$100M", Amount = 100_000_000 },
+		{ Label = "+$10B", Amount = 10_000_000_000 },
+	}
+	for i, g in cashGrants do
+		makeChip(cashRow, g.Label, Theme.Colors.GreenDark, 108, i, function()
+			ctx.Fire("DevCommand", "AddCash", g.Amount)
+		end)
+	end
+
+	-- 3. Teleport Island Section
+	local tpCard = makeSection(scroller, "TELEPORT ISLAND", Color3.fromRGB(190, 125, 255), 4, 58)
+	local tpRow = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = tpCard,
+	})
+	Theme.List(tpRow, 4, true, Enum.HorizontalAlignment.Left)
+	local zones = {
+		{ Label = "Hub", Id = "hub", Color = Color3.fromRGB(48, 145, 78) },
+		{ Label = "Market", Id = "shop", Color = Color3.fromRGB(120, 72, 195) },
+		{ Label = "Arena", Id = "arena", Color = Color3.fromRGB(195, 52, 74) },
+		{ Label = "Desert", Id = "desert", Color = Color3.fromRGB(195, 118, 32) },
+		{ Label = "Frost", Id = "frost", Color = Color3.fromRGB(52, 145, 195) },
+		{ Label = "Lava", Id = "lava", Color = Color3.fromRGB(195, 65, 28) },
+		{ Label = "Cloud", Id = "cloud", Color = Color3.fromRGB(185, 150, 38) },
+	}
+	for i, z in zones do
+		makeChip(tpRow, z.Label, z.Color, 62, i, function()
+			ctx.Fire("DevCommand", "TeleportZone", z.Id)
+		end)
+	end
+
+	-- 4. Tools Section
+	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 94)
+	local toolsRow1 = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = toolsCard,
+	})
+	Theme.List(toolsRow1, 6, true, Enum.HorizontalAlignment.Left)
+	makeChip(toolsRow1, "Finish Base Timers", Theme.Colors.Orange, 148, 1, function()
+		ctx.Fire("DevCommand", "FinishTimers")
+	end)
+	makeChip(toolsRow1, "Unlock All Cars", Theme.Colors.Blue, 148, 2, function()
+		ctx.Fire("DevCommand", "UnlockVehicles")
+	end)
+	makeChip(toolsRow1, "Unlock All Weapons", Theme.Colors.Red, 148, 3, function()
+		ctx.Fire("DevCommand", "UnlockWeapons")
+	end)
+
+	local toolsRow2 = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 50),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = toolsCard,
+	})
+	Theme.List(toolsRow2, 6, true, Enum.HorizontalAlignment.Left)
+	makeChip(toolsRow2, "+1 Rebirth", Theme.Colors.Pink, 225, 1, function()
+		ctx.Fire("DevCommand", "AddRebirth")
+	end)
+	makeChip(toolsRow2, "Open Diamond Crate", Color3.fromRGB(48, 155, 210), 225, 2, function()
+		ctx.Fire("DevCommand", "GiveCrate", "diamond")
+		panel:Close()
+	end)
+
+	local function refreshStatus()
+		local s = ctx.Snapshot
+		if type(s) == "table" then
+			statusLabel.Text = string.format(
+				"Lv %d  •  %s  •  Rebirth %d  •  Toggle [~]",
+				tonumber(s.Level) or 1,
+				Theme.Money(s.Cash or 0),
+				tonumber(s.Rebirths) or 0
+			)
+		end
+	end
+	table.insert(panel.OnOpen, refreshStatus)
+	ctx.SnapshotChanged:Connect(function()
+		if panel.IsOpen then
+			refreshStatus()
+		end
+	end)
+end
+
+return DevConsole

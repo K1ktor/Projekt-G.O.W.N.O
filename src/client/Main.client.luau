@@ -27,6 +27,7 @@ local Settings = require(UI:WaitForChild("Settings"))
 local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
 local ZoneLock = require(UI:WaitForChild("ZoneLock"))
 local Arena = require(UI:WaitForChild("Arena"))
+local DevConsole = require(UI:WaitForChild("DevConsole"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -152,6 +153,7 @@ local modules = {
 	{ "OfflineEarnings", OfflineEarnings },
 	{ "ZoneLock", ZoneLock },
 	{ "Arena", Arena },
+	{ "DevConsole", DevConsole },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)
@@ -257,5 +259,9 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		HUD.ToggleLock()
 	elseif key == Enum.KeyCode.F then
 		ctx.SpawnLastVehicle()
+	elseif key == Enum.KeyCode.Backquote then
+		if ctx.Panels.DevConsole then
+			ctx.TogglePanel("DevConsole")
+		end
 	end
 end)

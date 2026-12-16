@@ -17,6 +17,10 @@ Read `GEMINI.md` and `ARCHITECTURE.md` for the full project rules, tech stack, a
   1. **Stage 1 (Concept Art)**: New Staszek generates multiple distinct style variants per asset via Nano Banana -> packs them into ONE standalone HTML gallery (`concept-art/concept-gallery.html`) where Wiktor marks **Zostaje** (`k`) or **Wypad** (`d`) and exports ratings.
   2. **Stage 2 (3D Models)**: New Staszek reads Wiktor's approved concepts, builds pure-Luau `PartSpec` 3D models only for kept concepts -> presents a model gallery for Wiktor's `Zostaje` / `Wypad` -> ONLY approved models go into `src/shared/Models/`.
 
+## Git Auto-Push Rule (Directive from Wiktor — 2026-12-16)
+
+- **Every agent pushes its own work straight to `main` immediately upon finishing** — NEVER wait for other parallel agents to finish before committing & pushing progress! Stage ONLY your own files (`git add <your files>`), compile-check, commit, and `git push origin main` (on rejection: `git pull --rebase --autostash origin main`, re-compile, push).
+
 ## Active Code Roster
 
 - `Samochodziarz` — Cars (`VehicleService`, `Config.VehicleList`, `UI/Garage`, `Speedometer`)

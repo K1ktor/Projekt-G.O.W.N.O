@@ -206,7 +206,7 @@ end
 ----------------------------------------------------------------------
 -- Auto scaling (mobile friendly)
 ----------------------------------------------------------------------
-local scaled: { { scale: UIScale, w: number?, h: number?, mult: number, fn: ((UIScale, Vector2) -> ())? } } = {}
+local scaled: { { scale: UIScale, w: number?, h: number?, mult: number, hud: boolean?, fn: ((UIScale, Vector2) -> ())? } } = {}
 
 local function viewport(): Vector2
 	local cam = workspace.CurrentCamera
@@ -233,13 +233,18 @@ function Theme.BaseScale(): number
 	return math.clamp(math.min(vp.X / 1280, vp.Y / 760), 0.68, 1.3)
 end
 
+function Theme.HudBaseScale(): number
+	local vp = viewport()
+	return math.clamp(math.min(vp.X / 1366, vp.Y / 800), 0.72, 1.0)
+end
+
 local function applyScale(entry)
 	if entry.fn then
 		entry.fn(entry.scale, viewport())
 		return
 	end
 	local vp = viewport()
-	local s = Theme.BaseScale() * entry.mult
+	local s = (if entry.hud then Theme.HudBaseScale() else Theme.BaseScale()) * entry.mult
 	if entry.w then
 		s = math.min(s, vp.X * 0.96 / entry.w)
 	end
@@ -262,6 +267,15 @@ end
 function Theme.AutoScale(obj: GuiObject, w: number?, h: number?, mult: number?): UIScale
 	local sc = Theme.new("UIScale", { Parent = obj })
 	local entry = { scale = sc, w = w, h = h, mult = mult or 1, fn = nil }
+	table.insert(scaled, entry)
+	applyScale(entry)
+	return sc
+end
+
+-- Adds a reactive UIScale for persistent HUD elements (capped at 1.0x so big monitors stay sleek).
+function Theme.HudScale(obj: GuiObject, w: number?, h: number?): UIScale
+	local sc = Theme.new("UIScale", { Parent = obj })
+	local entry = { scale = sc, w = w, h = h, mult = 1, hud = true, fn = nil }
 	table.insert(scaled, entry)
 	applyScale(entry)
 	return sc
@@ -333,6 +347,7 @@ export type ButtonProps = {
 	Font: Enum.Font?,
 	Parent: Instance?,
 	Radius: number?,
+	StrokeThickness: number?,
 	LayoutOrder: number?,
 	Callback: (() -> ())?,
 	Name: string?,
@@ -359,7 +374,7 @@ function Theme.Button(p: ButtonProps): TextButton
 		ZIndex = p.ZIndex or 1,
 	})
 	Theme.Corner(btn, p.Radius or 12)
-	local stroke = Theme.Stroke(btn, Theme.Darken(color, 0.55), 3)
+	local stroke = Theme.Stroke(btn, Theme.Darken(color, 0.55), p.StrokeThickness or 3)
 	stroke.Name = "Stroke"
 	local grad = Theme.new("UIGradient", {
 		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190)),

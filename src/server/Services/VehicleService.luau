@@ -86,9 +86,10 @@ local SPECS = {
 	scooter = { WheelR = 1.0, WheelW = 0.55, CW = 1.2, CH = 0.5, CL = 2.6, Base = 4.8 },
 	car = { WheelR = 1.4, WheelW = 1.1, CW = 4.4, CH = 1.0, CL = 9.6, Base = 6.8 },
 	sports = { WheelR = 1.35, WheelW = 1.3, CW = 4.8, CH = 0.9, CL = 10, Base = 7 },
+	rocket = { WheelR = 1.4, WheelW = 1.15, CW = 4.4, CH = 0.9, CL = 10.0, Base = 6.8 },
 	van = { WheelR = 1.7, WheelW = 1.3, CW = 5.2, CH = 1.2, CL = 12, Base = 8.6 },
 	monster = { WheelR = 2.8, WheelW = 2.0, CW = 5.0, CH = 1.2, CL = 11, Base = 7.8 },
-	pickup = { WheelR = 1.6, WheelW = 1.2, CW = 5.0, CH = 1.1, CL = 10, Base = 7.2, TrailerLen = 10 },
+	pickup = { WheelR = 1.6, WheelW = 1.2, CW = 5.0, CH = 1.1, CL = 16.0, Base = 10.0, TrailerLen = 11.5 },
 }
 local CARGO_MODEL_HEIGHT = 2.6 -- wysokość mini-influencera na pace
 local CARGO_PROMPT_DIST = 12
@@ -96,9 +97,11 @@ local CARGO_PROMPT_DIST = 12
 local function styleFor(v: any): string
 	if v.Id == "monster" then
 		return "monster"
+	elseif v.Id == "rocket" then
+		return "rocket"
 	elseif v.Trailer then
 		return "pickup"
-	elseif v.Id == "sports" or v.Id == "rocket" then
+	elseif v.Id == "sports" then
 		return "sports"
 	elseif v.Size == "Small" then
 		return "scooter"
@@ -244,6 +247,8 @@ type Builder = {
 	NitroTrails: { Trail },
 	NitroFires: { Fire },
 	FrontKnuckle: BasePart?,
+	HitchLocalPos: Vector3?,
+	WheelX: number?,
 }
 
 -- Część karoserii przyspawana do podwozia (Massless). localCF względem podwozia.
@@ -316,11 +321,13 @@ local GLASS = Color3.fromRGB(150, 200, 230)
 local DARK = Color3.fromRGB(30, 30, 35)
 
 -- Karoserie. y=0 to środek podwozia (= wysokość osi kół). top = CH/2.
--- Karoseria ze specyfikacji Staszka (ModelLibrary.HatchbackSpec). Spec ma koła na y=WheelR
--- i przód w -Z, tak jak nasze podwozie, więc przesuwamy tylko o -WheelR w Y.
+-- Karoseria ze specyfikacji Staszka (ModelLibrary.*Spec). Spec ma koła na y=wheelR
+-- i przód w -Z, tak jak nasze podwozie, więc przesuwamy tylko o -wheelR w Y.
 -- Koła ze specu pomijamy (mamy fizyczne), na dole zostaje niewidzialny kolidujący klocek.
-local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any): CFrame
+local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any, specOpts: { skipCrateMounts: boolean?, seatCF: CFrame? }?): CFrame
 	local top = spec.CH / 2
+	local meta = bodySpec.meta
+	local wheelR = (type(meta) == "table" and tonumber(meta.wheelR)) or spec.WheelR
 	addPart(b, "BodyCollider", Vector3.new(spec.CW + 0.3, 1.4, spec.CL + 0.6), CFrame.new(0, top + 0.7, 0), v.Color, Enum.Material.SmoothPlastic, { Collide = true, Transparency = 1 })
 	for _, ps in bodySpec.parts do
 		local t = ps.t or 0
@@ -328,7 +335,7 @@ local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any): CFra
 			continue
 		end
 		local rot = ps.r or { 0, 0, 0 }
-		local localCF = CFrame.new(ps.p[1], ps.p[2] - spec.WheelR, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3]))
+		local localCF = CFrame.new(ps.p[1], ps.p[2] - wheelR, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3]))
 		local size = Vector3.new(ps.size[1], ps.size[2], ps.size[3])
 		local okMat, mat = pcall(function()
 			return (Enum.Material :: any)[ps.m or "SmoothPlastic"]
@@ -356,13 +363,10 @@ local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any): CFra
 				p.Transparency = 0.25
 			end
 			p.CastShadow = ps.m ~= "Neon"
-			if ps.s == "CornerWedge" or ps.s == "Ellipsoid" then
-				-- addPart nie ma tych kształtów: Ellipsoid = kula przez SpecialMesh, CornerWedge zostaje klockiem
-				if ps.s == "Ellipsoid" then
-					local m = Instance.new("SpecialMesh")
-					m.MeshType = Enum.MeshType.Sphere
-					m.Parent = p
-				end
+			if ps.s == "Ellipsoid" then
+				local m = Instance.new("SpecialMesh")
+				m.MeshType = Enum.MeshType.Sphere
+				m.Parent = p
 			end
 			if ps.light then
 				local l = Instance.new("PointLight")
@@ -373,11 +377,155 @@ local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any): CFra
 			end
 		end
 	end
-	local roofTop = if v.BodyStyle == "tuner" then 6.84 - spec.WheelR else 7.0 - spec.WheelR
-	for _, sx in { -1, 1 } do
-		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, roofTop, 1.35) })
+	if not (specOpts and specOpts.skipCrateMounts) then
+		local roofTop = if v.BodyStyle == "tuner" then 6.84 - wheelR else 7.0 - wheelR
+		for _, sx in { -1, 1 } do
+			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, roofTop, 1.35) })
+		end
+	end
+	if specOpts and specOpts.seatCF then
+		return specOpts.seatCF
 	end
 	return CFrame.new(0, 1.5, 0.6)
+end
+
+local function attachRocketNitroAt(b: Builder, nozzleCF: CFrame, anchorPart: BasePart?)
+	local flame = addPart(
+		b,
+		"Flame",
+		Vector3.new(0.55, 0.75, 0.75),
+		nozzleCF * CFrame.new(0, 0, 0.2) * CFrame.Angles(0, math.rad(90), 0),
+		Color3.fromRGB(255, 140, 40),
+		Enum.Material.Neon,
+		{ Shape = Enum.PartType.Cylinder }
+	)
+	flame.CanTouch = false
+	flame.CastShadow = false
+	local fire = Instance.new("Fire")
+	fire.Size = 3
+	fire.Heat = 0
+	fire.Color = Color3.fromRGB(255, 120, 30)
+	fire.SecondaryColor = Color3.fromRGB(255, 0, 180)
+	fire.Parent = flame
+	table.insert(b.NitroFires, fire)
+
+	local outerJet = addPart(
+		b,
+		"NitroOuterFlame",
+		Vector3.new(3.2, 1.05, 1.05),
+		nozzleCF * CFrame.new(0, 0, 1.45) * CFrame.Angles(0, math.rad(90), 0),
+		Color3.fromRGB(255, 20, 200),
+		Enum.Material.Neon,
+		{ Shape = Enum.PartType.Cylinder, Transparency = 1 }
+	)
+	outerJet.CanTouch = false
+	outerJet.CastShadow = false
+	table.insert(b.NitroOuterFlames, outerJet)
+
+	local innerJet = addPart(
+		b,
+		"NitroInnerFlame",
+		Vector3.new(2.2, 0.55, 0.55),
+		nozzleCF * CFrame.new(0, 0, 0.95) * CFrame.Angles(0, math.rad(90), 0),
+		Color3.fromRGB(120, 250, 255),
+		Enum.Material.Neon,
+		{ Shape = Enum.PartType.Cylinder, Transparency = 1 }
+	)
+	innerJet.CanTouch = false
+	innerJet.CastShadow = false
+	table.insert(b.NitroInnerFlames, innerJet)
+
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(0, 220, 255)
+	light.Brightness = 3
+	light.Range = 16
+	light.Enabled = false
+	light.Parent = innerJet
+	table.insert(b.NitroLights, light)
+
+	local emitPart = addPart(b, "NitroEmit", Vector3.new(0.4, 0.4, 0.4), nozzleCF * CFrame.new(0, 0, 0.1), Color3.fromRGB(0, 245, 255), Enum.Material.Neon, { Transparency = 1 })
+	emitPart.CanTouch = false
+	emitPart.CastShadow = false
+
+	local trailHost = anchorPart or emitPart
+	local attTop = Instance.new("Attachment")
+	attTop.Name = "NitroTrailTop"
+	attTop.Position = if anchorPart then Vector3.new(-1.2, 0.42, 0) else Vector3.new(0, 0.45, 0)
+	attTop.Parent = trailHost
+	local attBot = Instance.new("Attachment")
+	attBot.Name = "NitroTrailBot"
+	attBot.Position = if anchorPart then Vector3.new(-1.2, -0.42, 0) else Vector3.new(0, -0.45, 0)
+	attBot.Parent = trailHost
+	local trail = Instance.new("Trail")
+	trail.Name = "NitroTrail"
+	trail.Attachment0 = attTop
+	trail.Attachment1 = attBot
+	trail.Lifetime = 0.45
+	trail.MinLength = 0.1
+	trail.LightEmission = 1
+	trail.FaceCamera = true
+	trail.Color = ColorSequence.new(Color3.fromRGB(0, 245, 255), Color3.fromRGB(255, 0, 190))
+	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	trail.WidthScale = NumberSequence.new(1, 0.1)
+	trail.Enabled = false
+	trail.Parent = trailHost
+	table.insert(b.NitroTrails, trail)
+
+	local em = Instance.new("ParticleEmitter")
+	em.Name = "NitroSparks"
+	em.EmissionDirection = Enum.NormalId.Back
+	em.Speed = NumberRange.new(28, 45)
+	em.Lifetime = NumberRange.new(0.2, 0.45)
+	em.Rate = 70
+	em.Size = NumberSequence.new(0.7, 0)
+	em.LightEmission = 1
+	em.Color = ColorSequence.new(Color3.fromRGB(0, 255, 255), Color3.fromRGB(255, 0, 200))
+	em.SpreadAngle = Vector2.new(12, 12)
+	em.Enabled = false
+	em.Parent = emitPart
+	table.insert(b.NitroEmitters, em)
+end
+
+local function buildLegacySportsBody(b: Builder, spec: any, v: any): CFrame
+	local col: Color3 = v.Color
+	local top = spec.CH / 2
+	local hl = spec.CL / 2
+	local bw = spec.CW + 0.4
+	addPart(b, "Body", Vector3.new(bw, 1.1, spec.CL + 0.8), CFrame.new(0, top + 0.55, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
+	addPart(b, "Hood", Vector3.new(bw - 0.2, 0.6, 3.6), CFrame.new(0, top + 1.4, -hl + 1.6), col, Enum.Material.SmoothPlastic, { Wedge = true })
+	addPart(b, "Windshield", Vector3.new(bw - 0.8, 1.3, 1.8), CFrame.new(0, top + 1.75, -0.6), GLASS, Enum.Material.Glass, { Wedge = true, Transparency = 0.45 })
+	addPart(b, "RearDeck", Vector3.new(bw - 0.2, 0.5, 3.4), CFrame.new(0, top + 1.35, hl - 1.6), darker(col, 0.85))
+	for _, sx in { -1, 1 } do
+		addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.3, spec.WheelR * 2 + 0.6), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.3, -spec.Base / 2), col)
+		addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.3, spec.WheelR * 2 + 0.6), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.3, spec.Base / 2), col)
+		addPart(b, "WingPost", Vector3.new(0.25, 0.9, 0.25), CFrame.new(sx * 1.4, top + 2.0, hl - 0.4), DARK)
+		addPart(b, "SideStripe", Vector3.new(0.05, 0.25, spec.CL - 1), CFrame.new(sx * (bw / 2 + 0.03), top + 0.6, 0), Color3.new(1, 1, 1), Enum.Material.Neon)
+		addHeadlight(b, Vector3.new(sx * (bw / 2 - 0.7), top + 0.85, -hl - 0.42), Vector3.new(1.1, 0.3, 0.15))
+		addTailLight(b, Vector3.new(sx * (bw / 2 - 0.7), top + 0.85, hl + 0.42), Vector3.new(1.3, 0.3, 0.15))
+	end
+	addPart(b, "Wing", Vector3.new(bw, 0.2, 1.1), CFrame.new(0, top + 2.5, hl - 0.4), DARK)
+	if v.Id == "rocket" then
+		for _, sx in { -1, 1 } do
+			local booster = addPart(b, "Booster", Vector3.new(2.4, 1, 1), CFrame.new(sx * 1.1, top + 1.0, hl + 0.9) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(80, 80, 90), Enum.Material.Metal, { Shape = Enum.PartType.Cylinder })
+			attachRocketNitroAt(b, CFrame.new(sx * 1.1, top + 1.0, hl + 2.0), booster)
+		end
+		local sp = Instance.new("Sparkles")
+		sp.SparkleColor = col
+		sp.Parent = b.Chassis
+		-- 2x2 grid na tylnej płycie i spojlerze, z dala od płomieni Nitro
+		for _, sx in { -1, 1 } do
+			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, top + 1.60, 2.45) })
+		end
+		for _, sx in { -1, 1 } do
+			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, top + 2.60, hl - 0.4) })
+		end
+	else
+		-- 3 miejsca na tylnej płycie i spojlerze
+		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(-1.1, top + 1.60, 2.65) })
+		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(1.1, top + 1.60, 2.65) })
+		table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(0, top + 2.60, hl - 0.4) })
+	end
+	return CFrame.new(0, top + 1.3, 0.6)
 end
 
 local function buildBody(b: Builder, style: string, v: any, spec: any)
@@ -455,111 +603,61 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, top + 4.5, cabZ + 0.4) })
 		end
 		return CFrame.new(0, top + 1.3, cabZ)
+	elseif style == "rocket" then
+		if ModelLibrary and ModelLibrary.RocketSpec then
+			local okSpec, bodySpec = pcall(ModelLibrary.RocketSpec, v.Color, v.AccentColor)
+			if okSpec and type(bodySpec) == "table" and type(bodySpec.parts) == "table" then
+				local meta = bodySpec.meta or {}
+				local wheelR = tonumber(meta.wheelR) or spec.WheelR
+				local seatCF = CFrame.new(0, (tonumber(meta.seatY) or 2.60) - wheelR, tonumber(meta.seatZ) or 0.95)
+				buildSpecBody(b, spec, v, bodySpec, { skipCrateMounts = true, seatCF = seatCF })
+				if type(meta.wheelX) == "number" then
+					b.WheelX = meta.wheelX
+				end
+				if type(meta.crateMounts) == "table" then
+					for _, m in meta.crateMounts do
+						if type(m) == "table" and m[1] and m[2] and m[3] then
+							table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(m[1], m[2] - wheelR, m[3]) })
+						end
+					end
+				end
+				local nx = tonumber(meta.nozzleX) or 1.32
+				local ny = (tonumber(meta.nozzleY) or 4.50) - wheelR
+				local nz = tonumber(meta.nozzleZ) or 6.58
+				local pitch = tonumber(meta.nozzlePitchDeg) or 7
+				for _, sx in { -1, 1 } do
+					local nozzleCF = CFrame.new(sx * nx, ny, nz) * CFrame.Angles(math.rad(-pitch), 0, 0)
+					attachRocketNitroAt(b, nozzleCF, nil)
+				end
+				local sp = Instance.new("Sparkles")
+				sp.SparkleColor = col
+				sp.Parent = b.Chassis
+				return seatCF
+			end
+			warn("[VehicleService] RocketSpec failed: " .. tostring(bodySpec))
+		end
+		return buildLegacySportsBody(b, spec, v)
 	elseif style == "sports" then
-		local bw = spec.CW + 0.4
-		addPart(b, "Body", Vector3.new(bw, 1.1, spec.CL + 0.8), CFrame.new(0, top + 0.55, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
-		addPart(b, "Hood", Vector3.new(bw - 0.2, 0.6, 3.6), CFrame.new(0, top + 1.4, -hl + 1.6), col, Enum.Material.SmoothPlastic, { Wedge = true })
-		addPart(b, "Windshield", Vector3.new(bw - 0.8, 1.3, 1.8), CFrame.new(0, top + 1.75, -0.6), GLASS, Enum.Material.Glass, { Wedge = true, Transparency = 0.45 })
-		addPart(b, "RearDeck", Vector3.new(bw - 0.2, 0.5, 3.4), CFrame.new(0, top + 1.35, hl - 1.6), darker(col, 0.85))
-		for _, sx in { -1, 1 } do
-			addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.3, spec.WheelR * 2 + 0.6), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.3, -spec.Base / 2), col)
-			addPart(b, "Fender", Vector3.new(spec.WheelW + 0.4, 0.3, spec.WheelR * 2 + 0.6), CFrame.new(sx * (spec.CW / 2 + spec.WheelW / 2 + 0.25), spec.WheelR + 0.3, spec.Base / 2), col)
-			addPart(b, "WingPost", Vector3.new(0.25, 0.9, 0.25), CFrame.new(sx * 1.4, top + 2.0, hl - 0.4), DARK)
-			addPart(b, "SideStripe", Vector3.new(0.05, 0.25, spec.CL - 1), CFrame.new(sx * (bw / 2 + 0.03), top + 0.6, 0), Color3.new(1, 1, 1), Enum.Material.Neon)
-			addHeadlight(b, Vector3.new(sx * (bw / 2 - 0.7), top + 0.85, -hl - 0.42), Vector3.new(1.1, 0.3, 0.15))
-			addTailLight(b, Vector3.new(sx * (bw / 2 - 0.7), top + 0.85, hl + 0.42), Vector3.new(1.3, 0.3, 0.15))
-		end
-		addPart(b, "Wing", Vector3.new(bw, 0.2, 1.1), CFrame.new(0, top + 2.5, hl - 0.4), DARK)
-		if v.Id == "rocket" then
-			for _, sx in { -1, 1 } do
-				local booster = addPart(b, "Booster", Vector3.new(2.4, 1, 1), CFrame.new(sx * 1.1, top + 1.0, hl + 0.9) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(80, 80, 90), Enum.Material.Metal, { Shape = Enum.PartType.Cylinder })
-				local flame = addPart(b, "Flame", Vector3.new(0.6, 0.8, 0.8), CFrame.new(sx * 1.1, top + 1.0, hl + 2.2) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 140, 40), Enum.Material.Neon, { Shape = Enum.PartType.Cylinder })
-				local fire = Instance.new("Fire")
-				fire.Size = 3
-				fire.Heat = 0
-				fire.Color = Color3.fromRGB(255, 120, 30)
-				fire.SecondaryColor = Color3.fromRGB(255, 0, 180)
-				fire.Parent = flame
-				table.insert(b.NitroFires, fire)
-
-				-- Nitro boost thruster plume + trail + sparks on each Booster (toggled during boost)
-				local outerJet = addPart(b, "NitroOuterFlame", Vector3.new(3.2, 0.95, 0.95), CFrame.new(sx * 1.1, top + 1.0, hl + 3.4) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 20, 200), Enum.Material.Neon, { Shape = Enum.PartType.Cylinder, Transparency = 1 })
-				outerJet.CanTouch = false
-				outerJet.CastShadow = false
-				table.insert(b.NitroOuterFlames, outerJet)
-
-				local innerJet = addPart(b, "NitroInnerFlame", Vector3.new(2.2, 0.5, 0.5), CFrame.new(sx * 1.1, top + 1.0, hl + 2.9) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(120, 250, 255), Enum.Material.Neon, { Shape = Enum.PartType.Cylinder, Transparency = 1 })
-				innerJet.CanTouch = false
-				innerJet.CastShadow = false
-				table.insert(b.NitroInnerFlames, innerJet)
-
-				local light = Instance.new("PointLight")
-				light.Color = Color3.fromRGB(0, 220, 255)
-				light.Brightness = 3
-				light.Range = 16
-				light.Enabled = false
-				light.Parent = innerJet
-				table.insert(b.NitroLights, light)
-
-				local attTop = Instance.new("Attachment")
-				attTop.Name = "NitroTrailTop"
-				attTop.Position = Vector3.new(-1.2, 0.42, 0)
-				attTop.Parent = booster
-				local attBot = Instance.new("Attachment")
-				attBot.Name = "NitroTrailBot"
-				attBot.Position = Vector3.new(-1.2, -0.42, 0)
-				attBot.Parent = booster
-				local trail = Instance.new("Trail")
-				trail.Name = "NitroTrail"
-				trail.Attachment0 = attTop
-				trail.Attachment1 = attBot
-				trail.Lifetime = 0.45
-				trail.MinLength = 0.1
-				trail.LightEmission = 1
-				trail.FaceCamera = true
-				trail.Color = ColorSequence.new(Color3.fromRGB(0, 245, 255), Color3.fromRGB(255, 0, 190))
-				trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
-				trail.WidthScale = NumberSequence.new(1, 0.1)
-				trail.Enabled = false
-				trail.Parent = booster
-				table.insert(b.NitroTrails, trail)
-
-				local emitPart = addPart(b, "NitroEmit", Vector3.new(0.4, 0.4, 0.4), CFrame.new(sx * 1.1, top + 1.0, hl + 2.2), Color3.fromRGB(0, 245, 255), Enum.Material.Neon, { Transparency = 1 })
-				emitPart.CanTouch = false
-				emitPart.CastShadow = false
-				local em = Instance.new("ParticleEmitter")
-				em.Name = "NitroSparks"
-				em.EmissionDirection = Enum.NormalId.Back
-				em.Speed = NumberRange.new(28, 45)
-				em.Lifetime = NumberRange.new(0.2, 0.45)
-				em.Rate = 70
-				em.Size = NumberSequence.new(0.7, 0)
-				em.LightEmission = 1
-				em.Color = ColorSequence.new(Color3.fromRGB(0, 255, 255), Color3.fromRGB(255, 0, 200))
-				em.SpreadAngle = Vector2.new(12, 12)
-				em.Enabled = false
-				em.Parent = emitPart
-				table.insert(b.NitroEmitters, em)
-			end
-			local sp = Instance.new("Sparkles")
-			sp.SparkleColor = col
-			sp.Parent = b.Chassis
-			-- 2x2 grid na tylnej płycie i spojlerze, z dala od płomieni Nitro
-			for _, sx in { -1, 1 } do
-				table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, top + 1.60, 2.45) })
-			end
-			for _, sx in { -1, 1 } do
-				table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(sx * 1.1, top + 2.60, hl - 0.4) })
-			end
-		else
-			-- 3 miejsca na tylnej płycie i spojlerze
-			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(-1.1, top + 1.60, 2.65) })
-			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(1.1, top + 1.60, 2.65) })
-			table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(0, top + 2.60, hl - 0.4) })
-		end
-		return CFrame.new(0, top + 1.3, 0.6)
+		return buildLegacySportsBody(b, spec, v)
 	elseif style == "pickup" then
-		-- ciężarówka-ciągnik: kabina z przodu, krótka skrzynia, hak; naczepa budowana osobno
+		if v.Id == "getaway" and ModelLibrary and ModelLibrary.GetawayCabSpec then
+			local okSpec, bodySpec = pcall(ModelLibrary.GetawayCabSpec, v.Color, v.AccentColor)
+			if okSpec and type(bodySpec) == "table" and type(bodySpec.parts) == "table" then
+				local meta = bodySpec.meta or {}
+				local wheelR = tonumber(meta.wheelR) or spec.WheelR
+				local seatCF = CFrame.new(0, (tonumber(meta.seatY) or 4.20) - wheelR, tonumber(meta.seatZ) or -2.25)
+				buildSpecBody(b, spec, v, bodySpec, { skipCrateMounts = true, seatCF = seatCF })
+				local hitchY = (tonumber(meta.hitchY) or 3.075) - wheelR
+				local hitchZ = tonumber(meta.hitchZ) or 4.80
+				b.HitchLocalPos = Vector3.new(0, hitchY, hitchZ)
+				if type(meta.wheelX) == "number" then
+					b.WheelX = meta.wheelX
+				end
+				return seatCF
+			end
+			warn("[VehicleService] GetawayCabSpec failed: " .. tostring(bodySpec))
+		end
+		-- fallback ciężarówka-ciągnik: kabina z przodu, krótka skrzynia, hak; naczepa budowana osobno
 		local bw = spec.CW + 0.4
 		addPart(b, "Body", Vector3.new(bw, 1.3, spec.CL + 0.4), CFrame.new(0, top + 0.65, 0), col, Enum.Material.SmoothPlastic, { Collide = true })
 		local cabZ = -hl + 2.6
@@ -650,13 +748,267 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 	local cf = b.CF
 	local len = spec.TrailerLen
 	local hl = spec.CL / 2
+	local trailerMass = truckMass * 0.3
+	local hitchLocal = b.HitchLocalPos or Vector3.new(0, 0, hl + 0.6)
+	local back, up = Vector3.new(0, 0, 1), Vector3.new(0, 1, 0)
+
+	local cyberTrailerSpec: any = nil
+	if v.Id == "getaway" and ModelLibrary and ModelLibrary.GetawayTrailerSpec then
+		local okSpec, res = pcall(ModelLibrary.GetawayTrailerSpec, v.Color, v.AccentColor, len)
+		if okSpec and type(res) == "table" and type(res.parts) == "table" then
+			cyberTrailerSpec = res
+		else
+			warn("[VehicleService] GetawayTrailerSpec failed: " .. tostring(res))
+		end
+	end
+
+	if cyberTrailerSpec then
+		local meta = cyberTrailerSpec.meta or {}
+		local tLen = tonumber(meta.trailerLen) or len
+		local deckW = tonumber(meta.deckW) or 6.8
+		local deckTopY = tonumber(meta.deckTopY) or 4.225
+		local deckH = 0.75
+		local deckCenterY = 3.85
+		local deckColor = Color3.fromHex("#2b313c")
+		local deckMat = Enum.Material.DiamondPlate
+		for _, ps in cyberTrailerSpec.parts do
+			if ps.n == "TrailerDeck" then
+				if type(ps.size) == "table" and ps.size[2] then
+					deckH = ps.size[2]
+				end
+				if type(ps.p) == "table" and ps.p[2] then
+					deckCenterY = ps.p[2]
+				end
+				if ps.c then
+					deckColor = Color3.fromHex(ps.c)
+				end
+				local okMat, mat = pcall(function()
+					return (Enum.Material :: any)[ps.m or "DiamondPlate"]
+				end)
+				if okMat and mat then
+					deckMat = mat
+				end
+				break
+			end
+		end
+
+		local tWheelR = tonumber(meta.wheelR) or spec.WheelR
+		local wheelW = spec.WheelW
+		local wheelX = tonumber(meta.wheelX) or 3.15
+		local wheelZ = tonumber(meta.wheelZ) or 2.5
+		local kingpinZ = tonumber(meta.kingpinZ) or -5.2
+		local deckLocalY = deckCenterY - tWheelR
+		local zc = hitchLocal.Z - kingpinZ
+		local deckCF = cf * CFrame.new(0, deckLocalY, zc)
+
+		local deck = Instance.new("Part")
+		deck.Name = "TrailerDeck"
+		deck.Size = Vector3.new(deckW, deckH, tLen)
+		deck.CFrame = deckCF
+		deck.Color = deckColor
+		deck.Material = deckMat
+		deck.TopSurface = Enum.SurfaceType.Smooth
+		deck.BottomSurface = Enum.SurfaceType.Smooth
+		deck.Anchored = false
+		deck.CanCollide = true
+		deck.CustomPhysicalProperties = physProps(trailerMass * 0.85 / (deckW * deckH * tLen), 0.3, 0)
+		deck.Parent = b.Model
+
+		-- Wszystkie części klatki cybernetycznej / ramp / lamp przyspawane do deck (CanCollide=false, Massless=true)
+		for _, ps in cyberTrailerSpec.parts do
+			local t = ps.t or 0
+			if ps.g == "wheel" or ps.n == "TrailerDeck" or t >= 1 then
+				continue
+			end
+			local rot = ps.r or { 0, 0, 0 }
+			local localCF = CFrame.new(ps.p[1], ps.p[2] - deckCenterY, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3]))
+			local size = Vector3.new(ps.size[1], ps.size[2], ps.size[3])
+			local okMat, mat = pcall(function()
+				return (Enum.Material :: any)[ps.m or "SmoothPlastic"]
+			end)
+			local p: BasePart
+			if ps.s == "Wedge" then
+				p = Instance.new("WedgePart")
+			elseif ps.s == "CornerWedge" then
+				p = Instance.new("CornerWedgePart")
+			else
+				local pp = Instance.new("Part")
+				if ps.s == "Ball" then
+					pp.Shape = Enum.PartType.Ball
+					local d = math.min(size.X, size.Y, size.Z)
+					size = Vector3.new(d, d, d)
+				elseif ps.s == "Cylinder" then
+					pp.Shape = Enum.PartType.Cylinder
+				elseif ps.s == "Ellipsoid" then
+					local m = Instance.new("SpecialMesh")
+					m.MeshType = Enum.MeshType.Sphere
+					m.Parent = pp
+				end
+				p = pp
+			end
+			local name = ps.n or "TrailerPart"
+			p.Name = name
+			p.Size = size
+			p.CFrame = deckCF * localCF
+			p.Color = Color3.fromHex(ps.c or "#a3a2a5")
+			p.Material = if okMat and mat then mat else Enum.Material.SmoothPlastic
+			p.Transparency = t
+			if p.Material == Enum.Material.Glass and t == 0 then
+				p.Transparency = 0.25
+			end
+			p.CastShadow = p.Material ~= Enum.Material.Neon
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
+			p.Anchored = false
+			p.Massless = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.Parent = b.Model
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = deck
+			w.Part1 = p
+			w.Parent = p
+			if p.Material == Enum.Material.Neon and name:find("Taillight") then
+				local light = Instance.new("PointLight")
+				light.Color = Color3.fromRGB(255, 30, 30)
+				light.Brightness = 0.6
+				light.Range = 6
+				light.Parent = p
+				table.insert(b.TailLights, p)
+			end
+		end
+
+		local trailerParts: { BasePart } = { deck }
+		local wheelVol = math.pi * tWheelR * tWheelR * wheelW
+		local wheelLocalY = tWheelR - deckCenterY
+		local neonCol = v.AccentColor or Color3.fromRGB(0, 232, 255)
+		for _, sx in { -1, 1 } do
+			local localPos = Vector3.new(sx * wheelX, wheelLocalY, wheelZ)
+			local wheel = Instance.new("Part")
+			wheel.Name = "TrailerWheel"
+			wheel.Shape = Enum.PartType.Cylinder
+			wheel.Size = Vector3.new(wheelW, tWheelR * 2, tWheelR * 2)
+			wheel.CFrame = deckCF * CFrame.new(localPos)
+			wheel.Color = Color3.fromRGB(22, 24, 28)
+			wheel.Material = Enum.Material.Rubber
+			wheel.TopSurface = Enum.SurfaceType.Smooth
+			wheel.BottomSurface = Enum.SurfaceType.Smooth
+			wheel.Anchored = false
+			wheel.CanCollide = true
+			wheel.CustomPhysicalProperties = physProps(trailerMass * 0.075 / wheelVol, 1.2, 0, 100, 100)
+			wheel.Parent = b.Model
+
+			local neonRim = Instance.new("Part")
+			neonRim.Name = "RimGlow"
+			neonRim.Shape = Enum.PartType.Cylinder
+			neonRim.Size = Vector3.new(wheelW + 0.04, tWheelR * 1.4, tWheelR * 1.4)
+			neonRim.CFrame = wheel.CFrame
+			neonRim.Color = neonCol
+			neonRim.Material = Enum.Material.Neon
+			neonRim.Anchored = false
+			neonRim.Massless = true
+			neonRim.CanCollide = false
+			neonRim.CanQuery = false
+			neonRim.Parent = b.Model
+			local nw = Instance.new("WeldConstraint")
+			nw.Part0 = wheel
+			nw.Part1 = neonRim
+			nw.Parent = neonRim
+
+			local rim = Instance.new("Part")
+			rim.Name = "Rim"
+			rim.Shape = Enum.PartType.Cylinder
+			rim.Size = Vector3.new(wheelW + 0.08, tWheelR * 1.05, tWheelR * 1.05)
+			rim.CFrame = wheel.CFrame
+			rim.Color = Color3.fromRGB(140, 150, 166)
+			rim.Material = Enum.Material.Metal
+			rim.Anchored = false
+			rim.Massless = true
+			rim.CanCollide = false
+			rim.CanQuery = false
+			rim.Parent = b.Model
+			local rw = Instance.new("WeldConstraint")
+			rw.Part0 = wheel
+			rw.Part1 = rim
+			rw.Parent = rim
+
+			local a0 = Instance.new("Attachment")
+			a0.Position = localPos
+			a0.Parent = deck
+			local a1 = Instance.new("Attachment")
+			a1.Parent = wheel
+			local hinge = Instance.new("HingeConstraint")
+			hinge.Attachment0 = a0
+			hinge.Attachment1 = a1
+			hinge.Parent = wheel
+
+			local ncDeck = Instance.new("NoCollisionConstraint")
+			ncDeck.Part0 = deck
+			ncDeck.Part1 = wheel
+			ncDeck.Parent = wheel
+			table.insert(trailerParts, wheel)
+		end
+
+		local hA = Instance.new("Attachment")
+		hA.Name = "HitchAtt"
+		hA.CFrame = CFrame.fromMatrix(hitchLocal, back, up)
+		hA.Parent = b.Chassis
+		local tA = Instance.new("Attachment")
+		tA.Name = "HitchAtt"
+		tA.CFrame = CFrame.fromMatrix(Vector3.new(0, hitchLocal.Y - deckLocalY, kingpinZ), back, up)
+		tA.Parent = deck
+		local ball = Instance.new("BallSocketConstraint")
+		ball.Name = "Hitch"
+		ball.Attachment0 = hA
+		ball.Attachment1 = tA
+		ball.LimitsEnabled = true
+		ball.UpperAngle = 55
+		ball.TwistLimitsEnabled = true
+		ball.TwistLowerAngle = -12
+		ball.TwistUpperAngle = 12
+		ball.Parent = deck
+
+		for _, tp in trailerParts do
+			for _, p in b.Collidable do
+				local nc = Instance.new("NoCollisionConstraint")
+				nc.Part0 = tp
+				nc.Part1 = p
+				nc.Parent = tp
+			end
+		end
+		for _, w in b.Model:GetChildren() do
+			if w.Name:sub(1, 5) == "Wheel" and w:IsA("BasePart") then
+				local nc = Instance.new("NoCollisionConstraint")
+				nc.Part0 = deck
+				nc.Part1 = w
+				nc.Parent = deck
+			end
+		end
+
+		local deckTopLocalY = deckTopY - deckCenterY
+		-- 6 slotów na kradzionych influencerów (2 kolumny x 3 rzędy) wewnątrz neonowej klatki
+		for row = -1, 1 do
+			for _, sx in { -1, 1 } do
+				table.insert(b.CargoSlots, { Part = deck, CF = CFrame.new(sx * 1.45, deckTopLocalY, row * (tLen * 0.28)) })
+			end
+		end
+		-- 8 slotów na skrzynki (2 kolumny x 4 rzędy) wewnątrz neonowej klatki
+		for _, rowZ in { -3.55, -1.25, 1.05, 3.35 } do
+			for _, sx in { -1, 1 } do
+				table.insert(b.CrateMounts, { Part = deck, CF = CFrame.new(sx * 1.35, deckTopLocalY, rowZ) })
+			end
+		end
+		return trailerMass
+	end
+
+	-- Fallback: klasyczna naczepa
 	local gap = 1.6 -- odległość hak -> przód naczepy
 	local deckW = spec.CW + 0.6
 	local deckH = 0.7
 	local r = spec.WheelR * 0.85
 	local wheelW = spec.WheelW
-	local trailerMass = truckMass * 0.3
-	local zc = hl + gap + len / 2 -- środek naczepy względem podwozia
+	local zc = hitchLocal.Z + (gap - 0.6) + len / 2 -- środek naczepy względem podwozia
 	local deckCF = cf * CFrame.new(0, 0, zc)
 
 	local deck = Instance.new("Part")
@@ -752,15 +1104,13 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 	end
 
 	-- hak: oś X attachmentów = do tyłu (stożek liczony wokół niej), Y = góra
-	local back, up = Vector3.new(0, 0, 1), Vector3.new(0, 1, 0)
-	local hitchLocal = Vector3.new(0, 0, hl + 0.6)
 	local hA = Instance.new("Attachment")
 	hA.Name = "HitchAtt"
 	hA.CFrame = CFrame.fromMatrix(hitchLocal, back, up)
 	hA.Parent = b.Chassis
 	local tA = Instance.new("Attachment")
 	tA.Name = "HitchAtt"
-	tA.CFrame = CFrame.fromMatrix(Vector3.new(0, 0, -len / 2 - (gap - 0.6)), back, up)
+	tA.CFrame = CFrame.fromMatrix(Vector3.new(0, hitchLocal.Y, -len / 2 - (gap - 0.6)), back, up)
 	tA.Parent = deck
 	local ball = Instance.new("BallSocketConstraint")
 	ball.Name = "Hitch"
@@ -772,7 +1122,7 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 	ball.TwistLowerAngle = -12
 	ball.TwistUpperAngle = 12
 	ball.Parent = deck
-	deco("HitchBall", Vector3.new(0.6, 0.6, 0.6), CFrame.new(0, 0, -len / 2 - (gap - 0.6)), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
+	deco("HitchBall", Vector3.new(0.6, 0.6, 0.6), CFrame.new(0, hitchLocal.Y, -len / 2 - (gap - 0.6)), Color3.fromRGB(180, 180, 190), Enum.Material.Metal)
 
 	-- naczepa nie koliduje z ciężarówką (ciasno przy haku na zakrętach)
 	for _, tp in trailerParts do
@@ -921,6 +1271,8 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		NitroEmitters = {},
 		NitroTrails = {},
 		NitroFires = {},
+		HitchLocalPos = nil,
+		WheelX = nil,
 	}
 
 	local seatCF = buildBody(b, style, v, spec)
@@ -952,10 +1304,12 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	local steers: { HingeConstraint } = {}
 	local wheels: { BasePart } = {}
 	local rearWheels: { BasePart } = {}
-	local wx = spec.CW / 2 + spec.WheelW / 2 + 0.25
+	local wx = b.WheelX or (spec.CW / 2 + spec.WheelW / 2 + 0.25)
 	local wz = spec.Base / 2
 	local tireColor = Color3.fromRGB(25, 25, 28)
-	local rimColor = (style == "sports") and Color3.fromRGB(30, 30, 30) or Color3.fromRGB(200, 200, 205)
+	local cyberWheels = style == "rocket" or (style == "pickup" and b.HitchLocalPos ~= nil)
+	local rimColor = if (style == "sports" or style == "rocket") then Color3.fromRGB(30, 30, 30) else Color3.fromRGB(200, 200, 205)
+	local neonRimColor = v.AccentColor or (if style == "rocket" then Color3.fromRGB(0, 240, 255) else Color3.fromRGB(0, 232, 255))
 	local wheelVol = if twoWheel then (4 / 3) * math.pi * r * r * r else math.pi * r * r * spec.WheelW
 	local rearNormalProps = physProps(wheelMass / wheelVol, 2, 0, 100, 100)
 	local motorMaxAccel = accel * (h.Brake or 2.2) * MOTOR_ACCEL_MULT / r
@@ -1022,6 +1376,24 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			tw.Part1 = tire
 			tw.Parent = tire
 		end
+		if cyberWheels then
+			local neonRim = Instance.new("Part")
+			neonRim.Name = "RimGlow"
+			neonRim.Shape = Enum.PartType.Cylinder
+			neonRim.Size = Vector3.new(spec.WheelW + 0.04, r * 1.45, r * 1.45)
+			neonRim.CFrame = wcf
+			neonRim.Color = neonRimColor
+			neonRim.Material = Enum.Material.Neon
+			neonRim.Anchored = false
+			neonRim.Massless = true
+			neonRim.CanCollide = false
+			neonRim.CanQuery = false
+			neonRim.Parent = model
+			local nw = Instance.new("WeldConstraint")
+			nw.Part0 = wheel
+			nw.Part1 = neonRim
+			nw.Parent = neonRim
+		end
 
 		local rim = Instance.new("Part")
 		rim.Name = "Rim"
@@ -1044,7 +1416,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		spoke.Name = "Spoke"
 		spoke.Size = Vector3.new(spec.WheelW + 0.12, r * 1.0, 0.25)
 		spoke.CFrame = wcf
-		spoke.Color = v.Color
+		spoke.Color = if cyberWheels then neonRimColor else v.Color
 		spoke.Material = Enum.Material.SmoothPlastic
 		spoke.Anchored = false
 		spoke.Massless = true

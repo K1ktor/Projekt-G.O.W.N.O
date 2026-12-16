@@ -1,0 +1,17 @@
+{
+  "stage": 2,
+  "ratings": {
+    "rocket_cyber": {
+      "status": "k",
+      "note": ""
+    },
+    "getaway_cyber": {
+      "status": "k",
+      "note": ""
+    },
+    "studio_cyber": {
+      "status": "k",
+      "note": ""
+    }
+  }
+}

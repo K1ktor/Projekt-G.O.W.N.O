@@ -47,15 +47,22 @@ local stack = Theme.new("Frame", {
 	Name = "SpeedometerStack",
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -110),
+	Position = UDim2.new(0.5, 0, 1, -78),
 	Size = UDim2.fromOffset(0, 0),
 	AutomaticSize = Enum.AutomaticSize.XY,
 	Parent = gui,
 })
-Theme.AutoScale(stack, 510, nil)
+if type(Theme.HudScale) == "function" then
+	Theme.HudScale(stack, 310, nil)
+else
+	Theme.CustomScale(stack, function(sc, vp)
+		local s = math.clamp(math.min(vp.X / 1366, vp.Y / 800), 0.72, 1.0)
+		sc.Scale = math.min(s, vp.X * 0.96 / 310)
+	end)
+end
 Theme.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Vertical,
-	Padding = UDim.new(0, 8),
+	Padding = UDim.new(0, 5),
 	HorizontalAlignment = Enum.HorizontalAlignment.Center,
 	VerticalAlignment = Enum.VerticalAlignment.Bottom,
 	SortOrder = Enum.SortOrder.LayoutOrder,
@@ -65,32 +72,33 @@ Theme.new("UIListLayout", {
 local trunkPill = Theme.new("Frame", {
 	Name = "TrunkPill",
 	BackgroundColor3 = Theme.Colors.Card,
-	Size = UDim2.fromOffset(0, 34),
+	BackgroundTransparency = 0.16,
+	Size = UDim2.fromOffset(0, 24),
 	AutomaticSize = Enum.AutomaticSize.X,
 	LayoutOrder = 1,
 	Visible = false,
 	Parent = stack,
 })
-Theme.new("UISizeConstraint", { MinSize = Vector2.new(118, 34), Parent = trunkPill })
+Theme.new("UISizeConstraint", { MinSize = Vector2.new(88, 24), Parent = trunkPill })
 Theme.new("UIPadding", {
-	PaddingLeft = UDim.new(0, 14),
-	PaddingRight = UDim.new(0, 14),
+	PaddingLeft = UDim.new(0, 10),
+	PaddingRight = UDim.new(0, 10),
 	Parent = trunkPill,
 })
-Theme.Corner(trunkPill, 14)
-local trunkStroke = Theme.Stroke(trunkPill, Theme.Colors.Dark, 3)
-local trunkGrad = Theme.Gradient(trunkPill, Theme.Lighten(Theme.Colors.Card, 0.15), Theme.Darken(Theme.Colors.Card, 0.2), 90)
+Theme.Corner(trunkPill, 9)
+local trunkStroke = Theme.Stroke(trunkPill, Theme.Colors.Dark, 1.8, 0.15)
+local trunkGrad = Theme.Gradient(trunkPill, Theme.Lighten(Theme.Colors.Card, 0.14), Theme.Darken(Theme.Colors.Card, 0.25), 90)
 local trunkScale = Theme.new("UIScale", { Name = "PulseScale", Parent = trunkPill })
 local trunkLabel = Theme.Label({
 	Name = "TrunkText",
 	Text = "📦 0/1",
-	TextSize = 17,
+	TextSize = 13,
 	Font = Theme.FontBold,
 	TextColor3 = Theme.Colors.SubText,
-	TextStrokeTransparency = 0.2,
+	TextStrokeTransparency = 0.25,
 	TextWrapped = false,
 	AutomaticSize = Enum.AutomaticSize.X,
-	Size = UDim2.fromOffset(0, 34),
+	Size = UDim2.fromOffset(0, 24),
 	Parent = trunkPill,
 })
 
@@ -98,14 +106,14 @@ local trunkLabel = Theme.Label({
 local row = Theme.new("Frame", {
 	Name = "SpeedometerRow",
 	BackgroundTransparency = 1,
-	Size = UDim2.fromOffset(0, 74),
+	Size = UDim2.fromOffset(0, 38),
 	AutomaticSize = Enum.AutomaticSize.X,
 	LayoutOrder = 2,
 	Parent = stack,
 })
 Theme.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Horizontal,
-	Padding = UDim.new(0, 10),
+	Padding = UDim.new(0, 6),
 	HorizontalAlignment = Enum.HorizontalAlignment.Center,
 	VerticalAlignment = Enum.VerticalAlignment.Center,
 	SortOrder = Enum.SortOrder.LayoutOrder,
@@ -117,33 +125,37 @@ local function makeActionBtn(name: string, order: number, width: number, color: 
 		Name = name,
 		AutoButtonColor = false,
 		BackgroundColor3 = color,
-		Size = UDim2.fromOffset(width, 66),
+		BackgroundTransparency = 0.16,
+		Size = UDim2.fromOffset(width, 34),
 		Text = "",
 		LayoutOrder = order,
 		Visible = false,
 		Parent = row,
 	})
-	Theme.Corner(btn, 16)
-	local stroke = Theme.Stroke(btn, Theme.Colors.Dark, 3.5)
-	local grad = Theme.Gradient(btn, Theme.Lighten(color, 0.25), Theme.Darken(color, 0.25), 90)
+	Theme.Corner(btn, 10)
+	local stroke = Theme.Stroke(btn, Theme.Colors.Dark, 2, 0.15)
+	local grad = Theme.Gradient(btn, Theme.Lighten(color, 0.16), Theme.Darken(color, 0.25), 90)
 	local pressScale = Theme.new("UIScale", { Name = "PressScale", Parent = btn })
 	local mainLbl = Theme.Label({
 		Name = "Main",
 		Text = "",
-		TextSize = 18,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(4, 6),
-		Size = UDim2.new(1, -8, 0, 32),
+		TextSize = 11,
+		TextStrokeTransparency = 0.2,
+		TextWrapped = false,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(3, 2),
+		Size = UDim2.new(1, -6, 0, 17),
 		Parent = btn,
 	})
 	local subLbl = Theme.Label({
 		Name = "Sub",
 		Text = "",
-		TextSize = 13,
+		TextSize = 9,
 		Font = Theme.FontBold,
-		TextStrokeTransparency = 0.25,
-		Position = UDim2.new(0, 4, 1, -24),
-		Size = UDim2.new(1, -8, 0, 18),
+		TextStrokeTransparency = 0.3,
+		TextWrapped = false,
+		Position = UDim2.new(0, 3, 1, -14),
+		Size = UDim2.new(1, -6, 0, 12),
 		Parent = btn,
 	})
 	return btn, stroke, grad, pressScale, mainLbl, subLbl
@@ -152,37 +164,60 @@ end
 local function styleActionBtn(btn: TextButton, stroke: UIStroke, grad: UIGradient, color: Color3, strokeColor: Color3?, strokeThickness: number?)
 	btn.BackgroundColor3 = color
 	stroke.Color = strokeColor or Theme.Colors.Dark
-	stroke.Thickness = strokeThickness or 3.5
-	grad.Color = ColorSequence.new(Theme.Lighten(color, 0.25), Theme.Darken(color, 0.25))
+	stroke.Thickness = strokeThickness or 2
+	grad.Color = ColorSequence.new(Theme.Lighten(color, 0.16), Theme.Darken(color, 0.25))
 end
 
-local driftBtn, driftStroke, driftGrad, driftScale, driftMain, driftSub = makeActionBtn("DriftButton", 1, 130, Theme.Colors.Orange)
+local driftBtn, driftStroke, driftGrad, driftScale, driftMain, driftSub = makeActionBtn("DriftButton", 1, 76, Theme.Colors.Orange)
 
 -- Speedometer pill (center)
+local SPEED_BG_NORMAL = Color3.fromRGB(16, 58, 86)
+local SPEED_BG_NITRO = Color3.fromRGB(92, 18, 72)
+
 local frame = Theme.new("Frame", {
 	Name = "SpeedPill",
-	Size = UDim2.fromOffset(220, 70),
-	BackgroundColor3 = Theme.Colors.Cyan,
+	Size = UDim2.fromOffset(130, 38),
+	BackgroundColor3 = SPEED_BG_NORMAL,
+	BackgroundTransparency = 0.16,
 	LayoutOrder = 2,
 	Parent = row,
 })
-Theme.Corner(frame, 18)
-local speedStroke = Theme.Stroke(frame, Theme.Colors.Dark, 4)
-local speedGrad = Theme.Gradient(frame, Theme.Lighten(Theme.Colors.Cyan, 0.2), Theme.Darken(Theme.Colors.Cyan, 0.35), 90)
+Theme.Corner(frame, 10)
+local speedStroke = Theme.Stroke(frame, Theme.Colors.Cyan, 2, 0.15)
+local speedGrad = Theme.Gradient(frame, Theme.Lighten(SPEED_BG_NORMAL, 0.16), Theme.Darken(SPEED_BG_NORMAL, 0.25), 90)
 
-Theme.Label({ Text = "🏎️", TextSize = 34, TextStrokeTransparency = 1, Position = UDim2.fromOffset(10, 0), Size = UDim2.new(0, 46, 1, 0), Parent = frame })
-local label = Theme.Label({
-	Text = "0",
-	TextSize = 40,
-	TextStrokeTransparency = 0,
-	TextXAlignment = Enum.TextXAlignment.Right,
-	Position = UDim2.fromOffset(56, 0),
-	Size = UDim2.new(1, -124, 1, 0),
+Theme.Label({
+	Text = "🏎️",
+	TextSize = 17,
+	TextStrokeTransparency = 1,
+	Position = UDim2.fromOffset(6, 0),
+	Size = UDim2.new(0, 22, 1, 0),
 	Parent = frame,
 })
-Theme.Label({ Text = "km/h", TextSize = 20, TextStrokeTransparency = 0.2, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.new(1, -62, 0, 4), Size = UDim2.new(0, 56, 1, 0), Parent = frame })
+local label = Theme.Label({
+	Text = "0",
+	TextSize = 21,
+	TextStrokeTransparency = 0.2,
+	TextXAlignment = Enum.TextXAlignment.Right,
+	TextWrapped = false,
+	Position = UDim2.fromOffset(28, 0),
+	Size = UDim2.new(1, -68, 1, 0),
+	Parent = frame,
+})
+Theme.Label({
+	Text = "km/h",
+	TextSize = 11,
+	Font = Theme.FontBold,
+	TextColor3 = Theme.Colors.SubText,
+	TextStrokeTransparency = 0.3,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextWrapped = false,
+	Position = UDim2.new(1, -37, 0, 2),
+	Size = UDim2.new(0, 34, 1, 0),
+	Parent = frame,
+})
 
-local nitroBtn, nitroStroke, nitroGrad, nitroScale, nitroMain, nitroSub = makeActionBtn("NitroButton", 3, 134, Theme.Colors.Pink)
+local nitroBtn, nitroStroke, nitroGrad, nitroScale, nitroMain, nitroSub = makeActionBtn("NitroButton", 3, 76, Theme.Colors.Pink)
 
 -- Driving & input state
 local currentModel: Model? = nil
@@ -226,8 +261,8 @@ local function updateTrunkPill(model: Model?)
 		trunkLabel.TextColor3 = Theme.Colors.Yellow
 		trunkPill.BackgroundColor3 = Theme.Colors.Green
 		trunkStroke.Color = Theme.Colors.Yellow
-		trunkStroke.Thickness = 3.5
-		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Green, 0.2), Theme.Colors.GreenDark)
+		trunkStroke.Thickness = 2.2
+		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Green, 0.16), Theme.Colors.GreenDark)
 		if not lastTrunkFull then
 			trunkScale.Scale = 1.15
 			Theme.Tween(trunkScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -237,15 +272,15 @@ local function updateTrunkPill(model: Model?)
 		trunkLabel.TextColor3 = Theme.Colors.White
 		trunkPill.BackgroundColor3 = Theme.Colors.Orange
 		trunkStroke.Color = Theme.Colors.Dark
-		trunkStroke.Thickness = 3
-		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Orange, 0.2), Theme.Darken(Theme.Colors.Orange, 0.25))
+		trunkStroke.Thickness = 1.8
+		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Orange, 0.16), Theme.Darken(Theme.Colors.Orange, 0.25))
 	else
 		trunkLabel.Text = string.format("📦 0/%d", maxCap)
 		trunkLabel.TextColor3 = Theme.Colors.SubText
 		trunkPill.BackgroundColor3 = Theme.Colors.Card
 		trunkStroke.Color = Theme.Colors.Dark
-		trunkStroke.Thickness = 3
-		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Card, 0.15), Theme.Darken(Theme.Colors.Card, 0.2))
+		trunkStroke.Thickness = 1.8
+		trunkGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Card, 0.14), Theme.Darken(Theme.Colors.Card, 0.25))
 	end
 	lastTrunkFull = isFull
 end
@@ -436,12 +471,12 @@ RunService.RenderStepped:Connect(function()
 		local nitroActive = canNitro and model:GetAttribute("NitroActive") == true
 		if nitroActive then
 			speedStroke.Color = Theme.Colors.Yellow
-			frame.BackgroundColor3 = Theme.Colors.Pink
-			speedGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Pink, 0.25), Theme.Darken(Theme.Colors.Purple, 0.25))
+			frame.BackgroundColor3 = SPEED_BG_NITRO
+			speedGrad.Color = ColorSequence.new(Theme.Lighten(SPEED_BG_NITRO, 0.16), Theme.Darken(Theme.Colors.Purple, 0.25))
 		else
-			speedStroke.Color = Theme.Colors.Dark
-			frame.BackgroundColor3 = Theme.Colors.Cyan
-			speedGrad.Color = ColorSequence.new(Theme.Lighten(Theme.Colors.Cyan, 0.2), Theme.Darken(Theme.Colors.Cyan, 0.35))
+			speedStroke.Color = Theme.Colors.Cyan
+			frame.BackgroundColor3 = SPEED_BG_NORMAL
+			speedGrad.Color = ColorSequence.new(Theme.Lighten(SPEED_BG_NORMAL, 0.16), Theme.Darken(SPEED_BG_NORMAL, 0.25))
 		end
 
 		if canNitro then
@@ -449,16 +484,16 @@ RunService.RenderStepped:Connect(function()
 			local readyAt = tonumber(model:GetAttribute("NitroReadyAt")) or 0
 			if nitroActive and endAt > now then
 				local rem = math.max(0, endAt - now)
-				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Cyan, Theme.Colors.Yellow, 4)
+				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Cyan, Theme.Colors.Yellow, 2.2)
 				nitroMain.Text = string.format("⚡ %.1fs", rem)
 				nitroSub.Text = "NITRO ON!"
 			elseif readyAt > now then
 				local rem = math.max(0, readyAt - now)
-				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Grey, Theme.Colors.Dark, 3.5)
+				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Grey, Theme.Colors.Dark, 2)
 				nitroMain.Text = string.format("⏳ %.1fs", rem)
 				nitroSub.Text = "CHARGING"
 			else
-				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Pink, Theme.Colors.White, 3.5)
+				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Pink, Theme.Colors.White, 2)
 				nitroMain.Text = "🔥 NITRO"
 				nitroSub.Text = if Theme.IsTouch() then "TAP" else "L-SHIFT"
 			end
@@ -468,15 +503,15 @@ RunService.RenderStepped:Connect(function()
 			local drifting = model:GetAttribute("Drifting") == true
 			local held = keyDrift or btnDrift
 			if drifting then
-				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Yellow, Theme.Colors.Cyan, 4)
+				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Yellow, Theme.Colors.Cyan, 2.2)
 				driftMain.Text = "🔥 DRIFT!"
 				driftSub.Text = "SLIDING"
 			elseif held then
-				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Red, Theme.Colors.White, 3.5)
+				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Red, Theme.Colors.White, 2)
 				driftMain.Text = "🛑 BRAKE"
 				driftSub.Text = if Theme.IsTouch() then "HOLDING" else "L-CTRL"
 			else
-				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Orange, Theme.Colors.Dark, 3.5)
+				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Orange, Theme.Colors.Dark, 2)
 				driftMain.Text = "💨 DRIFT"
 				driftSub.Text = if Theme.IsTouch() then "HOLD" else "L-CTRL"
 			end
