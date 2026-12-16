@@ -2465,7 +2465,11 @@ local function buildFrost(z: Zone)
 				P(f, Vector3.new(6, h, 6), CFrame.new(cp + off + Vector3.new(0, h / 2 - 2, 0)) * CFrame.Angles(rng:NextNumber(-0.22, 0.22), j, rng:NextNumber(-0.22, 0.22)), rgb(140, 230, 255), { Name = "CrystalSpire", Material = Enum.Material.Glass, Transparency = 0.2 })
 			end
 			local core = Ball(f, cp + Vector3.new(0, 8, 0), 7, CYBER_CYAN, decorOpts({ Name = "CrystalCore", Material = Enum.Material.Neon }))
-			light(core, CYBER_CYAN, 36, 1.3)
+			local coreLight = Instance.new("PointLight")
+			coreLight.Color = CYBER_CYAN
+			coreLight.Range = 36
+			coreLight.Brightness = 1.3
+			coreLight.Parent = core
 			block(cp, 19)
 		end
 	end
@@ -2960,17 +2964,24 @@ local function buildWorld()
 		islandBody(z, openings[z.Id])
 	end
 
-	buildHub(zoneById.hub)
-	buildPlaza()
-	buildShop(zoneById.shop)
-	buildArena(zoneById.arena)
-	buildDesert(zoneById.desert)
-	buildFrost(zoneById.frost)
-	buildLava(zoneById.lava)
-	buildCloudKingdom(zoneById.cloud)
+	local function runSection(label: string, fn: (...any) -> (), ...: any)
+		local ok, err = pcall(fn, ...)
+		if not ok then
+			warn("[MapService] " .. label .. " failed: " .. tostring(err))
+		end
+	end
 
-	buildDashes()
-	buildCloudSea()
+	runSection("buildHub", buildHub, zoneById.hub)
+	runSection("buildPlaza", buildPlaza)
+	runSection("buildShop", buildShop, zoneById.shop)
+	runSection("buildArena", buildArena, zoneById.arena)
+	runSection("buildDesert", buildDesert, zoneById.desert)
+	runSection("buildFrost", buildFrost, zoneById.frost)
+	runSection("buildLava", buildLava, zoneById.lava)
+	runSection("buildCloudKingdom", buildCloudKingdom, zoneById.cloud)
+
+	runSection("buildDashes", buildDashes)
+	runSection("buildCloudSea", buildCloudSea)
 
 	-- crate spawn points along every road (not plots / ramps / barrels / the spawn plaza) ...
 	for _, seg in roadSegments do
