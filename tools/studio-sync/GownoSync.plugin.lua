@@ -14,7 +14,7 @@ if not RunService:IsEdit() then
 	return
 end
 
-local URL = "http://127.0.0.1:34873/state?since="
+local URL = "http://localhost:34873/state?since="
 local POLL = 2
 local lastHash = ""
 local warnedOffline = false
@@ -139,8 +139,8 @@ task.spawn(function()
 			end)
 			if ok then
 				warnedOffline = false
-				local data = HttpService:JSONDecode(res)
-				if data.changed and data.roots then
+				local okDecode, data = pcall(HttpService.JSONDecode, HttpService, res)
+				if okDecode and type(data) == "table" and data.changed and data.roots then
 					if apply(data.roots, data.properties) then
 						lastHash = data.hash
 					end

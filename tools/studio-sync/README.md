@@ -2,7 +2,7 @@
 
 After a `git pull` (or any edit in `src/`), the open place in Roblox Studio updates by itself within ~2 s.
 
-- `server.py` serves the scripts mapped in `default.project.json` on `http://127.0.0.1:34873/state`.
+- `server.py` serves the scripts mapped in `default.project.json` on `http://localhost:34873/state`.
 - `GownoSync.plugin.lua` is a local Studio plugin. In Edit mode it polls the server and mirrors scripts and folders into
   `ReplicatedStorage.Shared`, `ServerScriptService.Server` and `StarterPlayerScripts.Client`.
   It only acts on places that have `ServerScriptService.Server` and `ReplicatedStorage.Shared`.

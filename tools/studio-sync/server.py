@@ -9,7 +9,9 @@ GET /state?since=<hash>  -> {"hash": ..., "changed": false}  or the full tree
 import hashlib
 import json
 import os
+import socket
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -110,5 +112,15 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class ThreadingHTTPServerV6(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
 if __name__ == "__main__":
+    # Bind both IPv6 ::1 and IPv4 127.0.0.1 so `localhost` connects immediately on Windows.
+    try:
+        v6 = ThreadingHTTPServerV6(("::1", PORT), Handler)
+        threading.Thread(target=v6.serve_forever, daemon=True).start()
+    except OSError:
+        pass
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
