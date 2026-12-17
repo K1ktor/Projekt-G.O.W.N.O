@@ -63,7 +63,31 @@ def collect_roots(tree, parent_path, out):
             collect_roots(node, here, out)
 
 
+def sync_plugin_file():
+    """Keep %LOCALAPPDATA%/Roblox/Plugins/GownoSync.lua synced with the repo on Windows."""
+    local_app = os.environ.get("LOCALAPPDATA")
+    if not local_app:
+        return
+    src = os.path.join(REPO, "tools", "studio-sync", "GownoSync.plugin.lua")
+    dst = os.path.join(local_app, "Roblox", "Plugins", "GownoSync.lua")
+    try:
+        with open(src, "rb") as f:
+            want = f.read()
+        try:
+            with open(dst, "rb") as f:
+                have = f.read()
+        except FileNotFoundError:
+            have = None
+        if have != want:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(want)
+    except Exception:
+        pass
+
+
 def build_state():
+    sync_plugin_file()
     with open(os.path.join(REPO, "default.project.json"), "r", encoding="utf-8") as f:
         project = json.load(f)
     roots = []
@@ -111,4 +135,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    sync_plugin_file()
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

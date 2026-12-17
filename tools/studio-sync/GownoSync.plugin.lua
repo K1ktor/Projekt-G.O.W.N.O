@@ -18,6 +18,7 @@ local URL = "http://localhost:34873/state?since="
 local POLL = 2
 local lastHash = ""
 local warnedOffline = false
+local announced = false
 
 local function isThisGame()
 	local sss = game:GetService("ServerScriptService")
@@ -134,6 +135,10 @@ end
 task.spawn(function()
 	while true do
 		if isThisGame() then
+			if not announced then
+				announced = true
+				print("[GownoSync] aktywny (" .. URL .. ")")
+			end
 			local ok, res = pcall(function()
 				return HttpService:GetAsync(URL .. lastHash, true)
 			end)

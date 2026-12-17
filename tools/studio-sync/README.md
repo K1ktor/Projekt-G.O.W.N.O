@@ -19,14 +19,14 @@ After a `git pull` (or any edit in `src/`), the open place in Roblox Studio upda
   `ReplicatedStorage.Shared`, `ServerScriptService.Server` and `StarterPlayerScripts.Client`.
   It only acts on places that have `ServerScriptService.Server` and `ReplicatedStorage.Shared`.
 
-Install, or reinstall after changing these files:
+Install, or repair/reinstall after changing these files (double-click **`fix-sync.bat`** in the repo root, or run PowerShell):
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\studio-sync\install.ps1
 ```
 
-This copies the server to `~\.gowno-sync`, starts it hidden at Windows login (HKCU Run key `GownoSync`), and puts the
-plugin in `%LOCALAPPDATA%\Roblox\Plugins`.
+This points Windows autostart directly at `tools/studio-sync/server.py` inside the repo and copies the plugin to
+`%LOCALAPPDATA%\Roblox\Plugins\GownoSync.lua` (`server.py` also keeps the plugin synced automatically on future `git pull`s).
 
 Notes:
 - Script edits made in Studio are overwritten by the files the next time those files change. Edit code in the repo.
