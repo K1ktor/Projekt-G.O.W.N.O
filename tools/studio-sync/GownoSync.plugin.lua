@@ -147,7 +147,7 @@ task.spawn(function()
 				end
 			elseif not warnedOffline then
 				warnedOffline = true
-				warn("[GownoSync] brak serwera synchronizacji (tools/studio-sync/server.py): " .. tostring(res))
+				warn("[GownoSync] brak serwera synchronizacji (" .. URL .. "): " .. tostring(res))
 			end
 		end
 		task.wait(POLL)

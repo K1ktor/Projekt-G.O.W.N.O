@@ -1,6 +1,18 @@
+# Studio Sync & Launchers
+
+## Recommended: `play.bat` / `build_place.py` (Zero-HTTP, Zero-Plugin)
+
+Works offline and avoids Roblox Studio restrictions blocking local plugin HTTP (`Request to private/reserved IP addresses is not allowed`):
+
+- Double-click **`play.bat`** in the repo root (or run `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\studio-sync\play.ps1`).
+- It pulls `main`, builds a fresh `Projekt-G.O.W.N.O.rbxlx` directly from `src/` via `rojo build` or `tools/studio-sync/build_place.py`, and opens it in Roblox Studio.
+- Standalone build: `python tools/studio-sync/build_place.py -o Projekt-G.O.W.N.O.rbxlx`
+
+---
+
 # GownoSync: Studio auto-updates from repo files
 
-After a `git pull` (or any edit in `src/`), the open place in Roblox Studio updates by itself within ~2 s.
+After a `git pull` (or any edit in `src/`), the open place in Roblox Studio updates by itself within ~2 s (if Studio allows `http://localhost` requests in plugins).
 
 - `server.py` serves the scripts mapped in `default.project.json` on `http://localhost:34873/state`.
 - `GownoSync.plugin.lua` is a local Studio plugin. In Edit mode it polls the server and mirrors scripts and folders into
