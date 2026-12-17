@@ -98,7 +98,7 @@ function DevConsole.Init(ctx: any)
 	panel.Title.TextSize = 26
 	panel.Title.TextColor3 = Theme.Colors.Cyan
 
-	-- Tiny 44x22 DEV chip tucked cleanly above RightButtons
+	-- Tiny DEV pill tucked cleanly above RightButtons (matching Obsidian Glass right rail)
 	local chipParent: Instance
 	local rightButtons = ctx.Gui:FindFirstChild("RightButtons")
 	if rightButtons then
@@ -108,49 +108,70 @@ function DevConsole.Init(ctx: any)
 			Name = "DevChipFallback",
 			BackgroundTransparency = 1,
 			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -8, 1, -132),
-			Size = UDim2.fromOffset(44, 22),
+			Position = UDim2.new(1, -12, 1, -132),
+			Size = UDim2.fromOffset(58, 24),
 			Parent = ctx.Gui,
 		})
-		Theme.HudScale(fallback, nil, 130)
+		Theme.HudScale(fallback, nil, 175)
 		chipParent = fallback
 	end
 
-	local devChip = Theme.Button({
+	local devChip: TextButton = Theme.new("TextButton", {
 		Name = "DevChip",
+		AutoButtonColor = false,
 		Text = "",
-		Color = Color3.fromRGB(16, 24, 48),
-		Size = UDim2.fromOffset(44, 22),
-		Radius = 7,
-		StrokeThickness = 1.5,
+		BackgroundColor3 = Color3.fromRGB(11, 14, 24),
+		BackgroundTransparency = 0.2,
+		Size = UDim2.fromOffset(58, 24),
 		LayoutOrder = 0,
+		ZIndex = 2,
 		Parent = chipParent,
-		Callback = function()
-			ctx.TogglePanel("DevConsole")
-		end,
 	})
-	local chipStroke = devChip:FindFirstChild("Stroke") :: UIStroke?
-	if chipStroke then
-		chipStroke.Color = Theme.Colors.Cyan
-	end
+	Theme.Corner(devChip, 8)
+	local chipStroke = Theme.Stroke(devChip, Theme.Colors.Cyan, 1, 0.35)
+	chipStroke.Name = "Stroke"
+	local chipScale = Theme.new("UIScale", { Name = "PressScale", Parent = devChip })
+	devChip.MouseEnter:Connect(function()
+		if Theme.IsTouch() then
+			return
+		end
+		Theme.Tween(chipScale, 0.12, { Scale = 1.05 }, Enum.EasingStyle.Back)
+		Theme.Tween(chipStroke, 0.12, { Transparency = 0.05 })
+	end)
+	devChip.MouseLeave:Connect(function()
+		Theme.Tween(chipScale, 0.12, { Scale = 1 })
+		Theme.Tween(chipStroke, 0.12, { Transparency = 0.35 })
+	end)
+	devChip.MouseButton1Down:Connect(function()
+		Theme.Tween(chipScale, 0.08, { Scale = 0.94 })
+	end)
+	devChip.MouseButton1Up:Connect(function()
+		Theme.Tween(chipScale, 0.14, { Scale = 1 }, Enum.EasingStyle.Back)
+	end)
+	devChip.Activated:Connect(function()
+		Theme.PlaySound("Click", 0.4)
+		ctx.TogglePanel("DevConsole")
+	end)
+
 	local chipIcon = Icons.Create(devChip, "Dev", 13)
 	chipIcon.AnchorPoint = Vector2.new(0, 0.5)
-	chipIcon.Position = UDim2.new(0, 4, 0.5, 0)
-	chipIcon.ZIndex = 2
+	chipIcon.Position = UDim2.new(0, 6, 0.5, 0)
+	chipIcon.ZIndex = 3
 	local chipLbl = Theme.Label({
 		Text = "DEV",
 		TextSize = 10,
 		Font = Theme.FontBold,
 		TextColor3 = Theme.Colors.Cyan,
-		TextStrokeTransparency = 0.4,
+		TextStrokeTransparency = 0.85,
 		TextWrapped = false,
-		TextScaled = true,
-		Position = UDim2.fromOffset(18, 0),
-		Size = UDim2.new(1, -21, 1, 0),
-		ZIndex = 2,
+		TextScaled = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(23, 0),
+		Size = UDim2.new(1, -26, 1, 0),
+		ZIndex = 3,
 		Parent = devChip,
 	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 7, MaxTextSize = 10, Parent = chipLbl })
+	local _ = chipLbl
 
 	-- Panel content body
 	local scroller = Theme.Scroller(panel.Content, {

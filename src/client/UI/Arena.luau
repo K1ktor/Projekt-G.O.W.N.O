@@ -787,8 +787,8 @@ function Arena.Init(c: any)
 
 	local function updateOpenBtnPos()
 		local topY = 6 -- slim HUD top bar sits flush to the top edge (HUD.TOP_Y / HUD.TOP_H)
-		local topBarH = math.ceil(72 * Theme.HudBaseScale())
-		openBtn.Position = UDim2.new(0.5, 0, 0, topY + topBarH + 6)
+		local topBarH = math.ceil(78 * Theme.HudBaseScale())
+		openBtn.Position = UDim2.new(0.5, 0, 0, topY + topBarH + 8)
 	end
 	updateOpenBtnPos()
 	pcall(function()

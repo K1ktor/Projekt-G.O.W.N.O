@@ -15,6 +15,7 @@ local Objective = {}
 local player = Players.LocalPlayer
 local ctx: any
 local bar: Frame
+local track: Frame
 local fill: Frame
 local fillGrad: UIGradient
 local stepChip: Frame
@@ -22,7 +23,10 @@ local stepLabel: TextLabel
 local textLabel: TextLabel
 local rewardLabel: TextLabel
 local skipBtn: TextButton
+local toggleBtn: TextButton
 local waypoint: any
+local collapsed = false
+local inTutorial = false
 local glow: UIStroke? = nil
 local lastStepId: string? = nil
 local lastGoalWaypointKey: string? = nil
@@ -327,8 +331,39 @@ local function setGoalWaypoint(key: string, target: any, label: string?)
 	end
 end
 
+local function applyCollapseLayout()
+	if inTutorial then
+		collapsed = false
+	end
+	if collapsed and not inTutorial then
+		bar.Size = UDim2.fromOffset(26, 22)
+		textLabel.Visible = false
+		track.Visible = false
+		toggleBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+		toggleBtn.Position = UDim2.fromScale(0.5, 0.5)
+		toggleBtn.Text = "🎯"
+		toggleBtn.TextSize = 11
+	else
+		bar.Size = UDim2.new(0, 376, 1, 0)
+		textLabel.Visible = true
+		track.Visible = true
+		if not inTutorial then
+			textLabel.Position = UDim2.fromOffset(10, 0)
+			textLabel.Size = UDim2.new(1, -30, 1, 0)
+			textLabel.TextXAlignment = Enum.TextXAlignment.Center
+			toggleBtn.AnchorPoint = Vector2.new(1, 0.5)
+			toggleBtn.Position = UDim2.new(1, -4, 0.5, 0)
+			toggleBtn.Text = "–"
+			toggleBtn.TextSize = 13
+		end
+	end
+	toggleBtn.Visible = not inTutorial
+end
+
 local function showTutorial(t: any)
 	lastGoalWaypointKey = nil
+	inTutorial = true
+	applyCollapseLayout()
 	local defs = steps()
 	local id = tostring(t.Id or "")
 	serverTarget = if typeof(t.Target) == "Vector3" then t.Target else nil
@@ -341,8 +376,8 @@ local function showTutorial(t: any)
 	rewardLabel.Visible = reward ~= ""
 	skipBtn.Visible = true
 	textLabel.Text = text
-	textLabel.Position = UDim2.fromOffset(38, 0)
-	textLabel.Size = UDim2.new(1, if reward ~= "" then -126 else -62, 1, 0)
+	textLabel.Position = UDim2.fromOffset(42, 0)
+	textLabel.Size = UDim2.new(1, if reward ~= "" then -128 else -68, 1, 0)
 	textLabel.TextXAlignment = Enum.TextXAlignment.Left
 	local idx, total = tonumber(t.Index) or 1, math.max(1, tonumber(t.Total) or 8)
 	fill.Size = UDim2.fromScale(math.clamp((idx - 1) / total, 0, 1), 1)
@@ -351,7 +386,7 @@ local function showTutorial(t: any)
 	if id ~= lastStepId then
 		if lastStepId ~= nil then
 			Theme.PlaySound("Win", 0.35, 1.4)
-			ctx.Effects.FloatText("✅ STEP DONE!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 120))
+			ctx.Effects.FloatText("✅ STEP DONE!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 115))
 		end
 		lastStepId = id
 		local pop = bar:FindFirstChild("Pop") :: UIScale
@@ -403,12 +438,11 @@ local function bestNextHauler(s: any): any
 end
 
 local function showGoal(s: any)
+	inTutorial = false
 	stepChip.Visible = false
 	skipBtn.Visible = false
 	rewardLabel.Visible = false
-	textLabel.Position = UDim2.fromOffset(10, 0)
-	textLabel.Size = UDim2.new(1, -20, 1, 0)
-	textLabel.TextXAlignment = Enum.TextXAlignment.Center
+	applyCollapseLayout()
 	if lastStepId ~= nil then
 		lastStepId = nil
 		setGlow(nil)
@@ -520,49 +554,61 @@ function Objective.Init(c: any)
 
 	bar = Theme.new("Frame", {
 		Name = "Objective",
-		BackgroundColor3 = Theme.Colors.Dark,
-		BackgroundTransparency = 0.3,
+		BackgroundColor3 = Color3.fromRGB(11, 14, 24),
+		BackgroundTransparency = 0.32,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.fromScale(1, 1),
+		Size = UDim2.new(0, 376, 1, 0),
 		Visible = false,
 		Parent = slot,
 	})
-	Theme.Corner(bar, 6)
-	Theme.Stroke(bar, Theme.Colors.Dark, 1.5)
+	Theme.Corner(bar, 12)
+	Theme.Stroke(bar, Color3.new(1, 1, 1), 1, 0.86)
 	Theme.new("UIScale", { Name = "Pop", Parent = bar })
 
-	local track = Theme.new("Frame", {
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
+	-- Razor-thin 2px progress hairline along bottom edge
+	track = Theme.new("Frame", {
+		Name = "Track",
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.90,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0, 12, 1, -2),
+		Size = UDim2.new(1, -24, 0, 2),
 		ClipsDescendants = true,
+		ZIndex = 2,
 		Parent = bar,
 	})
-	Theme.Corner(track, 6)
+	Theme.Corner(track, 2)
 	fill = Theme.new("Frame", {
+		Name = "Fill",
 		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.38,
+		BackgroundTransparency = 0.05,
+		BorderSizePixel = 0,
 		Size = UDim2.fromScale(0, 1),
+		ZIndex = 3,
 		Parent = track,
 	})
-	Theme.Corner(fill, 6)
+	Theme.Corner(fill, 2)
 	fillGrad = Theme.new("UIGradient", { Parent = fill })
 
 	stepChip = Theme.new("Frame", {
+		Name = "StepChip",
 		BackgroundColor3 = Theme.Colors.Yellow,
+		BackgroundTransparency = 0.84,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 3, 0.5, 0),
-		Size = UDim2.fromOffset(30, 15),
+		Position = UDim2.new(0, 5, 0.5, 0),
+		Size = UDim2.fromOffset(32, 16),
 		Visible = false,
 		ZIndex = 2,
 		Parent = bar,
 	})
-	Theme.Corner(stepChip, 5)
-	Theme.Stroke(stepChip, Theme.Colors.Dark, 1)
+	Theme.Corner(stepChip, 8)
+	Theme.Stroke(stepChip, Theme.Colors.Yellow, 1, 0.35)
 	stepLabel = Theme.Label({
 		Text = "1/8",
+		Font = Theme.FontBold,
 		TextSize = 10,
-		TextColor3 = Theme.Colors.Dark,
+		TextColor3 = Color3.fromRGB(255, 224, 102),
 		TextStrokeTransparency = 1,
 		TextWrapped = false,
 		Size = UDim2.fromScale(1, 1),
@@ -572,8 +618,10 @@ function Objective.Init(c: any)
 
 	textLabel = Theme.Label({
 		Text = "",
-		TextSize = 12,
-		TextStrokeTransparency = 0.25,
+		Font = Theme.FontBody,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(236, 240, 255),
+		TextStrokeTransparency = 0.82,
 		TextWrapped = false,
 		TextScaled = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -583,9 +631,10 @@ function Objective.Init(c: any)
 
 	rewardLabel = Theme.Label({
 		Text = "",
-		TextSize = 11,
-		TextColor3 = Theme.Colors.Yellow,
-		TextStrokeTransparency = 0.2,
+		Font = Theme.FontBold,
+		TextSize = 10,
+		TextColor3 = Color3.fromRGB(255, 218, 86),
+		TextStrokeTransparency = 0.85,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -596,24 +645,66 @@ function Objective.Init(c: any)
 		ZIndex = 2,
 		Parent = bar,
 	})
-	skipBtn = Theme.Button({
+
+	skipBtn = Theme.new("TextButton", {
+		Name = "Skip",
+		AutoButtonColor = false,
+		BackgroundTransparency = 1,
 		Text = "✕",
-		Color = Theme.Colors.Grey,
+		Font = Theme.FontBold,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(160, 168, 198),
+		TextStrokeTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -3, 0.5, 0),
-		Size = UDim2.fromOffset(18, 15),
-		TextSize = 10,
-		Radius = 5,
-		StrokeThickness = 1,
+		Position = UDim2.new(1, -4, 0.5, 0),
+		Size = UDim2.fromOffset(20, 18),
+		Visible = false,
 		ZIndex = 3,
 		Parent = bar,
-		Callback = function()
-			ctx.Confirm("SKIP TUTORIAL?", "You can still find everything in the menu on the left.", "SKIP", Theme.Colors.Grey, function()
-				ctx.Fire("TutorialSkip")
-			end)
-		end,
 	})
-	skipBtn.Visible = false
+	skipBtn.MouseEnter:Connect(function()
+		skipBtn.TextColor3 = Color3.new(1, 1, 1)
+	end)
+	skipBtn.MouseLeave:Connect(function()
+		skipBtn.TextColor3 = Color3.fromRGB(160, 168, 198)
+	end)
+	skipBtn.Activated:Connect(function()
+		Theme.PlaySound("Click", 0.4)
+		ctx.Confirm("SKIP TUTORIAL?", "You can still find everything in the menu on the left.", "SKIP", Theme.Colors.Grey, function()
+			ctx.Fire("TutorialSkip")
+		end)
+	end)
+
+	toggleBtn = Theme.new("TextButton", {
+		Name = "CollapseToggle",
+		AutoButtonColor = false,
+		BackgroundTransparency = 1,
+		Text = "–",
+		Font = Theme.FontBold,
+		TextSize = 13,
+		TextColor3 = Color3.fromRGB(154, 166, 204),
+		TextStrokeTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -4, 0.5, 0),
+		Size = UDim2.fromOffset(20, 18),
+		Visible = false,
+		ZIndex = 3,
+		Parent = bar,
+	})
+	toggleBtn.MouseEnter:Connect(function()
+		toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+	end)
+	toggleBtn.MouseLeave:Connect(function()
+		toggleBtn.TextColor3 = Color3.fromRGB(154, 166, 204)
+	end)
+	toggleBtn.Activated:Connect(function()
+		if inTutorial then
+			return
+		end
+		Theme.PlaySound("Click", 0.4)
+		collapsed = not collapsed
+		applyCollapseLayout()
+	end)
 
 	ctx.SnapshotChanged:Connect(function(s)
 		pcall(refresh, s)
