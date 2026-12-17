@@ -1,5 +1,4 @@
 -- HUD: cash (count-up), income/s, pending + collect, menu buttons, lock, rebirth, boost/shield timers.
-local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,6 +7,16 @@ local Theme = require(script.Parent.Theme)
 local Icons = require(script.Parent.Icons)
 
 local HUD = {}
+
+-- Slim top bar geometry (read by Notifications/Arena to stack right under it).
+HUD.TOP_W = 424
+HUD.TOP_Y = 6
+HUD.TOP_H = 72
+
+-- Bottom edge (screen px) of the top HUD block, scaled like the HUD.
+function HUD.TopBottom(): number
+	return HUD.TOP_Y + math.ceil(HUD.TOP_H * Theme.HudBaseScale())
+end
 
 local ctx: any
 local displayedCash = 0
@@ -66,29 +75,29 @@ end
 local function microChip(parent: Instance, color: Color3, order: number): (Frame, TextLabel)
 	local f = Theme.new("Frame", {
 		BackgroundColor3 = color,
-		BackgroundTransparency = 0.18,
-		Size = UDim2.fromOffset(0, 22),
+		BackgroundTransparency = 0.25,
+		Size = UDim2.fromOffset(0, 18),
 		AutomaticSize = Enum.AutomaticSize.X,
 		LayoutOrder = order,
 		Visible = false,
 		Parent = parent,
 	})
-	Theme.new("UISizeConstraint", { MinSize = Vector2.new(80, 22), MaxSize = Vector2.new(190, 22), Parent = f })
-	Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = f })
-	Theme.Corner(f, 8)
+	Theme.new("UISizeConstraint", { MinSize = Vector2.new(70, 18), MaxSize = Vector2.new(180, 18), Parent = f })
+	Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7), Parent = f })
+	Theme.Corner(f, 7)
 	Theme.Stroke(f, Theme.Colors.Dark, 1.5)
 	Theme.Gradient(f, Theme.Lighten(color, 0.2), Theme.Darken(color, 0.2), 90)
 	local lbl = Theme.Label({
 		Text = "",
-		TextSize = 12,
+		TextSize = 11,
 		TextStrokeTransparency = 0.25,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 22),
+		Size = UDim2.fromOffset(0, 18),
 		Parent = f,
 	})
-	Theme.new("UISizeConstraint", { MinSize = Vector2.new(64, 22), MaxSize = Vector2.new(174, 22), Parent = lbl })
+	Theme.new("UISizeConstraint", { MinSize = Vector2.new(56, 18), MaxSize = Vector2.new(166, 18), Parent = lbl })
 	return f, lbl
 end
 
@@ -107,27 +116,27 @@ local function menuButton(parent: Instance, iconName: string, label: string, key
 	local b = Theme.Button({
 		Text = "",
 		Color = color,
-		Size = UDim2.fromOffset(50, 50),
-		Radius = 12,
+		Size = UDim2.fromOffset(44, 44),
+		Radius = 11,
 		StrokeThickness = 2,
 		LayoutOrder = order,
 		Parent = parent,
 		Callback = cb,
 	})
 	b.Name = label
-	local icon = Icons.Create(b, iconName, 26)
+	local icon = Icons.Create(b, iconName, 22)
 	icon.AnchorPoint = Vector2.new(0.5, 0)
-	icon.Position = UDim2.new(0.5, 0, 0, 4)
+	icon.Position = UDim2.new(0.5, 0, 0, 3)
 	icon.ZIndex = 2
 	Theme.Label({
 		Name = "Caption",
 		Text = label,
-		TextSize = 10,
+		TextSize = 9,
 		TextStrokeTransparency = 0.2,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.new(0, 2, 1, -17),
-		Size = UDim2.new(1, -4, 0, 14),
+		Position = UDim2.new(0, 2, 1, -15),
+		Size = UDim2.new(1, -4, 0, 12),
 		ZIndex = 2,
 		Parent = b,
 	})
@@ -229,112 +238,112 @@ function HUD.Init(c: any)
 	ctx = c
 	local gui = ctx.Gui
 
-	------------------------------------------------------------------ top bar
+	------------------------------------------------------------------ top bar (slim, flush to the top edge)
+	-- One 30px row that sits INSIDE Roblox's topbar band (centered between the Roblox menu/chat
+	-- buttons), so it doesn't push down into the gameplay view. Objective + status chips are thin
+	-- single-line strips right under it and status chips only appear when active.
+	local TOP_W = HUD.TOP_W
 	local top = Theme.new("Frame", {
 		Name = "TopBar",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 4),
-		Size = UDim2.fromOffset(540, 92),
+		Position = UDim2.new(0.5, 0, 0, HUD.TOP_Y),
+		Size = UDim2.fromOffset(TOP_W, HUD.TOP_H),
 		Parent = gui,
 	})
-	local function updateTopInset()
-		local inset = GuiService:GetGuiInset()
-		top.Position = UDim2.new(0.5, 0, 0, math.max(4, math.ceil(inset.Y) + 2))
-	end
-	updateTopInset()
-	pcall(function()
-		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateTopInset)
-	end)
 	ctx.HudTop = top
-	Theme.HudScale(top, 540, nil)
+	Theme.HudScale(top, TOP_W + 240, nil) -- leave room for Roblox's corner buttons on narrow screens
 	local topRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 38),
+		Size = UDim2.new(1, 0, 0, 30),
 		Parent = top,
 	})
-	local topList = Theme.List(topRow, 6, true, Enum.HorizontalAlignment.Center)
+	local topList = Theme.List(topRow, 4, true, Enum.HorizontalAlignment.Center)
 	topList.VerticalAlignment = Enum.VerticalAlignment.Center
 
-	cashPill = glassPill(topRow, Color3.fromRGB(16, 62, 34), Color3.fromRGB(52, 195, 90), UDim2.fromOffset(195, 36), 1, 0.16)
-	local cashIcon = Icons.Create(cashPill, "Cash", 24)
+	-- cash: icon + amount, income/s inline to the right in small text
+	cashPill = glassPill(topRow, Color3.fromRGB(16, 62, 34), Color3.fromRGB(52, 195, 90), UDim2.fromOffset(168, 28), 1, 0.25)
+	local cashIcon = Icons.Create(cashPill, "Cash", 18)
 	cashIcon.AnchorPoint = Vector2.new(0, 0.5)
-	cashIcon.Position = UDim2.new(0, 6, 0.5, 0)
+	cashIcon.Position = UDim2.new(0, 5, 0.5, 0)
 	cashLabel = Theme.Label({
 		Name = "Cash",
 		Text = "$0",
-		TextSize = 19,
+		TextSize = 16,
 		TextColor3 = Theme.Colors.White,
-		TextStrokeTransparency = 0.25,
+		TextStrokeTransparency = 0.3,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(36, 2),
-		Size = UDim2.new(1, -42, 0, 20),
+		Position = UDim2.fromOffset(27, 0),
+		Size = UDim2.new(0.58, -27, 1, 0),
 		Parent = cashPill,
 	})
 	incomeLabel = Theme.Label({
 		Name = "Income",
 		Text = "+$0/s",
-		TextSize = 11,
+		TextSize = 10,
 		Font = Theme.FontBold,
 		TextColor3 = Color3.fromRGB(155, 255, 175),
-		TextStrokeTransparency = 0.35,
-		TextXAlignment = Enum.TextXAlignment.Left,
+		TextStrokeTransparency = 0.4,
+		TextXAlignment = Enum.TextXAlignment.Right,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(36, 21),
-		Size = UDim2.new(1, -42, 0, 13),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -6, 0, 0),
+		Size = UDim2.new(0.42, -4, 1, 0),
 		Parent = cashPill,
 	})
 
-	local pendingPill = glassPill(topRow, Color3.fromRGB(46, 26, 86), Color3.fromRGB(155, 95, 255), UDim2.fromOffset(168, 36), 2, 0.16)
+	-- pending + collect
+	local pendingPill = glassPill(topRow, Color3.fromRGB(46, 26, 86), Color3.fromRGB(155, 95, 255), UDim2.fromOffset(136, 28), 2, 0.25)
 	pendingLabel = Theme.Label({
 		Name = "Pending",
 		Text = "💰 $0",
-		TextSize = 15,
-		TextStrokeTransparency = 0.25,
+		TextSize = 13,
+		TextStrokeTransparency = 0.3,
 		TextColor3 = Theme.Colors.Yellow,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = false,
 		TextScaled = true,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(8, 0),
-		Size = UDim2.new(1, -78, 1, 0),
+		Position = UDim2.fromOffset(6, 0),
+		Size = UDim2.new(1, -70, 1, 0),
 		Parent = pendingPill,
 	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 15, Parent = pendingLabel })
+	Theme.new("UITextSizeConstraint", { MinTextSize = 10, MaxTextSize = 13, Parent = pendingLabel })
 	collectBtn = Theme.Button({
 		Text = "COLLECT",
 		Color = Theme.Colors.Yellow,
 		TextColor = Theme.Colors.White,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -5, 0.5, 0),
-		Size = UDim2.fromOffset(64, 26),
-		TextSize = 11,
-		Radius = 8,
+		Position = UDim2.new(1, -3, 0.5, 0),
+		Size = UDim2.fromOffset(60, 22),
+		TextSize = 10,
+		Radius = 7,
 		StrokeThickness = 1.5,
 		Parent = pendingPill,
 		Callback = HUD.Collect,
 	})
 
-	-- inline compact level + title + XP pill (hidden until server sends Level)
-	xpBar = glassPill(topRow, Theme.Colors.Dark, Color3.fromRGB(95, 85, 160), UDim2.fromOffset(152, 36), 3, 0.18)
+	-- level badge + title + XP (thin 3px line along the bottom edge); hidden until server sends Level
+	xpBar = glassPill(topRow, Theme.Colors.Dark, Color3.fromRGB(95, 85, 160), UDim2.fromOffset(112, 28), 3, 0.25)
 	xpBar.Name = "XPBar"
 	xpBar.Visible = false
 	Theme.new("UIScale", { Name = "Pop", Parent = xpBar })
 	local lvChip = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Colors.Yellow,
-		Position = UDim2.fromOffset(5, 4),
-		Size = UDim2.fromOffset(42, 22),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 4, 0.5, -1),
+		Size = UDim2.fromOffset(36, 18),
 		ZIndex = 2,
 		Parent = xpBar,
 	})
-	Theme.Corner(lvChip, 7)
+	Theme.Corner(lvChip, 6)
 	Theme.Stroke(lvChip, Theme.Colors.Dark, 1.5)
 	levelLabel = Theme.Label({
 		Text = "Lv 1",
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = Theme.Colors.Dark,
 		TextStrokeTransparency = 1,
 		TextWrapped = false,
@@ -344,60 +353,60 @@ function HUD.Init(c: any)
 	})
 	titleLabel = Theme.Label({
 		Text = "",
-		TextSize = 11,
-		TextStrokeTransparency = 0.25,
+		TextSize = 10,
+		TextStrokeTransparency = 0.3,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(51, 2),
-		Size = UDim2.new(1, -56, 0, 12),
+		Position = UDim2.fromOffset(44, 2),
+		Size = UDim2.new(1, -48, 0, 12),
 		ZIndex = 2,
 		Parent = xpBar,
 	})
 	xpText = Theme.Label({
 		Text = "",
-		TextSize = 10,
+		TextSize = 9,
 		Font = Theme.FontBold,
 		TextColor3 = Theme.Colors.SubText,
-		TextStrokeTransparency = 0.35,
+		TextStrokeTransparency = 0.4,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(51, 14),
-		Size = UDim2.new(1, -56, 0, 11),
+		Position = UDim2.fromOffset(44, 13),
+		Size = UDim2.new(1, -48, 0, 10),
 		ZIndex = 2,
 		Parent = xpBar,
 	})
 	local xpTrack = Theme.new("Frame", {
 		BackgroundColor3 = Color3.fromRGB(34, 28, 56),
 		ClipsDescendants = true,
-		Position = UDim2.new(0, 5, 1, -8),
-		Size = UDim2.new(1, -10, 0, 6),
+		Position = UDim2.new(0, 4, 1, -4),
+		Size = UDim2.new(1, -8, 0, 3),
 		ZIndex = 2,
 		Parent = xpBar,
 	})
-	Theme.Corner(xpTrack, 3)
+	Theme.Corner(xpTrack, 2)
 	xpFill = Theme.new("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromScale(0, 1), ZIndex = 3, Parent = xpTrack })
-	Theme.Corner(xpFill, 3)
+	Theme.Corner(xpFill, 2)
 	Theme.new("UIGradient", { Color = ColorSequence.new(Theme.Colors.Cyan, Theme.Colors.Purple), Parent = xpFill })
 
-	-- objective slot (tutorial step / next goal bar), filled by Objective.luau
+	-- objective slot (tutorial step / next goal strip), filled by Objective.luau: thin 20px line
 	ctx.ObjectiveSlot = Theme.new("Frame", {
 		Name = "ObjectiveSlot",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 40),
-		Size = UDim2.new(1, 0, 0, 24),
+		Position = UDim2.fromOffset(0, 32),
+		Size = UDim2.new(1, 0, 0, 20),
 		Parent = top,
 	})
 
-	-- micro status chips row (boost / shield / event / cargo / unboxing)
+	-- micro status chips row (boost / shield / event / cargo / unboxing), only visible when active
 	local statusRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 67),
-		Size = UDim2.new(1, 0, 0, 22),
+		Position = UDim2.fromOffset(0, 54),
+		Size = UDim2.new(1, 0, 0, 18),
 		Parent = top,
 	})
-	Theme.List(statusRow, 6, true, Enum.HorizontalAlignment.Center)
+	Theme.List(statusRow, 4, true, Enum.HorizontalAlignment.Center)
 	boostPill, boostLabel = microChip(statusRow, Theme.Colors.Orange, 1)
 	shieldPill, shieldLabel = microChip(statusRow, Theme.Colors.Cyan, 2)
 	eventPill, eventLabel = microChip(statusRow, Theme.Colors.Pink, 3)
@@ -410,13 +419,13 @@ function HUD.Init(c: any)
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 8, 1, -10),
-		Size = UDim2.fromOffset(108, 218),
+		Size = UDim2.fromOffset(92, 192),
 		Parent = gui,
 	})
-	Theme.HudScale(left, nil, 230)
+	Theme.HudScale(left, nil, 200)
 	local grid = Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(50, 50),
-		CellPadding = UDim2.fromOffset(5, 5),
+		CellSize = UDim2.fromOffset(44, 44),
+		CellPadding = UDim2.fromOffset(4, 4),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		FillDirectionMaxCells = 2,
 		Parent = left,
@@ -453,17 +462,17 @@ function HUD.Init(c: any)
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -8, 1, -10),
-		Size = UDim2.fromOffset(104, 116),
+		Size = UDim2.fromOffset(92, 98),
 		Parent = gui,
 	})
-	Theme.HudScale(right, nil, 130)
-	local rightList = Theme.List(right, 5, false, Enum.HorizontalAlignment.Right)
+	Theme.HudScale(right, nil, 110)
+	local rightList = Theme.List(right, 4, false, Enum.HorizontalAlignment.Right)
 	rightList.VerticalAlignment = Enum.VerticalAlignment.Bottom
 
 	lockBtn = Theme.Button({
 		Text = "",
 		Color = Theme.Colors.Green,
-		Size = UDim2.fromOffset(104, 38),
+		Size = UDim2.fromOffset(92, 32),
 		Radius = 10,
 		StrokeThickness = 2,
 		LayoutOrder = 1,
@@ -471,13 +480,13 @@ function HUD.Init(c: any)
 		Callback = HUD.ToggleLock,
 	})
 	lockBtn.Name = "Lock"
-	lockIconClosed = Icons.Create(lockBtn, "Lock", 19)
+	lockIconClosed = Icons.Create(lockBtn, "Lock", 17)
 	lockIconClosed.AnchorPoint = Vector2.new(0, 0.5)
 	lockIconClosed.Position = UDim2.new(0, 6, 0.5, 0)
 	lockIconClosed.ZIndex = 2
 	lockIconClosed.Visible = false
 
-	lockIconOpen = Icons.Create(lockBtn, "Unlock", 19)
+	lockIconOpen = Icons.Create(lockBtn, "Unlock", 17)
 	lockIconOpen.AnchorPoint = Vector2.new(0, 0.5)
 	lockIconOpen.Position = UDim2.new(0, 6, 0.5, 0)
 	lockIconOpen.ZIndex = 2
@@ -491,17 +500,17 @@ function HUD.Init(c: any)
 		TextWrapped = false,
 		TextScaled = true,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 27, 0.5, 0),
-		Size = UDim2.new(1, -32, 0, 24),
+		Position = UDim2.new(0, 25, 0.5, 0),
+		Size = UDim2.new(1, -29, 0, 22),
 		ZIndex = 2,
 		Parent = lockBtn,
 	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 12, Parent = lockSub })
+	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 11, Parent = lockSub })
 
 	carBtn = Theme.Button({
 		Text = "",
 		Color = Theme.Colors.Blue,
-		Size = UDim2.fromOffset(104, 34),
+		Size = UDim2.fromOffset(92, 30),
 		Radius = 10,
 		StrokeThickness = 2,
 		LayoutOrder = 2,
@@ -511,18 +520,18 @@ function HUD.Init(c: any)
 		end,
 	})
 	carBtn.Name = "Car"
-	local carIcon = Icons.Create(carBtn, "Car", 19)
+	local carIcon = Icons.Create(carBtn, "Car", 17)
 	carIcon.AnchorPoint = Vector2.new(0, 0.5)
 	carIcon.Position = UDim2.new(0, 6, 0.5, 0)
 	carIcon.ZIndex = 2
 	Theme.Label({
 		Text = "CAR" .. (if Theme.IsTouch() then "" else " [F]"),
-		TextSize = 12,
+		TextSize = 11,
 		TextStrokeTransparency = 0.25,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = false,
-		Position = UDim2.fromOffset(27, 0),
-		Size = UDim2.new(1, -32, 1, 0),
+		Position = UDim2.fromOffset(25, 0),
+		Size = UDim2.new(1, -29, 1, 0),
 		ZIndex = 2,
 		Parent = carBtn,
 	})
@@ -530,7 +539,7 @@ function HUD.Init(c: any)
 	local settingsBtn = Theme.Button({
 		Text = "",
 		Color = Theme.Colors.Purple,
-		Size = UDim2.fromOffset(104, 30),
+		Size = UDim2.fromOffset(92, 28),
 		Radius = 10,
 		StrokeThickness = 2,
 		LayoutOrder = 3,
@@ -540,18 +549,18 @@ function HUD.Init(c: any)
 		end,
 	})
 	settingsBtn.Name = "Settings"
-	local settingsIcon = Icons.Create(settingsBtn, "Settings", 18)
+	local settingsIcon = Icons.Create(settingsBtn, "Settings", 16)
 	settingsIcon.AnchorPoint = Vector2.new(0, 0.5)
 	settingsIcon.Position = UDim2.new(0, 6, 0.5, 0)
 	settingsIcon.ZIndex = 2
 	Theme.Label({
 		Text = "SETTINGS",
-		TextSize = 11,
+		TextSize = 10,
 		TextStrokeTransparency = 0.25,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = false,
-		Position = UDim2.fromOffset(27, 0),
-		Size = UDim2.new(1, -32, 1, 0),
+		Position = UDim2.fromOffset(25, 0),
+		Size = UDim2.new(1, -29, 1, 0),
 		ZIndex = 2,
 		Parent = settingsBtn,
 	})
@@ -562,7 +571,7 @@ function HUD.Init(c: any)
 		if lastCash and targetCash > lastCash then
 			local delta = targetCash - lastCash
 			if delta >= 1 then
-				ctx.Effects.FloatText("+" .. Theme.Money(delta), Theme.Colors.Cash, UDim2.new(0.5, 0, 0, 110))
+				ctx.Effects.FloatText("+" .. Theme.Money(delta), Theme.Colors.Cash, UDim2.new(0.5, 0, 0, 96))
 				local sc = cashPill:FindFirstChild("Bump") :: UIScale?
 				if not sc then
 					sc = Theme.new("UIScale", { Name = "Bump", Parent = cashPill })
@@ -604,7 +613,7 @@ function HUD.Init(c: any)
 				local pop = xpBar:FindFirstChild("Pop") :: UIScale
 				pop.Scale = 1.25
 				Theme.Tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Elastic)
-				ctx.Effects.FloatText("⭐ LEVEL " .. s.Level .. "!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 140))
+				ctx.Effects.FloatText("⭐ LEVEL " .. s.Level .. "!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 120))
 				ctx.Effects.Confetti(30, { Theme.Colors.Yellow, Theme.Colors.Cyan, Theme.Colors.Purple })
 				Theme.PlaySound("LevelUp", 0.6)
 			end

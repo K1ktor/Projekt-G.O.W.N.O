@@ -418,8 +418,8 @@ function Notifications.Init(c: any)
 	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 16, Parent = stealLabel })
 
 	local function updateTopBannerPositions()
-		local inset = GuiService:GetGuiInset()
-		local baseTop = math.max(96, math.ceil(inset.Y) + 92)
+		-- stack right under the slim HUD top bar (HUD.TOP_Y 6 + HUD.TOP_H 72, HUD-scaled)
+		local baseTop = 6 + math.ceil(72 * Theme.HudBaseScale()) + 6
 		bannerHolder.Position = UDim2.new(0.5, 0, 0, baseTop)
 		stealFrame.Position = UDim2.new(0.5, 0, 0, baseTop + 48)
 	end
