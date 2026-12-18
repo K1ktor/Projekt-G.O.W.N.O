@@ -565,6 +565,17 @@ Config.Leaderboards = {
 }
 
 ----------------------------------------------------------------------
+-- Kody do wpisania (CodeService). Klucz = kod WIELKIMI literami. Każdy kod raz na konto.
+-- Rewards: { Kind = "Cash", Amount } | { Kind = "Crate", CrateId }. Expires = os.time() (UTC) albo nil.
+-- Active = false wyłącza kod bez usuwania (gracze dostaną "expired").
+----------------------------------------------------------------------
+Config.Codes = {
+	RELEASE = { Rewards = { { Kind = "Cash", Amount = 1_000 } } },
+	FREECRATE = { Rewards = { { Kind = "Crate", CrateId = "silver" } } },
+	STEALSTREAM = { Rewards = { { Kind = "Cash", Amount = 500 }, { Kind = "Crate", CrateId = "basic" } } },
+}
+
+----------------------------------------------------------------------
 -- Pomocnicze
 ----------------------------------------------------------------------
 function Config.FormatNumber(n: number): string

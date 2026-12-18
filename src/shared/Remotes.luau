@@ -47,6 +47,7 @@ Remotes.EventNames = {
 
 Remotes.FunctionNames = {
 	"GetSnapshot", -- () -> PlayerSnapshot
+	"RedeemCode", -- (code: string) -> (ok: boolean, message: string) kody z Config.Codes (CodeService)
 }
 
 local function folder(): Folder

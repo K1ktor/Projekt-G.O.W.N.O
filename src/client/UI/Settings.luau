@@ -254,6 +254,105 @@ local function audioRow(
 	updateRow()
 end
 
+-- Codes row: TextBox + REDEEM button -> RemoteFunction RedeemCode (CodeService), result shown under the box.
+local function codesRow(parent: Instance, order: number)
+	local row = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.Card,
+		Size = UDim2.new(1, 0, 0, 128),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Theme.Corner(row, 16)
+	Theme.Stroke(row, Theme.Colors.Dark, 3)
+
+	Theme.Label({
+		Text = "🎁 Codes",
+		TextSize = 25,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 8),
+		Size = UDim2.new(1, -36, 0, 36),
+		Parent = row,
+	})
+
+	local box = Theme.new("TextBox", {
+		BackgroundColor3 = Theme.Colors.BgLight,
+		PlaceholderText = "Enter code...",
+		PlaceholderColor3 = Theme.Colors.SubText,
+		Text = "",
+		ClearTextOnFocus = false,
+		Font = Theme.FontBody,
+		TextSize = 22,
+		TextColor3 = Theme.Colors.White,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 48),
+		Size = UDim2.new(1, -184, 0, 44),
+		Parent = row,
+	}) :: TextBox
+	Theme.Corner(box, 12)
+	Theme.Stroke(box, Theme.Colors.Dark, 2)
+	Theme.Padding(box, 10)
+
+	local status = Theme.Label({
+		Text = "",
+		TextSize = 16,
+		Font = Theme.FontBody,
+		TextColor3 = Theme.Colors.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 96),
+		Size = UDim2.new(1, -36, 0, 24),
+		Parent = row,
+	})
+
+	local pending = false
+	local btn: TextButton
+	local function submit()
+		local code = box.Text
+		if pending or code:match("^%s*$") then
+			return
+		end
+		pending = true
+		Theme.SetButtonEnabled(btn, false)
+		status.Text = "Checking..."
+		status.TextColor3 = Theme.Colors.SubText
+		task.spawn(function()
+			local okCall, ok, msg = pcall(function()
+				local rf = game:GetService("ReplicatedStorage"):WaitForChild("Remotes"):WaitForChild("RedeemCode", 10) :: RemoteFunction
+				return rf:InvokeServer(code)
+			end)
+			if not okCall then
+				ok, msg = false, "Couldn't reach the server, try again."
+			end
+			status.Text = if type(msg) == "string" then msg else (if ok then "Redeemed!" else "Invalid code.")
+			status.TextColor3 = if ok then Theme.Colors.Cash else Theme.Colors.Red
+			if ok then
+				box.Text = ""
+				Theme.PlaySound("Unlock")
+			else
+				Theme.PlaySound("Error")
+			end
+			pending = false
+			Theme.SetButtonEnabled(btn, true)
+		end)
+	end
+
+	btn = Theme.Button({
+		Text = "REDEEM",
+		Color = Theme.Colors.Green,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 48),
+		Size = UDim2.fromOffset(150, 44),
+		TextSize = 22,
+		Parent = row,
+		Callback = submit,
+	})
+	box.FocusLost:Connect(function(enter: boolean)
+		if enter then
+			submit()
+		end
+	end)
+end
+
 function Settings.Init(c: any)
 	ctx = c
 
@@ -273,7 +372,7 @@ function Settings.Init(c: any)
 		sfxVol = clampVol(sg.Volume)
 	end
 
-	local panel = Theme.Panel(ctx.Gui, { Title = "SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 390 })
+	local panel = Theme.Panel(ctx.Gui, { Title = "SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 530 })
 	ctx.RegisterPanel("Settings", panel)
 	Theme.List(panel.Content, 12)
 
@@ -318,6 +417,8 @@ function Settings.Init(c: any)
 			applySfx()
 		end
 	)
+
+	codesRow(panel.Content, 3)
 
 	-- Keep UI synced if Music.client.luau top-right widget updates SoundService.Music attributes
 	local function syncFromMusicGroup()
