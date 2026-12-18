@@ -838,6 +838,9 @@ function HUD.Init(c: any)
 		Achievements = glassMenuTile(left, "Achievements", "Trophies", nil, ACCENT_GOLD, 9, function()
 			ctx.TogglePanel("Achievements")
 		end),
+		Trade = glassMenuTile(left, "Trade", "Trade", nil, ACCENT_GARAGE, 10, function()
+			ctx.TogglePanel("Trade")
+		end),
 	}
 
 	------------------------------------------------------------------ right action rail (bottom-right cluster)

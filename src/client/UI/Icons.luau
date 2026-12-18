@@ -16,6 +16,7 @@ Icons.AssetIds = {
 	Rewards = 0,
 	Index = 0,
 	Achievements = 0,
+	Trade = 0,
 	Lock = 0,
 	Cash = 0,
 	Unlock = 0,
@@ -393,6 +394,32 @@ function builders.Achievements(root: Frame, size: number, tint: Color3?)
 	local shine = box(root, 0.08, 0.2, 0.38, 0.3, WHITE, 3)
 	shine.BackgroundTransparency = 0.35
 	round(shine, 0.5)
+end
+
+function builders.Trade(root: Frame, size: number, tint: Color3?)
+	local accent = tint or Color3.fromRGB(56, 232, 255)
+	local s = sw(size, 0.06, 1)
+	-- two cards swapping
+	local back = box(root, 0.44, 0.56, 0.36, 0.42, accent:Lerp(DARK, 0.35), 1, -12)
+	round(back, 0.2)
+	outline(back, DARK, s)
+	local front = box(root, 0.44, 0.56, 0.64, 0.58, accent, 2, 12)
+	round(front, 0.2)
+	outline(front, DARK, s)
+	Theme.new("TextLabel", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.9, 0.9),
+		Text = "⇄",
+		TextScaled = true,
+		Font = Enum.Font.GothamBlack,
+		TextColor3 = WHITE,
+		TextStrokeTransparency = 0,
+		TextStrokeColor3 = DARK,
+		ZIndex = 3,
+		Parent = root,
+	})
 end
 
 function builders.Index(root: Frame, size: number, tint: Color3?)

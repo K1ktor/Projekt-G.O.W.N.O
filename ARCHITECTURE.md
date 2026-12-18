@@ -2,7 +2,7 @@
 
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
-- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `CodeService`, `AchievementService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
+- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `CodeService`, `AchievementService`, `TradeService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
 - `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/`; standalone LocalScripts: `HideOwnStealPrompts.client.luau`, `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `ZoneGates.client.luau`.
 - File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
 
@@ -196,6 +196,14 @@ data = {
 - Config: `Config.Achievements = { CheckEvery, List = { {Id, Name, Desc, Stat, Count?, Min, BadgeId} } }`. `Stat` = dotted path into player data; `Count = true` counts table keys (e.g. `Discovered`). `BadgeId = 0` = in-game only; put the real Roblox badge id there to award it too.
 - Checks online players every `CheckEvery` s; unlocked saved in `data.Achievements = { [id] = os.time() }` (in snapshot). Toast via `Notify` (summary when > 3 at once). Once per session re-awards Roblox badges for earlier unlocks (pcall `UserHasBadgeAsync` / `AwardBadge`).
 - API: `AchievementService.Has(player, id) -> boolean`, `AchievementService.Unlocked: Signal(player, id)`.
+
+### TradeService (player-to-player influencer trading)
+- Config: `Config.Trade` (`Enabled`, `MaxItems` 6, `RequestTimeout` 20, `RequestCooldown` 3, `ConfirmSeconds` 3, `IdleTimeout` 180).
+- Remotes: client `TradeAction(action, arg, arg2)` with `"Request"(targetUserId)`, `"Respond"(fromUserId, accept)`, `"SetOffer"({uid})`, `"Accept"(bool)`, `"Cancel"`; server `TradeRequest(fromUserId, fromName, expiresIn)`, `TradeState(state | nil)`.
+- Any offer change clears both accepts; both accepted -> `ConfirmSeconds` countdown -> commit. Cancelled on leave, Arena battle, idle.
+- Dupe-safe commit: sync validation of every offered uid, then `InfluencerService.RemoveInfluencer` for ALL (any miss -> `AddRecord` rollback to owners + cancel), then `AddRecord` to new owners (fail -> back to old owner), then `DataService.SaveNow` both; `data.Stats.Trades += 1`.
+- Client: `UI/Trade.luau` panel "Trade" (HUD tile 10): player list with REQUEST, request popup (Accept/Decline), trade window (YOU GIVE / YOU GET / your influencers, ACCEPT, CANCEL); closing the panel cancels.
+- API: `TradeService.IsTrading(player) -> boolean`.
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.

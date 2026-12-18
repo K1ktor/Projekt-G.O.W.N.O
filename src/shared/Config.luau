@@ -601,6 +601,18 @@ Config.Achievements = {
 }
 
 ----------------------------------------------------------------------
+-- Wymiana influencerów między graczami (TradeService).
+----------------------------------------------------------------------
+Config.Trade = {
+	Enabled = true,
+	MaxItems = 6, -- max influencerów na stronę
+	RequestTimeout = 20, -- s: zaproszenie wygasa
+	RequestCooldown = 3, -- s między zaproszeniami od jednego gracza
+	ConfirmSeconds = 3, -- s odliczania po akceptacji obu stron (zmiana oferty przerywa)
+	IdleTimeout = 180, -- s bez żadnej akcji -> wymiana anulowana
+}
+
+----------------------------------------------------------------------
 -- Pomocnicze
 ----------------------------------------------------------------------
 function Config.FormatNumber(n: number): string
