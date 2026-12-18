@@ -15,6 +15,7 @@ Icons.AssetIds = {
 	Rebirth = 0,
 	Rewards = 0,
 	Index = 0,
+	Achievements = 0,
 	Lock = 0,
 	Cash = 0,
 	Unlock = 0,
@@ -367,6 +368,31 @@ function builders.Rewards(root: Frame, size: number, tint: Color3?)
 	local knot = box(root, 0.15, 0.15, 0.5, 0.29, WHITE:Lerp(ribbon, 0.5), 6)
 	round(knot, 0.5)
 	outline(knot, DARK, 1)
+end
+
+function builders.Achievements(root: Frame, size: number, tint: Color3?)
+	local gold = tint or Color3.fromRGB(255, 214, 70)
+	local s = sw(size, 0.06, 1)
+	-- cup
+	local cup = box(root, 0.56, 0.42, 0.5, 0.34, gold, 2)
+	round(cup, 0.35)
+	outline(cup, DARK, s)
+	-- handles
+	for _, x in { 0.2, 0.8 } do
+		local h = box(root, 0.18, 0.2, x, 0.32, gold, 1)
+		round(h, 0.5)
+		outline(h, DARK, s)
+	end
+	-- stem + base
+	local stem = box(root, 0.14, 0.2, 0.5, 0.64, gold:Lerp(DARK, 0.2), 1)
+	outline(stem, DARK, s)
+	local base = box(root, 0.5, 0.14, 0.5, 0.8, gold:Lerp(DARK, 0.15), 2)
+	round(base, 0.3)
+	outline(base, DARK, s)
+	-- shine
+	local shine = box(root, 0.08, 0.2, 0.38, 0.3, WHITE, 3)
+	shine.BackgroundTransparency = 0.35
+	round(shine, 0.5)
 end
 
 function builders.Index(root: Frame, size: number, tint: Color3?)

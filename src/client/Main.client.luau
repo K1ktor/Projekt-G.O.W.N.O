@@ -23,6 +23,7 @@ local Store = require(UI:WaitForChild("Store"))
 local Objective = require(UI:WaitForChild("Objective"))
 local Rewards = require(UI:WaitForChild("Rewards"))
 local Index = require(UI:WaitForChild("Index"))
+local Achievements = require(UI:WaitForChild("Achievements"))
 local Settings = require(UI:WaitForChild("Settings"))
 local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
 local ZoneLock = require(UI:WaitForChild("ZoneLock"))
@@ -149,6 +150,7 @@ local modules = {
 	{ "Objective", Objective },
 	{ "Rewards", Rewards },
 	{ "Index", Index },
+	{ "Achievements", Achievements },
 	{ "Settings", Settings },
 	{ "OfflineEarnings", OfflineEarnings },
 	{ "ZoneLock", ZoneLock },
