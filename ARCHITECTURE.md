@@ -2,7 +2,7 @@
 
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
-- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
+- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
 - `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/`; standalone LocalScripts: `HideOwnStealPrompts.client.luau`, `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `ZoneGates.client.luau`.
 - File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
 
@@ -179,6 +179,12 @@ data = {
 - Player attributes: `Level` (integer), `Title` (string). `leaderstats` IntValue `Level`. Character Head BillboardGui `LevelTag`.
 - API: `AddXP(player, amount, reason?)`, `GetLevel(player) -> number`, `GetTitle(player) -> string`, `SnapshotFields(player)`, `LevelChanged: Signal(player, newLevel, oldLevel)`.
 - Level up: scaled cash, free crate every 5 levels, sparkle burst, toast, server announce from Lv 20.
+
+### LeaderboardService (global rankings)
+- Config: `Config.Leaderboards` (`TopN`, `WriteEvery`, `RefreshEvery`, `LiveEvery`, `StorePrefix`, `Boards = { {Id, Title, Stat, Log?, Prefix?, Color, Pos, Face} }`). `Stat` is a dotted path into player data (`"TotalEarned"`, `"Rebirths"`, `"Stats.Steals"`, `"Stats.CratesOpened"`); `Log = true` stores `floor(log10(v+1)*1e12)` (cash can exceed int64).
+- One `OrderedDataStore` per board (`LB_v1_<Id>`, key = UserId). Writes online players every `WriteEvery` s + on `DataService.Removing` (skips UserId <= 0 and save-disabled sessions, only when changed); reads `GetSortedAsync(false, TopN)` every `RefreshEvery` s; merges online players' live values every `LiveEvery` s. All DataStore calls pcall-ed; without API access the boards show only this server.
+- World: `workspace.Leaderboards.<Id>` (Model, `Screen` part with SurfaceGui on Front + Back) on the spawn plaza (`x = ±50`, `z = 95 / 135`), built in `Start`.
+- API: `LeaderboardService.GetTop(boardId) -> { {UserId, Name, Value} }`, `LeaderboardService.GetValue(player, boardId) -> number`.
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.

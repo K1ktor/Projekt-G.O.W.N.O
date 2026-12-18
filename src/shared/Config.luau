@@ -545,6 +545,26 @@ function Config.TitleFor(level: number): (string, Color3)
 end
 
 ----------------------------------------------------------------------
+-- Globalne rankingi (LeaderboardService): tablice Top N na placu spawnu, OrderedDataStore.
+-- Stat = skąd brać wartość z danych gracza ("TotalEarned", "Rebirths", "Stats.Steals" ...).
+-- Log = wartość zapisywana logarytmicznie (kasa może przekroczyć zakres int64).
+-- Pos = środek tablicy (podstawa, Y = 0), Face = punkt, w który patrzy przód tablicy.
+----------------------------------------------------------------------
+Config.Leaderboards = {
+	TopN = 10,
+	WriteEvery = 90, -- s: zapis statystyk graczy online do OrderedDataStore
+	RefreshEvery = 120, -- s: odczyt Top N z OrderedDataStore
+	LiveEvery = 10, -- s: odświeżenie tablic wartościami graczy online (bez DataStore)
+	StorePrefix = "LB_v1_",
+	Boards = {
+		{ Id = "Earned", Title = "💰 TOP EARNERS", Stat = "TotalEarned", Log = true, Prefix = "$", Color = Color3.fromRGB(90, 255, 140), Pos = Vector3.new(-50, 0, 95), Face = Vector3.new(0, 0, 95) },
+		{ Id = "Rebirths", Title = "♻️ MOST REBIRTHS", Stat = "Rebirths", Color = Color3.fromRGB(255, 200, 60), Pos = Vector3.new(50, 0, 95), Face = Vector3.new(0, 0, 95) },
+		{ Id = "Steals", Title = "🦹 TOP THIEVES", Stat = "Stats.Steals", Color = Color3.fromRGB(255, 80, 110), Pos = Vector3.new(-50, 0, 135), Face = Vector3.new(0, 0, 135) },
+		{ Id = "Crates", Title = "📦 CRATES OPENED", Stat = "Stats.CratesOpened", Color = Color3.fromRGB(120, 200, 255), Pos = Vector3.new(50, 0, 135), Face = Vector3.new(0, 0, 135) },
+	},
+}
+
+----------------------------------------------------------------------
 -- Pomocnicze
 ----------------------------------------------------------------------
 function Config.FormatNumber(n: number): string
