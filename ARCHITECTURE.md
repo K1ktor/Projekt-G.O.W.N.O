@@ -2,7 +2,7 @@
 
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
-- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
+- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `CodeService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
 - `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/`; standalone LocalScripts: `HideOwnStealPrompts.client.luau`, `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `ZoneGates.client.luau`.
 - File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
 
@@ -21,7 +21,7 @@ Syntax check every changed file: `luau-compile --binary FILE > /dev/null` (`luau
 
 ## Shared
 - `Config` — see `src/shared/Config.luau` (`Game`, `Rarities`, `RarityList`, `Mutations`, `InfluencerList`/`Influencers`, `CrateList`/`Crates`, `BiomeCrates`, `IndexSets`, `IndexMutationBonus`, `BuildingList`/`Buildings`, `VehicleList`/`Vehicles`, `WeaponList`/`Weapons`, `GamePasses`, `Products`, `PassIncomeMult`, `LuckPassMult`, `Rewards`, `Levels`, `XPToNext`, `TitleFor`, `FormatNumber`).
-- `Remotes` — `Remotes.Event(name)` / `Remotes.Function(name)`; all 31 EventNames and 1 FunctionName (`GetSnapshot`) are documented in `src/shared/Remotes.luau`.
+- `Remotes` — `Remotes.Event(name)` / `Remotes.Function(name)`; all EventNames and FunctionNames (`GetSnapshot`, `RedeemCode`) are documented in `src/shared/Remotes.luau`.
 - `Signal.new()` with `:Connect/:Fire/:Once/:Wait`.
 - `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models/*` — see sections below.
 
@@ -185,6 +185,12 @@ data = {
 - One `OrderedDataStore` per board (`LB_v1_<Id>`, key = UserId). Writes online players every `WriteEvery` s + on `DataService.Removing` (skips UserId <= 0 and save-disabled sessions, only when changed); reads `GetSortedAsync(false, TopN)` every `RefreshEvery` s; merges online players' live values every `LiveEvery` s. All DataStore calls pcall-ed; without API access the boards show only this server.
 - World: `workspace.Leaderboards.<Id>` (Model, `Screen` part with SurfaceGui on Front + Back) on the spawn plaza (`x = ±50`, `z = 95 / 135`), built in `Start`.
 - API: `LeaderboardService.GetTop(boardId) -> { {UserId, Name, Value} }`, `LeaderboardService.GetValue(player, boardId) -> number`.
+
+### CodeService (redeem codes)
+- Config: `Config.Codes = { [CODE] = { Rewards = { {Kind="Cash", Amount} | {Kind="Crate", CrateId} }, Expires? = unix, Active? = false } }` (keys UPPERCASE).
+- RemoteFunction `RedeemCode(code) -> (ok, message)`: trim + upper, `[%w_-]`, max 32 chars; rate limit 1 s gap / 8 per minute; once per account via `data.RedeemedCodes = { [CODE] = os.time() }` (saved). Grants via `DataService.AddCash` / `CrateService.OpenCrate(player, id, true)`, then `Notify`.
+- Client: "🎁 Codes" row (TextBox + REDEEM) in the Settings panel (`UI/Settings.luau`).
+- API: `CodeService.Redeem(player, code) -> (ok, message)`.
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.
