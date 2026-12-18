@@ -2,7 +2,7 @@
 
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
-- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `CodeService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
+- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `CodeService`, `AchievementService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
 - `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/`; standalone LocalScripts: `HideOwnStealPrompts.client.luau`, `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `ZoneGates.client.luau`.
 - File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
 
@@ -191,6 +191,11 @@ data = {
 - RemoteFunction `RedeemCode(code) -> (ok, message)`: trim + upper, `[%w_-]`, max 32 chars; rate limit 1 s gap / 8 per minute; once per account via `data.RedeemedCodes = { [CODE] = os.time() }` (saved). Grants via `DataService.AddCash` / `CrateService.OpenCrate(player, id, true)`, then `Notify`.
 - Client: "🎁 Codes" row (TextBox + REDEEM) in the Settings panel (`UI/Settings.luau`).
 - API: `CodeService.Redeem(player, code) -> (ok, message)`.
+
+### AchievementService (achievements + Roblox badges)
+- Config: `Config.Achievements = { CheckEvery, List = { {Id, Name, Desc, Stat, Count?, Min, BadgeId} } }`. `Stat` = dotted path into player data; `Count = true` counts table keys (e.g. `Discovered`). `BadgeId = 0` = in-game only; put the real Roblox badge id there to award it too.
+- Checks online players every `CheckEvery` s; unlocked saved in `data.Achievements = { [id] = os.time() }` (in snapshot). Toast via `Notify` (summary when > 3 at once). Once per session re-awards Roblox badges for earlier unlocks (pcall `UserHasBadgeAsync` / `AwardBadge`).
+- API: `AchievementService.Has(player, id) -> boolean`, `AchievementService.Unlocked: Signal(player, id)`.
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.
