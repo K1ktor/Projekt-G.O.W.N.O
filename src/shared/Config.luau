@@ -576,6 +576,31 @@ Config.Codes = {
 }
 
 ----------------------------------------------------------------------
+-- Osiągnięcia / odznaki (AchievementService). Stat = ścieżka w danych gracza, Count = liczy klucze tabeli.
+-- BadgeId = Id odznaki Roblox (utwórz na create.roblox.com -> Badges); 0 = tylko osiągnięcie w grze.
+----------------------------------------------------------------------
+Config.Achievements = {
+	CheckEvery = 5, -- s
+	List = {
+		{ Id = "welcome", Name = "Welcome, Creator!", Desc = "Join the game", Stat = "FirstJoin", Min = 1, BadgeId = 0 },
+		{ Id = "first_crate", Name = "First Unboxing", Desc = "Open your first crate", Stat = "Stats.CratesOpened", Min = 1, BadgeId = 0 },
+		{ Id = "crates_100", Name = "Crate Addict", Desc = "Open 100 crates", Stat = "Stats.CratesOpened", Min = 100, BadgeId = 0 },
+		{ Id = "crates_1000", Name = "Unboxing Legend", Desc = "Open 1,000 crates", Stat = "Stats.CratesOpened", Min = 1_000, BadgeId = 0 },
+		{ Id = "index_10", Name = "Collector", Desc = "Discover 10 influencers", Stat = "Discovered", Count = true, Min = 10, BadgeId = 0 },
+		{ Id = "index_25", Name = "Talent Scout", Desc = "Discover 25 influencers", Stat = "Discovered", Count = true, Min = 25, BadgeId = 0 },
+		{ Id = "first_steal", Name = "Sneaky!", Desc = "Steal your first influencer", Stat = "Stats.Steals", Min = 1, BadgeId = 0 },
+		{ Id = "steals_50", Name = "Master Thief", Desc = "Steal 50 influencers", Stat = "Stats.Steals", Min = 50, BadgeId = 0 },
+		{ Id = "earned_1m", Name = "Millionaire", Desc = "Earn $1M in total", Stat = "TotalEarned", Min = 1_000_000, BadgeId = 0 },
+		{ Id = "earned_1b", Name = "Billionaire", Desc = "Earn $1B in total", Stat = "TotalEarned", Min = 1_000_000_000, BadgeId = 0 },
+		{ Id = "first_rebirth", Name = "Reborn", Desc = "Rebirth for the first time", Stat = "Rebirths", Min = 1, BadgeId = 0 },
+		{ Id = "rebirth_10", Name = "Eternal Streamer", Desc = "Rebirth 10 times", Stat = "Rebirths", Min = 10, BadgeId = 0 },
+		{ Id = "level_10", Name = "Rising Star", Desc = "Reach level 10", Stat = "Level", Min = 10, BadgeId = 0 },
+		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
+		{ Id = "arena_win", Name = "Arena Champion", Desc = "Win a PvP Arena battle", Stat = "Stats.ArenaWins", Min = 1, BadgeId = 0 },
+	},
+}
+
+----------------------------------------------------------------------
 -- Pomocnicze
 ----------------------------------------------------------------------
 function Config.FormatNumber(n: number): string
