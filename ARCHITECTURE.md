@@ -205,7 +205,8 @@ data = {
 - `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened` (`crateId, result, reelIds?, padPos?`), `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` + `` ` `` (DevConsole) hotkeys.
 - UI modules (`src/client/UI/`):
   - `Theme`: shared palette, `Money`, `Time`, `Now` (`GetServerTimeNow`), `SoundGroup`, `PlaySound`, responsive `UIScale` helpers (`AutoScale`, `HudScale`, `CustomScale`, `HudBaseScale`).
-  - `Icons`: custom Cyber vector icons + `Icons.AssetIds` hook (`Crates`, `Inventory`, `Garage`, `Weapons`, `Store`, `Rebirth`, `Rewards`, `Index`, `Lock`, `Cash`, `Unlock`, `Car`, `Settings`, `Dev`).
+  - `Icons`: custom Cyber vector icons + `Icons.AssetIds` hook (`Crates`, `Inventory`, `Garage`, `Weapons`, `Store`, `Rebirth`, `Rewards`, `Index`, `Achievements`, `Lock`, `Cash`, `Unlock`, `Car`, `Settings`, `Dev`).
+  - `Achievements`: panel "Achievements" (HUD menu tile "Trophies", 9th) listing `Config.Achievements.List` with progress from the snapshot and unlock dates from `snapshot.Achievements`.
   - `HUD`: topbar-inset-aware cash count-up, income/s, pending+collect, XP/level bar, objective slot, boost/shield/event/`CarriedCrates`/`BaseCrates` pills; bottom-left menu grid on desktop (avoiding top-left chat) and right-side Lock, Spawn Car, and vector-gear Settings buttons.
   - `CrateShop`: grid of crates with odds (with Luck pass), `⚡ INSTANT` badge, Rebirth gates, `LivePrices` for Robux crates (`ViralCrate`), `CrateModels` 3D `ViewportFrame` previews.
   - `CrateOpening`: 3D in-world FIFA-style walkout stage cutscene (`LocalCrateReveal`) using `CrateModels` + `ReplicatedStorage.CrateReveals` model, skippable after 1.6s via `Continue` button/`Space`, fires `CrateCutsceneDone` when session ends.

@@ -793,13 +793,13 @@ function HUD.Init(c: any)
 		BackgroundTransparency = 0.28,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 12, 0.54, 0),
-		Size = UDim2.fromOffset(130, 248),
+		Size = UDim2.fromOffset(130, 308),
 		Parent = gui,
 	})
 	Theme.Corner(left, 16)
 	Theme.Stroke(left, Color3.new(1, 1, 1), 1, 0.86)
 	Theme.Padding(left, 7)
-	Theme.HudScale(left, nil, 290)
+	Theme.HudScale(left, nil, 360)
 
 	local grid = Theme.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(55, 54),
@@ -834,6 +834,9 @@ function HUD.Init(c: any)
 		end),
 		Index = glassMenuTile(left, "Index", "Index", nil, ACCENT_INDEX, 8, function()
 			ctx.TogglePanel("Index")
+		end),
+		Achievements = glassMenuTile(left, "Achievements", "Trophies", nil, ACCENT_GOLD, 9, function()
+			ctx.TogglePanel("Achievements")
 		end),
 	}
 
