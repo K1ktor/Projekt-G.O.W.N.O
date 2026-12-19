@@ -28,14 +28,14 @@ local CARRY_CRATE_SIZE = 2.2
 local HITBOX_SIZE = Vector3.new(6, 7, 6)
 local HOVER_HEIGHT = 3.2
 local FREE_RADIUS = 22
-local CUTSCENE_LOCK_SECONDS = 5.8
+local CUTSCENE_LOCK_SECONDS = 30 -- interactive hammer scene; client clears it early via CrateCutsceneDone
 local ORPHAN_SWEEP_INTERVAL = 10
 local REEL_LENGTH = 30
 local REEL_WIN_INDEX = 25
 local BUY_RATE_MAX = 4
 local BUY_RATE_WINDOW = 1
 local RARE_ORDER = 4
-local ANNOUNCE_DELAY = 5.5
+local ANNOUNCE_MAX_DELAY = 40 -- announce fires when the opener's scene ends (or after this)
 local DELIVERY_INTERVAL = 0.35
 local PAD_TICK_INTERVAL = 1.0
 local TOAST_COOLDOWN = 2.5
@@ -91,6 +91,8 @@ local toastCooldowns: { [Player]: { [string]: number } } = {}
 local buyLog: { [Player]: { number } } = {}
 local buyBusy: { [Player]: boolean } = {}
 local openingUntil: { [Player]: number } = {}
+type PendingAnnounce = { Text: string, Color: Color3, Sent: boolean }
+local pendingAnnounce: { [Player]: { PendingAnnounce } } = {}
 local leaving: { [Player]: boolean } = {}
 local defaultRimColors: { [BasePart]: Color3 } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -440,6 +442,49 @@ local function rollMutation(crate: any): string
 	return weightedPick(entries) or "Normal"
 end
 
+-- Hammer upgrades: decided here, up front, so the client can't influence them.
+-- Returns the final crate id and a list { {Hit = n, CrateId = id} } for the client animation.
+local function rollUpgrades(crateId: string): (string, { { Hit: number, CrateId: string } })
+	local cu = Config.CrateUpgrade
+	local ups = {}
+	if type(cu) ~= "table" or type(cu.Next) ~= "table" then
+		return crateId, ups
+	end
+	local cur = crateId
+	for hit = 1, cu.Hits or 3 do
+		if #ups >= (cu.MaxUpgrades or 1) then
+			break
+		end
+		local nextId = cu.Next[cur]
+		local nextCrate = nextId and Config.Crates[nextId]
+		local curCrate = Config.Crates[cur]
+		if nextCrate and curCrate and not nextCrate.RobuxProduct and (nextCrate.RequiresRebirths or 0) <= 0 then
+			local chance = if (curCrate.Price or 0) >= (cu.HighTierFromPrice or math.huge)
+				then (cu.HighTierChancePerHit or 0)
+				else (cu.ChancePerHit or 0)
+			if rng:NextNumber() < chance then
+				cur = nextId
+				table.insert(ups, { Hit = hit, CrateId = nextId })
+			end
+		end
+	end
+	return cur, ups
+end
+
+local function flushAnnounces(player: Player)
+	local list = pendingAnnounce[player]
+	pendingAnnounce[player] = nil
+	if not list then
+		return
+	end
+	for _, a in list do
+		if not a.Sent then
+			a.Sent = true
+			Remotes.Event("Announce"):FireAllClients(a.Text, a.Color)
+		end
+	end
+end
+
 local function roll(crateId: string, player: Player?, luckOverride: boolean?): (string?, string?)
 	local crate = Config.Crates[crateId]
 	if not crate then
@@ -469,7 +514,9 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 	end
 
 	local luck = hasLuck(player)
-	local infId, mutation = roll(crateId, player, luck)
+	local finalCrateId, upgrades = rollUpgrades(crateId)
+	local finalCrate = Config.Crates[finalCrateId] or crate
+	local infId, mutation = roll(finalCrateId, player, luck)
 	if not infId then
 		if not free and crate.Price > 0 and not crate.RobuxProduct then
 			tryCall("DataService", "AddCash", player, crate.Price)
@@ -503,7 +550,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		if i == REEL_WIN_INDEX then
 			reelIds[i] = infId
 		else
-			reelIds[i] = (roll(crateId, player, luck)) or infId
+			reelIds[i] = (roll(finalCrateId, player, luck)) or infId
 		end
 	end
 
@@ -527,7 +574,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		end
 		m.Name = tostring(record.Uid)
 		m.Parent = folder
-		Debris:AddItem(m, 30)
+		Debris:AddItem(m, 120) -- interactive scene + queued crates can take a while
 	end)
 
 	openingUntil[player] = os.clock() + CUTSCENE_LOCK_SECONDS
@@ -536,6 +583,8 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		Id = record.Id or infId,
 		Mutation = record.Mutation or mutation,
 		IsNew = not wasDiscovered,
+		CrateId = finalCrateId,
+		Upgrades = upgrades,
 	}, reelIds, padPos)
 
 	if not skipPush then
@@ -552,14 +601,22 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 			string.upper(rarity.Name),
 			mutText,
 			inf.Name,
-			crate.Name
+			finalCrate.Name
 		)
 		local color = rarity.Color
 		if rarity.Name == "Secret" then
 			color = Color3.fromRGB(255, 0, 255)
 		end
-		task.delay(ANNOUNCE_DELAY, function()
-			Remotes.Event("Announce"):FireAllClients(text, color)
+		-- Don't spoil the opener's suspense cutscene: fire when their scene ends (CrateCutsceneDone)
+		local pa: PendingAnnounce = { Text = text, Color = color, Sent = false }
+		local list = pendingAnnounce[player] or {}
+		pendingAnnounce[player] = list
+		table.insert(list, pa)
+		task.delay(ANNOUNCE_MAX_DELAY, function()
+			if not pa.Sent then
+				pa.Sent = true
+				Remotes.Event("Announce"):FireAllClients(pa.Text, pa.Color)
+			end
 		end)
 	end
 
@@ -2444,6 +2501,7 @@ function CrateService:Init()
 	Remotes.Event("CrateCutsceneDone").OnServerEvent:Connect(function(player)
 		if typeof(player) == "Instance" and player:IsA("Player") then
 			openingUntil[player] = nil
+			flushAnnounces(player)
 		end
 	end)
 
@@ -2467,6 +2525,7 @@ function CrateService:Init()
 		buyBusy[player] = nil
 		openPadBusy[player] = nil
 		openingUntil[player] = nil
+		flushAnnounces(player)
 		toastCooldowns[player] = nil
 		-- Defer carried/pad cleanup slightly so DataService.Removing always saves carried/trunk items first
 		task.defer(function()

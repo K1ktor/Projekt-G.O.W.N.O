@@ -254,6 +254,32 @@ for _, crate in Config.CrateList do
 	Config.Crates[crate.Id] = crate
 end
 
+-- Hammer crate opening (UI/CrateOpening + CrateService): the player hits the crate Hits times.
+-- On every hit the SERVER may upgrade the crate to Next[crateId] (rolled up front, the client only
+-- animates it). Kept small on purpose: ~4.4% per crate (cheap) / ~2.4% (1M+) for at least one upgrade.
+-- No upgrades into Robux or rebirth-gated crates.
+Config.CrateUpgrade = {
+	Hits = 3,
+	ChancePerHit = 0.015,
+	HighTierChancePerHit = 0.008,
+	HighTierFromPrice = 1_000_000,
+	MaxUpgrades = 2,
+	Next = {
+		cardboard = "basic",
+		basic = "silver",
+		silver = "gold",
+		gold = "neon",
+		neon = "brainrot",
+		brainrot = "bedrock",
+		bedrock = "diamond",
+		diamond = "galaxy",
+		galaxy = "influencer",
+		influencer = "void",
+	},
+	-- Rarity order from which the reveal becomes a long suspense cutscene (5 = Legendary)
+	CutsceneFromOrder = 5,
+}
+
 -- Pule skrzynek pojawiających się na wyspach w zależności od biomu (MapService zone.Id)
 Config.BiomeCrates = {
 	hub = { cardboard = 52, basic = 30, silver = 14, gold = 4 },
