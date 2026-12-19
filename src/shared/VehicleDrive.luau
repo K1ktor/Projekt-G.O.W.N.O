@@ -35,7 +35,17 @@ local C = {
 	RAMP_KICK = 0.9,
 	RAMP_KICK_TIME = 0.25,
 	NITRO_MAX_SPEED = 155,
-	NITRO_ACCEL_MULT = 1.7,
+	-- Nitro pcha auto siłą wzdłuż osi przez środek masy (symetrycznie), a nie 1.7x momentem kół:
+	-- nierówna przyczepność lewych/prawych kół przy takim momencie skręcała auto samo z siebie.
+	NITRO_ACCEL_MULT = 1.15, -- mnożnik momentu kół (koła tylko nadążają za prędkością)
+	NITRO_THRUST = 62, -- studs/s^2 ciągu rakiety
+	NITRO_THRUST_FADE = 20, -- studs/s przed NITRO_MAX_SPEED ciąg zaczyna słabnąć
+	NITRO_LAT_GRIP = 5, -- 1/s: gaszenie poślizgu bocznego podczas nitro (jedzie jak po szynie)
+	NITRO_YAW_HOLD = 2.2, -- mnożnik momentu stabilizatora podczas nitro
+	-- Podjazdy: moment kół dostaje dodatek = składowa grawitacji wzdłuż auta (auto na 10° jedzie
+	-- prawie jak po płaskim). 1 = pełna kompensacja.
+	HILL_ASSIST = 1.0,
+	HILL_MIN_SLOPE = 0.02, -- sin kąta, poniżej nie kompensujemy
 	DRIFT_ENTER_SPEED = 20,
 	DRIFT_EXIT_SPEED = 15,
 	DRIFT_REAR_FRICTION = 0.55,
@@ -46,6 +56,7 @@ local C = {
 	DRIFT_STAB_TORQUE_MULT = 0.42,
 	DRIFT_YAW_MULT = 1.32,
 	ATTITUDE_GAIN = 7, -- 1/s: jak szybko nadwozie dochodzi do docelowego przechyłu
+	PROBE_UP = 1.5, -- promienie gruntu pod kołami startują tyle nad osią
 	ATTITUDE_MAX_RATE = 2.2, -- rad/s
 	LONG_ACCEL_SMOOTH = 6, -- 1/s: wygładzanie przyspieszenia wzdłużnego (dla nurkowania)
 }
@@ -97,6 +108,7 @@ export type Ctx = {
 	Downforce: VectorForce,
 	Stabilizer: AngularVelocity,
 	RearWheels: { BasePart },
+	WheelPts: { { x: number, z: number } }, -- pozycje kół w osiach podwozia (do promieni gruntu)
 	RearNormalProps: PhysicalProperties?,
 	RearDriftProps: PhysicalProperties?,
 	H: { [string]: any },
@@ -148,6 +160,15 @@ function VehicleDrive.Bind(model: Model): Ctx?
 			table.insert(rear, d)
 		end
 	end
+	-- punkty kół w osiach podwozia (koła naczepy pomijamy: inne nazwy / inny model)
+	local wheelPts = {}
+	for _, n in { "WheelFL", "WheelFR", "WheelRL", "WheelRR", "WheelF", "WheelR" } do
+		local w = model:FindFirstChild(n)
+		if w and w:IsA("BasePart") then
+			local lp = chassis.CFrame:PointToObjectSpace(w.Position)
+			table.insert(wheelPts, { x = lp.X, z = lp.Z })
+		end
+	end
 	if #motors == 0 then
 		return nil
 	end
@@ -168,6 +189,7 @@ function VehicleDrive.Bind(model: Model): Ctx?
 		Downforce = df,
 		Stabilizer = stab,
 		RearWheels = rear,
+		WheelPts = wheelPts,
 		RearNormalProps = normalProps,
 		RearDriftProps = driftProps,
 		H = h,
@@ -279,6 +301,16 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	local frac = math.clamp(math.abs(speed) / math.max(maxSpeed, 1), 0, 1)
 	local curve = 1 - (1 - h.TopEnd) * (frac ^ h.AccelCurve)
 
+	-- pomoc pod górkę: dodatkowy moment = składowa grawitacji wzdłuż kierunku jazdy
+	local g = workspace.Gravity
+	local slope = cf.LookVector.Y -- >0 nos w górę
+	local uphill = if throttle > 0 then slope elseif throttle < 0 then -slope else 0
+	local hillTorque = 0
+	if hasDriver and uphill > C.HILL_MIN_SLOPE and cf.UpVector.Y > 0.5 then
+		local mass = math.max(ch.AssemblyMass, ctx.Mass)
+		hillTorque = mass * g * math.min(uphill, 0.6) * C.HILL_ASSIST * r / #ctx.Motors
+	end
+
 	local braking = false
 	for _, m in ctx.Motors do
 		if math.abs(m.MotorMaxAcceleration - motorMaxAccel) > 0.1 then
@@ -294,11 +326,11 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			m.MotorMaxTorque = torque * h.Brake
 		elseif throttle > 0 then
 			m.AngularVelocity = -throttle * maxSpeed / r
-			m.MotorMaxTorque = torque * curve
+			m.MotorMaxTorque = torque * curve + hillTorque
 		elseif throttle < 0 then
 			local revSpeed = math.max(ctx.MaxSpeed * C.REVERSE_MULT, C.REVERSE_MIN)
 			m.AngularVelocity = -throttle * revSpeed / r
-			m.MotorMaxTorque = torque
+			m.MotorMaxTorque = torque + hillTorque
 		else
 			m.AngularVelocity = 0
 			m.MotorMaxTorque = torque * (if hasDriver then C.COAST_BRAKE else C.PARK_BRAKE)
@@ -320,6 +352,10 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	local vAbs = math.max(math.abs(speed), 1)
 	local latAccel = h.LatGrip * (if drifting then C.DRIFT_LAT_ACCEL_MULT else 1)
 	local minAngle = if drifting then math.max(C.DRIFT_MIN_ANGLE, h.SteerMin) else h.SteerMin
+	if vAbs > ctx.MaxSpeed then
+		-- powyżej zwykłej prędkości maks. (nitro) kierownica łagodnieje, inaczej muśnięcie = szarpnięcie
+		minAngle *= (ctx.MaxSpeed / vAbs) ^ 2
+	end
 	local latAngle = math.deg(math.atan(ctx.Base * latAccel / (vAbs * vAbs)))
 	local maxAngle = math.clamp(latAngle, minAngle, h.SteerMax)
 	local wheelAngle = -cur * maxAngle -- dodatni = w lewo
@@ -337,9 +373,44 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	rayParams.FilterDescendantsInstances = exclude
 	local hit = workspace:Raycast(ch.Position, -cf.UpVector * (r + 2.5), rayParams)
 	local twoWheel = h.TwoWheel == true
+
+	-- grunt pod każdym kołem: z tego liczymy przechył/pochylenie podwozia WZGLĘDEM tego, na czym
+	-- stoją koła. Wcześniej był jeden promień ze środka: przy wjeździe na rampę widział jeszcze
+	-- płaski grunt i stabilizator wciskał przód auta w podjazd (utrata prędkości), a hulajnoga
+	-- po wsiadaniu (przysiad tyłu) dostawała moment, który wbijał jedno koło w ziemię.
+	local probeLen = C.PROBE_UP + r + (h.SuspTravel or 0.6) + 2.5
+	local fSum, fN, rSum, rN, lSum, lN, rgSum, rgN = 0, 0, 0, 0, 0, 0, 0, 0
+	local fZ, rZ, lX, rX = 0, 0, 0, 0
+	for _, wp in ctx.WheelPts do
+		local origin = cf * Vector3.new(wp.x, C.PROBE_UP, wp.z)
+		local wh = workspace:Raycast(origin, -cf.UpVector * probeLen, rayParams)
+		if wh then
+			local d = wh.Distance - C.PROBE_UP -- odległość gruntu od płaszczyzny osi
+			if wp.z < 0 then
+				fSum += d
+				fN += 1
+				fZ += wp.z
+			else
+				rSum += d
+				rN += 1
+				rZ += wp.z
+			end
+			if wp.x < -0.1 then
+				lSum += d
+				lN += 1
+				lX += wp.x
+			elseif wp.x > 0.1 then
+				rgSum += d
+				rgN += 1
+				rX += wp.x
+			end
+		end
+	end
+	local wheelHits = fN + rN
+
 	-- jednoślad trzymamy stabilizatorem aż do ~78° przechyłu (wcześniej się wyłączał i hulajnoga leżała)
 	local upright = cf.UpVector.Y > (if twoWheel then 0.2 else 0.5)
-	local grounded = hit ~= nil and upright
+	local grounded = (hit ~= nil or wheelHits >= 2) and upright
 	ctx.Grounded = grounded
 	local onRamp = grounded and hit ~= nil and hit.Normal.Y < C.RAMP_NORMAL_Y and vel.Y > 3
 	if onRamp then
@@ -357,16 +428,33 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	end
 	local lift = 0
 	if not grounded and hasDriver and absSpeed > C.AIR_MIN_SPEED then
-		local g = ch.AssemblyMass * workspace.Gravity
-		lift = g * (1 - C.AIR_GRAVITY)
+		local gw = ch.AssemblyMass * g
+		lift = gw * (1 - C.AIR_GRAVITY)
 		if now - ctx.OnRampAt < 0.2 and ctx.KickUntil < ctx.OnRampAt then
 			ctx.KickUntil = now + C.RAMP_KICK_TIME
 		end
 		if now < ctx.KickUntil then
-			lift += g * C.RAMP_KICK
+			lift += gw * C.RAMP_KICK
 		end
 	end
-	ctx.Downforce.Force = Vector3.new(0, lift - ctx.DownCur, 0)
+	-- docisk prostopadle do auta (wcześniej w dół świata: na podjeździe ciągnął auto do tyłu)
+	local force = Vector3.new(0, lift, 0) - cf.UpVector * ctx.DownCur
+
+	-- nitro: ciąg rakiety wzdłuż osi auta przez środek masy + gaszenie poślizgu bocznego
+	if nitroOn and hasDriver and grounded then
+		local mass = math.max(ch.AssemblyMass, ctx.Mass)
+		local fade = math.clamp((C.NITRO_MAX_SPEED - speed) / C.NITRO_THRUST_FADE, 0, 1)
+		local fwd = cf.LookVector
+		force += fwd * (mass * C.NITRO_THRUST * fade)
+		if not drifting then
+			local latVel = vel:Dot(cf.RightVector)
+			local latF = math.clamp(latVel * mass * C.NITRO_LAT_GRIP, -mass * 120, mass * 120)
+			force -= cf.RightVector * latF
+		end
+	end
+	if (ctx.Downforce.Force - force).Magnitude > 1 then
+		ctx.Downforce.Force = force
+	end
 
 	-- stabilizator: yaw z kinematyki + docelowy przechył nadwozia
 	local stab = ctx.Stabilizer
@@ -378,11 +466,23 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			yawRate = math.clamp(baseYaw * (if drifting then C.DRIFT_YAW_MULT else 1), -maxYaw, maxYaw)
 		end
 		local rollRate, pitchRate = 0, 0
-		if grounded and hit then
-			local n = hit.Normal
-			local g = workspace.Gravity
-			local rollCur = math.asin(math.clamp(cf.RightVector:Dot(n), -1, 1)) -- >0 = pochylony w lewo
-			local pitchCur = math.asin(math.clamp(cf.LookVector:Dot(n), -1, 1)) -- >0 = nos w górę
+		if grounded then
+			local n = if hit then hit.Normal else Vector3.yAxis
+			-- pochylenie: z promieni pod przednimi i tylnymi kołami (płaszczyzna styku kół)
+			local pitchCur
+			if fN > 0 and rN > 0 then
+				local span = rZ / rN - fZ / fN
+				pitchCur = math.atan((fSum / fN - rSum / rN) / math.max(span, 1)) -- >0 = nos w górę
+			else
+				pitchCur = math.asin(math.clamp(cf.LookVector:Dot(n), -1, 1))
+			end
+			local rollCur -- >0 = pochylony w lewo
+			if not twoWheel and lN > 0 and rgN > 0 then
+				local track = rX / rgN - lX / lN
+				rollCur = math.atan((rgSum / rgN - lSum / lN) / math.max(track, 1))
+			else
+				rollCur = math.asin(math.clamp(cf.RightVector:Dot(n), -1, 1))
+			end
 			local latG = speed * yawRate / g -- >0 przy skręcie w lewo
 			local rollTarget
 			if twoWheel then
@@ -392,10 +492,15 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 				rollTarget = -math.rad(h.RollPerG) * math.clamp(latG, -1.5, 1.5)
 			end
 			local pitchTarget = math.rad(h.PitchPerG) * math.clamp(ctx.LongAccel / g, -1.5, 1.5)
-			local gain = if twoWheel then C.ATTITUDE_GAIN * 2 else C.ATTITUDE_GAIN
-			local maxRate = if twoWheel then C.ATTITUDE_MAX_RATE * 2 else C.ATTITUDE_MAX_RATE
-			rollRate = math.clamp((rollTarget - rollCur) * gain, -maxRate, maxRate)
-			pitchRate = math.clamp((pitchTarget - pitchCur) * gain, -maxRate, maxRate)
+			-- jednoślad: roll mocno (balans), pitch zwykle; pitch i tak pilnują dwa koła na ziemi
+			local rollGain = if twoWheel then C.ATTITUDE_GAIN * 2 else C.ATTITUDE_GAIN
+			local rollMax = if twoWheel then C.ATTITUDE_MAX_RATE * 2 else C.ATTITUDE_MAX_RATE
+			rollRate = math.clamp((rollTarget - rollCur) * rollGain, -rollMax, rollMax)
+			pitchRate = math.clamp((pitchTarget - pitchCur) * C.ATTITUDE_GAIN, -C.ATTITUDE_MAX_RATE, C.ATTITUDE_MAX_RATE)
+			if twoWheel then
+				-- pitch hulajnogi podąża za podłożem, ale bez dociskania koła w ziemię
+				pitchRate *= 0.5
+			end
 		elseif twoWheel then
 			-- w powietrzu / bez gruntu pod spodem: wracaj do pionu względem świata
 			local rollCur = math.asin(math.clamp(cf.RightVector.Y, -1, 1))
@@ -407,6 +512,9 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			stab.AngularVelocity = target
 		end
 		local targetTorque = ctx.StabTorque * (if drifting then C.DRIFT_STAB_TORQUE_MULT else 1)
+		if nitroOn and hasDriver and not drifting and not twoWheel then
+			targetTorque *= C.NITRO_YAW_HOLD -- nitro: trzymaj kurs, nierówności nie skręcą auta
+		end
 		if math.abs(stab.MaxTorque - targetTorque) > 1 then
 			stab.MaxTorque = targetTorque
 		end
