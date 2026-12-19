@@ -279,39 +279,28 @@ local function buildPreviewEntry(v: any): PreviewEntry?
 		return nil
 	end
 	local spec: any = nil
-	if v.Id == "hatchback" and ModelLibrary and ModelLibrary.HatchbackSpec then
-		local ok, res = pcall(ModelLibrary.HatchbackSpec, "vlog", v.Color, v.AccentColor)
+	-- Te same modele co jeżdżące auta (Models/Cars/Drive*.luau przez ModelLibrary.DriveSpec, jak VehicleService).
+	if ModelLibrary and ModelLibrary.DriveSpec then
+		local ok, res = pcall(ModelLibrary.DriveSpec, v.Id, v.Color, v.AccentColor)
 		if ok and type(res) == "table" and type(res.parts) == "table" then
 			spec = res
-		end
-	elseif v.Id == "tuner" and ModelLibrary and ModelLibrary.HatchbackSpec then
-		local ok, res = pcall(ModelLibrary.HatchbackSpec, "tuner", v.Color, v.AccentColor)
-		if ok and type(res) == "table" and type(res.parts) == "table" then
-			spec = res
-		end
-	elseif v.Id == "rocket" and ModelLibrary and ModelLibrary.RocketSpec then
-		local ok, res = pcall(ModelLibrary.RocketSpec, v.Color, v.AccentColor)
-		if ok and type(res) == "table" and type(res.parts) == "table" then
-			spec = res
-		end
-	elseif v.Id == "getaway" and ModelLibrary and ModelLibrary.GetawayCabSpec and ModelLibrary.GetawayTrailerSpec then
-		local okCab, cabSpec = pcall(ModelLibrary.GetawayCabSpec, v.Color, v.AccentColor)
-		local okTr, trSpec = pcall(ModelLibrary.GetawayTrailerSpec, v.Color, v.AccentColor, 11.5)
-		if okCab and okTr and type(cabSpec) == "table" and type(trSpec) == "table" then
-			local zOff = ((cabSpec.meta and cabSpec.meta.hitchZ) or 4.80) - ((trSpec.meta and trSpec.meta.kingpinZ) or -5.20)
-			local combined = { id = "getaway_preview", title = v.Name, parts = {} }
-			for _, ps in cabSpec.parts do
-				table.insert(combined.parts, ps)
+			if v.Trailer and ModelLibrary.DriveTrailerSpec then
+				local okTr, trSpec = pcall(ModelLibrary.DriveTrailerSpec, v.Id, v.Color, v.AccentColor, 11.5)
+				if okTr and type(trSpec) == "table" and type(trSpec.parts) == "table" then
+					local zOff = ((res.meta and res.meta.hitchZ) or 4.80) - ((trSpec.meta and trSpec.meta.kingpinZ) or -5.20)
+					local combined = { id = tostring(v.Id) .. "_preview", title = v.Name, parts = table.clone(res.parts) }
+					for _, ps in trSpec.parts do
+						local copy = table.clone(ps)
+						copy.p = { ps.p[1], ps.p[2], ps.p[3] + zOff }
+						table.insert(combined.parts, copy)
+					end
+					spec = combined
+				end
 			end
-			for _, ps in trSpec.parts do
-				local copy = table.clone(ps)
-				copy.p = { ps.p[1], ps.p[2], ps.p[3] + zOff }
-				table.insert(combined.parts, copy)
-			end
-			spec = combined
+		elseif not ok then
+			warn("[Garage] DriveSpec failed for " .. tostring(v.Id) .. ": " .. tostring(res))
 		end
 	end
-
 	if not spec then
 		spec = buildCustomPreviewSpec(v)
 	end
