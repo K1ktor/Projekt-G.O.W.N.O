@@ -1602,8 +1602,11 @@ local function runSession(firstEntry: Entry)
 				spellAdd(spelled, utf8.char(code), rc)
 				jitter = 0.1 + li * 0.04
 				jolt = 0.35
-				Theme.PlaySound("HeavyHit", 0.45, 0.9 + li * 0.07)
-				Theme.PlaySound("Tick", 0.5, 1 + li * 0.08)
+				-- every next letter is clearly higher: +2 semitones per letter (a rising scale)
+				local step = 2 ^ ((li - 1) * 2 / 12)
+				Theme.PlaySound("HeavyHit", 0.45, 0.8 * step)
+				Theme.PlaySound("Tick", 0.6, 0.9 * step)
+				Theme.PlaySound("Notify", 0.35, 0.8 * step)
 				if ctx and ctx.Effects and ctx.Effects.Shake then
 					ctx.Effects.Shake(0.12, 0.6 + li * 0.12)
 				end
@@ -1617,6 +1620,7 @@ local function runSession(firstEntry: Entry)
 				return
 			end
 			spellAdd(spelled, "!", COL_GOLD)
+			Theme.PlaySound("Notify", 0.5, 0.8 * 2 ^ (nLetters * 2 / 12))
 			jitter = 0.45
 			Theme.PlaySound("WinEpic", 0.7)
 			Theme.PlaySound("Boom", 0.8, 0.7)
