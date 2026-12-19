@@ -116,7 +116,7 @@ local function showBanner(name: string, color: Color3, minLevel: number)
 end
 
 local function zoneAt(pos: Vector3): Configuration?
-	if not zonesFolder or pos.Y < -40 then
+	if not zonesFolder then
 		return nil
 	end
 	for _, z in zonesFolder:GetChildren() do
@@ -124,7 +124,8 @@ local function zoneAt(pos: Vector3): Configuration?
 		local hx = z:GetAttribute("HalfX")
 		local hz = z:GetAttribute("HalfZ")
 		if typeof(c) == "Vector3" and type(hx) == "number" and type(hz) == "number" then
-			if math.abs(pos.X - c.X) <= hx + 2 and math.abs(pos.Z - c.Z) <= hz + 2 then
+			-- islands float at different heights: below an island's top by 40+ = fell off
+			if pos.Y >= c.Y - 40 and math.abs(pos.X - c.X) <= hx + 2 and math.abs(pos.Z - c.Z) <= hz + 2 then
 				return z :: Configuration
 			end
 		end
