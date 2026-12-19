@@ -1,7 +1,18 @@
--- CrateOpening: Dramatic FIFA-Style Pack Walkout Cutscene (Ochne Pixel)
--- Locks controls/camera, hides HUD temporarily, builds a local cyber spotlight walkout stage,
--- runs a 3-phase reveal (~4.8s max, skippable after 1.6s via Space/Click), queues sequential drops,
--- and guarantees softlock-proof cleanup via restoreAndCleanup().
+-- CrateOpening: interactive "hammer" crate scene (Ochne Pixel)
+--
+-- Opening a crate cuts to a separate local 3D scene (an enclosed studio pre-built far away from the map at
+-- Init, so nothing in the world - players, buildings - can cover the crate and nothing lags when it opens):
+--   1. the crate drops from the sky onto a pedestal,
+--   2. the player taps / clicks it 3 times (any tap on the screen counts, tablet-friendly); each tap swings a
+--      hammer into the crate (sparks, cracks, shake),
+--   3. on any hit the crate may UPGRADE to a better one (decided by the SERVER up front:
+--      result.Upgrades = { {Hit, CrateId} }, result.CrateId = final crate; the client only animates),
+--   4. after the 3rd hit the crate bursts open and the influencer jumps out.
+--      Below Config.CrateUpgrade.CutsceneFromOrder (Legendary): quick reveal.
+--      Legendary and up: suspense cutscene (dim lights, rising hum + drumroll, words slam in one by one
+--      SUPER! -> MEGA! -> ... -> rarity -> "1 in N" with the real odds), then the big reveal.
+-- The camera always frames the whole influencer between the top title and the result card (any aspect).
+-- Softlock-proof: restoreAndCleanup() always restores camera/HUD/controls and fires CrateCutsceneDone.
 local ContextActionService = game:GetService("ContextActionService")
 local Debris = game:GetService("Debris")
 local GuiService = game:GetService("GuiService")
@@ -9,11 +20,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local CrateModels = require(Shared:WaitForChild("CrateModels"))
+local SoundsLib = require(Shared:WaitForChild("Sounds"))
 local Theme = require(script.Parent.Theme)
 
 local CrateOpening = {}
@@ -24,36 +35,73 @@ local ctx: any
 type Entry = { crateId: string, result: any, reelIds: { string }?, padPos: Vector3? }
 local queue: { Entry } = {}
 local busy = false
-local worldFolder: Folder
 
-local CRATE_SIZE = 4.0
-local WALKOUT_DIST = 14
-local PAD_REVEAL_RANGE = 50
+----------------------------------------------------------------------
+-- Tunables
+----------------------------------------------------------------------
+-- The scene lives far away from the map (local parts only, enclosed room).
+local SCENE_POS = Vector3.new(-9000, 1600, -9000)
+-- Stage space: crate at origin, camera on the -Z side looking +Z (same convention as the old walkout:
+-- models face their LookVector = -Z = towards the camera). Stage +X shows on the LEFT of the screen.
+local STAGE_CF = CFrame.new(SCENE_POS)
+local PEDESTAL_TOP = 0.6
+local CRATE_SIZE = 4.4
+local HITS = 3
+local IDLE_AUTO_HIT = 12 -- s without a tap -> the hammer swings by itself (AFK safety)
+local FOV = 50
+local CAM_SMOOTH = 7
 
-local PHASE1_END = 1.0
-local SKIP_ENABLE_AT = 1.6
-local PHASE2_END = 2.1
-local PHASE3_END = 4.8
-
-local CAS_SINK_ACTION = "FIFA_CrateCutsceneInputSink"
+local CAS_SINK_ACTION = "CrateScene_InputSink"
 local HUD_FRAME_NAMES = { "TopBar", "Menu", "RightButtons" }
 
 local COL_GOLD = Color3.fromRGB(255, 208, 64)
 local COL_DARK_CARD = Color3.fromRGB(16, 18, 28)
 local COL_DARK_CARD2 = Color3.fromRGB(28, 24, 44)
+local COL_WALL = Color3.fromRGB(22, 20, 38)
+local COL_FLOOR = Color3.fromRGB(18, 18, 30)
 
--- Cutscene UI elements (created in Init)
+-- Suspense words per rarity order (the rarity name + "1 in N" follow automatically)
+local HYPE_WORDS: { [number]: { string } } = {
+	[5] = { "SUPER!", "MEGA!", "RARE!" },
+	[6] = { "SUPER!", "MEGA!", "ULTRA!", "RARE!" },
+	[7] = { "SUPER!", "MEGA!", "ULTRA!", "INSANE!", "RARE!" },
+	[8] = { "SUPER!", "MEGA!", "ULTRA!", "INSANE!", "IMPOSSIBLE!", "SECRET?!" },
+}
+local HYPE_COLORS = {
+	Color3.fromRGB(110, 255, 120),
+	Color3.fromRGB(60, 200, 255),
+	Color3.fromRGB(190, 90, 255),
+	Color3.fromRGB(255, 90, 200),
+	Color3.fromRGB(255, 160, 40),
+	Color3.fromRGB(255, 60, 80),
+}
+
+----------------------------------------------------------------------
+-- Scene (built once at Init, kept in memory)
+----------------------------------------------------------------------
+local sceneFolder: Folder
+local dynFolder: Folder
+local accentParts: { BasePart } = {}
+local accentLights: { Light } = {}
+local roomLights: { { Light: Light, Base: number } } = {}
+
+-- UI (created in Init)
 local overlayRoot: Frame
-local edgeGlowTop: Frame
-local edgeGlowBot: Frame
-local teaserBanner: Frame
-local teaserScale: UIScale
-local teaserStroke: UIStroke
-local teaserTitle: TextLabel
-local teaserSub: TextLabel
+local fader: Frame
+local dimmer: Frame
+local tapCatcher: TextButton
+local titleLabel: TextLabel
+local titleScale: UIScale
+local hintFrame: Frame
+local hintLabel: TextLabel
+local hintPips: { Frame } = {}
+local hintPulse: UIScale
+local wordLayer: Frame
+local oddsLabel: TextLabel
 local resultCard: Frame
 local resultStroke: UIStroke
 local resultBody: Frame
+local resultScale: UIScale
 local continueBtn: TextButton
 
 function CrateOpening.IsBusy(): boolean
@@ -61,7 +109,7 @@ function CrateOpening.IsBusy(): boolean
 end
 
 ----------------------------------------------------------------------
--- Helpers & Odds Math
+-- Helpers & odds math
 ----------------------------------------------------------------------
 local function rarityOf(result: any): (any, number)
 	local inf = Config.Influencers[result and result.Id or ""]
@@ -74,23 +122,6 @@ local function rarityColor(r: any): Color3
 		return Color3.fromRGB(255, 0, 255)
 	end
 	return (r and r.Color) or Color3.fromRGB(190, 190, 190)
-end
-
-local function rarityHeadline(r: any): string
-	local name = string.upper(r and r.Name or "COMMON")
-	local order = r and r.Order or 1
-	if order >= 8 then
-		return "🔮 " .. name .. " 🔮"
-	elseif order == 7 then
-		return "⚡ " .. name .. " ⚡"
-	elseif order == 6 then
-		return "👑 " .. name .. " 👑"
-	elseif order == 5 then
-		return "★ " .. name .. " ★"
-	elseif order == 4 then
-		return "✨ " .. name .. " ✨"
-	end
-	return "★ " .. name .. " ★"
 end
 
 local function hasTag(inf: any, tags: { string }): boolean
@@ -193,70 +224,23 @@ local function setControlsEnabled(enabled: boolean)
 	end)
 end
 
-local function setCharLocalHidden(char: Model?, hidden: boolean)
-	if not char or not char.Parent then
-		return
-	end
-	local mod = if hidden then 1 else 0
-	for _, d in char:GetDescendants() do
-		if d:IsA("BasePart") or d:IsA("Decal") then
-			(d :: any).LocalTransparencyModifier = mod
-		end
-	end
+local function at(x: number, y: number, z: number): CFrame
+	return STAGE_CF * CFrame.new(x, y, z)
 end
 
-local function placeStageCFrame(padPos: Vector3?): (CFrame?, boolean)
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root then
-		return nil, false
-	end
+local function easeOutBack(t: number): number
+	local c1 = 1.70158
+	return 1 + (c1 + 1) * (t - 1) ^ 3 + c1 * (t - 1) ^ 2
+end
 
-	local cam = workspace.CurrentCamera
-	local look = if cam then cam.CFrame.LookVector else root.CFrame.LookVector
-	local flatLook = Vector3.new(look.X, 0, look.Z)
-	if flatLook.Magnitude < 0.05 then
-		flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
-	end
-	if flatLook.Magnitude < 0.05 then
-		flatLook = Vector3.new(0, 0, -1)
-	else
-		flatLook = flatLook.Unit
-	end
-
-	local stagePos: Vector3
-	local onPad = false
-	if typeof(padPos) == "Vector3" and (root.Position - padPos).Magnitude <= PAD_REVEAL_RANGE then
-		stagePos = padPos
-		onPad = true
-	else
-		local probe = root.Position + flatLook * WALKOUT_DIST
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		local exclude: { Instance } = { char, worldFolder }
-		local vf = workspace:FindFirstChild("Vehicles")
-		if vf then
-			table.insert(exclude, vf)
-		end
-		local mf = workspace:FindFirstChild("MapCrates")
-		if mf then
-			table.insert(exclude, mf)
-		end
-		params.FilterDescendantsInstances = exclude
-		params.IgnoreWater = true
-		local hit = workspace:Raycast(probe + Vector3.new(0, 16, 0), Vector3.new(0, -50, 0), params)
-		stagePos = if hit then hit.Position else Vector3.new(probe.X, root.Position.Y - 3, probe.Z)
-	end
-
-	local toPlayer = Vector3.new(root.Position.X - stagePos.X, 0, root.Position.Z - stagePos.Z)
-	local frontDir = if toPlayer.Magnitude > 2.0 then toPlayer.Unit else -flatLook
-	return CFrame.lookAt(stagePos, stagePos + frontDir), onPad
+local function easeOutCubic(t: number): number
+	return 1 - (1 - t) ^ 3
 end
 
 ----------------------------------------------------------------------
--- 3D VFX & Stage Builders
+-- Part builders
 ----------------------------------------------------------------------
-local function makeStagePart(parent: Instance, name: string, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, transparency: number?): Part
+local function makePart(parent: Instance, name: string, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, transparency: number?): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Shape = shape
@@ -276,17 +260,17 @@ local function makeStagePart(parent: Instance, name: string, shape: Enum.PartTyp
 	return p
 end
 
-local function burstParticles(at: CFrame, color: Color3, count: number, speed: number)
-	local holder = makeStagePart(worldFolder, "Burst", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at, color, Enum.Material.Neon, 1)
+local function burstParticles(cf: CFrame, color: Color3, count: number, speed: number)
+	local holder = makePart(dynFolder, "Burst", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), cf, color, Enum.Material.Neon, 1)
 	local pe = Instance.new("ParticleEmitter")
 	pe.Color = ColorSequence.new(color, Color3.new(1, 1, 1))
 	pe.LightEmission = 1
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0) })
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
 	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
-	pe.Lifetime = NumberRange.new(0.55, 1.25)
+	pe.Lifetime = NumberRange.new(0.45, 1.1)
 	pe.Speed = NumberRange.new(speed * 0.5, speed)
 	pe.SpreadAngle = Vector2.new(180, 180)
-	pe.Acceleration = Vector3.new(0, -18, 0)
+	pe.Acceleration = Vector3.new(0, -22, 0)
 	pe.Drag = 2
 	pe.Rotation = NumberRange.new(0, 360)
 	pe.RotSpeed = NumberRange.new(-220, 220)
@@ -296,17 +280,17 @@ local function burstParticles(at: CFrame, color: Color3, count: number, speed: n
 	Debris:AddItem(holder, 2)
 end
 
-local function confetti3D(at: CFrame, count: number, colors: { Color3 })
-	local holder = makeStagePart(worldFolder, "Confetti3D", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at, colors[1], Enum.Material.Neon, 1)
+local function confetti3D(cf: CFrame, count: number, colors: { Color3 })
+	local holder = makePart(dynFolder, "Confetti3D", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), cf, colors[1], Enum.Material.Neon, 1)
 	for _, c in colors do
 		local pe = Instance.new("ParticleEmitter")
 		pe.Color = ColorSequence.new(c)
 		pe.LightEmission = 0.4
-		pe.Size = NumberSequence.new(0.28)
+		pe.Size = NumberSequence.new(0.26)
 		pe.Squash = NumberSequence.new(0.6)
 		pe.Lifetime = NumberRange.new(1.4, 2.4)
-		pe.Speed = NumberRange.new(18, 32)
-		pe.SpreadAngle = Vector2.new(40, 40)
+		pe.Speed = NumberRange.new(16, 30)
+		pe.SpreadAngle = Vector2.new(45, 45)
 		pe.EmissionDirection = Enum.NormalId.Top
 		pe.Acceleration = Vector3.new(0, -24, 0)
 		pe.Drag = 1.5
@@ -319,15 +303,22 @@ local function confetti3D(at: CFrame, count: number, colors: { Color3 })
 	Debris:AddItem(holder, 3)
 end
 
-local function shockwave(at: CFrame, color: Color3, radius: number, dur: number, tweens: { Tween })
-	local ring = makeStagePart(worldFolder, "Shockwave", Enum.PartType.Cylinder, Vector3.new(0.18, 1.2, 1.2), at * CFrame.Angles(0, 0, math.rad(90)), color, Enum.Material.Neon, 0.15)
-	local tw = TweenService:Create(ring, TweenInfo.new(dur, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+local function shockwave(cf: CFrame, color: Color3, radius: number, dur: number)
+	local ring = makePart(dynFolder, "Shockwave", Enum.PartType.Cylinder, Vector3.new(0.18, 1.2, 1.2), cf * CFrame.Angles(0, 0, math.rad(90)), color, Enum.Material.Neon, 0.15)
+	TweenService:Create(ring, TweenInfo.new(dur, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
 		Size = Vector3.new(0.18, radius * 2, radius * 2),
 		Transparency = 1,
-	})
-	table.insert(tweens, tw)
-	tw:Play()
+	}):Play()
 	Debris:AddItem(ring, dur + 0.1)
+end
+
+local function flashBall(cf: CFrame, color: Color3, size: number, dur: number)
+	local ball = makePart(dynFolder, "FlashBall", Enum.PartType.Ball, Vector3.new(1.2, 1.2, 1.2), cf, color, Enum.Material.Neon, 0.1)
+	TweenService:Create(ball, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(size, size, size),
+		Transparency = 1,
+	}):Play()
+	Debris:AddItem(ball, dur + 0.1)
 end
 
 local function setModelTransparency(model: Instance, alpha: number)
@@ -347,225 +338,289 @@ local function setModelTransparency(model: Instance, alpha: number)
 	end
 end
 
-type WalkoutStage = {
-	Model: Model,
-	NeonParts: { BasePart },
-	SkyBeams: { Beam },
-	SpotBeams: { Beam },
-	SpotLights: { SpotLight },
-	CenterBeam: Beam,
-	CenterLight: PointLight,
-}
-
-local function buildWalkoutStage(stageCF: CFrame, initialAccent: Color3): WalkoutStage
-	local m = Instance.new("Model")
-	m.Name = "WalkoutStage"
-	m.Parent = worldFolder
-
-	local neonParts: { BasePart } = {}
-	local skyBeams: { Beam } = {}
-	local spotBeams: { Beam } = {}
-	local spotLights: { SpotLight } = {}
-
-	-- Sleek dark cyber circular floor
-	makeStagePart(m, "FloorOuter", Enum.PartType.Cylinder, Vector3.new(0.32, 13.4, 13.4), stageCF * CFrame.new(0, 0.08, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(14, 16, 26), Enum.Material.Metal, 0)
-	makeStagePart(m, "FloorMid", Enum.PartType.Cylinder, Vector3.new(0.24, 10.0, 10.0), stageCF * CFrame.new(0, 0.18, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(24, 28, 44), Enum.Material.SmoothPlastic, 0)
-	makeStagePart(m, "Pedestal", Enum.PartType.Cylinder, Vector3.new(0.14, 5.4, 5.4), stageCF * CFrame.new(0, 0.27, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(32, 36, 54), Enum.Material.SmoothPlastic, 0)
-
-	-- Glowing crate/rarity neon rings
-	local outerRim = makeStagePart(m, "OuterNeonRim", Enum.PartType.Cylinder, Vector3.new(0.12, 13.8, 13.8), stageCF * CFrame.new(0, 0.10, 0) * CFrame.Angles(0, 0, math.rad(90)), initialAccent, Enum.Material.Neon, 0.1)
-	local midRim = makeStagePart(m, "MidNeonRim", Enum.PartType.Cylinder, Vector3.new(0.10, 10.25, 10.25), stageCF * CFrame.new(0, 0.20, 0) * CFrame.Angles(0, 0, math.rad(90)), initialAccent, Enum.Material.Neon, 0.25)
-	local innerRim = makeStagePart(m, "InnerNeonRim", Enum.PartType.Cylinder, Vector3.new(0.12, 5.7, 5.7), stageCF * CFrame.new(0, 0.28, 0) * CFrame.Angles(0, 0, math.rad(90)), initialAccent, Enum.Material.Neon, 0.1)
-	table.insert(neonParts, outerRim)
-	table.insert(neonParts, midRim)
-	table.insert(neonParts, innerRim)
-
-	-- Center target attachment for angled spotlight beams + vertical sky beam
-	local centerCore = makeStagePart(m, "CenterCore", Enum.PartType.Block, Vector3.new(0.4, 0.4, 0.4), stageCF * CFrame.new(0, 0.35, -0.4), initialAccent, Enum.Material.Neon, 1)
-	local centerLight = Instance.new("PointLight")
-	centerLight.Color = initialAccent
-	centerLight.Range = 22
-	centerLight.Brightness = 1.4
-	centerLight.Shadows = false
-	centerLight.Parent = centerCore
-
-	local cb0 = Instance.new("Attachment")
-	cb0.Position = Vector3.new(0, 0, 0)
-	cb0.Parent = centerCore
-	local cb1 = Instance.new("Attachment")
-	cb1.Position = Vector3.new(0, 90, 0)
-	cb1.Parent = centerCore
-
-	local centerBeam = Instance.new("Beam")
-	centerBeam.Name = "CenterSkyBeam"
-	centerBeam.Attachment0 = cb0
-	centerBeam.Attachment1 = cb1
-	centerBeam.FaceCamera = true
-	centerBeam.LightEmission = 1
-	centerBeam.LightInfluence = 0
-	centerBeam.Width0 = 3.2
-	centerBeam.Width1 = 1.2
-	centerBeam.Segments = 1
-	centerBeam.Color = ColorSequence.new(initialAccent, Color3.new(1, 1, 1))
-	centerBeam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 1) })
-	centerBeam.Enabled = false
-	centerBeam.Parent = centerCore
-
-	-- Twin tall dramatic side spotlight pillars + sky beams + angled spotlight cones
-	for _, sx in { -1, 1 } do
-		local px, pz = sx * 5.8, 2.0
-		makeStagePart(m, "PillarBase_" .. sx, Enum.PartType.Block, Vector3.new(1.8, 0.7, 1.8), stageCF * CFrame.new(px, 0.35, pz), Color3.fromRGB(20, 22, 34), Enum.Material.Metal, 0)
-		local colCF = stageCF * CFrame.new(px, 7.2, pz)
-		makeStagePart(m, "PillarCol_" .. sx, Enum.PartType.Block, Vector3.new(0.95, 14.0, 0.95), colCF, Color3.fromRGB(28, 32, 48), Enum.Material.Metal, 0)
-		local strip = makeStagePart(m, "PillarStrip_" .. sx, Enum.PartType.Block, Vector3.new(0.32, 13.4, 0.32), stageCF * CFrame.new(px - sx * 0.38, 7.2, pz - 0.38), initialAccent, Enum.Material.Neon, 0.1)
-		table.insert(neonParts, strip)
-
-		local headCF = CFrame.lookAt((stageCF * CFrame.new(px, 14.3, pz)).Position, (stageCF * CFrame.new(0, 1.2, -0.5)).Position)
-		local head = makeStagePart(m, "SpotHead_" .. sx, Enum.PartType.Block, Vector3.new(1.2, 0.9, 1.4), headCF, Color3.fromRGB(16, 18, 28), Enum.Material.Metal, 0)
-		local lens = makeStagePart(m, "SpotLens_" .. sx, Enum.PartType.Cylinder, Vector3.new(0.14, 0.8, 0.8), headCF * CFrame.new(0, 0, -0.72) * CFrame.Angles(0, math.rad(90), 0), initialAccent, Enum.Material.Neon, 0)
-		table.insert(neonParts, lens)
-
-		local sl = Instance.new("SpotLight")
-		sl.Color = initialAccent
-		sl.Face = Enum.NormalId.Front
-		sl.Range = 36
-		sl.Angle = 52
-		sl.Brightness = 3.2
-		sl.Shadows = false
-		sl.Parent = head
-		table.insert(spotLights, sl)
-
-		-- Angled volumetric spotlight beam onto stage center
-		local sa0 = Instance.new("Attachment")
-		sa0.Position = Vector3.new(0, 0, -0.75)
-		sa0.Parent = head
-		local spotBeam = Instance.new("Beam")
-		spotBeam.Name = "SpotCone_" .. sx
-		spotBeam.Attachment0 = sa0
-		spotBeam.Attachment1 = cb0
-		spotBeam.FaceCamera = true
-		spotBeam.LightEmission = 1
-		spotBeam.LightInfluence = 0
-		spotBeam.Width0 = 0.85
-		spotBeam.Width1 = 5.0
-		spotBeam.Segments = 1
-		spotBeam.Color = ColorSequence.new(initialAccent)
-		spotBeam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0.94) })
-		spotBeam.Parent = head
-		table.insert(spotBeams, spotBeam)
-
-		-- Vertical sky beam from pillar top
-		local topPart = makeStagePart(m, "SkyEmitter_" .. sx, Enum.PartType.Block, Vector3.new(0.3, 0.3, 0.3), stageCF * CFrame.new(px, 14.6, pz), initialAccent, Enum.Material.Neon, 1)
-		local sb0 = Instance.new("Attachment")
-		sb0.Parent = topPart
-		local sb1 = Instance.new("Attachment")
-		sb1.Position = Vector3.new(0, 80, 0)
-		sb1.Parent = topPart
-		local skyBeam = Instance.new("Beam")
-		skyBeam.Name = "SkyBeam_" .. sx
-		skyBeam.Attachment0 = sb0
-		skyBeam.Attachment1 = sb1
-		skyBeam.FaceCamera = true
-		skyBeam.LightEmission = 1
-		skyBeam.LightInfluence = 0
-		skyBeam.Width0 = 1.4
-		skyBeam.Width1 = 0.5
-		skyBeam.Segments = 1
-		skyBeam.Color = ColorSequence.new(initialAccent)
-		skyBeam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.65), NumberSequenceKeypoint.new(1, 1) })
-		skyBeam.Parent = topPart
-		table.insert(skyBeams, skyBeam)
-	end
-
-	return {
-		Model = m,
-		NeonParts = neonParts,
-		SkyBeams = skyBeams,
-		SpotBeams = spotBeams,
-		SpotLights = spotLights,
-		CenterBeam = centerBeam,
-		CenterLight = centerLight,
-	}
+----------------------------------------------------------------------
+-- The studio room (enclosed, so the outside world never shows)
+----------------------------------------------------------------------
+local function accentPart(p: BasePart): BasePart
+	table.insert(accentParts, p)
+	return p
 end
 
-local function igniteStageRarity(stage: WalkoutStage, rc: Color3, order: number, burst: boolean)
-	local epicPlus = order >= 4
-	local brightCol = rc:Lerp(Color3.new(1, 1, 1), if burst then 0.25 else 0.1)
-	for _, p in stage.NeonParts do
+local function roomLight(l: Light): Light
+	table.insert(roomLights, { Light = l, Base = l.Brightness })
+	return l
+end
+
+local function buildRoom()
+	sceneFolder:ClearAllChildren()
+	table.clear(accentParts)
+	table.clear(accentLights)
+	table.clear(roomLights)
+
+	local room = Instance.new("Model")
+	room.Name = "Room"
+	room.Parent = sceneFolder
+
+	-- shell: floor, ceiling, 4 walls (camera sits around z = -12..-30)
+	makePart(room, "Floor", Enum.PartType.Block, Vector3.new(120, 1, 120), at(0, -0.5, -10), COL_FLOOR, Enum.Material.SmoothPlastic)
+	makePart(room, "Ceiling", Enum.PartType.Block, Vector3.new(120, 1, 120), at(0, 46, -10), COL_WALL, Enum.Material.SmoothPlastic)
+	makePart(room, "BackWall", Enum.PartType.Block, Vector3.new(120, 48, 1), at(0, 22, 24), COL_WALL, Enum.Material.SmoothPlastic)
+	makePart(room, "FrontWall", Enum.PartType.Block, Vector3.new(120, 48, 1), at(0, 22, -60), COL_WALL, Enum.Material.SmoothPlastic)
+	makePart(room, "WallL", Enum.PartType.Block, Vector3.new(1, 48, 90), at(42, 22, -18), COL_WALL, Enum.Material.SmoothPlastic)
+	makePart(room, "WallR", Enum.PartType.Block, Vector3.new(1, 48, 90), at(-42, 22, -18), COL_WALL, Enum.Material.SmoothPlastic)
+
+	-- backdrop: big neon halo ring + horizontal light strips
+	local haloCF = at(0, 9, 23) * CFrame.Angles(0, math.rad(90), 0)
+	accentPart(makePart(room, "HaloOuter", Enum.PartType.Cylinder, Vector3.new(0.2, 26, 26), haloCF, COL_GOLD, Enum.Material.Neon, 0.05))
+	makePart(room, "HaloInner", Enum.PartType.Cylinder, Vector3.new(0.3, 24.6, 24.6), haloCF * CFrame.new(-0.12, 0, 0), Color3.fromRGB(30, 24, 56), Enum.Material.SmoothPlastic)
+	accentPart(makePart(room, "HaloCore", Enum.PartType.Cylinder, Vector3.new(0.35, 12, 12), haloCF * CFrame.new(-0.2, 0, 0), COL_GOLD, Enum.Material.Neon, 0.65))
+	for i, y in { 2.5, 17, 24 } do
+		accentPart(makePart(room, "Strip" .. i, Enum.PartType.Block, Vector3.new(84, 0.35, 0.3), at(0, y, 23.2), COL_GOLD, Enum.Material.Neon, 0.1))
+	end
+	for _, sx in { -1, 1 } do
+		for k = 0, 3 do
+			accentPart(makePart(room, "Bar", Enum.PartType.Block, Vector3.new(0.4, 20, 0.3), at(sx * (17 + k * 4.5), 12, 23.2), COL_GOLD, Enum.Material.Neon, 0.25 + k * 0.15))
+		end
+	end
+
+	-- floor: pedestal + neon rings + grid lines
+	makePart(room, "Pedestal", Enum.PartType.Cylinder, Vector3.new(PEDESTAL_TOP, 11, 11), at(0, PEDESTAL_TOP / 2, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(34, 36, 58), Enum.Material.Metal)
+	accentPart(makePart(room, "PedestalRim", Enum.PartType.Cylinder, Vector3.new(PEDESTAL_TOP - 0.1, 11.5, 11.5), at(0, PEDESTAL_TOP / 2 - 0.02, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_GOLD, Enum.Material.Neon))
+	accentPart(makePart(room, "FloorRing", Enum.PartType.Cylinder, Vector3.new(0.05, 20, 20), at(0, 0.03, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_GOLD, Enum.Material.Neon, 0.55))
+	makePart(room, "FloorRingIn", Enum.PartType.Cylinder, Vector3.new(0.06, 19, 19), at(0, 0.04, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_FLOOR, Enum.Material.SmoothPlastic)
+	for i = -4, 4 do
+		makePart(room, "GridX", Enum.PartType.Block, Vector3.new(0.12, 0.02, 80), at(i * 9, 0.01, -10), Color3.fromRGB(60, 50, 110), Enum.Material.Neon, 0.7)
+	end
+
+	-- lights: key light near the camera, top spots on the crate, coloured rim lights
+	local key = makePart(room, "KeyLight", Enum.PartType.Block, Vector3.new(0.5, 0.5, 0.5), at(0, 14, -16), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
+	local kl = Instance.new("PointLight")
+	kl.Range = 60
+	kl.Brightness = 2.4
+	kl.Color = Color3.fromRGB(255, 246, 235)
+	kl.Shadows = false
+	kl.Parent = key
+	roomLight(kl)
+	for _, sx in { -1, 1 } do
+		local head = makePart(room, "Spot", Enum.PartType.Block, Vector3.new(1, 1, 1), CFrame.lookAt(at(sx * 14, 30, -6).Position, at(0, 2, 0).Position), Color3.fromRGB(16, 18, 28), Enum.Material.Metal)
+		local sl = Instance.new("SpotLight")
+		sl.Face = Enum.NormalId.Front
+		sl.Range = 50
+		sl.Angle = 40
+		sl.Brightness = 4
+		sl.Shadows = true
+		sl.Color = Color3.new(1, 1, 1)
+		sl.Parent = head
+		roomLight(sl)
+		local rim = makePart(room, "Rim", Enum.PartType.Block, Vector3.new(0.5, 0.5, 0.5), at(sx * 9, 6, 8), COL_GOLD, Enum.Material.Neon, 1)
+		local rl = Instance.new("PointLight")
+		rl.Range = 26
+		rl.Brightness = 2.2
+		rl.Color = COL_GOLD
+		rl.Shadows = false
+		rl.Parent = rim
+		roomLight(rl)
+		table.insert(accentLights, rl)
+	end
+	local fill = makePart(room, "Fill", Enum.PartType.Block, Vector3.new(0.5, 0.5, 0.5), at(0, 30, 0), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
+	local fl = Instance.new("PointLight")
+	fl.Range = 60
+	fl.Brightness = 1.2
+	fl.Color = Color3.fromRGB(190, 180, 255)
+	fl.Shadows = false
+	fl.Parent = fill
+	roomLight(fl)
+
+	-- light shafts from the ceiling onto the pedestal
+	for _, sx in { -1, 1 } do
+		local top = makePart(room, "ShaftTop", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at(sx * 14, 30, -6), COL_GOLD, Enum.Material.Neon, 1)
+		local bottom = makePart(room, "ShaftBottom", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at(0, 0.7, 0), COL_GOLD, Enum.Material.Neon, 1)
+		local a0 = Instance.new("Attachment")
+		a0.Parent = top
+		local a1 = Instance.new("Attachment")
+		a1.Parent = bottom
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = a0
+		beam.Attachment1 = a1
+		beam.FaceCamera = true
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.Width0 = 1.2
+		beam.Width1 = 9
+		beam.Segments = 1
+		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.93) })
+		beam.Color = ColorSequence.new(Color3.fromRGB(255, 245, 220))
+		beam.Parent = top
+	end
+
+	-- floating dust in the light
+	local dust = makePart(room, "Dust", Enum.PartType.Block, Vector3.new(30, 16, 14), at(0, 10, 0), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Color = ColorSequence.new(Color3.fromRGB(255, 240, 210))
+	pe.LightEmission = 0.8
+	pe.Size = NumberSequence.new(0.08)
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.4), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(4, 7)
+	pe.Rate = 10
+	pe.Speed = NumberRange.new(0.2, 0.6)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Parent = dust
+end
+
+local function setAccent(color: Color3)
+	for _, p in accentParts do
 		if p.Parent then
-			p.Color = rc
-			p.Transparency = 0
+			p.Color = color
 		end
 	end
-	for _, sl in stage.SpotLights do
-		if sl.Parent then
-			sl.Color = brightCol
-			sl.Brightness = if burst then (4.5 + order * 0.4) else (3.5 + order * 0.25)
+	for _, l in accentLights do
+		if l.Parent then
+			l.Color = color
 		end
 	end
-	for _, sb in stage.SpotBeams do
-		if sb.Parent then
-			sb.Color = ColorSequence.new(rc)
-			sb.Width1 = if epicPlus then 6.8 else 5.2
-			sb.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, if burst then 0.2 else 0.35),
-				NumberSequenceKeypoint.new(1, 0.92),
-			})
+end
+
+local function setRoomDim(k: number, time: number)
+	for _, e in roomLights do
+		if e.Light.Parent then
+			TweenService:Create(e.Light, TweenInfo.new(time), { Brightness = e.Base * k }):Play()
 		end
 	end
-	for _, sk in stage.SkyBeams do
-		if sk.Parent then
-			sk.Color = ColorSequence.new(rc, Color3.new(1, 1, 1))
-			local w = if epicPlus then (2.6 + (order - 4) * 0.5) else 1.6
-			sk.Width0 = if burst then w * 1.35 else w
-			sk.Width1 = w * 0.35
-			sk.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, if epicPlus then 0.12 else 0.28),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-		end
-	end
-	stage.CenterLight.Color = rc
-	stage.CenterLight.Brightness = if burst then 3.2 else 2.0
-	if burst then
-		stage.CenterBeam.Enabled = true
-		stage.CenterBeam.Color = ColorSequence.new(rc, Color3.new(1, 1, 1))
-		stage.CenterBeam.Width0 = 2.8 + order * 0.65
-		stage.CenterBeam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, if epicPlus then 0.1 else 0.35),
-			NumberSequenceKeypoint.new(1, 1),
-		})
+	if dimmer then
+		Theme.Tween(dimmer, time, { BackgroundTransparency = 1 - (1 - k) * 0.55 })
 	end
 end
 
 ----------------------------------------------------------------------
--- UI Cutscene Overlays (Teaser Ribbon + FIFA Gold/Dark Result Card)
+-- Hammer: pivot at the grip end, handle along +Y, striking face +X.
+-- Rotation about stage Z: theta = 0 upright, -90 deg = head on the crate.
+----------------------------------------------------------------------
+local function buildHammer(): Model
+	local m = Instance.new("Model")
+	m.Name = "Hammer"
+	local root = makePart(m, "Pivot", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), CFrame.new(), Color3.new(), Enum.Material.SmoothPlastic, 1)
+	m.PrimaryPart = root
+	makePart(m, "Handle", Enum.PartType.Cylinder, Vector3.new(5, 0.42, 0.42), CFrame.new(0, 2.5, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 78, 40), Enum.Material.Wood)
+	makePart(m, "Grip", Enum.PartType.Cylinder, Vector3.new(1.5, 0.52, 0.52), CFrame.new(0, 0.8, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(230, 40, 60), Enum.Material.SmoothPlastic)
+	makePart(m, "Head", Enum.PartType.Block, Vector3.new(2.6, 1.5, 1.5), CFrame.new(0, 5, 0), Color3.fromRGB(80, 84, 96), Enum.Material.Metal)
+	makePart(m, "Face", Enum.PartType.Cylinder, Vector3.new(0.3, 1.6, 1.6), CFrame.new(1.38, 5, 0), Color3.fromRGB(190, 195, 205), Enum.Material.Metal)
+	makePart(m, "Back", Enum.PartType.Cylinder, Vector3.new(0.3, 1.6, 1.6), CFrame.new(-1.38, 5, 0), Color3.fromRGB(190, 195, 205), Enum.Material.Metal)
+	local band = makePart(m, "Band", Enum.PartType.Block, Vector3.new(0.3, 1.56, 1.56), CFrame.new(0, 5, 0), COL_GOLD, Enum.Material.Neon)
+	band:SetAttribute("Accent", true)
+	return m
+end
+
+----------------------------------------------------------------------
+-- Camera framing: fits a box between the top title and the bottom card on any screen
+----------------------------------------------------------------------
+local function screenReserve(): (number, number)
+	local cam = workspace.CurrentCamera
+	local vpY = if cam then math.max(cam.ViewportSize.Y, 1) else 720
+	local inset = GuiService:GetGuiInset().Y
+	local topPx = inset + 70 * (if titleScale then titleScale.Scale else 1)
+	local botPx = 200 * (if resultScale then resultScale.Scale else 1)
+	return math.clamp(topPx / vpY, 0.06, 0.3), math.clamp(botPx / vpY, 0.12, 0.42)
+end
+
+-- Returns camera CFrame (world) that fits a stage-space box (center, size) into the usable screen area.
+local function frameBox(center: Vector3, size: Vector3, reserveBottom: boolean): CFrame
+	local cam = workspace.CurrentCamera
+	local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+	local aspect = math.max(vp.X, 1) / math.max(vp.Y, 1)
+	local topF, botF = screenReserve()
+	if not reserveBottom then
+		botF = 0.14 -- hint text only
+	end
+	local usableH = math.max(1 - topF - botF, 0.35)
+	local tanV = math.tan(math.rad(FOV) / 2)
+	local tanH = tanV * aspect
+	local h = size.Y * 1.15
+	local w = math.max(size.X, size.Z) * 1.15
+	local dV = (h / 2) / (tanV * usableH)
+	local dH = (w / 2) / (tanH * 0.92)
+	local d = math.max(dV, dH, 6) + size.Z / 2
+	-- put the box's center at screen-y fraction c (from top) inside the usable band
+	local c = topF + usableH / 2
+	local lookY = center.Y + (c - 0.5) * 2 * (d * tanV)
+	local look = Vector3.new(center.X, lookY, center.Z)
+	local pos = Vector3.new(center.X, lookY + d * 0.08, center.Z - d)
+	return CFrame.lookAt((STAGE_CF * CFrame.new(pos)).Position, (STAGE_CF * CFrame.new(look)).Position)
+end
+
+local function boxOf(model: Model): (Vector3, Vector3)
+	local cf, size = model:GetBoundingBox()
+	local localCF = STAGE_CF:ToObjectSpace(cf)
+	return localCF.Position, size
+end
+
+----------------------------------------------------------------------
+-- UI pieces
 ----------------------------------------------------------------------
 local function updateTopSafeInset()
 	local inset = GuiService:GetGuiInset()
-	local topY = math.max(14, math.ceil(inset.Y) + 10)
-	teaserBanner.Position = UDim2.new(0.5, 0, 0, topY)
+	titleLabel.Position = UDim2.new(0.5, 0, 0, math.max(10, math.ceil(inset.Y) + 8))
 end
 
-local function showTeaserRibbon(r: any, rc: Color3, mutation: string?)
-	teaserTitle.Text = rarityHeadline(r)
-	teaserTitle.TextColor3 = if r and r.Name == "Secret" then Color3.fromRGB(255, 120, 255) else rc
-	teaserStroke.Color = rc
-
-	local mut = Theme.Mutation(mutation)
-	if mut and mut.Name ~= "Normal" then
-		teaserSub.Visible = true
-		teaserSub.Text = string.format("✨ %s MUTATION  •  %dx INCOME", string.upper(mut.Name), mut.Mult or 1)
-		teaserSub.TextColor3 = mut.Color or COL_GOLD
-		teaserBanner.Size = UDim2.fromOffset(480, 74)
-	else
-		teaserSub.Visible = false
-		teaserBanner.Size = UDim2.fromOffset(440, 50)
+local function setHint(text: string?, hits: number?)
+	if not text then
+		hintFrame.Visible = false
+		return
 	end
+	hintFrame.Visible = true
+	hintLabel.Text = text
+	for i, pip in hintPips do
+		pip.Visible = hits ~= nil
+		pip.BackgroundColor3 = if hits and i <= hits then COL_GOLD else Color3.fromRGB(60, 56, 90)
+	end
+end
 
-	teaserBanner.Visible = true
-	teaserScale.Scale = 1.65
-	Theme.Tween(teaserScale, 0.26, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local function slamWord(text: string, color: Color3, size: number, yScale: number, stay: boolean?): TextLabel
+	local lbl = Theme.Label({
+		Text = text,
+		Font = Theme.Font,
+		TextSize = size,
+		TextColor3 = color,
+		TextStrokeTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, yScale),
+		Size = UDim2.new(1, -20, 0, size + 16),
+		TextScaled = true,
+		Rotation = math.random(-6, 6),
+		ZIndex = 52,
+		Parent = wordLayer,
+	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = size, MinTextSize = 12, Parent = lbl })
+	local st = Instance.new("UIStroke")
+	st.Color = Color3.fromRGB(16, 10, 30)
+	st.Thickness = math.max(3, size / 12)
+	st.Parent = lbl
+	local sc = Instance.new("UIScale")
+	sc.Scale = 2.6
+	sc.Parent = lbl
+	Theme.Tween(sc, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	if not stay then
+		lbl:SetAttribute("Falls", true)
+	end
+	return lbl
+end
+
+-- "words fall out": previous word drops off the screen while spinning
+local function dropWord(lbl: TextLabel)
+	if not lbl.Parent then
+		return
+	end
+	local rot = (if math.random() < 0.5 then -1 else 1) * math.random(25, 60)
+	Theme.Tween(lbl, 0.7, { Position = UDim2.fromScale(0.5 + (math.random() - 0.5) * 0.3, 1.25), Rotation = rot }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Debris:AddItem(lbl, 0.8)
+end
+
+local function clearWords()
+	for _, ch in wordLayer:GetChildren() do
+		if ch:IsA("TextLabel") and ch ~= oddsLabel then
+			ch:Destroy()
+		end
+	end
+	oddsLabel.Visible = false
 end
 
 local function showResultCard(crate: any, result: any, isNew: boolean)
@@ -582,7 +637,6 @@ local function showResultCard(crate: any, result: any, isNew: boolean)
 
 	resultStroke.Color = if (r.Order or 1) >= 5 then COL_GOLD else rc
 
-	-- Left avatar portrait box
 	local avFrame = Theme.new("Frame", {
 		BackgroundColor3 = Color3.fromRGB(26, 28, 44),
 		Position = UDim2.fromOffset(10, 10),
@@ -597,7 +651,6 @@ local function showResultCard(crate: any, result: any, isNew: boolean)
 		av.Position = UDim2.fromScale(0.5, 0.5)
 	end)
 
-	-- Badges row (Rarity + Mutation + NEW IN INDEX!)
 	local badgeRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(94, 8),
@@ -606,137 +659,104 @@ local function showResultCard(crate: any, result: any, isNew: boolean)
 	})
 	Theme.List(badgeRow, 6, true, Enum.HorizontalAlignment.Left)
 
-	local rarPill = Theme.new("Frame", {
-		BackgroundColor3 = Theme.RarityBg(r.Name),
-		Size = UDim2.fromOffset(0, 20),
-		AutomaticSize = Enum.AutomaticSize.X,
-		LayoutOrder = 1,
-		Parent = badgeRow,
-	})
-	Theme.Corner(rarPill, 6)
-	Theme.Stroke(rarPill, rc, 1.5)
-	Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = rarPill })
-	Theme.Label({
-		Text = string.upper(r.Name),
-		TextSize = 12,
-		Font = Theme.FontBold,
-		TextColor3 = if r.Name == "Secret" then Color3.new(1, 1, 1) else Color3.fromRGB(16, 16, 22),
-		TextStrokeTransparency = 1,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 20),
-		Parent = rarPill,
-	})
-
-	if mut and mut.Name ~= "Normal" then
-		local mutCol = mut.Color or COL_GOLD
-		local mutPill = Theme.new("Frame", {
-			BackgroundColor3 = Theme.Darken(mutCol, 0.55),
+	local function pill(text: string, bg: Color3, stroke: Color3, fg: Color3, order: number)
+		local p = Theme.new("Frame", {
+			BackgroundColor3 = bg,
 			Size = UDim2.fromOffset(0, 20),
 			AutomaticSize = Enum.AutomaticSize.X,
-			LayoutOrder = 2,
+			LayoutOrder = order,
 			Parent = badgeRow,
 		})
-		Theme.Corner(mutPill, 6)
-		Theme.Stroke(mutPill, mutCol, 1.5)
-		Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = mutPill })
+		Theme.Corner(p, 6)
+		Theme.Stroke(p, stroke, 1.5)
+		Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = p })
 		Theme.Label({
-			Text = string.format("%s %dx", string.upper(mut.Name), mut.Mult or 1),
+			Text = text,
 			TextSize = 12,
 			Font = Theme.FontBold,
-			TextColor3 = mutCol,
-			TextStrokeTransparency = 0.25,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, 20),
-			Parent = mutPill,
-		})
-	end
-
-	if isNew then
-		local newPill = Theme.new("Frame", {
-			BackgroundColor3 = COL_GOLD,
-			Size = UDim2.fromOffset(0, 20),
-			AutomaticSize = Enum.AutomaticSize.X,
-			LayoutOrder = 3,
-			Parent = badgeRow,
-		})
-		Theme.Corner(newPill, 6)
-		Theme.Stroke(newPill, Color3.new(0, 0, 0), 1.5)
-		Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = newPill })
-		Theme.Label({
-			Text = "🆕 NEW IN INDEX!",
-			TextSize = 11,
-			Font = Theme.FontBold,
-			TextColor3 = Color3.fromRGB(16, 16, 22),
+			TextColor3 = fg,
 			TextStrokeTransparency = 1,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromOffset(0, 20),
-			Parent = newPill,
+			Parent = p,
 		})
 	end
+	pill(string.upper(r.Name), Theme.RarityBg(r.Name), rc, if r.Name == "Secret" then Color3.new(1, 1, 1) else Color3.fromRGB(16, 16, 22), 1)
+	if mut and mut.Name ~= "Normal" then
+		local mutCol = mut.Color or COL_GOLD
+		pill(string.format("%s %dx", string.upper(mut.Name), mut.Mult or 1), Theme.Darken(mutCol, 0.55), mutCol, mutCol, 2)
+	end
+	if isNew then
+		pill("NEW IN INDEX!", COL_GOLD, Color3.new(0, 0, 0), Color3.fromRGB(16, 16, 22), 3)
+	end
 
-	-- Influencer Name
-	Theme.Label({
+	-- Name: scaled to fit (never cut off)
+	local nameLbl = Theme.Label({
 		Text = inf and inf.Name or tostring(result.Id),
 		TextSize = 28,
+		TextScaled = true,
 		TextColor3 = Color3.new(1, 1, 1),
 		TextStrokeTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
 		Position = UDim2.fromOffset(94, 33),
 		Size = UDim2.new(1, -104, 0, 34),
 		Parent = resultBody,
 	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 28, MinTextSize = 10, Parent = nameLbl })
 
-	-- Income + real 1-in-N odds (when >= 100)
 	local incomeTxt = "+" .. Theme.Money(Theme.RecordIncome(result)) .. "/s"
-	local oddsTxt = if nOdds >= 100 then ("   •   🎲 " .. CrateOpening.OddsText(chance)) else ""
-	Theme.Label({
+	local oddsTxt = if nOdds >= 100 then ("   •   " .. CrateOpening.OddsText(chance)) else ""
+	local incLbl = Theme.Label({
 		Text = incomeTxt .. oddsTxt,
 		TextSize = 16,
+		TextScaled = true,
 		Font = Theme.FontBold,
 		TextColor3 = Theme.Colors.Cash,
 		TextStrokeTransparency = 0.25,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
 		Position = UDim2.fromOffset(94, 70),
 		Size = UDim2.new(1, -104, 0, 24),
 		Parent = resultBody,
 	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 8, Parent = incLbl })
 
 	resultCard.Visible = true
 	resultCard.Position = UDim2.new(0.5, 0, 1, 160)
-	Theme.Tween(resultCard, 0.34, { Position = UDim2.new(0.5, 0, 1, -76) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	Theme.Tween(resultCard, 0.34, { Position = UDim2.new(0.5, 0, 1, -72) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 end
 
 local function setContinueEnabled(enabled: boolean)
-	continueBtn:SetAttribute("Disabled", not enabled)
 	if enabled then
 		continueBtn.Visible = true
 		continueBtn.Text = if Theme.IsTouch() then "CONTINUE  [TAP]" else "CONTINUE  [SPACE / CLICK]"
-		Theme.SetButtonColor(continueBtn, Theme.Colors.Green)
-		continueBtn.BackgroundTransparency = 0
-		continueBtn.TextTransparency = 0
 	else
 		continueBtn.Visible = false
 	end
 end
 
 ----------------------------------------------------------------------
--- Cutscene Session Runner (Protected & Softlock-Proof)
+-- Session runner
 ----------------------------------------------------------------------
 local function runSession(firstEntry: Entry)
 	busy = true
 	local cam = workspace.CurrentCamera
 	local prevCamType = if cam then cam.CameraType else Enum.CameraType.Custom
 	local prevCamFOV = if cam then cam.FieldOfView else 70
+	local prevCamCF = if cam then cam.CFrame else CFrame.new()
 	local savedHud: { [GuiObject]: boolean } = {}
-	local hiddenChar: Model? = nil
-	local tweens: { Tween } = {}
 	local sessionConns: { RBXScriptConnection } = {}
 	local abortSession = false
-	local skipRequested = false
-	local canSkip = false
 	local cleaned = false
+	local tapCount = 0 -- taps received during the current "wait for tap" window
+	local continueRequested = false
+	local acceptTaps = false
+	local acceptContinue = false
+	local tensionSound: Sound? = nil
+
+	-- camera driver state
+	local camCF: CFrame = prevCamCF
+	local camGoal: CFrame = prevCamCF
+	local camSnap = true
 
 	local function restoreAndCleanup()
 		if cleaned then
@@ -744,34 +764,32 @@ local function runSession(firstEntry: Entry)
 		end
 		cleaned = true
 		abortSession = true
-		canSkip = false
+		acceptTaps = false
+		acceptContinue = false
 
 		for _, conn in sessionConns do
 			conn:Disconnect()
 		end
 		table.clear(sessionConns)
-
-		for _, tw in tweens do
-			pcall(function()
-				tw:Cancel()
-			end)
-		end
-		table.clear(tweens)
-
+		pcall(function()
+			RunService:UnbindFromRenderStep("CrateSceneCamera")
+		end)
 		pcall(function()
 			ContextActionService:UnbindAction(CAS_SINK_ACTION)
 		end)
-		setControlsEnabled(true)
-
-		if hiddenChar then
-			pcall(setCharLocalHidden, hiddenChar, false)
-			hiddenChar = nil
+		if tensionSound then
+			pcall(function()
+				(tensionSound :: Sound):Stop()
+			end)
+			tensionSound = nil
 		end
+		setControlsEnabled(true)
 
 		local curCam = workspace.CurrentCamera
 		if curCam then
 			curCam.CameraType = if prevCamType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else prevCamType
 			curCam.FieldOfView = if type(prevCamFOV) == "number" and prevCamFOV > 10 then prevCamFOV else 70
+			curCam.CFrame = prevCamCF
 		end
 
 		for obj, wasVisible in savedHud do
@@ -782,14 +800,16 @@ local function runSession(firstEntry: Entry)
 		table.clear(savedHud)
 
 		overlayRoot.Visible = false
-		teaserBanner.Visible = false
 		resultCard.Visible = false
-		edgeGlowTop.Visible = false
-		edgeGlowBot.Visible = false
+		hintFrame.Visible = false
+		titleLabel.Visible = false
+		clearWords()
 		setContinueEnabled(false)
-
-		if worldFolder and worldFolder.Parent then
-			worldFolder:ClearAllChildren()
+		fader.BackgroundTransparency = 1
+		dimmer.BackgroundTransparency = 1
+		setRoomDim(1, 0)
+		if dynFolder and dynFolder.Parent then
+			dynFolder:ClearAllChildren()
 		end
 
 		busy = false
@@ -798,7 +818,35 @@ local function runSession(firstEntry: Entry)
 		end
 	end
 
-	-- Lock panels, HUD, controls, and camera
+	-- wait helper that bails out on abort
+	local function waitFor(seconds: number): boolean
+		local t0 = os.clock()
+		while os.clock() - t0 < seconds do
+			if abortSession then
+				return false
+			end
+			RunService.RenderStepped:Wait()
+		end
+		return not abortSession
+	end
+
+	-- runs fn(u) every frame for `duration`, u = 0..1
+	local function animate(duration: number, fn: (number) -> ()): boolean
+		local t0 = os.clock()
+		while true do
+			if abortSession then
+				return false
+			end
+			local u = math.clamp((os.clock() - t0) / duration, 0, 1)
+			fn(u)
+			if u >= 1 then
+				return true
+			end
+			RunService.RenderStepped:Wait()
+		end
+	end
+
+	-- Hide HUD, close panels, lock controls
 	pcall(function()
 		if ctx and type(ctx.CloseAll) == "function" then
 			ctx.CloseAll()
@@ -813,16 +861,22 @@ local function runSession(firstEntry: Entry)
 			end
 		end
 	end)
-
 	setControlsEnabled(false)
+
+	local function onTapInput()
+		if acceptTaps then
+			tapCount += 1
+		elseif acceptContinue then
+			continueRequested = true
+		end
+	end
+
 	pcall(function()
 		ContextActionService:BindActionAtPriority(
 			CAS_SINK_ACTION,
 			function(_name: string, state: Enum.UserInputState, inputObj: InputObject)
-				if state == Enum.UserInputState.Begin and inputObj.KeyCode == Enum.KeyCode.Space then
-					if canSkip then
-						skipRequested = true
-					end
+				if state == Enum.UserInputState.Begin and (inputObj.KeyCode == Enum.KeyCode.Space or inputObj.KeyCode == Enum.KeyCode.Return or inputObj.KeyCode == Enum.KeyCode.E) then
+					onTapInput()
 				end
 				return Enum.ContextActionResult.Sink
 			end,
@@ -836,32 +890,24 @@ local function runSession(firstEntry: Entry)
 			Enum.KeyCode.Down,
 			Enum.KeyCode.Left,
 			Enum.KeyCode.Right,
-			Enum.KeyCode.Space
+			Enum.KeyCode.Space,
+			Enum.KeyCode.Return,
+			Enum.KeyCode.E
 		)
 	end)
-
+	table.insert(sessionConns, tapCatcher.Activated:Connect(onTapInput))
 	table.insert(
 		sessionConns,
 		continueBtn.Activated:Connect(function()
-			if canSkip then
+			if acceptContinue then
 				Theme.PlaySound("Click", 0.4)
-				skipRequested = true
-			end
-		end)
-	)
-	table.insert(
-		sessionConns,
-		UserInputService.InputBegan:Connect(function(input)
-			if input.KeyCode == Enum.KeyCode.Space and canSkip and not UserInputService:GetFocusedTextBox() then
-				skipRequested = true
+				continueRequested = true
 			end
 		end)
 	)
 	table.insert(
 		sessionConns,
 		player.CharacterRemoving:Connect(function()
-			abortSession = true
-			skipRequested = true
 			table.clear(queue)
 			restoreAndCleanup()
 		end)
@@ -870,71 +916,73 @@ local function runSession(firstEntry: Entry)
 	if cam then
 		cam.CameraType = Enum.CameraType.Scriptable
 	end
+	RunService:BindToRenderStep("CrateSceneCamera", Enum.RenderPriority.Camera.Value, function(dt: number)
+		local c = workspace.CurrentCamera
+		if not c then
+			return
+		end
+		if c.CameraType ~= Enum.CameraType.Scriptable then
+			c.CameraType = Enum.CameraType.Scriptable
+		end
+		if camSnap then
+			camSnap = false
+			camCF = camGoal
+		else
+			camCF = camCF:Lerp(camGoal, 1 - math.exp(-dt * CAM_SMOOTH))
+		end
+		c.CFrame = camCF
+		c.FieldOfView = FOV
+	end)
+
 	overlayRoot.Visible = true
 	updateTopSafeInset()
 
-	local function playOne(entry: Entry)
-		skipRequested = false
-		canSkip = false
-		setContinueEnabled(false)
-		teaserBanner.Visible = false
-		resultCard.Visible = false
-		edgeGlowTop.Visible = false
-		edgeGlowBot.Visible = false
+	local function fadeTo(alpha: number, time: number)
+		Theme.Tween(fader, time, { BackgroundTransparency = alpha })
+		waitFor(time)
+	end
 
-		if worldFolder and worldFolder.Parent then
-			worldFolder:ClearAllChildren()
+	------------------------------------------------------------------
+	local function playOne(entry: Entry)
+		continueRequested = false
+		acceptTaps = false
+		acceptContinue = false
+		tapCount = 0
+		setContinueEnabled(false)
+		resultCard.Visible = false
+		clearWords()
+		setHint(nil)
+		setRoomDim(1, 0)
+		if dynFolder and dynFolder.Parent then
+			dynFolder:ClearAllChildren()
 		end
 
-		local crate = Config.Crates[entry.crateId] or Config.CrateList[1]
 		local result = entry.result or {}
-		local style = CrateModels.Style(crate.Id)
-		local tier = style.Tier
+		local startCrate = Config.Crates[entry.crateId] or Config.CrateList[1]
+		local finalCrate = Config.Crates[result.CrateId or ""] or startCrate
+		local upgradeAt: { [number]: string } = {}
+		if type(result.Upgrades) == "table" then
+			for _, u in result.Upgrades do
+				if type(u) == "table" and type(u.Hit) == "number" and Config.Crates[u.CrateId] then
+					upgradeAt[u.Hit] = u.CrateId
+				end
+			end
+		end
 		local r, order = rarityOf(result)
 		local rc = rarityColor(r)
-		local accent = CrateModels.AccentColor(crate.Id)
 		local snap = ctx and ctx.Snapshot
 		local isNew = if result.IsNew ~= nil
 			then result.IsNew == true
 			else not (snap and type(snap.Discovered) == "table" and snap.Discovered[result.Id])
+		local cutsceneFrom = (Config.CrateUpgrade and Config.CrateUpgrade.CutsceneFromOrder) or 5
+		local bigCutscene = order >= cutsceneFrom
 
-		local stageCF, _onPad = placeStageCFrame(entry.padPos)
-		if not stageCF then
-			local inf = Config.Influencers[result.Id or ""]
-			if ctx and type(ctx.Toast) == "function" then
-				ctx.Toast(string.format("🎁 Opened %s: %s (+%s/s)!", crate.Name, inf and inf.Name or "Influencer", Theme.Money(Theme.RecordIncome(result))), rc, 4)
-			end
-			playRevealSound(order, 0.6)
-			return
-		end
-
-		local char = player.Character
-		local rootPart = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if rootPart and (rootPart.Position - stageCF.Position).Magnitude < 6.5 then
-			hiddenChar = char
-			setCharLocalHidden(char, true)
-		elseif hiddenChar then
-			setCharLocalHidden(hiddenChar, false)
-			hiddenChar = nil
-		end
-
-		local stage = buildWalkoutStage(stageCF, accent)
-		local crateSize = if tier >= 4 then CRATE_SIZE * 1.15 else CRATE_SIZE
-		local built = CrateModels.Build(crate.Id, crateSize)
-		local lid = built:FindFirstChild("Lid") :: Model?
-		local orbit = built:FindFirstChild("Orbit") :: Model?
-		local lidRel = if lid then lid:GetPivot() else CFrame.new()
-		local orbitRel = if orbit then orbit:GetPivot() else CFrame.new()
-		local crateHeight = built:GetExtentsSize().Y
-		local glow = built.PrimaryPart and built.PrimaryPart:FindFirstChild("Glow") :: PointLight?
-		built.Parent = worldFolder
-
-		-- Async pre-clone 3D influencer model during Phase 1/2 so reveal at 2.1s is seamless
+		-- influencer model (server puts it in ReplicatedStorage.CrateReveals[uid]); fetched in the background
 		local figure: Model? = nil
 		task.spawn(function()
-			local folder = ReplicatedStorage:FindFirstChild("CrateReveals") or ReplicatedStorage:WaitForChild("CrateReveals", 1.2)
-			local template = folder and (folder:FindFirstChild(tostring(result.Uid)) or folder:WaitForChild(tostring(result.Uid), 1.8))
-			if abortSession or cleaned or not worldFolder.Parent then
+			local folder = ReplicatedStorage:FindFirstChild("CrateReveals") or ReplicatedStorage:WaitForChild("CrateReveals", 2)
+			local template = folder and (folder:FindFirstChild(tostring(result.Uid)) or folder:WaitForChild(tostring(result.Uid), 3))
+			if abortSession or not dynFolder.Parent then
 				return
 			end
 			if template and template:IsA("Model") then
@@ -945,281 +993,543 @@ local function runSession(firstEntry: Entry)
 						d.CanCollide = false
 						d.CanTouch = false
 						d.CanQuery = false
-					elseif d:IsA("BillboardGui") and d.Name == "InfluencerBillboard" then
+					elseif d:IsA("BillboardGui") then
 						d.Enabled = false
+					elseif d:IsA("ProximityPrompt") then
+						d:Destroy()
 					end
 				end
-				cloned.Parent = worldFolder
-				-- Hide offstage until explosive reveal
-				cloned:PivotTo(stageCF * CFrame.new(0, -40, 0))
+				cloned:PivotTo(at(0, -60, 0))
+				cloned.Parent = dynFolder
 				figure = cloned
 			end
 		end)
 
-		-- Camera key positions in stage space (-Z = towards viewer)
-		local camStartPos = (stageCF * CFrame.new(3.8, 10.5, -17.5)).Position
-		local camStartLook = (stageCF * CFrame.new(0, 2.8, 0)).Position
-		local camP1Pos = (stageCF * CFrame.new(-3.0, 3.1, -10.4)).Position
-		local camP1Look = (stageCF * CFrame.new(0, 2.2, 0)).Position
-		local camP2Pos = (stageCF * CFrame.new(-1.6, 2.65, -8.2)).Position
-		local camP2Look = (stageCF * CFrame.new(0, 2.2, 0)).Position
-		local camHeroPos = (stageCF * CFrame.new(0.9, 3.1, -8.5)).Position
-		local camHeroLook = (stageCF * CFrame.new(0, 2.25, -1.1)).Position
+		-- crate model + its local geometry
+		local curCrate = startCrate
+		local built: Model
+		local lid: Model?
+		local orbit: Model?
+		local lidRel = CFrame.new()
+		local orbitRel = CFrame.new()
+		local crateBottom = 0
+		local crateHeight = CRATE_SIZE
+		local crateFrontZ = -CRATE_SIZE / 2
+		local glow: PointLight?
+		local cracks = 0
+		local accent = CrateModels.AccentColor(curCrate.Id)
 
-		local t0 = os.clock()
-		local slammed = false
-		local flareStarted = false
-		local revealed = false
-		local nextTickAt = 1.02
-		local tickStep = 0
-		local spinAngle = 0
+		local function addCrack(n: number)
+			for _ = 1, n do
+				cracks += 1
+				local len = 1.2 + math.random() * 1.6
+				local x = (math.random() - 0.5) * CRATE_SIZE * 0.6
+				local y = crateBottom + crateHeight * (0.3 + math.random() * 0.45)
+				local p = makePart(built, "Crack", Enum.PartType.Block, Vector3.new(0.14, len, 0.05), built:GetPivot() * CFrame.new(x, y, crateFrontZ - 0.03) * CFrame.Angles(0, 0, math.rad(math.random(-70, 70))), Color3.new(1, 1, 1):Lerp(accent, 0.35), Enum.Material.Neon)
+				p:SetAttribute("Crack", true)
+			end
+		end
+
+		local function makeCrate(crateDef: any)
+			if built then
+				built:Destroy()
+			end
+			curCrate = crateDef
+			accent = CrateModels.AccentColor(crateDef.Id)
+			local style = CrateModels.Style(crateDef.Id)
+			local size = if style.Tier >= 4 then CRATE_SIZE * 1.12 else CRATE_SIZE
+			built = CrateModels.Build(crateDef.Id, size)
+			lid = built:FindFirstChild("Lid") :: Model?
+			orbit = built:FindFirstChild("Orbit") :: Model?
+			local pivot = built:GetPivot()
+			lidRel = if lid then pivot:ToObjectSpace(lid:GetPivot()) else CFrame.new()
+			orbitRel = if orbit then pivot:ToObjectSpace(orbit:GetPivot()) else CFrame.new()
+			local bcf, bsize = built:GetBoundingBox()
+			local rel = pivot:ToObjectSpace(bcf)
+			crateBottom = rel.Y - bsize.Y / 2
+			crateHeight = bsize.Y
+			crateFrontZ = rel.Z - bsize.Z / 2
+			glow = built.PrimaryPart and built.PrimaryPart:FindFirstChild("Glow") :: PointLight?
+			built.Parent = dynFolder
+			local c = cracks
+			cracks = 0
+			addCrack(c)
+			setAccent(accent)
+			titleLabel.Text = string.upper(crateDef.Name or "Crate")
+			titleLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.25)
+		end
+
+		-- crate pose: base + jolt (from hits) + jitter (suspense)
+		local crateY = 0 -- extra height (drop)
+		local jolt = 0
+		local jitter = 0
+		local spin = 0
 		local lidAngle = 0
-		local crateY = 0.34
+		local function poseCrate(dt: number)
+			if not built or not built.Parent then
+				return
+			end
+			jolt = math.max(0, jolt - dt * 5)
+			spin += dt * 0.8
+			local jx = (math.random() - 0.5) * jitter
+			local jz = (math.random() - 0.5) * jitter
+			local cf = at(jx, PEDESTAL_TOP - crateBottom + crateY - jolt * 0.35, jz)
+				* CFrame.Angles(jolt * 0.12 + (math.random() - 0.5) * jitter * 0.3, 0, jolt * -0.1 + (math.random() - 0.5) * jitter * 0.3)
+			built:PivotTo(cf)
+			if lid and lid.Parent then
+				lid:PivotTo(cf * lidRel * CFrame.Angles(lidAngle, 0, 0))
+			end
+			if orbit and orbit.Parent then
+				orbit:PivotTo(cf * orbitRel * CFrame.new(0, math.sin(spin * 2) * 0.2, 0) * CFrame.Angles(0, spin, 0))
+			end
+		end
+		local lastPose = os.clock()
+		local poseConn = RunService.RenderStepped:Connect(function()
+			local now = os.clock()
+			local dt = now - lastPose
+			lastPose = now
+			poseCrate(dt)
+		end)
+		table.insert(sessionConns, poseConn)
 
-		Theme.PlaySound("Whoosh", 0.55, 0.9)
+		makeCrate(startCrate)
+		crateY = 26
+		titleLabel.Visible = true
 
-		while not abortSession and not skipRequested do
-			local elapsed = os.clock() - t0
-			if elapsed >= PHASE3_END then
-				break
+		-- hammer
+		local hammer = buildHammer()
+		hammer.Parent = dynFolder
+		for _, d in hammer:GetDescendants() do
+			if d:IsA("BasePart") and d:GetAttribute("Accent") then
+				d.Color = accent
+			end
+		end
+		local hammerTheta = math.rad(25)
+		local hammerHidden = true
+		local function poseHammer()
+			local pivotY = PEDESTAL_TOP + crateHeight + 1.3
+			if hammerHidden then
+				hammer:PivotTo(at(-14, pivotY + 40, 0))
+			else
+				hammer:PivotTo(at(-5, pivotY, -0.2) * CFrame.Angles(0, 0, hammerTheta))
+			end
+		end
+		poseHammer()
+
+		-- camera: frame crate + hammer
+		local function crateShot(): CFrame
+			local h = crateHeight + 6.5
+			return frameBox(Vector3.new(-1.2, PEDESTAL_TOP + h / 2 - 0.4, 0), Vector3.new(12, h, 6), false)
+		end
+		camGoal = crateShot() * CFrame.new(0, 2, 6)
+		camSnap = true
+		fadeTo(1, 0.3)
+		camGoal = crateShot()
+
+		-- 1) DROP
+		Theme.PlaySound("Whoosh", 0.55, 0.85)
+		animate(0.55, function(u)
+			crateY = 26 * (1 - u * u)
+		end)
+		crateY = 0
+		jolt = 1
+		shockwave(at(0, PEDESTAL_TOP + 0.05, 0), accent, 8, 0.5)
+		burstParticles(at(0, PEDESTAL_TOP + 0.3, 0), Color3.fromRGB(215, 205, 190), 18, 12)
+		Theme.PlaySound("Land", 0.7, 0.95)
+		if ctx and ctx.Effects and ctx.Effects.Shake then
+			ctx.Effects.Shake(0.25, 1.2)
+		end
+		if not waitFor(0.25) then
+			return
+		end
+
+		-- hammer slides in
+		hammerHidden = false
+		local thetaFrom = math.rad(70)
+		animate(0.25, function(u)
+			hammerTheta = thetaFrom + (math.rad(25) - thetaFrom) * easeOutBack(u)
+			poseHammer()
+		end)
+
+		-- 2) HAMMER HITS
+		local hits = 0
+		local isTouch = Theme.IsTouch()
+		setHint(if isTouch then "TAP THE CRATE!" else "CLICK THE CRATE!", 0)
+		tapCount = 0
+		acceptTaps = true
+		local lastTapAt = os.clock()
+		while hits < HITS and not abortSession do
+			-- wait for a tap (or AFK auto-hit)
+			while tapCount <= 0 and not abortSession do
+				if os.clock() - lastTapAt > IDLE_AUTO_HIT then
+					tapCount = 1
+					break
+				end
+				hintPulse.Scale = 1 + math.abs(math.sin(os.clock() * 5)) * 0.08
+				hammerTheta = math.rad(25) + math.sin(os.clock() * 4) * math.rad(4)
+				poseHammer()
+				RunService.RenderStepped:Wait()
+			end
+			if abortSession then
+				return
+			end
+			tapCount = math.max(0, tapCount - 1)
+			lastTapAt = os.clock()
+			hits += 1
+
+			-- wind-up + swing
+			Theme.PlaySound("Swing", 0.5, 1.1)
+			local th0 = hammerTheta
+			animate(0.07, function(u)
+				hammerTheta = th0 + (math.rad(40) - th0) * u
+				poseHammer()
+			end)
+			animate(0.09, function(u)
+				hammerTheta = math.rad(40) + (math.rad(-90) - math.rad(40)) * (u * u)
+				poseHammer()
+			end)
+
+			-- IMPACT
+			jolt = 1
+			local topCF = at(0, PEDESTAL_TOP + crateHeight, 0)
+			burstParticles(topCF, Color3.fromRGB(255, 230, 150), 14 + hits * 6, 16)
+			burstParticles(topCF, accent, 10, 10)
+			shockwave(topCF, Color3.new(1, 1, 1), 4 + hits, 0.3)
+			Theme.PlaySound("HeavyHit", 0.75, 0.95 + hits * 0.08)
+			Theme.PlaySound("Build", 0.5, 1 + hits * 0.05)
+			if ctx and ctx.Effects and ctx.Effects.Shake then
+				ctx.Effects.Shake(0.18 + hits * 0.04, 0.9 + hits * 0.35)
+			end
+			addCrack(2)
+			if glow then
+				glow.Color = accent
+				glow.Brightness = 1.5 + hits * 1.5
+				glow.Range = CRATE_SIZE * (3 + hits)
+			end
+			setHint(if hits < HITS then (if isTouch then "TAP THE CRATE!" else "CLICK THE CRATE!") else "", hits)
+			if ctx and ctx.Juice and ctx.Juice.Pop then
+				local vp = if workspace.CurrentCamera then workspace.CurrentCamera.ViewportSize else Vector2.new(1280, 720)
+				local words = { "BONK!", "SMASH!", "CRACK!" }
+				pcall(ctx.Juice.Pop, words[hits] or "BONK!", Color3.fromRGB(255, 230, 120), {
+					Size = 44,
+					Pos = Vector2.new(vp.X * (0.5 + (math.random() - 0.5) * 0.2), vp.Y * 0.3),
+					Force = true,
+				})
 			end
 
-			local curCam = workspace.CurrentCamera
-			if curCam and curCam.CameraType ~= Enum.CameraType.Scriptable then
-				curCam.CameraType = Enum.CameraType.Scriptable
+			-- UPGRADE on this hit?
+			local upId = upgradeAt[hits]
+			if upId and Config.Crates[upId] then
+				local fromName = curCrate.Name
+				local newCrate = Config.Crates[upId]
+				local newAccent = CrateModels.AccentColor(upId)
+				if ctx and ctx.Effects and ctx.Effects.Flash then
+					ctx.Effects.Flash(Color3.new(1, 1, 1), 0.7, 0.4)
+				end
+				flashBall(at(0, PEDESTAL_TOP + crateHeight / 2, 0), newAccent, 14, 0.45)
+				makeCrate(newCrate)
+				for _, d in hammer:GetDescendants() do
+					if d:IsA("BasePart") and d:GetAttribute("Accent") then
+						d.Color = newAccent
+					end
+				end
+				crateY = 3
+				task.spawn(function()
+					animate(0.3, function(u)
+						crateY = 3 * (1 - u * u)
+					end)
+					crateY = 0
+				end)
+				shockwave(at(0, PEDESTAL_TOP + 0.05, 0), newAccent, 12, 0.6)
+				confetti3D(at(0, PEDESTAL_TOP + crateHeight, 0), 50, { newAccent, COL_GOLD, Color3.new(1, 1, 1) })
+				Theme.PlaySound("LevelUp", 0.8)
+				Theme.PlaySound("Unlock", 0.6, 1.1)
+				local w1 = slamWord("CRATE UPGRADE!", COL_GOLD, 58, 0.36)
+				local w2 = slamWord(string.upper(fromName) .. "  >  " .. string.upper(newCrate.Name), newAccent:Lerp(Color3.new(1, 1, 1), 0.2), 26, 0.47)
+				task.delay(1.4, function()
+					dropWord(w1)
+					dropWord(w2)
+				end)
 			end
 
-			if not canSkip and elapsed >= SKIP_ENABLE_AT then
-				canSkip = true
+			-- hammer returns
+			if not waitFor(0.05) then
+				return
+			end
+			animate(0.2, function(u)
+				hammerTheta = math.rad(-90) + (math.rad(25) - math.rad(-90)) * easeOutCubic(u)
+				poseHammer()
+			end)
+			if upId then
+				waitFor(0.5) -- let the upgrade sink in
+			end
+		end
+		acceptTaps = false
+		setHint(nil)
+		if abortSession then
+			return
+		end
+
+		-- hammer flies off
+		local thFly = hammerTheta
+		animate(0.25, function(u)
+			hammerTheta = thFly + math.rad(60) * u
+			poseHammer()
+			hammer:PivotTo(hammer:GetPivot() * CFrame.new(0, u * 6, 0))
+		end)
+		hammer:Destroy()
+
+		-- 3) SUSPENSE (Legendary+): dim, hum, drumroll, words slam in and fall out
+		if bigCutscene then
+			setRoomDim(0.25, 0.6)
+			titleLabel.Visible = false
+			local hum = SoundsLib.Play("CrateHum", { Volume = 0.55, Pitch = 0.55, Duration = 9 })
+			if typeof(hum) == "Instance" and hum:IsA("Sound") then
+				tensionSound = hum
+				TweenService:Create(hum, TweenInfo.new(6, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { PlaybackSpeed = 1.6 }):Play()
+			end
+			local h = crateHeight + 3
+			local closeShot = frameBox(Vector3.new(0, PEDESTAL_TOP + h / 2, 0), Vector3.new(7, h, 5), false)
+			camGoal = closeShot
+			local words = HYPE_WORDS[math.clamp(order, 5, 8)] or HYPE_WORDS[5]
+			local prev: TextLabel? = nil
+			local beatGap = 0.62
+			-- drumroll in the background
+			local rollStop = false
+			task.spawn(function()
+				local gap = 0.2
+				local i = 0
+				while not rollStop and not abortSession do
+					i += 1
+					Theme.PlaySound("Tick", 0.35, 0.8 + math.min(i, 40) * 0.02)
+					task.wait(gap)
+					gap = math.max(0.05, gap * 0.95)
+				end
+			end)
+			if not waitFor(0.7) then
+				rollStop = true
+				return
+			end
+			for i, w in words do
+				if prev then
+					dropWord(prev)
+				end
+				local col = HYPE_COLORS[((i - 1) % #HYPE_COLORS) + 1]
+				prev = slamWord(w, col, 64 + i * 4, 0.42)
+				jitter = 0.08 + i * 0.05
+				jolt = 0.6
+				if glow then
+					glow.Color = col
+					glow.Brightness = 3 + i
+				end
+				setAccent(col)
+				Theme.PlaySound("Boom", 0.55, 0.9 + i * 0.05)
+				Theme.PlaySound("HeavyHit", 0.4, 1.2 + i * 0.06)
+				if ctx and ctx.Effects and ctx.Effects.Shake then
+					ctx.Effects.Shake(0.2, 0.8 + i * 0.25)
+				end
+				if not waitFor(beatGap) then
+					rollStop = true
+					return
+				end
+			end
+			if prev then
+				dropWord(prev)
+			end
+			-- rarity name
+			local rarWord = slamWord(string.upper(r.Name or "LEGENDARY") .. "!", rc, 84, 0.4, true)
+			setAccent(rc)
+			jitter = 0.45
+			Theme.PlaySound("WinEpic", 0.7)
+			Theme.PlaySound("Boom", 0.8, 0.7)
+			if ctx and ctx.Effects then
+				if ctx.Effects.Flash then
+					ctx.Effects.Flash(rc, 0.35, 0.35)
+				end
+				if ctx.Effects.Shake then
+					ctx.Effects.Shake(0.35, 2.2)
+				end
+			end
+			if not waitFor(0.85) then
+				rollStop = true
+				return
+			end
+			-- real odds
+			local chance = CrateOpening.Chance(finalCrate, result.Id or "", result.Mutation)
+			if chance > 0 then
+				oddsLabel.Text = string.upper(CrateOpening.OddsText(chance))
+				oddsLabel.Visible = true
+				local sc = oddsLabel:FindFirstChildOfClass("UIScale")
+				if sc then
+					sc.Scale = 2.4
+					Theme.Tween(sc, 0.25, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+				end
+				Theme.PlaySound("Announce", 0.7, 0.9)
+				Theme.PlaySound("Boom", 0.7, 0.6)
+			end
+			local mut = Theme.Mutation(result.Mutation)
+			if mut and mut.Name ~= "Normal" then
+				if not waitFor(0.6) then
+					rollStop = true
+					return
+				end
+				slamWord(string.format("+ %s MUTATION (%dx)", string.upper(mut.Name), mut.Mult or 1), mut.Color or COL_GOLD, 30, 0.66, true)
+				Theme.PlaySound("WinRare", 0.6, 1.1)
+			end
+			-- long breath: silence before the reveal
+			rollStop = true
+			if not waitFor(0.9) then
+				return
+			end
+			if tensionSound then
+				(tensionSound :: Sound):Stop()
+				tensionSound = nil
+			end
+			jitter = 0.9
+			if not waitFor(0.6) then
+				return
+			end
+			dropWord(rarWord)
+			oddsLabel.Visible = false
+			for _, ch in wordLayer:GetChildren() do
+				if ch:IsA("TextLabel") and ch ~= oddsLabel then
+					dropWord(ch)
+				end
+			end
+			jitter = 0
+			setRoomDim(1, 0.25)
+		end
+
+		-- 4) OPEN + REVEAL
+		CrateModels.ShowInner(built)
+		local topCF = at(0, PEDESTAL_TOP + crateHeight * 0.8, 0)
+		flashBall(topCF, rc, 8 + order * 1.8, 0.5)
+		shockwave(at(0, PEDESTAL_TOP + 0.1, 0), rc, 12 + order * 2, 0.7)
+		if order >= 5 then
+			task.delay(0.15, function()
+				if not abortSession and dynFolder.Parent then
+					shockwave(at(0, PEDESTAL_TOP + 0.2, 0), COL_GOLD, 18 + order * 2, 0.85)
+				end
+			end)
+		end
+		burstParticles(topCF, rc, 28 + order * 12, 22 + order * 2)
+		if order >= 4 then
+			confetti3D(topCF, 55 + order * 16, { rc, COL_GOLD, Color3.new(1, 1, 1), Theme.Colors.Pink })
+		end
+		setAccent(rc)
+		if ctx and ctx.Effects then
+			if order >= 5 and ctx.Effects.Confetti then
+				ctx.Effects.Confetti(if bigCutscene then 70 else 42, { rc, COL_GOLD, Color3.new(1, 1, 1), Theme.Colors.Cyan })
+			end
+			if ctx.Effects.Flash then
+				ctx.Effects.Flash(rc, if order >= 5 then 0.6 else 0.25, 0.45)
+			end
+			if ctx.Effects.Shake then
+				ctx.Effects.Shake(0.4 + math.max(0, order - 4) * 0.15, 1.1 + math.max(0, order - 4) * 0.4)
+			end
+		end
+		playRevealSound(order, 0.75)
+		Theme.PlaySound("CrateOpen", 0.6, 1.0)
+
+		-- wait (briefly) for the figure model
+		local waited = 0
+		while not figure and waited < 1.5 and not abortSession do
+			waited += RunService.RenderStepped:Wait()
+		end
+
+		-- lid blasts open, crate slides back and fades, influencer jumps out to the front
+		local figTarget = at(0, PEDESTAL_TOP, -2.2)
+		local figBottom = 0
+		local figSize = Vector3.new(3, 6, 2)
+		if figure then
+			local fig = figure :: Model
+			fig:PivotTo(figTarget)
+			local c0, s0 = boxOf(fig)
+			figBottom = (c0.Y - s0.Y / 2) - PEDESTAL_TOP
+			figSize = s0
+			fig:PivotTo(at(0, PEDESTAL_TOP + crateHeight * 0.3, 0))
+		end
+		local heroCenter = Vector3.new(0, PEDESTAL_TOP + figSize.Y / 2, -2.2)
+		camGoal = frameBox(heroCenter, Vector3.new(math.max(figSize.X, 4), math.max(figSize.Y, 4) + 0.6, math.max(figSize.Z, 2)), true)
+		titleLabel.Visible = true
+		titleLabel.Text = string.upper(r.Name or "")
+		titleLabel.TextColor3 = rc
+
+		local cardShown = false
+		animate(0.75, function(u)
+			lidAngle = math.rad(125) * easeOutBack(math.clamp(u / 0.4, 0, 1))
+			local backA = math.clamp((u - 0.25) / 0.75, 0, 1)
+			if built and built.Parent then
+				setModelTransparency(built, backA)
+			end
+			if figure and (figure :: Model).Parent then
+				local walkA = easeOutCubic(u)
+				local arcY = math.sin(u * math.pi) * 3
+				local spinA = (1 - walkA) * math.pi * 2
+				local y = PEDESTAL_TOP + crateHeight * 0.3 * (1 - walkA) + arcY - figBottom * walkA
+				;(figure :: Model):PivotTo(at(0, y, -2.2 * walkA) * CFrame.Angles(0, spinA, 0))
+			end
+			if u > 0.5 and not cardShown then
+				cardShown = true
+				showResultCard(finalCrate, result, isNew)
+			end
+		end)
+		if not cardShown then
+			showResultCard(finalCrate, result, isNew)
+		end
+		if built and built.Parent then
+			built:Destroy()
+		end
+		if order >= 4 then
+			Theme.PlaySound("Coins", 0.5, 1.2)
+		end
+
+		-- showcase until Continue
+		acceptContinue = false
+		continueRequested = false
+		local t0 = os.clock()
+		local enabled = false
+		while not abortSession and not continueRequested do
+			local t = os.clock() - t0
+			if not enabled and t >= 0.6 then
+				enabled = true
+				acceptContinue = true
 				setContinueEnabled(true)
 			end
-
-			if elapsed < PHASE1_END then
-				-- Phase 1: Swoop & Slam (0.0s - 1.0s)
-				local u1 = math.clamp(elapsed / PHASE1_END, 0, 1)
-				local eCam = 1 - (1 - u1) ^ 3
-				if curCam then
-					curCam.CFrame = CFrame.lookAt(camStartPos:Lerp(camP1Pos, eCam), camStartLook:Lerp(camP1Look, eCam))
-					curCam.FieldOfView = 56 - 10 * eCam
-				end
-
-				local dropA = math.clamp(elapsed / 0.56, 0, 1)
-				local dropH = 24 * (1 - dropA * dropA)
-				local dropSpin = (1 - dropA) * math.pi * 1.5
-				local settleHop = if dropA >= 1 then math.abs(math.sin((elapsed - 0.56) * 14)) * (1 - u1) * 0.35 else 0
-				local cf = stageCF * CFrame.new(0, crateY + dropH + settleHop, 0) * CFrame.Angles(0, dropSpin, 0)
-				built:PivotTo(cf)
-				if orbit and orbit.Parent then
-					orbit:PivotTo(cf * orbitRel)
-				end
-
-				if dropA >= 1 and not slammed then
-					slammed = true
-					shockwave(stageCF * CFrame.new(0, 0.32, 0), accent, 6 + tier, 0.48, tweens)
-					burstParticles(stageCF * CFrame.new(0, 0.45, 0), Color3.fromRGB(215, 205, 190), 16, 12)
-					Theme.PlaySound("Land", 0.65, 0.95)
-					if ctx and ctx.Effects and ctx.Effects.Shake then
-						ctx.Effects.Shake(0.28, 1.35)
-					end
-				end
-			elseif elapsed < PHASE2_END then
-				-- Phase 2: FIFA Suspense & Rarity Flare (1.0s - 2.1s)
-				local u2 = math.clamp((elapsed - PHASE1_END) / (PHASE2_END - PHASE1_END), 0, 1)
-				if not flareStarted then
-					flareStarted = true
-					igniteStageRarity(stage, rc, order, false)
-					showTeaserRibbon(r, rc, result.Mutation)
-					if order >= 4 then
-						edgeGlowTop.BackgroundColor3 = rc
-						edgeGlowBot.BackgroundColor3 = rc
-						edgeGlowTop.Visible = true
-						edgeGlowBot.Visible = true
-						edgeGlowTop.BackgroundTransparency = 0.86
-						edgeGlowBot.BackgroundTransparency = 0.86
-						table.insert(tweens, Theme.Tween(edgeGlowTop, 0.9, { BackgroundTransparency = 0.55 }))
-						table.insert(tweens, Theme.Tween(edgeGlowBot, 0.9, { BackgroundTransparency = 0.55 }))
-					end
-				end
-
-				if curCam then
-					local ePush = u2 * u2 * (3 - 2 * u2)
-					curCam.CFrame = CFrame.lookAt(camP1Pos:Lerp(camP2Pos, ePush), camP1Look:Lerp(camP2Look, ePush))
-					curCam.FieldOfView = 46 - 3 * ePush
-				end
-
-				local amp = (0.06 + u2 * u2 * 0.42) * (1 + tier * 0.08)
-				local jitter = CFrame.new((math.random() - 0.5) * amp, 0, (math.random() - 0.5) * amp)
-					* CFrame.Angles((math.random() - 0.5) * amp * 0.35, 0, (math.random() - 0.5) * amp * 0.35)
-				local hop = math.abs(math.sin(u2 * 32)) * amp * 0.5
-				local cf = stageCF * CFrame.new(0, crateY + hop, 0) * jitter
-				built:PivotTo(cf)
-				spinAngle += 0.03 + u2 * 0.1
-				if orbit and orbit.Parent then
-					orbit:PivotTo(cf * orbitRel * CFrame.new(0, math.sin(spinAngle * 2) * 0.2, 0) * CFrame.Angles(0, spinAngle, 0))
-				end
-				if lid and lid.Parent then
-					lidAngle = math.max(0, math.sin(u2 * 34)) * u2 * math.rad(16)
-					lid:PivotTo(cf * lidRel * CFrame.Angles(lidAngle, 0, 0))
-				end
-
-				if elapsed >= nextTickAt then
-					tickStep += 1
-					nextTickAt = elapsed + math.max(0.08, 0.19 - u2 * 0.1)
-					local stepOrder = math.clamp(math.floor(u2 * order) + 1, 1, order)
-					local stepR = Config.Rarities[Config.RarityList[stepOrder]] or r
-					local tickCol = rarityColor(stepR)
-					if glow then
-						glow.Color = tickCol
-						glow.Brightness = 1.5 + u2 * (2.5 + tier)
-						glow.Range = crateSize * (3.5 + u2 * 3)
-					end
-					Theme.PlaySound("Tick", 0.38, 0.9 + tickStep * 0.07)
-				end
-			else
-				-- Phase 3: Explosive Reveal & Influencer Walkout (2.1s - 4.8s)
-				local dt3 = elapsed - PHASE2_END
-				local u3 = math.clamp(dt3 / (PHASE3_END - PHASE2_END), 0, 1)
-
-				if not revealed then
-					revealed = true
-					built:PivotTo(stageCF * CFrame.new(0, crateY, 0))
-					CrateModels.ShowInner(built)
-					igniteStageRarity(stage, rc, order, true)
-					if glow then
-						glow.Color = rc
-						glow.Brightness = 4 + tier
-					end
-
-					local topCF = stageCF * CFrame.new(0, crateY + crateHeight * 0.8, 0)
-					local flashBall = makeStagePart(worldFolder, "RevealFlash", Enum.PartType.Ball, Vector3.new(1.5, 1.5, 1.5), topCF, rc, Enum.Material.Neon, 0.1)
-					local flashTw = TweenService:Create(flashBall, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-						Size = Vector3.new(1, 1, 1) * (8 + order * 1.6),
-						Transparency = 1,
-					})
-					table.insert(tweens, flashTw)
-					flashTw:Play()
-					Debris:AddItem(flashBall, 0.5)
-
-					shockwave(stageCF * CFrame.new(0, 0.35, 0), rc, 12 + order * 2, 0.7, tweens)
-					if order >= 5 then
-						task.delay(0.14, function()
-							if not abortSession and not skipRequested and worldFolder.Parent then
-								shockwave(stageCF * CFrame.new(0, 0.45, 0), COL_GOLD, 18 + order * 2, 0.85, tweens)
-							end
-						end)
-					end
-					burstParticles(topCF, rc, 28 + order * 12, 24 + order * 2)
-					if order >= 4 then
-						confetti3D(topCF, 55 + order * 16, { rc, COL_GOLD, Color3.new(1, 1, 1), Theme.Colors.Pink })
-					end
-					if ctx and ctx.Effects then
-						if order >= 5 and ctx.Effects.Confetti then
-							ctx.Effects.Confetti(42, { rc, COL_GOLD, Color3.new(1, 1, 1), Theme.Colors.Cyan })
-						end
-						if ctx.Effects.Flash then
-							ctx.Effects.Flash(rc, if order >= 5 then 0.5 else 0.25, 0.45)
-						end
-						if ctx.Effects.Shake then
-							ctx.Effects.Shake(0.45 + math.max(0, order - 4) * 0.15, 1.1 + math.max(0, order - 4) * 0.4)
-						end
-					end
-
-					playRevealSound(order, 0.72)
-					Theme.PlaySound("CrateOpen", 0.55, 1.0)
-					showResultCard(crate, result, isNew)
-				end
-
-				-- FOV punch (46 -> 60 -> 50) & camera glide to crisp hero close-up
-				if curCam then
-					local fov: number
-					if dt3 < 0.12 then
-						fov = 43 + 17 * (dt3 / 0.12)
-					elseif dt3 < 0.60 then
-						local fA = (dt3 - 0.12) / 0.48
-						local fEase = 1 - (1 - fA) ^ 3
-						fov = 60 - 10 * fEase
-					else
-						fov = 50
-					end
-					curCam.FieldOfView = fov
-
-					local camA = math.clamp(dt3 / 0.9, 0, 1)
-					local camEase = 1 - (1 - camA) ^ 3
-					curCam.CFrame = CFrame.lookAt(camP2Pos:Lerp(camHeroPos, camEase), camP2Look:Lerp(camHeroLook, camEase))
-				end
-
-				-- Lid blasts open 125° & crate glides back / fades behind hero
-				local lidA = math.clamp(dt3 / 0.30, 0, 1)
-				local c1 = 1.70158
-				local lidEase = 1 + (c1 + 1) * (lidA - 1) ^ 3 + c1 * (lidA - 1) ^ 2
-				local backA = math.clamp((dt3 - 0.18) / 0.65, 0, 1)
-				local crateCF = stageCF * CFrame.new(0, crateY - backA * 0.25, backA * 2.1)
-				built:PivotTo(crateCF)
-				if lid and lid.Parent then
-					local curLidAng = lidAngle + (math.rad(125) - lidAngle) * lidEase
-					lid:PivotTo(crateCF * lidRel * CFrame.Angles(curLidAng, 0, 0))
-				end
-				spinAngle += 0.04
-				if orbit and orbit.Parent then
-					orbit:PivotTo(crateCF * orbitRel * CFrame.new(0, math.sin(spinAngle * 2) * 0.2, 0) * CFrame.Angles(0, spinAngle, 0))
-				end
-				if backA > 0 and built.Parent then
-					setModelTransparency(built, math.clamp(backA, 0, 1))
-					if glow then
-						glow.Brightness = (4 + tier) * (1 - math.clamp(backA, 0, 1))
-					end
-				end
-
-				-- 3D Influencer rises heroically onto spotlight stage & rotates slowly
-				if figure and (figure :: Model).Parent then
-					local fig = figure :: Model
-					local walkA = math.clamp(dt3 / 0.62, 0, 1)
-					if walkA < 1 then
-						local easeOut = 1 - (1 - walkA) ^ 3
-						local arcY = math.sin(walkA * math.pi) * 2.4
-						local curZ = -1.2 * easeOut
-						local curSpin = (1 - easeOut) * math.pi * 2
-						fig:PivotTo(stageCF * CFrame.new(0, crateY + arcY, curZ) * CFrame.Angles(0, curSpin, 0))
-					else
-						local showcaseT = dt3 - 0.62
-						local bob = math.sin(showcaseT * 3.6) * 0.1
-						local poseYaw = math.sin(showcaseT * 1.45) * math.rad(18)
-						fig:PivotTo(stageCF * CFrame.new(0, crateY + bob, -1.2) * CFrame.Angles(0, poseYaw, 0))
-					end
-				end
-
-				if order >= 4 then
-					local pulse = 0.62 + math.sin(dt3 * 5) * 0.1
-					edgeGlowTop.BackgroundTransparency = pulse
-					edgeGlowBot.BackgroundTransparency = pulse
-				end
+			if figure and (figure :: Model).Parent then
+				local bob = math.sin(t * 3.6) * 0.08
+				local yaw = math.sin(t * 1.4) * math.rad(16)
+				;(figure :: Model):PivotTo(at(0, PEDESTAL_TOP - figBottom + bob, -2.2) * CFrame.Angles(0, yaw, 0))
 			end
-
 			RunService.RenderStepped:Wait()
 		end
-
-		-- If player clicked Continue/Skip between 1.6s and 2.1s before reveal, play reveal sound + non-blocking toast
-		if skipRequested and not revealed and not abortSession then
-			local inf = Config.Influencers[result.Id or ""]
-			local mut = Theme.Mutation(result.Mutation)
-			local mutTxt = if mut and mut.Name ~= "Normal" then (mut.Name .. " ") else ""
-			playRevealSound(order, 0.65)
-			if ctx and type(ctx.Toast) == "function" then
-				ctx.Toast(
-					string.format("🎉 %s: %s%s (+%s/s)%s", string.upper(r.Name), mutTxt, inf and inf.Name or "Influencer", Theme.Money(Theme.RecordIncome(result)), if isNew then " [NEW!]" else ""),
-					rc,
-					4
-				)
-			end
+		acceptContinue = false
+		setContinueEnabled(false)
+		poseConn:Disconnect()
+		if not abortSession then
+			Theme.Tween(resultCard, 0.2, { Position = UDim2.new(0.5, 0, 1, 160) })
+			fadeTo(0, 0.25)
 		end
+		titleLabel.Visible = false
+		clearWords()
 	end
+	------------------------------------------------------------------
+
+	fader.BackgroundTransparency = 1
+	Theme.Tween(fader, 0.18, { BackgroundTransparency = 0 })
+	waitFor(0.18)
 
 	local okSession, errSession = pcall(function()
 		local cur: Entry? = firstEntry
 		while cur and not abortSession do
 			local okOne, errOne = pcall(playOne, cur)
 			if not okOne then
-				warn("[CrateOpening] cutscene error:", errOne)
+				warn("[CrateOpening] scene error:", errOne)
+				local res = cur.result or {}
+				local inf = Config.Influencers[res.Id or ""]
+				if ctx and type(ctx.Toast) == "function" and inf then
+					ctx.Toast("Opened: " .. inf.Name .. "!", nil, 4)
+				end
 			end
 			if abortSession then
 				break
@@ -1231,6 +1541,28 @@ local function runSession(firstEntry: Entry)
 		warn("[CrateOpening] session error:", errSession)
 	end
 
+	if not abortSession then
+		-- fade back into the game
+		fader.BackgroundTransparency = 0
+		local c = workspace.CurrentCamera
+		pcall(function()
+			RunService:UnbindFromRenderStep("CrateSceneCamera")
+		end)
+		if c then
+			c.CameraType = if prevCamType == Enum.CameraType.Scriptable then Enum.CameraType.Custom else prevCamType
+			c.FieldOfView = if type(prevCamFOV) == "number" and prevCamFOV > 10 then prevCamFOV else 70
+			c.CFrame = prevCamCF
+		end
+		for obj, wasVisible in savedHud do
+			if obj and obj.Parent then
+				obj.Visible = wasVisible
+			end
+		end
+		resultCard.Visible = false
+		titleLabel.Visible = false
+		Theme.Tween(fader, 0.3, { BackgroundTransparency = 1 })
+		waitFor(0.3)
+	end
 	restoreAndCleanup()
 end
 
@@ -1253,16 +1585,33 @@ end
 ----------------------------------------------------------------------
 function CrateOpening.Init(c: any)
 	ctx = c
-	local f = workspace:FindFirstChild("LocalCrateReveal")
+
+	local old = workspace:FindFirstChild("LocalCrateReveal")
+	if old then
+		old:Destroy()
+	end
+	local f = workspace:FindFirstChild("LocalCrateScene")
 	if not f then
 		f = Instance.new("Folder")
-		f.Name = "LocalCrateReveal"
+		f.Name = "LocalCrateScene"
 		f.Parent = workspace
 	end
-	worldFolder = f :: Folder
+	sceneFolder = Instance.new("Folder")
+	sceneFolder.Name = "Room"
+	sceneFolder.Parent = f
+	dynFolder = Instance.new("Folder")
+	dynFolder.Name = "Dyn"
+	dynFolder.Parent = f
+	-- pre-build the studio once so opening a crate never hitches
+	task.defer(function()
+		local ok, err = pcall(buildRoom)
+		if not ok then
+			warn("[CrateOpening] room build failed:", err)
+		end
+	end)
 
 	overlayRoot = Theme.new("Frame", {
-		Name = "CrateCutsceneOverlay",
+		Name = "CrateSceneOverlay",
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
@@ -1271,122 +1620,182 @@ function CrateOpening.Init(c: any)
 		Parent = ctx.Gui,
 	})
 
-	-- Subtle cinematic edge glow bars for Epic+
-	edgeGlowTop = Theme.new("Frame", {
-		Name = "EdgeGlowTop",
-		BackgroundColor3 = COL_GOLD,
-		BackgroundTransparency = 0.85,
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, 12),
-		Visible = false,
-		Active = false,
-		ZIndex = 41,
-		Parent = overlayRoot,
-	})
-	edgeGlowBot = Theme.new("Frame", {
-		Name = "EdgeGlowBottom",
-		BackgroundColor3 = COL_GOLD,
-		BackgroundTransparency = 0.85,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 12),
-		Visible = false,
-		Active = false,
+	-- full-screen tap target: any tap/click = hammer hit (big target for kids on tablets)
+	tapCatcher = Theme.new("TextButton", {
+		Name = "TapCatcher",
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+		Size = UDim2.fromScale(1, 1),
 		ZIndex = 41,
 		Parent = overlayRoot,
 	})
 
-	-- Dramatic Top Teaser Ribbon
-	teaserBanner = Theme.new("Frame", {
-		Name = "TeaserRibbon",
-		BackgroundColor3 = COL_DARK_CARD,
-		BackgroundTransparency = 0.08,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 48),
-		Size = UDim2.fromOffset(440, 50),
-		Visible = false,
+	dimmer = Theme.new("Frame", {
+		Name = "Dimmer",
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
 		Active = false,
-		ZIndex = 45,
+		ZIndex = 42,
 		Parent = overlayRoot,
 	})
-	Theme.Corner(teaserBanner, 14)
-	teaserStroke = Theme.Stroke(teaserBanner, COL_GOLD, 3)
-	Theme.Gradient(teaserBanner, COL_DARK_CARD2, COL_DARK_CARD, 90)
-	teaserScale = Theme.AutoScale(teaserBanner, 480, 90)
+	Theme.new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.3, 0.6),
+			NumberSequenceKeypoint.new(0.7, 0.6),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+		Parent = dimmer,
+	})
 
-	teaserTitle = Theme.Label({
-		Name = "Title",
-		Text = "★ LEGENDARY ★",
-		TextSize = 30,
+	titleLabel = Theme.Label({
+		Name = "CrateTitle",
+		Text = "",
+		TextSize = 34,
+		TextScaled = true,
 		TextColor3 = COL_GOLD,
 		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(10, 4),
-		Size = UDim2.new(1, -20, 0, 40),
-		ZIndex = 46,
-		Parent = teaserBanner,
-	})
-	teaserSub = Theme.Label({
-		Name = "Sub",
-		Text = "",
-		TextSize = 15,
-		Font = Theme.FontBold,
-		TextColor3 = COL_GOLD,
-		TextStrokeTransparency = 0.2,
-		Position = UDim2.fromOffset(10, 46),
-		Size = UDim2.new(1, -20, 0, 22),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 40),
+		Size = UDim2.fromOffset(520, 48),
 		Visible = false,
-		ZIndex = 46,
-		Parent = teaserBanner,
+		ZIndex = 50,
+		Parent = overlayRoot,
 	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 34, MinTextSize = 12, Parent = titleLabel })
+	titleScale = Theme.AutoScale(titleLabel, 540, 120)
 
-	updateTopSafeInset()
-	pcall(function()
-		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateTopSafeInset)
-	end)
+	-- tap hint + 3 pips
+	hintFrame = Theme.new("Frame", {
+		Name = "TapHint",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -26),
+		Size = UDim2.fromOffset(420, 78),
+		Visible = false,
+		Active = false,
+		ZIndex = 50,
+		Parent = overlayRoot,
+	})
+	Theme.AutoScale(hintFrame, 440, 140)
+	hintLabel = Theme.Label({
+		Text = "TAP THE CRATE!",
+		TextSize = 34,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0,
+		Size = UDim2.new(1, 0, 0, 42),
+		ZIndex = 51,
+		Parent = hintFrame,
+	})
+	hintPulse = Theme.new("UIScale", { Parent = hintLabel })
+	local pipRow = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 48),
+		Size = UDim2.new(1, 0, 0, 24),
+		ZIndex = 51,
+		Parent = hintFrame,
+	})
+	Theme.List(pipRow, 10, true, Enum.HorizontalAlignment.Center)
+	for i = 1, HITS do
+		local pip = Theme.new("Frame", {
+			BackgroundColor3 = Color3.fromRGB(60, 56, 90),
+			Size = UDim2.fromOffset(22, 22),
+			LayoutOrder = i,
+			ZIndex = 52,
+			Parent = pipRow,
+		})
+		Theme.Corner(pip, 11)
+		Theme.Stroke(pip, Color3.fromRGB(16, 10, 30), 2.5)
+		table.insert(hintPips, pip)
+	end
 
-	-- Sleek FIFA Gold/Dark Result Card (slides up at bottom)
+	-- word layer (suspense words + "1 in N")
+	wordLayer = Theme.new("Frame", {
+		Name = "Words",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		Active = false,
+		ZIndex = 52,
+		Parent = overlayRoot,
+	})
+	Theme.AutoScale(wordLayer, nil, nil)
+	oddsLabel = Theme.Label({
+		Name = "Odds",
+		Text = "",
+		TextSize = 44,
+		TextColor3 = COL_GOLD,
+		TextStrokeTransparency = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.new(1, -20, 0, 56),
+		Visible = false,
+		ZIndex = 53,
+		Parent = wordLayer,
+	})
+	Theme.new("UIScale", { Parent = oddsLabel })
+
+	-- result card (slides up at the bottom)
 	resultCard = Theme.new("Frame", {
-		Name = "FIFAResultCard",
+		Name = "ResultCard",
 		BackgroundColor3 = COL_DARK_CARD,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, 160),
 		Size = UDim2.fromOffset(490, 108),
 		Visible = false,
 		Active = false,
-		ZIndex = 45,
+		ZIndex = 55,
 		Parent = overlayRoot,
 	})
 	Theme.Corner(resultCard, 16)
 	resultStroke = Theme.Stroke(resultCard, COL_GOLD, 3.5)
 	Theme.Gradient(resultCard, COL_DARK_CARD2, COL_DARK_CARD, 90)
-	Theme.AutoScale(resultCard, 520, 170)
-
+	resultScale = Theme.AutoScale(resultCard, 510, 200)
 	resultBody = Theme.new("Frame", {
 		Name = "Body",
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
-		ZIndex = 46,
+		ZIndex = 56,
 		Parent = resultCard,
 	})
 
-	-- CONTINUE [SPACE / CLICK] button (enabled after 1.6s)
 	continueBtn = Theme.Button({
 		Name = "ContinueButton",
-		Text = "CONTINUE  [SPACE / CLICK]",
+		Text = "CONTINUE",
 		Color = Theme.Colors.Green,
 		TextColor = Color3.new(1, 1, 1),
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -18),
+		Position = UDim2.new(0.5, 0, 1, -14),
 		Size = UDim2.fromOffset(310, 46),
 		TextSize = 18,
 		Radius = 12,
 		StrokeThickness = 3,
-		ZIndex = 48,
+		ZIndex = 58,
 		Parent = overlayRoot,
 	})
 	Theme.AutoScale(continueBtn, 360, 60)
 	setContinueEnabled(false)
+
+	-- black fader for scene cuts (above everything of ours)
+	fader = Theme.new("Frame", {
+		Name = "Fader",
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		Active = false,
+		ZIndex = 70,
+		Parent = overlayRoot,
+	})
+
+	updateTopSafeInset()
+	pcall(function()
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateTopSafeInset)
+	end)
 
 	ctx.IsOpeningCrate = function()
 		return busy
