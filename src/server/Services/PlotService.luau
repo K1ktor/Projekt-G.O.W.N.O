@@ -19,6 +19,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local BasePlan = Config.BasePlan
 local BaseBuilder = require(script.Parent.Parent.BaseBuilder)
+local S = BasePlan.Scale -- the whole base is S times bigger than its design units (BasePlan / BaseBuilder)
 
 
 local PlotService = {}
@@ -31,7 +32,7 @@ PlotService.UnboxPadsChanged = Signal.new() -- (player)
 ----------------------------------------------------------------------
 local EXTRA_SLOTS = 5
 local COLLECT_RANGE = 30
-local GATE_OPENING = 24
+local GATE_OPENING = 24 * S
 local RISE_TIME = 0.75
 
 local NEON = Enum.Material.Neon
@@ -457,7 +458,7 @@ local function setupPlot(plot: Model): PlotInfo?
 		end
 	end
 	local hx, hz = base.Size.X / 2, base.Size.Z / 2
-	local ez = 30
+	local ez = 30 * S
 	local ent = plot:FindFirstChild("Entrance")
 	if ent and ent:IsA("BasePart") then
 		ez = math.clamp(frame:PointToObjectSpace(ent.Position).Z, 10, hz - 2)
@@ -515,7 +516,7 @@ local function setupPlot(plot: Model): PlotInfo?
 	--   BaseStageGlow 0.34 | DropZoneGuides 0.34 | DropZoneTrim 0.36/0.42 | BaseStage 0.40 | Map spawn pad 0.40 | button rims 0.40
 	local pathLen = hz + 6
 	local pz = (hz + (-6)) / 2
-	local dropZ = 37.5
+	local dropZ = 37.5 * S
 	local dropHalfD = 3
 	local dropGapBack = dropZ - dropHalfD - 0.36
 	local dropGapFront = dropZ + dropHalfD + 0.36
@@ -542,7 +543,7 @@ local function setupPlot(plot: Model): PlotInfo?
 	end
 
 	-- entrance arch with owner name (starting perimeter walls removed; Fence buildings are buyable)
-	local archH = 22
+	local archH = 22 * S
 	-- MapService builds EntranceArch/EntrancePillar at X = +-13.5; reuse those pillars when they exist so nothing overlaps.
 	local mapWalls = plot:FindFirstChild("Walls") or plot:FindFirstChild("EntranceArch")
 	local mapPillar = mapWalls and (mapWalls:FindFirstChild("Pillar") or mapWalls:FindFirstChild("EntrancePillar"))
@@ -593,7 +594,7 @@ local function setupPlot(plot: Model): PlotInfo?
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 
 	-- lock barrier (force field in the gate opening)
-	local barrier = mk(decor, "LockBarrier", Vector3.new(GATE_OPENING, 14, 0.6), L(0, 7, ez), Color3.fromRGB(255, 40, 80), Enum.Material.ForceField)
+	local barrier = mk(decor, "LockBarrier", Vector3.new(GATE_OPENING, 14 * S, 0.6), L(0, 7 * S, ez), Color3.fromRGB(255, 40, 80), Enum.Material.ForceField)
 	barrier.Transparency = 1
 	barrier.CanCollide = false
 	barrier.CanQuery = false
@@ -607,7 +608,7 @@ local function setupPlot(plot: Model): PlotInfo?
 	-- base slots: row on the bare floor at the end of the main path
 	local basePads = {}
 	local nb = Config.Game.BaseSlots
-	local stageZ = 6
+	local stageZ = 6 * S
 	local baseStage = flat("BaseStage", Vector3.new(nb * 6 + 2, 0.4, 6), 0, 0.4, stageZ, Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
 	baseStage.CanQuery = false
 	ghost(flat("BaseStageGlow", Vector3.new(nb * 6 + 2.4, 0.3, 6.4), 0, 0.34, stageZ, COL_PINK, NEON))
@@ -622,7 +623,7 @@ local function setupPlot(plot: Model): PlotInfo?
 
 	-- VIP stage (ExtraSlots pass slots), left yard (the building fills the back of the plot)
 	local vipPads = {}
-	local vx, vz = -33, 8
+	local vx, vz = -33 * S, 8 * S
 	local stageW = EXTRA_SLOTS * 4 + 2
 	mk(decor, "VipStage", Vector3.new(stageW, 1.2, 8), L(vx, 0.6, vz), Color3.fromRGB(40, 30, 10), Enum.Material.Marble)
 	-- trim band just below the stage top (it used to cover the whole stage top with neon)
@@ -690,12 +691,12 @@ local function setupPlot(plot: Model): PlotInfo?
 	unboxFolder.Name = "UnboxPads"
 	unboxFolder.Parent = plot
 	local unboxPositions = {
-		Vector3.new(-9, 0.2, 22.5),
-		Vector3.new(-15, 0.2, 22.5),
-		Vector3.new(9, 0.2, 22.5),
-		Vector3.new(15, 0.2, 22.5),
-		Vector3.new(-9, 0.2, 15.5),
-		Vector3.new(9, 0.2, 15.5),
+		Vector3.new(-9 * S, 0.2, 22.5 * S),
+		Vector3.new(-15 * S, 0.2, 22.5 * S),
+		Vector3.new(9 * S, 0.2, 22.5 * S),
+		Vector3.new(15 * S, 0.2, 22.5 * S),
+		Vector3.new(-9 * S, 0.2, 15.5 * S),
+		Vector3.new(9 * S, 0.2, 15.5 * S),
 	}
 	local unboxPads: { BasePart } = {}
 	for i, pos in unboxPositions do
@@ -1029,7 +1030,7 @@ local function showBuild(state: PlayerState, model: Model, color: Color3)
 	if not ok then
 		return
 	end
-	riseAnimate(model, math.min(size.Y, 30))
+	riseAnimate(model, math.min(size.Y, 45))
 	burst(CFrame.new(cf.Position + Vector3.new(0, size.Y / 2 + 1, 0)), color)
 end
 
@@ -1107,7 +1108,7 @@ end
 ----------------------------------------------------------------------
 -- Buy circles
 ----------------------------------------------------------------------
-local CIRCLE_R = 2.2
+local CIRCLE_R = 2.2 * S
 local tryBuy: (PlayerState, string) -> ()
 
 local function destroyCircle(state: PlayerState, station: string)
@@ -1126,7 +1127,7 @@ local function makeCircle(state: PlayerState, step: any): CircleRec?
 		return nil
 	end
 	local col = catColor(step.Id)
-	local base = info.Frame * CFrame.new(st.X, 0, st.Z)
+	local base = info.Frame * CFrame.new(st.X * S, 0, st.Z * S)
 	local model = Instance.new("Model")
 	model.Name = "BuyButton_" .. step.Id
 	model:SetAttribute("UpgradeId", step.Id)
@@ -1731,7 +1732,7 @@ end
 
 local function isPointInPlotInfo(info: PlotInfo, position: Vector3): boolean
 	local lp = info.Frame:PointToObjectSpace(position)
-	if lp.Y <= -9 or lp.Y >= 120 then
+	if lp.Y <= -9 or lp.Y >= 160 then
 		return false
 	end
 	if math.abs(lp.X) <= info.HalfX and math.abs(lp.Z) <= info.HalfZ then
@@ -1740,8 +1741,8 @@ local function isPointInPlotInfo(info: PlotInfo, position: Vector3): boolean
 	-- bought expansions (wings reach the plot front like the main plot)
 	if info.Expansion > 0 then
 		for _, r in BaseBuilder.Land(info.Expansion) do
-			local z1 = if r.Name == "West" or r.Name == "East" then info.HalfZ else r.Z1
-			if lp.X >= r.X0 and lp.X <= r.X1 and lp.Z >= r.Z0 and lp.Z <= z1 then
+			local z1 = if r.Name == "West" or r.Name == "East" then info.HalfZ else r.Z1 * S
+			if lp.X >= r.X0 * S and lp.X <= r.X1 * S and lp.Z >= r.Z0 * S and lp.Z <= z1 then
 				return true
 			end
 		end
@@ -2092,7 +2093,8 @@ local function turretTick(state: PlayerState)
 	if not t.Turret then
 		return
 	end
-	local range = t.TurretRange
+	-- range measured flat (XZ): the turret sits on top of a tall watchtower
+	local range = t.TurretRange * S
 	local cooldown = math.max(0.8, 3 - t.TurretRate)
 	local damage = 20 + t.TurretDamage
 	local plot = state.Info.Plot
@@ -2100,7 +2102,7 @@ local function turretTick(state: PlayerState)
 	for _, p in Players:GetPlayers() do
 		if p ~= owner then
 			local root = aliveRoot(p)
-			if root and (state.TurretCooldown[p] or 0) <= now and (root.Position - head.Position).Magnitude <= range then
+			if root and (state.TurretCooldown[p] or 0) <= now and Vector2.new(root.Position.X - head.Position.X, root.Position.Z - head.Position.Z).Magnitude <= range then
 				local inPlot = PlotService.GetPlotAt(root.Position)
 				if inPlot == plot then
 					local okC, carrying = call("StealService", "IsCarrying", p)
@@ -2110,7 +2112,7 @@ local function turretTick(state: PlayerState)
 						head.CFrame = CFrame.lookAt(head.Position, Vector3.new(root.Position.X, head.Position.Y, root.Position.Z))
 						local barrel = state.TurretBarrel
 						if barrel and barrel.Parent then
-							barrel.CFrame = head.CFrame * CFrame.new(0, 0, -1.6)
+							barrel.CFrame = head.CFrame * CFrame.new(0, 0, -2.8 * S)
 						end
 						laser(from, root.Position)
 						call("CombatService", "Knock", p, owner, damage)
