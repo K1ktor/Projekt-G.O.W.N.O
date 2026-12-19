@@ -1,238 +1,459 @@
 --!strict
--- BasePlan: the player's base as ONE big building, built from scratch and upgraded tier by tier.
+-- BasePlan (v2, 2026-12-19): the player's base is built with classic tycoon BUY CIRCLES on the floor.
 --
---   25 pieces (structure, 8 recording rooms, utilities, security) x 4 tiers = 100 upgrades.
---   Tier 1 Wood -> Tier 2 Stone -> Tier 3 Steel -> Tier 4 Neon (the cyber look).
+--   * 60 upgrades (Wiktor's list) + Base Expansion, most with several levels = 240 purchases.
+--   * Everything is neon / futuristic from the start (no material tiers anymore).
+--   * Each level is its own circle. Circles stand on fixed STATIONS; the model they build always
+--     appears next to / behind the circle (never on it, never under the player).
+--   * Progression = one global ordered list of steps (BasePlan.Steps). Price comes from the step's
+--     position in that list (bent geometric curve 100 -> 250M). A step is offered when it is among the
+--     first WINDOW unbought steps, its Needs are met and it is the first unbought step of its station.
+--     So the player always sees a handful of circles, roughly from cheap to expensive.
 --
--- Rules (server = PlotService, client UI = UI/BaseBuild read the same functions):
---   * data.Base = { [pieceId] = tier }  (0 / nil = not built). data.Buildings mirrors built pieces
---     ({ [pieceId] = true }) so older code that asks "do I own a Garage/Armory/Lock" keeps working.
---   * A piece goes up one tier at a time. Price(id, t) = base price * TierPriceMult^(t-1).
---   * Gate: no piece can be above the Foundation's tier. The Foundation is the tier switch, and
---     its price for tier t is GateFactor x (sum of every OTHER piece at tier t-1). So with the
---     money for "Stone Foundation" you could buy the whole Wood tier 1.5 times over: it always
---     pays to finish a tier before moving on (Wiktor's rule).
---   * Requires: a piece needs its parent piece at the SAME tier or higher (a Stone room needs a
---     Stone floor under it). For tier 1 that means "parent is built".
--- Pure data + pure functions: no Roblox services, safe to require from Config (no cycles).
+--   data.Base = { [upgradeId] = level }  (nil / 0 = not built). data.Buildings mirrors built
+--   upgrades ({ [id] = true }) so older code ("do I own a Garage / Armory / Lock") keeps working.
+-- Pure data + pure functions (no Roblox services): safe to require from Config, client and server.
 
 local BasePlan = {}
 
-BasePlan.MaxTier = 4
-BasePlan.TierPriceMult = 14
-BasePlan.GateFactor = 1.5
-BasePlan.GatePiece = "foundation"
+BasePlan.Version = 2
+BasePlan.WINDOW = 6 -- how many of the next unbought steps may show a circle at once
+BasePlan.FirstPrice = 100
+BasePlan.LastPrice = 250_000_000
+BasePlan.CurveBend = 0.85
 
-export type TierDef = { Name: string, Title: string, Emoji: string, Color: Color3 }
-
-BasePlan.Tiers = {
-	{ Name = "Wood", Title = "Wooden Shack", Emoji = "🪵", Color = Color3.fromRGB(214, 150, 84) },
-	{ Name = "Stone", Title = "Stone Studio", Emoji = "🪨", Color = Color3.fromRGB(176, 176, 190) },
-	{ Name = "Steel", Title = "Steel Loft", Emoji = "🔩", Color = Color3.fromRGB(120, 190, 240) },
-	{ Name = "Neon", Title = "Neon HQ", Emoji = "💠", Color = Color3.fromRGB(0, 230, 255) },
-} :: { TierDef }
-
-BasePlan.Categories = {
-	{ Id = "Structure", Name = "🏗️ Building" },
-	{ Id = "Studios", Name = "🎥 Recording Rooms" },
-	{ Id = "Utilities", Name = "⚡ Utilities" },
-	{ Id = "Security", Name = "🛡️ Security" },
+----------------------------------------------------------------------
+-- Stations (circle spots), plot-local studs: X right, Z towards the boulevard (gate at Z = 30).
+-- The plot is 96 x 84 (X -48..48, Z -42..42). Expansions add: West wing X -84..-48, East wing
+-- X 48..84 (both Z -42..30), Back deck X -48..48 Z -70..-42, corner decks.
+----------------------------------------------------------------------
+BasePlan.Stations = {
+	-- in front of the HQ tower (tower X -16..16, Z -40..-20)
+	TA = { X = -12.5, Z = -13 },
+	TB = { X = -7.5, Z = -13 },
+	TC = { X = -2.5, Z = -13 },
+	TD = { X = 2.5, Z = -13 },
+	TE = { X = 7.5, Z = -13 },
+	TF = { X = 12.5, Z = -13 },
+	-- studio pods along both sides of the plot (pods X -44..-32 / 32..44)
+	SL1 = { X = -26, Z = -34 },
+	SL2 = { X = -26, Z = -21 },
+	SL3 = { X = -26, Z = -8 },
+	SR1 = { X = 26, Z = -34 },
+	SR2 = { X = 26, Z = -21 },
+	SR3 = { X = 26, Z = -8 },
+	-- front yard: garages right, defense left
+	G1 = { X = 25, Z = 9 },
+	G2 = { X = 25, Z = 22.5 },
+	D1 = { X = -26, Z = 18 },
+	D2 = { X = -26, Z = 25 },
+	-- West wing (models X -82..-64)
+	W1 = { X = -57, Z = -34 },
+	W2 = { X = -57, Z = -20 },
+	W3 = { X = -57, Z = -6 },
+	W4 = { X = -57, Z = 8 },
+	W5 = { X = -57, Z = 22 },
+	-- East wing (models X 64..82)
+	E1 = { X = 57, Z = -34 },
+	E2 = { X = 57, Z = -20 },
+	E3 = { X = 57, Z = -6 },
+	E4 = { X = 57, Z = 8 },
+	E5 = { X = 57, Z = 22 },
+	-- Back deck (models Z -68..-56)
+	K1 = { X = -36, Z = -49 },
+	K2 = { X = -18, Z = -49 },
+	K3 = { X = 0, Z = -49 },
+	K4 = { X = 18, Z = -49 },
+	K5 = { X = 36, Z = -49 },
+	-- corner decks
+	CW = { X = -66, Z = -49 },
+	CE = { X = 66, Z = -49 },
 }
 
--- Stat arrays are indexed by tier (1..4).
---   Slots     = influencer slots (recording rooms)
---   Income    = +income multiplier (0.1 = +10%)
---   Lock      = gate lock duration in seconds (Kind "Lock")
---   Offline   = extra offline-earnings cap in seconds
---   Speed/Jump= WalkSpeed / JumpPower bonus
---   UnboxPads = extra crate unboxing pads (base has Config.Game.BaseUnboxPads)
---   TurretRange / TurretCooldown / TurretDamage = anti-thief turret
-export type Piece = {
+----------------------------------------------------------------------
+-- Upgrades
+----------------------------------------------------------------------
+-- Stats: a number = added per level; an array = cumulative value at that level.
+--   Slots      influencer slots           Income   +income multiplier (0.02 = +2%)
+--   Lock       gate lock seconds          Offline  extra offline-earnings cap (seconds)
+--   Speed/Jump WalkSpeed / JumpPower      UnboxPads extra unboxing pads (base 4, max 6)
+--   Stash      extra crate stash space    UnboxSpeed open-time reduction (0.05 = -5%)
+--   TurretRange / TurretDamage / TurretRate (turret needs Watchtowers)
+-- Needs: { [level] = { [otherId] = level } } (level 0 = every level) - structural order.
+export type Upgrade = {
 	Id: string,
 	Name: string,
-	Category: string,
-	Kind: string, -- legacy building kind for HasBuildingKind ("Slot", "Income", "Lock", "Garage", ...)
-	Price: number, -- tier-1 price (all other tiers derive from it)
-	Requires: string?,
-	Desc: string,
+	Cat: string,
 	Emoji: string,
-	Slots: { number }?,
-	Income: { number }?,
-	Lock: { number }?,
-	Offline: { number }?,
-	Speed: { number }?,
-	Jump: { number }?,
-	UnboxPads: { number }?,
-	TurretRange: { number }?,
-	TurretCooldown: { number }?,
-	TurretDamage: { number }?,
+	Max: number,
+	Station: string,
+	Kind: string,
+	Rank: number, -- order of level 1 in the progression
+	Gap: number, -- rank distance between levels
+	Ranks: { number }?, -- explicit ranks per level (overrides Rank/Gap)
+	Needs: { [number]: { [string]: number } }?,
+	LevelNames: { string }?,
+	Desc: string,
+	Slots: any?,
+	Income: any?,
+	Lock: any?,
+	Offline: any?,
+	Speed: any?,
+	Jump: any?,
+	UnboxPads: any?,
+	Stash: any?,
+	UnboxSpeed: any?,
+	TurretRange: any?,
+	TurretDamage: any?,
+	TurretRate: any?,
 }
 
-local ROOM_SLOTS = { 2, 3, 4, 5 }
-local BIG_ROOM_SLOTS = { 2, 4, 5, 6 }
-local WING_INCOME = { 0, 0.03, 0.06, 0.1 }
+BasePlan.Categories = {
+	{ Id = "HQ", Name = "🏢 HQ Building", Color = Color3.fromRGB(0, 220, 255) },
+	{ Id = "Studios", Name = "🎥 Influencer Studios", Color = Color3.fromRGB(255, 60, 200) },
+	{ Id = "Crates", Name = "📦 Crate Center", Color = Color3.fromRGB(255, 200, 40) },
+	{ Id = "Garage", Name = "🚗 Garage & Transport", Color = Color3.fromRGB(80, 255, 140) },
+	{ Id = "Walls", Name = "🧱 Walls & Defense", Color = Color3.fromRGB(255, 70, 90) },
+	{ Id = "Security", Name = "🛡️ Armory & Security", Color = Color3.fromRGB(255, 120, 40) },
+	{ Id = "VIP", Name = "👑 VIP & Fun", Color = Color3.fromRGB(190, 90, 255) },
+	{ Id = "Tech", Name = "⚡ Special Tech", Color = Color3.fromRGB(120, 255, 230) },
+	{ Id = "Extras", Name = "✨ Extras", Color = Color3.fromRGB(255, 255, 255) },
+	{ Id = "Expansion", Name = "🗺️ Base Expansion", Color = Color3.fromRGB(255, 230, 120) },
+}
+BasePlan.CategoryById = {} :: { [string]: any }
+for _, c in BasePlan.Categories do
+	BasePlan.CategoryById[c.Id] = c
+end
 
--- Order = suggested build order (cheapest first). Prices are tier-1 (Wood) prices.
-BasePlan.Pieces = {
-	{ Id = "foundation", Name = "Foundation", Category = "Structure", Kind = "Structure", Price = 25, Emoji = "🧱",
-		Desc = "The ground everything stands on. Upgrading it unlocks the next tier.", Income = { 0.05, 0.1, 0.2, 0.35 } },
-	{ Id = "walls", Name = "Ground Floor Walls", Category = "Structure", Kind = "Structure", Price = 75, Requires = "foundation", Emoji = "🏠",
-		Desc = "Back and side walls of the ground floor.", Income = { 0.02, 0.05, 0.08, 0.12 } },
-	{ Id = "room1", Name = "Recording Room 1", Category = "Studios", Kind = "Slot", Price = 150, Requires = "walls", Emoji = "🎥",
-		Desc = "Ground floor, left.", Slots = ROOM_SLOTS },
-	{ Id = "entrance", Name = "Front Gate", Category = "Security", Kind = "Lock", Price = 300, Requires = "foundation", Emoji = "🚪",
-		Desc = "Lets you lock your base against thieves.", Lock = { 30, 60, 90, 120 } },
-	{ Id = "lights", Name = "Lighting", Category = "Utilities", Kind = "Income", Price = 500, Requires = "walls", Emoji = "💡",
-		Desc = "Better light, better content.", Income = { 0.05, 0.1, 0.18, 0.3 } },
-	{ Id = "room2", Name = "Recording Room 2", Category = "Studios", Kind = "Slot", Price = 800, Requires = "room1", Emoji = "🎥",
-		Desc = "Ground floor, middle.", Slots = ROOM_SLOTS },
-	{ Id = "fence", Name = "Perimeter Fence", Category = "Security", Kind = "Fence", Price = 1_000, Requires = "entrance", Emoji = "🚧",
-		Desc = "Walls around your plot: thieves must use the gate." },
-	{ Id = "gym", Name = "Gym", Category = "Utilities", Kind = "Speed", Price = 1_200, Requires = "foundation", Emoji = "🏋️",
-		Desc = "Run faster and jump higher.", Speed = { 6, 12, 18, 24 }, Jump = { 6, 14, 22, 30 } },
-	{ Id = "armory", Name = "Armory", Category = "Security", Kind = "Armory", Price = 1_500, Requires = "foundation", Emoji = "🔫",
-		Desc = "Unlocks buying weapons.", Income = WING_INCOME },
-	{ Id = "room3", Name = "Recording Room 3", Category = "Studios", Kind = "Slot", Price = 2_500, Requires = "room2", Emoji = "🎥",
-		Desc = "Ground floor, right.", Slots = ROOM_SLOTS },
-	{ Id = "garage", Name = "Garage", Category = "Utilities", Kind = "Garage", Price = 3_000, Requires = "foundation", Emoji = "🚗",
-		Desc = "Unlocks buying cars.", Income = WING_INCOME },
-	{ Id = "floor1", Name = "First Floor", Category = "Structure", Kind = "Structure", Price = 4_000, Requires = "walls", Emoji = "🏢",
-		Desc = "Second storey with balcony and stairs.", Income = { 0.02, 0.05, 0.08, 0.12 } },
-	{ Id = "room4", Name = "Recording Room 4", Category = "Studios", Kind = "Slot", Price = 5_000, Requires = "floor1", Emoji = "🎥",
-		Desc = "First floor, left.", Slots = ROOM_SLOTS },
-	{ Id = "servers", Name = "Server Room", Category = "Utilities", Kind = "Income", Price = 6_000, Requires = "foundation", Emoji = "🖥️",
-		Desc = "Feeds the algorithm.", Income = { 0.1, 0.2, 0.35, 0.5 } },
-	{ Id = "loading", Name = "Loading Bay", Category = "Utilities", Kind = "Unbox", Price = 7_500, Requires = "foundation", Emoji = "📦",
-		Desc = "More crate unboxing pads.", UnboxPads = { 1, 1, 2, 2 } },
-	{ Id = "room5", Name = "Recording Room 5", Category = "Studios", Kind = "Slot", Price = 9_000, Requires = "room4", Emoji = "🎥",
-		Desc = "First floor, middle.", Slots = ROOM_SLOTS },
-	{ Id = "generator", Name = "Generator", Category = "Utilities", Kind = "Offline", Price = 10_000, Requires = "foundation", Emoji = "🔋",
-		Desc = "Keeps earning longer while you are offline.", Offline = { 3600, 2 * 3600, 4 * 3600, 6 * 3600 } },
-	{ Id = "turret", Name = "Anti-Thief Turret", Category = "Security", Kind = "Turret", Price = 12_000, Requires = "fence", Emoji = "🎯",
-		Desc = "Zaps thieves carrying your influencers.", TurretRange = { 40, 50, 60, 80 }, TurretCooldown = { 3, 2.2, 1.5, 1 }, TurretDamage = { 25, 35, 45, 60 } },
-	{ Id = "room6", Name = "Recording Room 6", Category = "Studios", Kind = "Slot", Price = 13_000, Requires = "room5", Emoji = "🎥",
-		Desc = "First floor, right.", Slots = ROOM_SLOTS },
-	{ Id = "floor2", Name = "Second Floor", Category = "Structure", Kind = "Structure", Price = 15_000, Requires = "floor1", Emoji = "🏙️",
-		Desc = "Top storey with the two big penthouse rooms.", Income = { 0.02, 0.05, 0.08, 0.12 } },
-	{ Id = "room7", Name = "Penthouse Room A", Category = "Studios", Kind = "Slot", Price = 18_000, Requires = "floor2", Emoji = "🌟",
-		Desc = "Big room, second floor left.", Slots = BIG_ROOM_SLOTS },
-	{ Id = "room8", Name = "Penthouse Room B", Category = "Studios", Kind = "Slot", Price = 22_000, Requires = "room7", Emoji = "🌟",
-		Desc = "Big room, second floor right.", Slots = BIG_ROOM_SLOTS },
-	{ Id = "roof", Name = "Roof", Category = "Structure", Kind = "Income", Price = 26_000, Requires = "floor2", Emoji = "🏠",
-		Desc = "Closes the building.", Income = { 0.05, 0.1, 0.15, 0.25 } },
-	{ Id = "sign", Name = "Studio Sign", Category = "Utilities", Kind = "Income", Price = 28_000, Requires = "roof", Emoji = "🪧",
-		Desc = "Shows off your best influencer.", Income = { 0.04, 0.08, 0.12, 0.2 } },
-	{ Id = "antenna", Name = "Broadcast Antenna", Category = "Utilities", Kind = "Income", Price = 30_000, Requires = "roof", Emoji = "📡",
-		Desc = "Streams to the whole world.", Income = { 0.1, 0.2, 0.35, 0.5 } },
-} :: { Piece }
+local STUDIO_SLOTS = { 1, 1, 2, 2, 3 }
 
-BasePlan.ById = {} :: { [string]: Piece }
-BasePlan.OrderOf = {} :: { [string]: number }
-for i, p in BasePlan.Pieces do
-	BasePlan.ById[p.Id] = p
-	BasePlan.OrderOf[p.Id] = i
+BasePlan.Upgrades = {
+	-- 1. HQ building
+	{ Id = "main", Name = "HQ Building", Cat = "HQ", Emoji = "🏢", Max = 5, Station = "TA", Kind = "Structure", Rank = 1, Gap = 2.5,
+		Desc = "Your neon headquarters, ground floor.", Income = 0.02 },
+	{ Id = "floor2", Name = "2nd Floor", Cat = "HQ", Emoji = "🏙️", Max = 3, Station = "TB", Kind = "Structure", Rank = 15, Gap = 4,
+		Needs = { [1] = { main = 5 } }, Desc = "Second storey of the HQ.", Income = 0.02 },
+	{ Id = "floor3", Name = "3rd Floor", Cat = "HQ", Emoji = "🏙️", Max = 3, Station = "TC", Kind = "Structure", Rank = 46, Gap = 4,
+		Needs = { [1] = { floor2 = 3 } }, Desc = "Third storey of the HQ.", Income = 0.02 },
+	{ Id = "floor4", Name = "4th Floor", Cat = "HQ", Emoji = "🏙️", Max = 3, Station = "TD", Kind = "Structure", Rank = 74, Gap = 5,
+		Needs = { [1] = { floor3 = 3 } }, Desc = "Fourth storey, the sky lounge.", Income = 0.02 },
+	{ Id = "roofvip", Name = "VIP Rooftop", Cat = "HQ", Emoji = "👑", Max = 3, Station = "TD", Kind = "Income", Rank = 98, Gap = 8,
+		Needs = { [1] = { floor4 = 3 } }, Desc = "Rooftop VIP deck.", Income = 0.03 },
+	{ Id = "sign", Name = "Neon Sign", Cat = "HQ", Emoji = "🪧", Max = 4, Station = "TE", Kind = "Income", Rank = 9, Gap = 35,
+		Needs = { [1] = { main = 4 } }, Desc = "Your name in giant neon letters.", Income = 0.025 },
+	{ Id = "elevator", Name = "Glass Elevator", Cat = "HQ", Emoji = "🛗", Max = 3, Station = "TF", Kind = "Jump", Rank = 50, Gap = 20,
+		Needs = { [1] = { floor2 = 1 }, [2] = { floor3 = 1 }, [3] = { floor4 = 1 } }, Desc = "Glass lift up the HQ.", Jump = 3 },
+	{ Id = "bridges", Name = "Neon Skybridges", Cat = "HQ", Emoji = "🌉", Max = 3, Station = "TF", Kind = "Speed", Rank = 92, Gap = 18,
+		Needs = { [1] = { floor2 = 1, studio_basic = 2 }, [2] = { studio_pro = 2 }, [3] = { floor3 = 1, studio_viral = 2, studio_shorts = 2 } },
+		Desc = "Glowing bridges from the HQ to your studios.", Speed = 2 },
+
+	-- 2. Influencer studios (each level 1/3/5 adds a recording slot)
+	{ Id = "studio_basic", Name = "Starter Studio", Cat = "Studios", Emoji = "🎥", Max = 5, Station = "SL1", Kind = "Slot", Rank = 2, Gap = 5,
+		Desc = "Ring light and a phone. Everyone starts here.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_pro", Name = "Pro Studio", Cat = "Studios", Emoji = "🎬", Max = 5, Station = "SR1", Kind = "Slot", Rank = 13, Gap = 6,
+		Desc = "Real cameras and softboxes.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_viral", Name = "Viral Studio", Cat = "Studios", Emoji = "🔥", Max = 5, Station = "SL2", Kind = "Slot", Rank = 27, Gap = 6,
+		Desc = "Hearts, likes, pure virality.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_shorts", Name = "Shorts Studio", Cat = "Studios", Emoji = "📱", Max = 5, Station = "SR2", Kind = "Slot", Rank = 36, Gap = 7,
+		Desc = "Vertical video factory.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_live", Name = "Live Stream Studio", Cat = "Studios", Emoji = "🔴", Max = 5, Station = "SL3", Kind = "Slot", Rank = 45, Gap = 8,
+		Desc = "ON AIR 24/7.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_podcast", Name = "Podcast Studio", Cat = "Studios", Emoji = "🎙️", Max = 5, Station = "SR3", Kind = "Slot", Rank = 68, Gap = 9,
+		Desc = "Two mics, three hours, zero topics.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_gaming", Name = "Gaming Studio", Cat = "Studios", Emoji = "🎮", Max = 5, Station = "W1", Kind = "Slot", Rank = 60, Gap = 9,
+		Needs = { [0] = { expand = 1 } }, Desc = "RGB everything.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_music", Name = "Music Studio", Cat = "Studios", Emoji = "🎵", Max = 5, Station = "W2", Kind = "Slot", Rank = 86, Gap = 10,
+		Needs = { [0] = { expand = 1 } }, Desc = "Bass you can see.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_holo", Name = "Hologram Studio", Cat = "Studios", Emoji = "🌀", Max = 5, Station = "E1", Kind = "Slot", Rank = 108, Gap = 11,
+		Needs = { [0] = { expand = 2 } }, Desc = "Stream as a hologram.", Slots = STUDIO_SLOTS },
+	{ Id = "studio_star", Name = "Star Studio", Cat = "Studios", Emoji = "⭐", Max = 5, Station = "E2", Kind = "Slot", Rank = 135, Gap = 14,
+		Needs = { [0] = { expand = 2 } }, Desc = "Only for the biggest stars.", Slots = STUDIO_SLOTS },
+
+	-- 3. Crate center
+	{ Id = "storage", Name = "Crate Storage", Cat = "Crates", Emoji = "📦", Max = 5, Station = "E3", Kind = "Stash", Rank = 50, Gap = 12,
+		Needs = { [0] = { expand = 2 } }, Desc = "More space in your crate stash.", Stash = 2 },
+	{ Id = "conveyor", Name = "Crate Conveyor", Cat = "Crates", Emoji = "🛤️", Max = 4, Station = "E3", Kind = "Income", Rank = 82, Gap = 14,
+		Needs = { [1] = { storage = 1 } }, Desc = "Crates rolling in nonstop.", Income = 0.02 },
+	{ Id = "machine", Name = "Unboxing Machine", Cat = "Crates", Emoji = "🎰", Max = 5, Station = "E4", Kind = "Unbox", Rank = 52, Gap = 12,
+		Needs = { [0] = { expand = 2 } }, Desc = "Unlocks extra unboxing pads.", UnboxPads = { 1, 1, 2, 2, 2 }, Income = 0.01 },
+	{ Id = "timer", Name = "Timer Booster", Cat = "Crates", Emoji = "⏱️", Max = 5, Station = "E4", Kind = "UnboxSpeed", Rank = 70, Gap = 12,
+		Needs = { [1] = { machine = 2 } }, Desc = "Crates open faster.", UnboxSpeed = 0.05 },
+	{ Id = "vault", Name = "Premium Vault", Cat = "Crates", Emoji = "🏦", Max = 5, Station = "E5", Kind = "Stash", Rank = 100, Gap = 13,
+		Needs = { [0] = { expand = 2 } }, Desc = "Armored stash for rare crates.", Stash = 2 },
+	{ Id = "cratelab", Name = "Crate Lab", Cat = "Crates", Emoji = "🧪", Max = 5, Station = "E5", Kind = "Income", Rank = 130, Gap = 14,
+		Needs = { [1] = { vault = 2 } }, Desc = "Science makes crates spicier.", Income = 0.02 },
+
+	-- 4. Garage & transport
+	{ Id = "garage", Name = "Garage", Cat = "Garage", Emoji = "🚗", Max = 3, Station = "G1", Kind = "Garage", Rank = 14, Gap = 12,
+		Desc = "Unlocks buying cars.", Income = 0.01 },
+	{ Id = "garage_under", Name = "Underground Garage", Cat = "Garage", Emoji = "🅿️", Max = 3, Station = "G1", Kind = "Income", Rank = 84, Gap = 16,
+		Needs = { [1] = { garage = 1 } }, Desc = "A neon ramp down to secret parking.", Income = 0.01 },
+	{ Id = "garage_lux", Name = "Luxury Garage", Cat = "Garage", Emoji = "🏎️", Max = 5, Station = "G2", Kind = "Income", Rank = 56, Gap = 12,
+		Desc = "Glass showroom for your best rides.", Income = 0.01 },
+	{ Id = "helipad", Name = "Helipad", Cat = "Garage", Emoji = "🚁", Max = 3, Station = "G2", Kind = "Income", Rank = 120, Gap = 14,
+		Needs = { [1] = { garage_lux = 2 } }, Desc = "On the luxury garage roof.", Income = 0.02 },
+	{ Id = "garage_future", Name = "Future Garage", Cat = "Garage", Emoji = "🛸", Max = 5, Station = "CE", Kind = "Income", Rank = 168, Gap = 15,
+		Needs = { [0] = { expand = 4 } }, Desc = "Hover-car hangar from 3025.", Income = 0.02 },
+
+	-- 5. Walls & defense
+	{ Id = "wall", Name = "Outer Wall", Cat = "Walls", Emoji = "🧱", Max = 5, Station = "D1", Kind = "Fence", Rank = 10, Gap = 25,
+		Desc = "Neon wall around your base: thieves must use the gate.", Income = 0.005 },
+	{ Id = "reinforce", Name = "Wall Armor", Cat = "Walls", Emoji = "🛡️", Max = 5, Station = "D1", Kind = "Defense", Rank = 42, Gap = 20,
+		Needs = { [1] = { wall = 1 } }, Desc = "Armor plates: longer lock.", Lock = 3 },
+	{ Id = "wallheight", Name = "Wall Height", Cat = "Walls", Emoji = "📏", Max = 5, Station = "D1", Kind = "Defense", Rank = 66, Gap = 18,
+		Needs = { [1] = { wall = 1 } }, Desc = "Taller walls: longer lock.", Lock = 3 },
+	{ Id = "gate", Name = "Main Gate", Cat = "Walls", Emoji = "🚪", Max = 5, Station = "D2", Kind = "Lock", Rank = 4, Gap = 30,
+		Desc = "Lets you lock your base against thieves.", Lock = { 30, 40, 50, 60, 75 } },
+	{ Id = "towers", Name = "Watchtowers", Cat = "Walls", Emoji = "🗼", Max = 5, Station = "D2", Kind = "Turret", Rank = 33, Gap = 22,
+		Needs = { [1] = { wall = 1 } }, Desc = "Towers with an anti-thief turret.", TurretRange = { 40, 46, 52, 58, 66 } },
+	{ Id = "lasers", Name = "Laser System", Cat = "Walls", Emoji = "🔺", Max = 5, Station = "D2", Kind = "Turret", Rank = 78, Gap = 18,
+		Needs = { [1] = { towers = 1 } }, Desc = "Turret hits harder and faster.", TurretDamage = 6, TurretRate = 0.25 },
+
+	-- 6. Armory & security (West wing)
+	{ Id = "armory", Name = "Armory", Cat = "Security", Emoji = "🔫", Max = 5, Station = "W3", Kind = "Armory", Rank = 24, Gap = 10,
+		Needs = { [0] = { expand = 1 } }, Desc = "Unlocks buying weapons.", Income = 0.01 },
+	{ Id = "security", Name = "Security Center", Cat = "Security", Emoji = "🚨", Max = 5, Station = "W4", Kind = "Defense", Rank = 58, Gap = 11,
+		Needs = { [0] = { expand = 1 } }, Desc = "Guards keep the lock up longer.", Lock = 2 },
+	{ Id = "drones", Name = "Drone Room", Cat = "Security", Emoji = "🛸", Max = 5, Station = "W4", Kind = "Turret", Rank = 96, Gap = 13,
+		Needs = { [1] = { security = 2 } }, Desc = "Drones help the turret.", TurretDamage = 3 },
+	{ Id = "monitoring", Name = "Monitoring Center", Cat = "Security", Emoji = "📡", Max = 5, Station = "W5", Kind = "Turret", Rank = 112, Gap = 12,
+		Needs = { [0] = { expand = 1 } }, Desc = "Cameras give the turret more range.", TurretRange = 4 },
+
+	-- 7. VIP & fun (inside the HQ)
+	{ Id = "salon", Name = "VIP Lounge", Cat = "VIP", Emoji = "🛋️", Max = 5, Station = "TB", Kind = "Income", Rank = 30, Gap = 9,
+		Needs = { [1] = { floor2 = 3 } }, Desc = "2nd floor, left.", Income = 0.015 },
+	{ Id = "party", Name = "Party Hall", Cat = "VIP", Emoji = "🪩", Max = 5, Station = "TB", Kind = "Income", Rank = 55, Gap = 9,
+		Needs = { [1] = { floor2 = 3 } }, Desc = "2nd floor, right.", Income = 0.015 },
+	{ Id = "gaming", Name = "Gaming Hall", Cat = "VIP", Emoji = "🕹️", Max = 5, Station = "TC", Kind = "Income", Rank = 72, Gap = 9,
+		Needs = { [1] = { floor3 = 3 } }, Desc = "3rd floor, left.", Income = 0.015 },
+	{ Id = "restaurant", Name = "Influencer Restaurant", Cat = "VIP", Emoji = "🍔", Max = 5, Station = "TC", Kind = "Income", Rank = 88, Gap = 9,
+		Needs = { [1] = { floor3 = 3 } }, Desc = "3rd floor, right.", Income = 0.015 },
+	{ Id = "pool", Name = "Rooftop Pool", Cat = "VIP", Emoji = "🏊", Max = 3, Station = "TD", Kind = "Income", Rank = 118, Gap = 12,
+		Needs = { [1] = { roofvip = 1 } }, Desc = "Glowing pool on the roof.", Income = 0.02 },
+	{ Id = "terrace", Name = "Panorama Terrace", Cat = "VIP", Emoji = "🌇", Max = 3, Station = "TD", Kind = "Income", Rank = 145, Gap = 14,
+		Needs = { [1] = { roofvip = 1 } }, Desc = "Glass terrace sticking out of the 4th floor.", Income = 0.02 },
+
+	-- 8. Special tech (Back deck)
+	{ Id = "generator", Name = "Power Generator", Cat = "Tech", Emoji = "🔋", Max = 5, Station = "K1", Kind = "Offline", Rank = 115, Gap = 14,
+		Needs = { [0] = { expand = 3 } }, Desc = "Earn longer while offline.", Offline = 3600 },
+	{ Id = "fame", Name = "Fame Center", Cat = "Tech", Emoji = "🌟", Max = 5, Station = "K2", Kind = "Income", Rank = 138, Gap = 15,
+		Needs = { [0] = { expand = 3 } }, Desc = "Turns fame into money.", Income = 0.04 },
+	{ Id = "techlab", Name = "Tech Lab", Cat = "Tech", Emoji = "🔬", Max = 5, Station = "K3", Kind = "Income", Rank = 158, Gap = 16,
+		Needs = { [0] = { expand = 3 } }, Desc = "Better gear, better content.", Income = 0.025 },
+	{ Id = "automation", Name = "Automation Center", Cat = "Tech", Emoji = "🤖", Max = 5, Station = "K4", Kind = "Income", Rank = 175, Gap = 14,
+		Needs = { [0] = { expand = 3 } }, Desc = "Robots edit the videos.", Income = 0.025 },
+	{ Id = "viraltower", Name = "Viral Tower", Cat = "Tech", Emoji = "📶", Max = 5, Station = "K5", Kind = "Income", Rank = 185, Gap = 12,
+		Needs = { [0] = { expand = 3 } }, Desc = "Beams your content to the whole server.", Income = 0.04 },
+
+	-- Extras (one purchase each)
+	{ Id = "neonfloor", Name = "Neon Floors", Cat = "Extras", Emoji = "🟪", Max = 1, Station = "TA", Kind = "Income", Rank = 125, Gap = 1,
+		Desc = "Your whole floor lights up.", Income = 0.015 },
+	{ Id = "stairs", Name = "Glowing Stairs", Cat = "Extras", Emoji = "🪜", Max = 1, Station = "TF", Kind = "Income", Rank = 75, Gap = 1,
+		Needs = { [1] = { floor2 = 1 } }, Desc = "Light-up stairs to the 2nd floor.", Income = 0.015 },
+	{ Id = "autodoors", Name = "Auto Doors", Cat = "Extras", Emoji = "🚪", Max = 1, Station = "TE", Kind = "Income", Rank = 40, Gap = 1,
+		Needs = { [1] = { main = 3 } }, Desc = "Sci-fi sliding doors on the HQ.", Income = 0.015 },
+	{ Id = "glassceil", Name = "Glass Ceilings", Cat = "Extras", Emoji = "🔷", Max = 1, Station = "TA", Kind = "Income", Rank = 150, Gap = 1,
+		Needs = { [1] = { roofvip = 1 } }, Desc = "Glass dome over the rooftop.", Income = 0.015 },
+	{ Id = "streetlamps", Name = "Neon Street Lamps", Cat = "Extras", Emoji = "💡", Max = 1, Station = "D1", Kind = "Income", Rank = 155, Gap = 1,
+		Desc = "Lamps along your base.", Income = 0.015 },
+	{ Id = "fountain", Name = "Holo Fountain", Cat = "Extras", Emoji = "⛲", Max = 1, Station = "TE", Kind = "Income", Rank = 62, Gap = 1,
+		Desc = "Hologram fountain in your yard.", Income = 0.015 },
+	{ Id = "extelev", Name = "Outside Elevators", Cat = "Extras", Emoji = "🛗", Max = 1, Station = "TF", Kind = "Speed", Rank = 180, Gap = 1,
+		Needs = { [1] = { floor4 = 3, expand = 3 } }, Desc = "Capsule lifts on the back of the HQ.", Speed = 2, Income = 0.015 },
+	{ Id = "hover", Name = "Floating Platforms", Cat = "Extras", Emoji = "🛸", Max = 1, Station = "CW", Kind = "Jump", Rank = 172, Gap = 1,
+		Needs = { [0] = { expand = 4 } }, Desc = "Platforms hovering over your base.", Jump = 8 },
+	{ Id = "screen", Name = "Fame Screen", Cat = "Extras", Emoji = "📺", Max = 1, Station = "TE", Kind = "Income", Rank = 165, Gap = 1,
+		Needs = { [1] = { roofvip = 1 } }, Desc = "Giant screen with your popularity.", Income = 0.015 },
+	{ Id = "secret", Name = "Secret Bunker", Cat = "Extras", Emoji = "🕳️", Max = 1, Station = "CW", Kind = "Income", Rank = 200, Gap = 1,
+		Needs = { [0] = { expand = 4 } }, Desc = "Hidden room under your base.", Income = 0.02 },
+
+	-- Base expansion: each level adds floor in another direction
+	{ Id = "expand", Name = "Base Expansion", Cat = "Expansion", Emoji = "🗺️", Max = 4, Station = "TA", Kind = "Expansion", Rank = 20, Gap = 1,
+		Ranks = { 20, 48, 105, 160 }, LevelNames = { "West Wing", "East Wing", "Back Deck", "Corner Decks" },
+		Desc = "More land for more buildings." },
+} :: { Upgrade }
+
+-- The expansion circle stands where the new land will be (just inside the current edge), so it gets
+-- its own station per level instead of TA.
+BasePlan.ExpandStations = { "XW", "XE", "XK", "XC" }
+BasePlan.Stations.XW = { X = -25, Z = 1 }
+BasePlan.Stations.XE = { X = 25, Z = 1 }
+BasePlan.Stations.XK = { X = -24, Z = -39.5 }
+BasePlan.Stations.XC = { X = -57, Z = -40 }
+
+BasePlan.ById = {} :: { [string]: Upgrade }
+for _, u in BasePlan.Upgrades do
+	BasePlan.ById[u.Id] = u
 end
 
 ----------------------------------------------------------------------
--- Prices
+-- Progression: every (upgrade, level) sorted by rank, priced by position.
 ----------------------------------------------------------------------
-local function nice(n: number): number
-	-- round to 2 significant digits (12_345 -> 12_000), keeps numbers readable in the UI
-	if n < 100 then
-		return math.floor(n + 0.5)
+export type Step = { Id: string, Level: number, Index: number, Price: number, Rank: number, Station: string }
+
+local function niceRound(v: number): number
+	if v < 1000 then
+		return math.floor(v / 5 + 0.5) * 5
 	end
-	local mag = 10 ^ (math.floor(math.log10(n)) - 1)
-	return math.floor(n / mag + 0.5) * mag
+	local mag = 10 ^ (math.floor(math.log10(v)) - 1)
+	return math.floor(v / mag + 0.5) * mag
 end
 
-local priceTable: { [string]: { number } } = {}
+BasePlan.Steps = {} :: { Step }
+BasePlan.StepOf = {} :: { [string]: { Step } }
 do
-	for _, p in BasePlan.Pieces do
-		local row = {}
-		for t = 1, BasePlan.MaxTier do
-			row[t] = nice(p.Price * BasePlan.TierPriceMult ^ (t - 1))
+	local list = {}
+	for order, u in BasePlan.Upgrades do
+		for lvl = 1, u.Max do
+			local rank = if u.Ranks then u.Ranks[lvl] else u.Rank + (lvl - 1) * u.Gap
+			table.insert(list, { Id = u.Id, Level = lvl, Rank = rank, Order = order })
 		end
-		priceTable[p.Id] = row
 	end
-	-- Foundation = tier gate: GateFactor x everything else of the previous tier.
-	local gate = priceTable[BasePlan.GatePiece]
-	for t = 2, BasePlan.MaxTier do
-		local sum = 0
-		for _, p in BasePlan.Pieces do
-			if p.Id ~= BasePlan.GatePiece then
-				sum += priceTable[p.Id][t - 1]
+	table.sort(list, function(a, b)
+		if a.Rank ~= b.Rank then
+			return a.Rank < b.Rank
+		end
+		if a.Order ~= b.Order then
+			return a.Order < b.Order
+		end
+		return a.Level < b.Level
+	end)
+	local n = #list
+	local span = math.log(BasePlan.LastPrice / BasePlan.FirstPrice)
+	for i, s in list do
+		local u = BasePlan.ById[s.Id]
+		local station = u.Station
+		if u.Id == "expand" then
+			station = BasePlan.ExpandStations[s.Level]
+		end
+		local step: Step = {
+			Id = s.Id,
+			Level = s.Level,
+			Index = i,
+			-- slightly bent geometric curve: early steps climb a bit faster, late steps a bit slower
+			Price = niceRound(BasePlan.FirstPrice * math.exp(span * ((i - 1) / math.max(1, n - 1)) ^ BasePlan.CurveBend)),
+			Rank = s.Rank,
+			Station = station,
+		}
+		BasePlan.Steps[i] = step
+		BasePlan.StepOf[s.Id] = BasePlan.StepOf[s.Id] or {}
+		BasePlan.StepOf[s.Id][s.Level] = step
+	end
+end
+BasePlan.StepCount = #BasePlan.Steps
+
+----------------------------------------------------------------------
+-- Queries
+----------------------------------------------------------------------
+local function baseOf(data: any): { [string]: number }
+	if type(data) == "table" and type(data.Base) == "table" then
+		return data.Base
+	end
+	return {}
+end
+
+function BasePlan.Level(data: any, id: string): number
+	local v = baseOf(data)[id]
+	return if type(v) == "number" then v else 0
+end
+
+function BasePlan.Price(id: string, level: number): number?
+	local s = BasePlan.StepOf[id]
+	local step = s and s[level]
+	return step and step.Price
+end
+
+function BasePlan.StationOf(id: string, level: number): string?
+	local s = BasePlan.StepOf[id]
+	local step = s and s[level]
+	return step and step.Station
+end
+
+-- needs of a step are met?
+function BasePlan.NeedsMet(data: any, id: string, level: number): boolean
+	local u = BasePlan.ById[id]
+	if not u or not u.Needs then
+		return true
+	end
+	for _, key in { 0, level } do
+		local req = u.Needs[key]
+		if req then
+			for other, l in req do
+				if BasePlan.Level(data, other) < l then
+					return false
+				end
 			end
 		end
-		gate[t] = nice(sum * BasePlan.GateFactor)
 	end
+	return true
 end
 
--- Price to raise `id` TO `tier` (1..4). nil if unknown.
-function BasePlan.Price(id: string, tier: number): number?
-	local row = priceTable[id]
-	return row and row[tier] or nil
-end
-
--- Sum of all 25 pieces at one tier (what the UI shows as "tier cost").
-function BasePlan.TierTotal(tier: number): number
-	local sum = 0
-	for _, row in priceTable do
-		sum += row[tier] or 0
+-- Steps that show a circle right now.
+function BasePlan.Offered(data: any): { Step }
+	local out = {}
+	local seen = 0
+	local usedStation: { [string]: boolean } = {}
+	for _, step in BasePlan.Steps do
+		local lvl = BasePlan.Level(data, step.Id)
+		if step.Level > lvl then
+			seen += 1
+			if seen > BasePlan.WINDOW then
+				break
+			end
+			-- only the next level of an upgrade, first unbought step of a station, needs met
+			if step.Level == lvl + 1 and not usedStation[step.Station] and BasePlan.NeedsMet(data, step.Id, step.Level) then
+				table.insert(out, step)
+			end
+			usedStation[step.Station] = true
+		end
 	end
-	return sum
+	return out
 end
 
-----------------------------------------------------------------------
--- State helpers
-----------------------------------------------------------------------
-function BasePlan.Tier(data: any, id: string): number
-	local base = type(data) == "table" and data.Base
-	local t = type(base) == "table" and base[id]
-	return if type(t) == "number" then math.clamp(math.floor(t), 0, BasePlan.MaxTier) else 0
+function BasePlan.IsOffered(data: any, id: string): (boolean, Step?)
+	for _, step in BasePlan.Offered(data) do
+		if step.Id == id then
+			return true, step
+		end
+	end
+	return false, nil
 end
 
--- Overall building tier = Foundation tier.
-function BasePlan.BuildingTier(data: any): number
-	return BasePlan.Tier(data, BasePlan.GatePiece)
+-- cheapest offered step: (id, level, price)
+function BasePlan.Cheapest(data: any): (string?, number, number)
+	local best: Step? = nil
+	for _, step in BasePlan.Offered(data) do
+		if not best or step.Price < best.Price then
+			best = step
+		end
+	end
+	if best then
+		return best.Id, best.Level, best.Price
+	end
+	return nil, 0, 0
 end
 
-function BasePlan.StatAt(piece: Piece, stat: string, tier: number): number
-	local arr = (piece :: any)[stat]
-	if tier <= 0 or type(arr) ~= "table" then
+function BasePlan.Progress(data: any): (number, number)
+	local done = 0
+	for _, u in BasePlan.Upgrades do
+		done += math.min(BasePlan.Level(data, u.Id), u.Max)
+	end
+	return done, BasePlan.StepCount
+end
+
+-- stat value of an upgrade at a level (number = per level, array = cumulative)
+function BasePlan.StatAt(u: Upgrade, stat: string, level: number): number
+	local v = (u :: any)[stat]
+	if level <= 0 or v == nil then
 		return 0
 	end
-	return arr[math.min(tier, #arr)] or 0
+	if type(v) == "number" then
+		return v * level
+	end
+	return tonumber(v[math.min(level, #v)]) or 0
 end
 
--- (ok, reason?, nextTier, price)
-function BasePlan.CanUpgrade(data: any, id: string): (boolean, string?, number, number)
-	local piece = BasePlan.ById[id]
-	if not piece then
-		return false, "Unknown piece", 0, 0
-	end
-	local cur = BasePlan.Tier(data, id)
-	if cur >= BasePlan.MaxTier then
-		return false, "MAX", cur, 0
-	end
-	local nextTier = cur + 1
-	local price = BasePlan.Price(id, nextTier) or 0
-	local tierName = BasePlan.Tiers[nextTier].Name
-	if id ~= BasePlan.GatePiece and BasePlan.BuildingTier(data) < nextTier then
-		if nextTier == 1 then
-			return false, "Build the Foundation first", nextTier, price
-		end
-		return false, tierName .. " Foundation first", nextTier, price
-	end
-	if piece.Requires and BasePlan.Tier(data, piece.Requires) < nextTier then
-		local req = BasePlan.ById[piece.Requires]
-		local reqName = req and req.Name or piece.Requires
-		if nextTier == 1 then
-			return false, "Build " .. reqName .. " first", nextTier, price
-		end
-		return false, tierName .. " " .. reqName .. " first", nextTier, price
-	end
-	return true, nil, nextTier, price
-end
+local STATS = { "Slots", "Income", "Lock", "Offline", "Speed", "Jump", "UnboxPads", "Stash", "UnboxSpeed", "TurretRange", "TurretDamage", "TurretRate" }
 
 export type Totals = {
 	Slots: number,
@@ -242,137 +463,159 @@ export type Totals = {
 	Speed: number,
 	Jump: number,
 	UnboxPads: number,
-	TurretTier: number,
-	FenceTier: number,
-	Built: number,
-	Upgrades: number,
+	Stash: number,
+	UnboxSpeed: number,
+	TurretRange: number,
+	TurretDamage: number,
+	TurretRate: number,
+	Turret: boolean,
+	Expansion: number,
 }
 
--- Summed effects of every built piece (Slots here = slots from rooms only, without BaseSlots/VIP).
 function BasePlan.Totals(data: any): Totals
-	local t: Totals = { Slots = 0, Income = 0, Lock = 0, Offline = 0, Speed = 0, Jump = 0, UnboxPads = 0, TurretTier = 0, FenceTier = 0, Built = 0, Upgrades = 0 }
-	for _, p in BasePlan.Pieces do
-		local tier = BasePlan.Tier(data, p.Id)
-		if tier > 0 then
-			t.Built += 1
-			t.Upgrades += tier
-			t.Slots += BasePlan.StatAt(p, "Slots", tier)
-			t.Income += BasePlan.StatAt(p, "Income", tier)
-			t.Lock = math.max(t.Lock, BasePlan.StatAt(p, "Lock", tier))
-			t.Offline += BasePlan.StatAt(p, "Offline", tier)
-			t.Speed += BasePlan.StatAt(p, "Speed", tier)
-			t.Jump += BasePlan.StatAt(p, "Jump", tier)
-			t.UnboxPads += BasePlan.StatAt(p, "UnboxPads", tier)
-			if p.Kind == "Turret" then
-				t.TurretTier = tier
-			elseif p.Kind == "Fence" then
-				t.FenceTier = tier
+	local t: any = {}
+	for _, s in STATS do
+		t[s] = 0
+	end
+	for _, u in BasePlan.Upgrades do
+		local lvl = BasePlan.Level(data, u.Id)
+		if lvl > 0 then
+			for _, s in STATS do
+				t[s] += BasePlan.StatAt(u, s, lvl)
 			end
 		end
 	end
-	return t
-end
-
--- How many pieces are at `tier` or higher.
-function BasePlan.TierProgress(data: any, tier: number): (number, number)
-	local done = 0
-	for _, p in BasePlan.Pieces do
-		if BasePlan.Tier(data, p.Id) >= tier then
-			done += 1
-		end
+	t.Turret = BasePlan.Level(data, "towers") > 0
+	if BasePlan.Level(data, "gate") <= 0 then
+		t.Lock = 0 -- armor / height / guards only lengthen the lock of a built gate
 	end
-	return done, #BasePlan.Pieces
+	t.Expansion = BasePlan.Level(data, "expand")
+	t.UnboxSpeed = math.min(t.UnboxSpeed, 0.5)
+	return t :: Totals
 end
 
--- Cheapest upgrade the player can do right now: (id, nextTier, price) or nil.
-function BasePlan.Cheapest(data: any): (string?, number, number)
-	local bestId, bestTier, bestPrice = nil, 0, math.huge
-	for _, p in BasePlan.Pieces do
-		local ok, _, nextTier, price = BasePlan.CanUpgrade(data, p.Id)
-		if ok and price < bestPrice then
-			bestId, bestTier, bestPrice = p.Id, nextTier, price
-		end
+local function fmtTime(s: number): string
+	if s >= 3600 then
+		return string.format("%gh", math.floor(s / 360 + 0.5) / 10)
 	end
-	return bestId, bestTier, if bestId then bestPrice else 0
+	return string.format("%ds", s)
 end
 
--- Short human text of what the next tier of a piece gives, e.g. "+1 slot", "+5% income".
-function BasePlan.Describe(piece: Piece, tier: number): string
-	local parts = {}
+-- short perk text of buying `level` (what this level adds)
+function BasePlan.Describe(id: string, level: number): string
+	local u = BasePlan.ById[id]
+	if not u then
+		return ""
+	end
+	if u.Id == "expand" and u.LevelNames then
+		return "+" .. (u.LevelNames[level] or "land")
+	end
 	local function delta(stat: string): number
-		return BasePlan.StatAt(piece, stat, tier) - BasePlan.StatAt(piece, stat, tier - 1)
+		return BasePlan.StatAt(u, stat, level) - BasePlan.StatAt(u, stat, level - 1)
 	end
-	local s = delta("Slots")
-	if s > 0 then
-		table.insert(parts, string.format("+%d slot%s", s, s == 1 and "" or "s"))
+	local parts = {}
+	local d = delta("Slots")
+	if d > 0 then
+		table.insert(parts, string.format("+%d slot%s", d, if d > 1 then "s" else ""))
 	end
-	local inc = delta("Income")
-	if inc > 0 then
-		table.insert(parts, string.format("+%d%% income", math.floor(inc * 100 + 0.5)))
+	d = delta("Income")
+	if d > 0 then
+		table.insert(parts, string.format("+%g%% income", math.floor(d * 1000 + 0.5) / 10))
 	end
-	if piece.Lock then
-		table.insert(parts, string.format("lock %ds", BasePlan.StatAt(piece, "Lock", tier)))
+	d = delta("Lock")
+	if d > 0 then
+		table.insert(parts, if level == 1 and u.Id == "gate" then string.format("Lock %ds", d) else string.format("+%ds lock", d))
 	end
-	local off = delta("Offline")
-	if off > 0 then
-		table.insert(parts, string.format("+%dh offline", math.floor(off / 3600 + 0.5)))
+	d = delta("Offline")
+	if d > 0 then
+		table.insert(parts, "+" .. fmtTime(d) .. " offline")
 	end
-	local sp = delta("Speed")
-	if sp > 0 then
-		table.insert(parts, string.format("+%d speed", sp))
+	d = delta("Speed")
+	if d > 0 then
+		table.insert(parts, string.format("+%g speed", d))
 	end
-	local up = delta("UnboxPads")
-	if up > 0 then
-		table.insert(parts, string.format("+%d unbox pad", up))
+	d = delta("Jump")
+	if d > 0 then
+		table.insert(parts, string.format("+%g jump", d))
 	end
-	if piece.TurretRange then
-		table.insert(parts, string.format("zap every %.1fs", BasePlan.StatAt(piece, "TurretCooldown", tier)))
+	d = delta("UnboxPads")
+	if d > 0 then
+		table.insert(parts, string.format("+%d unbox pad", d))
 	end
-	if piece.Kind == "Fence" then
-		table.insert(parts, tier == 1 and "walls around plot" or "stronger look")
+	d = delta("Stash")
+	if d > 0 then
+		table.insert(parts, string.format("+%d stash", d))
 	end
-	if piece.Kind == "Garage" and tier == 1 then
-		table.insert(parts, 1, "unlocks cars")
-	elseif piece.Kind == "Armory" and tier == 1 then
-		table.insert(parts, 1, "unlocks weapons")
+	d = delta("UnboxSpeed")
+	if d > 0 then
+		table.insert(parts, string.format("-%d%% open time", math.floor(d * 100 + 0.5)))
 	end
-	if piece.Id == BasePlan.GatePiece and tier >= 2 then
-		table.insert(parts, 1, "unlocks " .. BasePlan.Tiers[tier].Name .. " tier")
+	d = delta("TurretRange")
+	if d > 0 then
+		table.insert(parts, if level == 1 and u.Id == "towers" then "Turret" else string.format("+%d turret range", d))
+	end
+	d = delta("TurretDamage")
+	if d > 0 then
+		table.insert(parts, string.format("+%d turret dmg", d))
+	end
+	if level == 1 then
+		if u.Kind == "Garage" then
+			table.insert(parts, 1, "Unlocks cars")
+		elseif u.Kind == "Armory" then
+			table.insert(parts, 1, "Unlocks weapons")
+		elseif u.Kind == "Fence" then
+			table.insert(parts, 1, "Blocks thieves")
+		end
 	end
 	if #parts == 0 then
-		return "looks better"
+		return "Looks awesome"
 	end
 	return table.concat(parts, ", ")
 end
 
--- Clean a saved Base table in place: known ids, integer tiers 1..4, children never above parents.
+-- display name of a step ("Pro Studio Lv.3", "Base Expansion: West Wing")
+function BasePlan.StepName(id: string, level: number): string
+	local u = BasePlan.ById[id]
+	if not u then
+		return tostring(id)
+	end
+	if u.LevelNames and u.LevelNames[level] then
+		return u.LevelNames[level]
+	end
+	if u.Max <= 1 then
+		return u.Name
+	end
+	return string.format("%s Lv.%d", u.Name, level)
+end
+
+-- clean a saved base table: known ids, integer levels 1..Max
 function BasePlan.Sanitize(base: any): { [string]: number }
-	local clean: { [string]: number } = {}
-	if type(base) == "table" then
-		for id, t in base do
-			if type(id) == "string" and BasePlan.ById[id] and type(t) == "number" and t == t then
-				local tier = math.clamp(math.floor(t), 0, BasePlan.MaxTier)
-				if tier > 0 then
-					clean[id] = tier
-				end
+	local out = {}
+	if type(base) ~= "table" then
+		return out
+	end
+	for id, lvl in base do
+		local u = type(id) == "string" and BasePlan.ById[id] or nil
+		local n = tonumber(lvl)
+		if u and n and n == n then
+			n = math.clamp(math.floor(n), 0, u.Max)
+			if n > 0 then
+				out[id] = n
 			end
 		end
 	end
-	-- enforce gate + requires (pieces are listed parents-first)
-	local gateTier = clean[BasePlan.GatePiece] or 0
-	for _, p in BasePlan.Pieces do
-		local t = clean[p.Id]
-		if t and p.Id ~= BasePlan.GatePiece then
-			local cap = gateTier
-			if p.Requires then
-				cap = math.min(cap, clean[p.Requires] or 0)
-			end
-			if t > cap then
-				clean[p.Id] = if cap > 0 then cap else nil
-			end
+	return out
+end
+
+-- total money spent on a base (for refunds)
+function BasePlan.Spent(base: any): number
+	local total = 0
+	for id, lvl in BasePlan.Sanitize(base) do
+		for l = 1, lvl do
+			total += BasePlan.Price(id, l) or 0
 		end
 	end
-	return clean
+	return total
 end
 
 return BasePlan

@@ -340,10 +340,14 @@ local function partPos(inst: Instance?): Vector3?
 	return nil
 end
 
--- The tiered base is built from the BUILD menu / BuildTerminal (no per-building buttons anymore).
-local function buttonPos(player: Player, _buildingId: string): Vector3?
+-- The base is built with buy circles ("BuyButton_<id>" models in the plot's Tycoon/Circles).
+-- If that circle is not offered right now, point at the plot itself.
+local function buttonPos(player: Player, buildingId: string): Vector3?
 	local plot = plotOf(player)
-	return plot and partPos(plot:FindFirstChild("BuildTerminal", true)) or nil
+	if not plot then
+		return nil
+	end
+	return partPos(plot:FindFirstChild("BuyButton_" .. buildingId, true)) or partPos(plot)
 end
 
 local function nearestMapCrate(player: Player): Vector3?
@@ -497,7 +501,7 @@ local function stepDone(stepId: string, player: Player, data: any, session: Sess
 		local ok, has = call("MonetizationService", "HasPass", player, "AutoCollect")
 		return ok and has == true
 	elseif stepId == "buy_studio" then
-		return owns(data, "room1")
+		return owns(data, "studio_basic")
 	elseif stepId == "ride_scooter" then
 		local ok, v = call("VehicleService", "GetVehicle", player)
 		if not ok or typeof(v) ~= "Instance" then
@@ -507,13 +511,13 @@ local function stepDone(stepId: string, player: Player, data: any, session: Sess
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		return hum ~= nil and hum.SeatPart ~= nil and hum.SeatPart:IsDescendantOf(v)
 	elseif stepId == "buy_gate_lock" then
-		if not owns(data, "entrance") then
+		if not owns(data, "gate") then
 			return false
 		end
 		local ok, locked = call("PlotService", "IsLocked", player)
 		return ok and locked == true
 	elseif stepId == "buy_ringlight" then
-		return owns(data, "lights")
+		return owns(data, "sign")
 	end
 	return false
 end
@@ -559,7 +563,7 @@ local STEPS: { [string]: any } = {
 			return stepDone("buy_studio", p, data, session)
 		end,
 		target = function(p)
-			return buttonPos(p, "room1")
+			return buttonPos(p, "studio_basic")
 		end,
 	},
 	buy_crate = {
@@ -578,10 +582,10 @@ local STEPS: { [string]: any } = {
 			return stepDone("buy_gate_lock", p, data, session)
 		end,
 		target = function(p, data)
-			if owns(data, "entrance") then
+			if owns(data, "gate") then
 				return nil -- HUD lock button
 			end
-			return buttonPos(p, "entrance")
+			return buttonPos(p, "gate")
 		end,
 	},
 	ride_scooter = {
@@ -597,7 +601,7 @@ local STEPS: { [string]: any } = {
 			return stepDone("buy_ringlight", p, data, session)
 		end,
 		target = function(p)
-			return buttonPos(p, "lights")
+			return buttonPos(p, "sign")
 		end,
 	},
 }

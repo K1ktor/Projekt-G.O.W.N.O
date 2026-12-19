@@ -927,30 +927,50 @@ local function onSnapshot(s: any)
 		sfx("XP", 0.5, 1.4, 0.15)
 	end
 
-	-- base upgrades
+	-- base upgrades (buy circles): banner + sparks over the model that just rose
 	if type(s.Base) == "table" then
 		local pb = if type(p.Base) == "table" then p.Base else {}
-		for id, t in s.Base do
-			local tier = tonumber(t) or 0
+		for id, l in s.Base do
+			local level = tonumber(l) or 0
 			local before = tonumber(pb[id]) or 0
-			if tier > before then
-				local piece = BasePlan.ById[id]
-				local td = BasePlan.Tiers[tier]
-				local name = if piece then piece.Name else tostring(id)
-				local col = if td then td.Color else Theme.Colors.Orange
-				if id == BasePlan.GatePiece and tier >= 2 and td then
-					Juice.Banner(td.Emoji .. " " .. string.upper(td.Title) .. "!", "New tier unlocked: " .. td.Name, col, true, "TitleUnlock")
+			if level > before then
+				local u = BasePlan.ById[id]
+				local cat = u and BasePlan.CategoryById[u.Cat]
+				local col = if cat then cat.Color else Theme.Colors.Orange
+				local name = BasePlan.StepName(id, level)
+				local emoji = if u then u.Emoji else "🔨"
+				if id == "expand" then
+					Juice.Banner("🗺️ BASE EXPANDED!", name .. " unlocked - more room to build!", col, true, "TitleUnlock")
 					confetti(60, { col, Theme.Colors.White, Theme.Colors.Yellow })
-					flash(col, 0.4)
-					shake(0.4, 1.5)
+					flash(col, 0.35)
+					shake(0.35, 1.3)
+				elseif u and u.Max > 1 and level >= u.Max then
+					Juice.Banner("⭐ MAXED OUT!", emoji .. " " .. u.Name, col, true, "TitleUnlock")
+					confetti(40, { col, Theme.Colors.Yellow })
 				else
-					Juice.Banner("🔨 UPGRADED!", name .. (if td then " → " .. td.Emoji .. " " .. td.Name else ""), col, false)
+					Juice.Banner(emoji .. " BUILT!", name .. "  ·  " .. BasePlan.Describe(id, level), col, false)
 				end
 				sfx("BuildDone", 0.7, 1, 0.1)
-				local c = plotCenter()
-				if c then
-					worldBurst(c + Vector3.new(0, 14, 0), ColorSequence.new(col, Color3.new(1, 1, 1)), 60, 35)
-				end
+				task.delay(0.15, function()
+					local plot = getMyPlot()
+					local m = plot and plot:FindFirstChild(string.format("Base_%s_%d", id, level), true)
+					local pos: Vector3? = nil
+					if m and m:IsA("Model") then
+						local ok, cf, size = pcall(function()
+							return m:GetBoundingBox()
+						end)
+						if ok then
+							pos = cf.Position + Vector3.new(0, size.Y / 2 + 2, 0)
+						end
+					end
+					if not pos then
+						local c = plotCenter()
+						pos = if c then c + Vector3.new(0, 14, 0) else nil
+					end
+					if pos then
+						worldBurst(pos, ColorSequence.new(col, Color3.new(1, 1, 1)), 60, 35)
+					end
+				end)
 				Juice.Hype(2)
 				break
 			end

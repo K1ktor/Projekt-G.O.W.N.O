@@ -339,10 +339,12 @@ local function folder(name: string, parent: Instance): Folder
 	return f
 end
 
+-- PLOT_BACK_EXPANSION: the player base can grow 28 studs behind the plot (PlotService Back Deck)
+local PLOT_BACK_EXPANSION = 34
 local function isInsidePlot(p: Vector3, margin: number): boolean
 	for _, cf in plotCFrames do
 		local l = cf:PointToObjectSpace(Vector3.new(p.X, cf.Position.Y, p.Z))
-		if math.abs(l.X) < PLOT_HALF_X + 40 + margin and math.abs(l.Z) < PLOT_HALF_Z + margin then
+		if math.abs(l.X) < PLOT_HALF_X + 40 + margin and l.Z < PLOT_HALF_Z + margin and l.Z > -(PLOT_HALF_Z + PLOT_BACK_EXPANSION + margin) then
 			return true
 		end
 	end

@@ -1,7 +1,9 @@
--- PlotService: plot assignment, the tiered base building (BasePlan + BaseBuilder), slots, lock gate,
--- shield, collector, turret, build terminal. Everything is built from parts at runtime.
--- The base is ONE building upgraded piece by piece (Wood -> Stone -> Steel -> Neon); players buy
--- upgrades in the BUILD menu (client UI/BaseBuild -> remote BaseUpgrade) or at the BuildTerminal.
+-- PlotService: plot assignment, the player base (BasePlan + BaseBuilder), buy circles, slots, lock
+-- gate, shield, collector, turret. Everything is built from parts at runtime.
+-- The base is built with tycoon BUY CIRCLES on the floor (v2, 2026-12-19): every level of every
+-- upgrade is its own circle ("BuyButton_<id>" models in Tycoon/Circles) on a fixed station; the
+-- owner steps in, pays, and the model rises next to the circle (never on it). BasePlan.Offered
+-- decides which circles show (progression window), BaseBuilder builds the neon geometry.
 --
 -- Plot-local space: origin = Base top center, +Z = towards the plot front / entrance (plaza).
 -- All public functions accept both `PlotService.X(player)` and `PlotService:X(player)`.
@@ -67,11 +69,22 @@ type PlotInfo = {
 	VipLabel: TextLabel?,
 	CrateDropZone: BasePart,
 	UnboxPads: { BasePart },
-	Terminal: BasePart?,
-	ThemeTiles: { { Part: BasePart, Odd: boolean, Color: Color3, Material: Enum.Material } },
-	ThemeAccents: { { Part: BasePart, Color: Color3, Material: Enum.Material } },
-	ThemeTier: number,
+	Circles: Folder,
+	Expansion: number, -- owner's Base Expansion level (extra land counts as plot area)
 	Owner: Player?,
+}
+
+type CircleRec = {
+	Station: string,
+	Id: string,
+	Level: number,
+	Price: number,
+	Model: Model,
+	Ring: BasePart,
+	CF: CFrame,
+	PriceLabel: TextLabel,
+	Armed: boolean,
+	Afford: boolean?,
 }
 
 type PlayerState = {
@@ -80,7 +93,10 @@ type PlayerState = {
 	LockedUntil: number,
 	LockReadyAt: number,
 	LockVisual: boolean,
-	Buildings: { [string]: Model },
+	Layers: { [string]: { [number]: Model } },
+	LayerPads: { [string]: { [number]: { BasePart } } },
+	Composites: { [string]: Model },
+	Circles: { [string]: CircleRec },
 	TurretHead: BasePart?,
 	TurretBarrel: BasePart?,
 	BillboardLabel: TextLabel?,
@@ -415,7 +431,13 @@ end
 -- Building definitions helpers
 ----------------------------------------------------------------------
 local function owns(data: any, id: string): boolean
-	return BasePlan.Tier(data, id) > 0
+	return BasePlan.Level(data, id) > 0
+end
+
+local function catColor(id: string): Color3
+	local u = BasePlan.ById[id]
+	local cat = u and BasePlan.CategoryById[u.Cat]
+	return cat and cat.Color or COL_CYAN
 end
 
 ----------------------------------------------------------------------
@@ -473,19 +495,16 @@ local function setupPlot(plot: Model): PlotInfo?
 		return frame * CFrame.new(x, y, z)
 	end
 
-	-- checkerboard floor (re-skinned per building tier by applyTheme)
-	local themeTiles = {}
-	local themeAccents = {}
+	-- dark checkerboard floor (the Neon Floors upgrade adds glowing lines on top)
 	local tile = 10
 	local nx, nz = math.floor(base.Size.X / tile), math.floor(base.Size.Z / tile)
 	for ix = 0, nx - 1 do
 		for iz = 0, nz - 1 do
 			local x = -hx + tile / 2 + ix * tile
 			local z = -hz + tile / 2 + iz * tile
-			local c = ((ix + iz) % 2 == 0) and Color3.fromRGB(48, 48, 60) or Color3.fromRGB(62, 60, 78)
+			local c = ((ix + iz) % 2 == 0) and Color3.fromRGB(34, 31, 54) or Color3.fromRGB(42, 38, 64)
 			local t = mk(decor, "Tile", Vector3.new(tile - 0.15, 0.1, tile - 0.15), L(x, 0.05, z), c, Enum.Material.Slate)
 			t.CanQuery = false
-			table.insert(themeTiles, { Part = t, Odd = (ix + iz) % 2 == 1, Color = c, Material = Enum.Material.Slate })
 		end
 	end
 
@@ -588,7 +607,7 @@ local function setupPlot(plot: Model): PlotInfo?
 	-- base slots: row on the bare floor at the end of the main path
 	local basePads = {}
 	local nb = Config.Game.BaseSlots
-	local stageZ = BaseBuilder.Layout.BaseStage.Z
+	local stageZ = 6
 	local baseStage = flat("BaseStage", Vector3.new(nb * 6 + 2, 0.4, 6), 0, 0.4, stageZ, Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
 	baseStage.CanQuery = false
 	ghost(flat("BaseStageGlow", Vector3.new(nb * 6 + 2.4, 0.3, 6.4), 0, 0.34, stageZ, COL_PINK, NEON))
@@ -603,7 +622,7 @@ local function setupPlot(plot: Model): PlotInfo?
 
 	-- VIP stage (ExtraSlots pass slots), left yard (the building fills the back of the plot)
 	local vipPads = {}
-	local vx, vz = BaseBuilder.Layout.VipStage.X, BaseBuilder.Layout.VipStage.Z
+	local vx, vz = -33, 8
 	local stageW = EXTRA_SLOTS * 4 + 2
 	mk(decor, "VipStage", Vector3.new(stageW, 1.2, 8), L(vx, 0.6, vz), Color3.fromRGB(40, 30, 10), Enum.Material.Marble)
 	-- trim band just below the stage top (it used to cover the whole stage top with neon)
@@ -770,7 +789,7 @@ local function setupPlot(plot: Model): PlotInfo?
 			local lCorner = Instance.new("UICorner")
 			lCorner.CornerRadius = UDim.new(0.2, 0)
 			lCorner.Parent = lPanel
-			local lockText = "🔒 UNBOX PAD #" .. i .. "\n" .. (i == 5 and "Build Loading Bay" or "Steel Loading Bay")
+			local lockText = "🔒 UNBOX PAD #" .. i .. "\n" .. (i == 5 and "Unboxing Machine Lv.1" or "Unboxing Machine Lv.3")
 			local lLbl = label(lPanel, lockText, Color3.fromRGB(165, 172, 195), UDim2.fromScale(0.05, 0.08), UDim2.fromScale(0.9, 0.84))
 			lLbl.Name = "LockLabel"
 			lLbl.TextTransparency = 0.2
@@ -779,31 +798,10 @@ local function setupPlot(plot: Model): PlotInfo?
 		table.insert(unboxPads, pad)
 	end
 
-	-- build terminal: opens the BUILD menu for the owner
-	local tpos = BaseBuilder.Layout.Terminal
-	mk(decor, "TerminalBase", Vector3.new(2.6, 0.5, 2), L(tpos.X, 0.25, tpos.Z), Color3.fromRGB(30, 30, 40), Enum.Material.Metal)
-	local terminal = mk(decor, "BuildTerminal", Vector3.new(1.8, 3.6, 1.2), L(tpos.X, 2.3, tpos.Z), Color3.fromRGB(40, 40, 52), Enum.Material.Metal)
-	local screen = ghost(mk(decor, "TerminalScreen", Vector3.new(1.5, 1.6, 0.1), L(tpos.X, 3.1, tpos.Z + 0.62), COL_GOLD, NEON))
-	surfaceText(screen, FRONT_FACE, "🔨 BUILD", Color3.fromRGB(40, 20, 0))
-	light(screen, COL_GOLD, 10, 0.6)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "BuildPrompt"
-	prompt.ActionText = "Build & Upgrade"
-	prompt.ObjectText = "Base"
-	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 12
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = terminal
-	local tbb = billboard(terminal, terminal, Vector2.new(7, 1.6), 3.4, 60)
-	tbb.Name = "TerminalGui"
-	label(tbb, "🔨 BUILD YOUR BASE", COL_GOLD, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
-
-	-- neon decor that becomes wood/stone/steel coloured on lower building tiers
-	for _, d in decor:GetChildren() do
-		if d:IsA("BasePart") and d.Material == NEON and (string.find(d.Name, "Path") or string.find(d.Name, "Arch") or string.find(d.Name, "BaseStage")) then
-			table.insert(themeAccents, { Part = d, Color = d.Color, Material = d.Material })
-		end
-	end
+	-- buy circles live here (one per offered upgrade step)
+	local circles = Instance.new("Folder")
+	circles.Name = "Circles"
+	circles.Parent = root
 
 	local info: PlotInfo = {
 		Plot = plot,
@@ -826,21 +824,10 @@ local function setupPlot(plot: Model): PlotInfo?
 		VipLabel = vipLabel,
 		CrateDropZone = crateDropZone,
 		UnboxPads = unboxPads,
-		Terminal = terminal,
-		ThemeTiles = themeTiles,
-		ThemeAccents = themeAccents,
-		ThemeTier = 4,
+		Circles = circles,
+		Expansion = 0,
 		Owner = nil,
 	}
-
-	prompt.Triggered:Connect(function(p)
-		if p == info.Owner then
-			Remotes.Event("OpenBaseBuild"):FireClient(p)
-		else
-			local ownerName = info.Owner and info.Owner.DisplayName or "nobody"
-			notify(p, "This base belongs to " .. ownerName .. ". Build in your own base!", COL_BAD, 3)
-		end
-	end)
 
 	-- collector touch
 	if collector and collector:IsA("BasePart") then
@@ -990,21 +977,19 @@ local function refreshSlots(state: PlayerState)
 		setPadActive(pad, true, idx)
 		table.insert(list, slotCFrameOfPad(pad))
 	end
-	local data = getData(state.Player)
-	for _, def in BasePlan.Pieces do
-		if def.Kind == "Slot" and owns(data, def.Id) then
-			local model = state.Buildings[def.Id]
-			local pads = model and (model:GetAttribute("HasPads") and model:FindFirstChild("Pads")) or nil
-			if pads then
-				local ordered = pads:GetChildren()
-				table.sort(ordered, function(a, b)
-					return (a:GetAttribute("Order") or 0) < (b:GetAttribute("Order") or 0)
-				end)
-				for _, pad in ordered do
-					if pad:IsA("BasePart") then
-						idx += 1
-						setPadActive(pad, true, idx)
-						table.insert(list, slotCFrameOfPad(pad))
+	-- studio pads, in upgrade order, level by level
+	for _, u in BasePlan.Upgrades do
+		local byLevel = state.LayerPads[u.Id]
+		if u.Kind == "Slot" and byLevel then
+			for lvl = 1, u.Max do
+				local pads = byLevel[lvl]
+				if pads then
+					for _, pad in pads do
+						if pad.Parent then
+							idx += 1
+							setPadActive(pad, true, idx)
+							table.insert(list, slotCFrameOfPad(pad))
+						end
 					end
 				end
 			end
@@ -1030,96 +1015,278 @@ local function refreshSlots(state: PlayerState)
 		info.VipLabel.Text = extra and "👑 VIP STAGE" or "👑 VIP STAGE\n🔒 +5 Slots Pass"
 	end
 	state.Slots = list
-	updateUnboxPads(info, data)
+	updateUnboxPads(info, getData(state.Player))
 end
 
--- Re-skin the plot ground and neon decor to match the building tier (0/1 Wood .. 4 Neon).
-local GROUND_THEME: { [number]: { A: Color3, B: Color3, Mat: Enum.Material } } = {
-	[1] = { A = Color3.fromRGB(96, 138, 70), B = Color3.fromRGB(86, 126, 62), Mat = Enum.Material.Grass },
-	[2] = { A = Color3.fromRGB(138, 134, 126), B = Color3.fromRGB(120, 116, 110), Mat = Enum.Material.Cobblestone },
-	[3] = { A = Color3.fromRGB(150, 152, 156), B = Color3.fromRGB(132, 134, 138), Mat = Enum.Material.Concrete },
-}
-
-local function applyTheme(info: PlotInfo, tier: number)
-	tier = math.clamp(tier, 1, 4)
-	if info.ThemeTier == tier then
+----------------------------------------------------------------------
+-- Building the base (layers + composites)
+----------------------------------------------------------------------
+-- new parts rise from below, then a burst of sparks over them
+local function showBuild(state: PlayerState, model: Model, color: Color3)
+	local ok, cf, size = pcall(function()
+		return model:GetBoundingBox()
+	end)
+	if not ok then
 		return
 	end
-	info.ThemeTier = tier
-	local g = GROUND_THEME[tier]
-	for _, t in info.ThemeTiles do
-		if g then
-			t.Part.Color = if t.Odd then g.B else g.A
-			t.Part.Material = g.Mat
-		else
-			t.Part.Color = t.Color
-			t.Part.Material = t.Material
-		end
-	end
-	local style = BaseBuilder.Styles[tier]
-	for _, a in info.ThemeAccents do
-		if tier >= 4 then
-			a.Part.Color = a.Color
-			a.Part.Material = a.Material
-		else
-			a.Part.Color = style.Accent
-			a.Part.Material = style.AccentMat
-		end
-	end
+	riseAnimate(model, math.min(size.Y, 30))
+	burst(CFrame.new(cf.Position + Vector3.new(0, size.Y / 2 + 1, 0)), color)
 end
 
--- (Re)builds one base piece at the player's current tier for it.
-local function buildPiece(state: PlayerState, id: string, animate: boolean)
+local function buildLayer(state: PlayerState, id: string, level: number, animate: boolean)
 	local info = state.Info
-	local existing = state.Buildings[id]
-	if existing then
-		existing:Destroy()
-		state.Buildings[id] = nil
-	end
 	local data = getData(state.Player)
-	local tier = BasePlan.Tier(data, id)
-	local piece = BasePlan.ById[id]
-	if tier <= 0 or not piece then
-		return
-	end
-	local ok, built = pcall(BaseBuilder.Build, piece, tier, info.Frame, state.Player.DisplayName)
+	local ok, built = pcall(BaseBuilder.BuildLevel, id, level, info.Frame, data and data.Base, state.Player.DisplayName)
 	if not ok or type(built) ~= "table" then
-		warn("[PlotService] base piece " .. id .. " failed: " .. tostring(built))
+		warn(string.format("[PlotService] base %s lv%d failed: %s", id, level, tostring(built)))
 		return
 	end
 	local model = built.Model
 	model:SetAttribute("OwnerUserId", state.Player.UserId)
-	model:SetAttribute("Kind", piece.Kind)
 	if #built.Pads > 0 then
-		local padsFolder = Instance.new("Folder")
-		padsFolder.Name = "Pads"
-		padsFolder.Parent = model
-		for i, pad in built.Pads do
-			padTarget[pad] = pad.CFrame * CFrame.new(0, pad.Size.Y / 2, 0)
-			pad:SetAttribute("Order", i)
-			pad.Name = "Slot"
-			pad.Parent = padsFolder
+		local list = {}
+		for _, rec in built.Pads do
+			padTarget[rec.Part] = rec.CF
+			rec.Part.Name = "Slot"
+			table.insert(list, rec.Part)
 		end
-		model:SetAttribute("HasPads", true)
+		state.LayerPads[id] = state.LayerPads[id] or {}
+		state.LayerPads[id][level] = list
 	end
+	state.Layers[id] = state.Layers[id] or {}
+	local old = state.Layers[id][level]
+	if old then
+		old:Destroy()
+	end
+	if #model:GetChildren() == 0 then
+		model:Destroy()
+		return
+	end
+	model.Parent = info.Owned
+	state.Layers[id][level] = model
+	if animate then
+		showBuild(state, model, catColor(id))
+	end
+end
+
+-- walls/towers/lasers, street lamps, neon floors: rebuilt whole (they follow the land size)
+local function buildComposite(state: PlayerState, key: string, animate: boolean)
+	local info = state.Info
+	local old = state.Composites[key]
+	if old then
+		old:Destroy()
+		state.Composites[key] = nil
+	end
+	if key == "defense" then
+		state.TurretHead = nil
+		state.TurretBarrel = nil
+	end
+	local data = getData(state.Player)
+	local ok, built = pcall(BaseBuilder.BuildComposite, key, info.Frame, data and data.Base, state.Player.DisplayName)
+	if not ok or type(built) ~= "table" then
+		warn(string.format("[PlotService] base composite %s failed: %s", key, tostring(built)))
+		return
+	end
+	local model = built.Model
+	if #model:GetChildren() == 0 then
+		model:Destroy()
+		return
+	end
+	model:SetAttribute("OwnerUserId", state.Player.UserId)
+	model.Parent = info.Owned
+	state.Composites[key] = model
 	if built.TurretHead then
 		state.TurretHead = built.TurretHead
 		state.TurretBarrel = built.TurretBarrel
 	end
-	if built.SignLabel then
-		state.BillboardLabel = built.SignLabel
-	end
-	model.Parent = info.Owned
-	state.Buildings[id] = model
 	if animate then
-		riseAnimate(model, built.Height)
-		burst(info.Frame * CFrame.new(built.Center), BasePlan.Tiers[tier].Color)
+		showBuild(state, model, if key == "defense" then COL_BAD else COL_PINK)
+	end
+end
+
+----------------------------------------------------------------------
+-- Buy circles
+----------------------------------------------------------------------
+local CIRCLE_R = 2.2
+local tryBuy: (PlayerState, string) -> ()
+
+local function destroyCircle(state: PlayerState, station: string)
+	local rec = state.Circles[station]
+	if rec then
+		state.Circles[station] = nil
+		rec.Model:Destroy()
+	end
+end
+
+local function makeCircle(state: PlayerState, step: any): CircleRec?
+	local info = state.Info
+	local st = BasePlan.Stations[step.Station]
+	local u = BasePlan.ById[step.Id]
+	if not st or not u then
+		return nil
+	end
+	local col = catColor(step.Id)
+	local base = info.Frame * CFrame.new(st.X, 0, st.Z)
+	local model = Instance.new("Model")
+	model.Name = "BuyButton_" .. step.Id
+	model:SetAttribute("UpgradeId", step.Id)
+	model:SetAttribute("Level", step.Level)
+	model:SetAttribute("Price", step.Price)
+	model:SetAttribute("Station", step.Station)
+
+	local ring = cylinderUp(model, "Ring", CIRCLE_R * 2, 0.3, base * CFrame.new(0, 0.1, 0), COL_BAD, NEON)
+	ghost(ring)
+	local rim = cylinderUp(model, "Rim", CIRCLE_R * 2 + 0.5, 0.2, base * CFrame.new(0, 0.08, 0), col, NEON)
+	ghost(rim)
+	local padPart = cylinderUp(model, "Pad", CIRCLE_R * 2 - 0.8, 0.36, base * CFrame.new(0, 0.1, 0), Color3.fromRGB(16, 14, 28), SMOOTH)
+	ghost(padPart)
+	-- category emoji painted on the pad (the cylinder's +X end faces up)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Right
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 40
+	sg.LightInfluence = 0
+	sg.Parent = padPart
+	local em = Instance.new("TextLabel")
+	em.BackgroundTransparency = 1
+	em.Size = UDim2.fromScale(1, 1)
+	em.Text = u.Emoji
+	em.TextScaled = true
+	em.Parent = sg
+
+	-- invisible touch volume (players walk INTO the circle)
+	local hitbox = cylinderUp(model, "Hitbox", CIRCLE_R * 2 - 0.4, 4, base, Color3.new(1, 1, 1), SMOOTH)
+	hitbox.Transparency = 1
+	hitbox.CanCollide = false
+	hitbox.CanQuery = false
+	hitbox.CastShadow = false
+	model.PrimaryPart = hitbox
+
+	-- pulse ring
+	local pulse = cylinderUp(model, "Pulse", CIRCLE_R * 2, 0.08, base * CFrame.new(0, 0.3, 0), col, NEON)
+	ghost(pulse)
+	pulse.Transparency = 0.3
+	TweenService:Create(pulse, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1), {
+		Size = Vector3.new(0.08, CIRCLE_R * 3.4, CIRCLE_R * 3.4),
+		Transparency = 1,
+	}):Play()
+	light(ring, col, 9, 0.7)
+
+	-- billboard: name, level, price, perk
+	local bb = billboard(hitbox, model, Vector2.new(9, 4.4), 4.2, 70)
+	bb.Name = "BuyGui"
+	local panel = Instance.new("Frame")
+	panel.Size = UDim2.fromScale(1, 1)
+	panel.BackgroundColor3 = Color3.fromRGB(14, 12, 26)
+	panel.BackgroundTransparency = 0.25
+	panel.Parent = bb
+	local pc = Instance.new("UICorner")
+	pc.CornerRadius = UDim.new(0.18, 0)
+	pc.Parent = panel
+	local ps = Instance.new("UIStroke")
+	ps.Thickness = 2.5
+	ps.Color = col
+	ps.Parent = panel
+	local lvlText = if u.Max > 1 and not u.LevelNames then string.format("  LV %d/%d", step.Level, u.Max) else ""
+	local title = if u.LevelNames then u.Name .. ": " .. u.LevelNames[step.Level] else u.Name
+	label(panel, u.Emoji .. " " .. title .. lvlText, col, UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.92, 0.3))
+	local priceLbl = label(panel, "$" .. Config.FormatNumber(step.Price), COL_BAD, UDim2.fromScale(0.04, 0.34), UDim2.fromScale(0.92, 0.36))
+	label(panel, BasePlan.Describe(step.Id, step.Level), Color3.fromRGB(220, 225, 255), UDim2.fromScale(0.04, 0.7), UDim2.fromScale(0.92, 0.26))
+
+	model.Parent = info.Circles
+
+	-- pop in
+	local full = ring.Size
+	ring.Size = Vector3.new(full.X, 0.2, 0.2)
+	TweenService:Create(ring, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = full }):Play()
+
+	local rec: CircleRec = {
+		Station = step.Station,
+		Id = step.Id,
+		Level = step.Level,
+		Price = step.Price,
+		Model = model,
+		Ring = ring,
+		CF = base,
+		PriceLabel = priceLbl,
+		Armed = false,
+		Afford = nil,
+	}
+	hitbox.Touched:Connect(function(hit)
+		local p = playerFromHit(hit)
+		if p ~= state.Player or state.Circles[rec.Station] ~= rec or not rec.Armed then
+			return
+		end
+		tryBuy(state, rec.Id)
+	end)
+	return rec
+end
+
+-- show exactly the circles BasePlan offers right now
+local function refreshCircles(state: PlayerState)
+	local data = getData(state.Player)
+	if not data then
+		return
+	end
+	local want: { [string]: any } = {}
+	for _, step in BasePlan.Offered(data) do
+		want[step.Station] = step
+	end
+	for station, rec in state.Circles do
+		local w = want[station]
+		if not w or w.Id ~= rec.Id or w.Level ~= rec.Level then
+			destroyCircle(state, station)
+		end
+	end
+	for station, step in want do
+		if not state.Circles[station] then
+			local rec = makeCircle(state, step)
+			if rec then
+				state.Circles[station] = rec
+			end
+		end
+	end
+end
+
+-- arming (the owner must step out and back in for the next level) + affordability colours
+local function circleTick(state: PlayerState)
+	if next(state.Circles) == nil then
+		return
+	end
+	local root = aliveRoot(state.Player)
+	local data = getData(state.Player)
+	local cash = data and tonumber(data.Cash) or 0
+	for _, rec in state.Circles do
+		local inside = false
+		if root then
+			local lp = rec.CF:PointToObjectSpace(root.Position)
+			inside = (lp.X * lp.X + lp.Z * lp.Z) < (CIRCLE_R + 1.2) ^ 2 and lp.Y > -2 and lp.Y < 8
+		end
+		if not rec.Armed then
+			if not inside then
+				rec.Armed = true
+			end
+		elseif inside and cash >= rec.Price and not state.BuyBusy then
+			-- standing in the circle while the money comes in: buy as soon as it is affordable
+			tryBuy(state, rec.Id)
+			return
+		end
+		local afford = cash >= rec.Price
+		if afford ~= rec.Afford then
+			rec.Afford = afford
+			rec.Ring.Color = if afford then COL_OK else COL_BAD
+			rec.PriceLabel.TextColor3 = if afford then COL_OK else COL_BAD
+		end
 	end
 end
 
 local function clearOwned(state: PlayerState)
 	state.Info.Owned:ClearAllChildren()
-	state.Buildings = {}
+	state.Info.Circles:ClearAllChildren()
+	state.Layers = {}
+	state.LayerPads = {}
+	state.Composites = {}
+	state.Circles = {}
 	state.TurretHead = nil
 	state.TurretBarrel = nil
 	state.BillboardLabel = nil
@@ -1193,13 +1360,19 @@ end
 
 local function buildAllOwned(state: PlayerState)
 	local data = getData(state.Player)
-	for _, def in BasePlan.Pieces do
-		if owns(data, def.Id) then
-			buildPiece(state, def.Id, false)
+	state.Info.Expansion = BasePlan.Level(data, "expand")
+	for _, u in BasePlan.Upgrades do
+		if not BaseBuilder.IsComposite(u.Id) then
+			for lvl = 1, BasePlan.Level(data, u.Id) do
+				buildLayer(state, u.Id, lvl, false)
+			end
 		end
 	end
-	applyTheme(state.Info, BasePlan.BuildingTier(data))
+	for _, key in BaseBuilder.Composites do
+		buildComposite(state, key, false)
+	end
 	refreshSlots(state)
+	refreshCircles(state)
 end
 
 ----------------------------------------------------------------------
@@ -1235,33 +1408,33 @@ local function updateLockAttributes(state: PlayerState)
 end
 
 ----------------------------------------------------------------------
--- Purchase
+-- Purchase (stepping into a buy circle)
 ----------------------------------------------------------------------
-local function tryUpgrade(state: PlayerState, id: string)
+local MILESTONES = { 25, 50, 75, 100 }
+
+tryBuy = function(state: PlayerState, id: string)
 	local player = state.Player
-	local def = BasePlan.ById[id]
-	if not def or state.BuyBusy then
+	local u = BasePlan.ById[id]
+	if not u or state.BuyBusy then
 		return
 	end
 	local data = getData(player)
 	if not data then
 		return
 	end
-	local ok, reason, nextTier, price = BasePlan.CanUpgrade(data, id)
-	if not ok then
-		if reason ~= "MAX" then
-			notify(player, "🔒 " .. tostring(reason), COL_BAD, 3)
-		end
+	local offered, step = BasePlan.IsOffered(data, id)
+	if not offered or not step then
 		return
 	end
+	local level, price = step.Level, step.Price
 	state.BuyBusy = true
 	local okSpend, spent = call("DataService", "SpendCash", player, price)
 	if not okSpend or spent ~= true then
 		local now = os.clock()
-		if now - state.LastNeedMsg > 1 then
+		if now - state.LastNeedMsg > 1.5 then
 			state.LastNeedMsg = now
 			local need = price - (tonumber(data.Cash) or 0)
-			notify(player, string.format("You need $%s more for %s!", Config.FormatNumber(math.max(need, 0)), def.Name), COL_BAD, 3)
+			notify(player, string.format("You need $%s more for %s!", Config.FormatNumber(math.max(need, 0)), BasePlan.StepName(id, level)), COL_BAD, 3)
 		end
 		state.BuyBusy = false
 		return
@@ -1269,7 +1442,7 @@ local function tryUpgrade(state: PlayerState, id: string)
 	if type(data.Base) ~= "table" then
 		data.Base = {}
 	end
-	data.Base[id] = nextTier
+	data.Base[id] = level
 	if type(data.Buildings) ~= "table" then
 		data.Buildings = {}
 	end
@@ -1279,35 +1452,45 @@ local function tryUpgrade(state: PlayerState, id: string)
 		return -- player left during purchase
 	end
 
-	buildPiece(state, id, true)
-	if id == BasePlan.GatePiece then
-		applyTheme(state.Info, nextTier)
+	-- the circle goes away at once, the next ones pop in after the build
+	local station = BasePlan.StationOf(id, level)
+	if station then
+		destroyCircle(state, station)
 	end
-	if def.Kind == "Speed" then
-		applySpeedAndJump(player)
+	local comp = BaseBuilder.CompositeOf[id]
+	if comp then
+		buildComposite(state, comp, true)
+	else
+		buildLayer(state, id, level, true)
+	end
+	if id == "expand" then
+		state.Info.Expansion = level
+		for _, key in BaseBuilder.Composites do
+			buildComposite(state, key, key == "defense")
+		end
 	end
 
-	-- XP: tier 1 builds are rewarded by LevelService (new key in data.Buildings); upgrades here
-	if nextTier >= 2 then
+	-- XP: level 1 is rewarded by LevelService (new key in data.Buildings); higher levels here
+	if level >= 2 then
 		local per = (Config.Levels and Config.Levels.XP and Config.Levels.XP.BuildingPerLog) or 10
 		call("LevelService", "AddXP", player, math.floor(per * math.log10(math.max(price, 10)) ^ 2), "BaseUpgrade")
 	end
 
-	local tierDef = BasePlan.Tiers[nextTier]
-	local verb = if nextTier == 1 then "Built" else "Upgraded"
-	local msg = string.format("%s %s %s%s! %s", tierDef.Emoji, verb, def.Name, if nextTier > 1 then " to " .. tierDef.Name else "", BasePlan.Describe(def, nextTier))
-	notify(player, msg, COL_OK, 4)
-	local done, total = BasePlan.TierProgress(data, nextTier)
-	if done == total then
-		notify(player, string.format("🏆 Your whole base is %s now! (%d/%d)", tierDef.Name, done, total), tierDef.Color, 6)
-		if nextTier >= 2 then
+	notify(player, string.format("%s %s! %s", u.Emoji, BasePlan.StepName(id, level), BasePlan.Describe(id, level)), COL_OK, 3)
+	if id == "gate" and level == 1 then
+		notify(player, "🔒 Gate built! Press L (or the lock button) to lock your base.", COL_INFO, 5)
+	end
+	local done, total = BasePlan.Progress(data)
+	for _, pct in MILESTONES do
+		if done == math.ceil(total * pct / 100) then
+			notify(player, string.format("🏆 Base %d%% built! (%d/%d)", pct, done, total), COL_GOLD, 6)
 			pcall(function()
-				Remotes.Event("Announce"):FireAllClients(string.format("%s finished a %s %s!", player.DisplayName, tierDef.Emoji, tierDef.Title), tierDef.Color)
+				Remotes.Event("Announce"):FireAllClients(string.format("%s built %d%% of their base! 🏗️", player.DisplayName, pct), COL_GOLD)
 			end)
 		end
 	end
 
-	if def.Kind == "Slot" then
+	if u.Kind == "Slot" then
 		refreshSlots(state)
 		task.delay(RISE_TIME + 0.6, function()
 			if states[player] == state then
@@ -1316,10 +1499,18 @@ local function tryUpgrade(state: PlayerState, id: string)
 			end
 		end)
 	end
-	if def.Kind == "Unbox" then
+	if u.UnboxPads then
 		updateUnboxPads(state.Info, data)
 		PlotService.UnboxPadsChanged:Fire(player)
 	end
+	if u.Speed or u.Jump then
+		applySpeedAndJump(player)
+	end
+	task.delay(RISE_TIME + 0.3, function()
+		if states[player] == state then
+			refreshCircles(state)
+		end
+	end)
 	push(player)
 end
 
@@ -1386,7 +1577,10 @@ local function assign(player: Player)
 		LockedUntil = 0,
 		LockReadyAt = 0,
 		LockVisual = false,
-		Buildings = {},
+		Layers = {},
+		LayerPads = {},
+		Composites = {},
+		Circles = {},
 		TurretHead = nil,
 		TurretBarrel = nil,
 		BillboardLabel = nil,
@@ -1434,7 +1628,7 @@ local function assign(player: Player)
 		data.BaseRefund = nil
 		notify(player, string.format("🏗️ Bases were rebuilt from scratch! Your old buildings were refunded: +$%s", Config.FormatNumber(refund)), COL_GOLD, 10)
 	end
-	notify(player, "Welcome! Build your studio at the 🔨 BUILD terminal or with the Build button [B].", COL_INFO, 6)
+	notify(player, "Welcome! Step into the glowing circles in your base to build it up.", COL_INFO, 6)
 end
 
 local function free(player: Player)
@@ -1455,6 +1649,8 @@ local function free(player: Player)
 	plot:SetAttribute("LockReadyAt", nil)
 	plot:SetAttribute("Locked", nil)
 	info.Owned:ClearAllChildren()
+	info.Circles:ClearAllChildren()
+	info.Expansion = 0
 	local inf = plot:FindFirstChild("Influencers")
 	if inf then
 		inf:ClearAllChildren()
@@ -1481,7 +1677,6 @@ local function free(player: Player)
 		info.CollectorLabel.Text = "$0"
 	end
 	updateUnboxPads(info, nil)
-	applyTheme(info, 4)
 	setOwnerLabels(info, nil)
 	barrierDebounce[player] = nil
 	collectDebounce[player] = nil
@@ -1536,7 +1731,22 @@ end
 
 local function isPointInPlotInfo(info: PlotInfo, position: Vector3): boolean
 	local lp = info.Frame:PointToObjectSpace(position)
-	return math.abs(lp.X) <= info.HalfX and math.abs(lp.Z) <= info.HalfZ and lp.Y > -9 and lp.Y < 120
+	if lp.Y <= -9 or lp.Y >= 120 then
+		return false
+	end
+	if math.abs(lp.X) <= info.HalfX and math.abs(lp.Z) <= info.HalfZ then
+		return true
+	end
+	-- bought expansions (wings reach the plot front like the main plot)
+	if info.Expansion > 0 then
+		for _, r in BaseBuilder.Land(info.Expansion) do
+			local z1 = if r.Name == "West" or r.Name == "East" then info.HalfZ else r.Z1
+			if lp.X >= r.X0 and lp.X <= r.X1 and lp.Z >= r.Z0 and lp.Z <= z1 then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 function PlotService.GetPlotAt(...: any): (Model?, Player?)
@@ -1660,8 +1870,8 @@ function PlotService.HasBuildingKind(...: any): boolean
 		return false
 	end
 	local data = getData(player)
-	for _, def in BasePlan.Pieces do
-		if def.Kind == kind and owns(data, def.Id) then
+	for _, u in BasePlan.Upgrades do
+		if u.Kind == kind and owns(data, u.Id) then
 			return true
 		end
 	end
@@ -1677,26 +1887,43 @@ function PlotService.GetSpeedBonus(...: any): (number, number)
 	return t.Speed, t.Jump
 end
 
--- Tier of one base piece (0 = not built) / whole building (Foundation tier).
-function PlotService.GetBaseTier(...: any): number
+-- Level of one base upgrade (0 = not built); without id: number of levels built in total.
+function PlotService.GetBaseLevel(...: any): number
 	local player, id = norm(...)
 	if not isPlayer(player) then
 		return 0
 	end
 	local data = getData(player)
 	if type(id) == "string" then
-		return BasePlan.Tier(data, id)
+		return BasePlan.Level(data, id)
 	end
-	return BasePlan.BuildingTier(data)
+	return (BasePlan.Progress(data))
 end
 
--- Server-side upgrade (same rules as the BaseUpgrade remote).
+-- Server-side purchase of the next level of `id` (only when its circle is offered).
 function PlotService.UpgradeBase(...: any)
 	local player, id = norm(...)
 	local s = isPlayer(player) and states[player]
 	if s and type(id) == "string" then
-		tryUpgrade(s, id)
+		tryBuy(s, id)
 	end
+end
+
+-- Extra crate stash space and crate open-time reduction from the Crate Center.
+function PlotService.GetStashBonus(...: any): number
+	local player = norm(...)
+	if not isPlayer(player) then
+		return 0
+	end
+	return BasePlan.Totals(getData(player)).Stash
+end
+
+function PlotService.GetUnboxSpeedBonus(...: any): number
+	local player = norm(...)
+	if not isPlayer(player) then
+		return 0
+	end
+	return BasePlan.Totals(getData(player)).UnboxSpeed
 end
 
 function PlotService.IsLocked(...: any): boolean
@@ -1798,7 +2025,7 @@ function PlotService.ToggleLock(...: any)
 	local now = os.time()
 	local duration = PlotService.GetLockDuration(player)
 	if duration <= 0 then
-		notify(player, "Build the Front Gate first! (🔨 Build menu)", COL_BAD, 3)
+		notify(player, "Build the Main Gate first! Step into its circle in your base.", COL_BAD, 3)
 		return
 	end
 	if now < s.LockedUntil then
@@ -1861,14 +2088,13 @@ local function turretTick(state: PlayerState)
 	end
 	local owner = state.Player
 	local data = getData(owner)
-	local tier = BasePlan.Tier(data, "turret")
-	local piece = BasePlan.ById.turret
-	if tier <= 0 or not piece then
+	local t = BasePlan.Totals(data)
+	if not t.Turret then
 		return
 	end
-	local range = BasePlan.StatAt(piece, "TurretRange", tier)
-	local cooldown = BasePlan.StatAt(piece, "TurretCooldown", tier)
-	local damage = BasePlan.StatAt(piece, "TurretDamage", tier)
+	local range = t.TurretRange
+	local cooldown = math.max(0.8, 3 - t.TurretRate)
+	local damage = 20 + t.TurretDamage
 	local plot = state.Info.Plot
 	local now = os.clock()
 	for _, p in Players:GetPlayers() do
@@ -1967,15 +2193,6 @@ function PlotService:Init()
 	Remotes.Event("ToggleLock").OnServerEvent:Connect(function(player)
 		PlotService.ToggleLock(player)
 	end)
-	Remotes.Event("BaseUpgrade").OnServerEvent:Connect(function(player, id)
-		if type(id) ~= "string" or #id > 40 then
-			return
-		end
-		local s = states[player]
-		if s then
-			tryUpgrade(s, id)
-		end
-	end)
 	Remotes.Event("CollectCash").OnServerEvent:Connect(function(player)
 		local s = states[player]
 		if not s then
@@ -2070,6 +2287,21 @@ function PlotService:Start()
 			end
 		end)
 	end
+
+	-- buy circles: arming + affordability, 5x per second
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			for player, state in states do
+				if player.Parent == Players then
+					local ok, err = pcall(circleTick, state)
+					if not ok then
+						warn("[PlotService] circle tick error: " .. tostring(err))
+					end
+				end
+			end
+		end
+	end)
 
 	while true do
 		task.wait(1)
