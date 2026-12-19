@@ -171,18 +171,22 @@ export type Zone = {
 	InDir: Vector3, -- unit XZ vector from the centre towards the arrival bridge (+Z of the island frame)
 	Frame: CFrame, -- centre at Y=0, local +Z faces the arrival bridge
 	GateBack: CFrame?, -- where under-levelled players are pushed back to (on the bridge, facing away)
+	Height: number, -- Y of the island top (hub = 0). Center.Y / Frame are moved to it once the map is built
 }
 
 -- Layout: one long straight "drag strip" along Z=0 runs Cloud - Frost - HUB - Desert - Lava (~5.5k studs).
 -- Market sits north of the hub (bridge at X=-AVE_X), Arena south (bridge at X=+AVE_X).
+-- Every island floats at its own Height (hub = 0, where the plots are); bridges are smooth ramps between
+-- them (cosine profile: flat at both ends, max slope ~11 deg) so cars drive up/down without snagging.
+-- Builders still build every island at Y = 0; buildWorld then lifts each island's parts by its Height.
 local ISLAND_DEFS = {
-	{ Id = "hub", Name = "Creator Island", MinLevel = 0, Center = Vector3.new(0, 0, 0), Half = Vector2.new(HUB_HALF_X, HUB_HALF_Z), Color = rgb(120, 220, 120), Biome = "hub" },
-	{ Id = "shop", Name = "Crate Market", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, 830), Half = Vector2.new(300, 230), Color = rgb(190, 120, 255), Biome = "shop", From = "hub" },
-	{ Id = "arena", Name = "PvP Arena", MinLevel = 5, Center = Vector3.new(AVE_X, 0, -850), Half = Vector2.new(300, 300), Color = rgb(255, 70, 90), Biome = "arena", From = "hub" },
-	{ Id = "desert", Name = "Neon Desert", MinLevel = 10, Center = Vector3.new(1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(255, 170, 60), Biome = "desert", From = "hub" },
-	{ Id = "frost", Name = "Frost Peaks", MinLevel = 20, Center = Vector3.new(-1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(130, 220, 255), Biome = "frost", From = "hub" },
-	{ Id = "lava", Name = "Lava Rift", MinLevel = 35, Center = Vector3.new(2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 80, 20), Biome = "lava", From = "desert" },
-	{ Id = "cloud", Name = "Cloud Kingdom", MinLevel = 50, Center = Vector3.new(-2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 225, 120), Biome = "cloud", From = "frost" },
+	{ Id = "hub", Height = 0, Name = "Creator Island", MinLevel = 0, Center = Vector3.new(0, 0, 0), Half = Vector2.new(HUB_HALF_X, HUB_HALF_Z), Color = rgb(120, 220, 120), Biome = "hub" },
+	{ Id = "shop", Height = 22, Name = "Crate Market", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, 830), Half = Vector2.new(300, 230), Color = rgb(190, 120, 255), Biome = "shop", From = "hub" },
+	{ Id = "arena", Height = -18, Name = "PvP Arena", MinLevel = 5, Center = Vector3.new(AVE_X, 0, -850), Half = Vector2.new(300, 300), Color = rgb(255, 70, 90), Biome = "arena", From = "hub" },
+	{ Id = "desert", Height = -12, Name = "Neon Desert", MinLevel = 10, Center = Vector3.new(1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(255, 170, 60), Biome = "desert", From = "hub" },
+	{ Id = "frost", Height = 16, Name = "Frost Peaks", MinLevel = 20, Center = Vector3.new(-1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(130, 220, 255), Biome = "frost", From = "hub" },
+	{ Id = "lava", Height = -38, Name = "Lava Rift", MinLevel = 35, Center = Vector3.new(2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 80, 20), Biome = "lava", From = "desert" },
+	{ Id = "cloud", Height = 44, Name = "Cloud Kingdom", MinLevel = 50, Center = Vector3.new(-2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 225, 120), Biome = "cloud", From = "frost" },
 }
 ----------------------------------------------------------------------
 -- State
@@ -205,6 +209,7 @@ local zoneById: { [string]: Zone } = {}
 local lavaPools: { { P: Vector3, R: number } } = {}
 local arenaInfo: any = nil
 local plazaCFrame = CFrame.new(0, 5, 30)
+local bridgeProfiles: { any } = {} -- { A, B (flat edge points), U (unit dir), Len, HA, HB }
 local built = false
 local partCount = 0
 local rng = Random.new(20261215)
@@ -1271,8 +1276,35 @@ local function levelGate(z: Zone, pos: Vector3, outDir: Vector3)
 	z.GateBack = CFrame.lookAt(pos + outDir * 22 + Vector3.new(0, 4, 0), pos + outDir * 50 + Vector3.new(0, 4, 0))
 end
 
--- Straight bridge between two islands. `lane` = the X (for N/S bridges) or Z (for E/W bridges)
--- coordinate the bridge runs along. Returns the two edge points (for fence openings).
+-- Height profile of a sloped bridge: smooth cosine ease from HA (s = 0) to HB (s = Len), so the deck
+-- leaves and meets each island perfectly flat and the steepest point (middle) is pi/2 * dH / Len.
+local function bridgeHeightAt(bp: any, s: number): number
+	local t = math.clamp(s / bp.Len, 0, 1)
+	return bp.HA + (bp.HB - bp.HA) * (1 - math.cos(math.pi * t)) / 2
+end
+
+-- Y of the walkable/drivable ground (island top or bridge deck base) under an XZ point
+local function surfaceY(p: Vector3): number
+	for _, z in zones do
+		if math.abs(p.X - z.Center.X) <= z.HalfX + 2 and math.abs(p.Z - z.Center.Z) <= z.HalfZ + 2 then
+			return z.Height
+		end
+	end
+	for _, bp in bridgeProfiles do
+		local rel = flat(p) - bp.A
+		local s = rel:Dot(bp.U)
+		local side = (rel - bp.U * s).Magnitude
+		if s >= -2 and s <= bp.Len + 2 and side <= BRIDGE_W / 2 + 8 then
+			return bridgeHeightAt(bp, s)
+		end
+	end
+	return 0
+end
+
+-- Sloped bridge between two islands at different heights. `lane` = the X (for N/S bridges) or Z (for
+-- E/W bridges) coordinate the bridge runs along. Returns the two edge points (for fence openings).
+-- The deck is built from short overlapping segments that follow the cosine height profile (each
+-- joint bends by only ~1-2 deg), with thick decks so cars roll over every seam without snagging.
 local function bridge(fromZ: Zone, toZ: Zone, lane: number): (Vector3, Vector3)
 	local dv = toZ.Center - fromZ.Center
 	local alongX = math.abs(dv.X) > math.abs(dv.Z)
@@ -1290,50 +1322,93 @@ local function bridge(fromZ: Zone, toZ: Zone, lane: number): (Vector3, Vector3)
 	end
 	local edgeA, edgeB = a, b
 	local lenDeck = (edgeB - edgeA).Magnitude
-	local lenUnder = lenDeck + 24 -- girder overlaps 12 studs under each island top so there is no underside seam
-	local mid = (edgeA + edgeB) / 2
-	local cf = CFrame.lookAt(mid, edgeB)
+	local bp = { A = flat(edgeA), B = flat(edgeB), U = d, Len = lenDeck, HA = fromZ.Height, HB = toZ.Height }
+	table.insert(bridgeProfiles, bp)
+	-- point on the deck centre line at distance s from edgeA, with y = profile height + dy
+	local function at(s: number, dy: number?): Vector3
+		return edgeA + d * s + Vector3.new(0, bridgeHeightAt(bp, s) + (dy or 0), 0)
+	end
+	-- frame at distance s: level sideways, pitched along the slope, local -Z = towards toZ
+	local function frameAt(s: number): CFrame
+		local p0 = at(s)
+		local ahead = at(s + 1)
+		return CFrame.lookAt(p0, ahead)
+	end
 	local f = folder("Bridge_" .. fromZ.Id .. "_" .. toZ.Id, folders.Bridges)
-	P(f, Vector3.new(BRIDGE_W + 10, 3, lenUnder), cf * CFrame.new(0, ROAD_TOP - 0.5 - 1.5, 0), rgb(58, 62, 78), { Name = "BridgeGirder", Material = Enum.Material.Metal })
-	P(f, Vector3.new(BRIDGE_W, 0.5, lenDeck), cf * CFrame.new(0, ROAD_TOP - 0.25, 0), ROAD, { Name = "BridgeDeck", Material = Enum.Material.Asphalt })
-	table.insert(roadSegments, { A = flat(edgeA), B = flat(edgeB), W = BRIDGE_W, Kind = "Bridge", Dashes = true, From = fromZ.Id, To = toZ.Id })
-	for _, sx in { -1, 1 } do
-		local col = if sx < 0 then fromZ.Color else toZ.Color
-		P(f, Vector3.new(5, 1, lenDeck), cf * CFrame.new(sx * (BRIDGE_W / 2 + 2.5), ROAD_TOP, 0), SIDEWALK, { Name = "BridgeWalk", Material = Enum.Material.Concrete })
-		P(f, Vector3.new(0.8, 4, lenDeck), cf * CFrame.new(sx * (BRIDGE_W / 2 + 4.6), ROAD_TOP + 2.5, 0), GLASS, { Name = "BridgeRail", Material = Enum.Material.Glass, Transparency = 0.55 })
-		P(f, Vector3.new(0.5, 0.5, lenDeck), cf * CFrame.new(sx * (BRIDGE_W / 2 + 4.6), ROAD_TOP + 4.7, 0), col, decorOpts({ Name = "BridgeNeon", Material = Enum.Material.Neon }))
-		P(f, Vector3.new(0.5, 0.1, lenDeck), cf * CFrame.new(sx * (BRIDGE_W / 2 - 1), ROAD_TOP + 0.05, 0), col, decorOpts({ Name = "BridgeGuide", Material = Enum.Material.Neon }))
-		P(f, Vector3.new(0.4, 0.3, lenUnder), cf * CFrame.new(sx * (BRIDGE_W / 2 + 5.15), ROAD_TOP - 2.4, 0), col, decorOpts({ Name = "BridgeUnderNeon", Material = Enum.Material.Neon }))
+	table.insert(roadSegments, { A = flat(edgeA), B = flat(edgeB), W = BRIDGE_W, Kind = "Bridge", Dashes = false, From = fromZ.Id, To = toZ.Id })
+
+	-- girder stubs reaching 12 studs under each island top (no underside seam at the joint)
+	for _, e in { { P = edgeA, H = fromZ.Height, Dir = -d }, { P = edgeB, H = toZ.Height, Dir = d } } do
+		local c = e.P + e.Dir * 6 + Vector3.new(0, e.H + ROAD_TOP - 2, 0)
+		P(f, Vector3.new(BRIDGE_W + 10, 3, 12.4), CFrame.lookAt(c, c + e.Dir), rgb(58, 62, 78), { Name = "BridgeGirder", Material = Enum.Material.Metal })
 	end
-	local towers = math.max(2, math.floor(lenDeck / 100) + 1)
-	local towerZ = {}
-	for i = 0, towers - 1 do
-		table.insert(towerZ, -lenDeck / 2 + 20 + (lenDeck - 40) * i / (towers - 1))
-	end
-	for i, tz in towerZ do
+
+	-- deck segments
+	local segs = math.max(4, math.ceil(lenDeck / 10))
+	local segLen = lenDeck / segs
+	for i = 0, segs - 1 do
+		local s0, s1 = i * segLen, (i + 1) * segLen
+		local p0, p1 = at(s0), at(s1)
+		local len = (p1 - p0).Magnitude
+		local cf = CFrame.lookAt((p0 + p1) / 2, p1)
+		local over = len + 0.6 -- overlap into the neighbours so there is never a gap on a bend
+		-- deck: thick slab whose top is exactly ROAD_TOP above the profile
+		P(f, Vector3.new(BRIDGE_W, 2, over), cf * CFrame.new(0, ROAD_TOP - 1, 0), ROAD, { Name = "BridgeDeck", Material = Enum.Material.Asphalt })
+		P(f, Vector3.new(BRIDGE_W + 10, 3, over), cf * CFrame.new(0, ROAD_TOP - 2 - 1.5, 0), rgb(58, 62, 78), { Name = "BridgeGirder", Material = Enum.Material.Metal })
 		for _, sx in { -1, 1 } do
-			P(f, Vector3.new(2.5, 30, 2.5), cf * CFrame.new(sx * (BRIDGE_W / 2 + 7), ROAD_TOP + 14, tz), rgb(220, 220, 230), { Name = "BridgeTower", Material = Enum.Material.Metal })
-			Ball(f, (cf * CFrame.new(sx * (BRIDGE_W / 2 + 7), ROAD_TOP + 29.5, tz)).Position, 2.8, if i % 2 == 0 then fromZ.Color else toZ.Color, decorOpts({ Name = "TowerLight", Material = Enum.Material.Neon }))
+			local col = if sx < 0 then fromZ.Color else toZ.Color
+			P(f, Vector3.new(5, 1, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 2.5), ROAD_TOP, 0), SIDEWALK, { Name = "BridgeWalk", Material = Enum.Material.Concrete })
+			-- side barrier: solid kerb + tall glass rail, so nobody rolls off a sloped bridge
+			P(f, Vector3.new(1.2, 1.6, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 4.4), ROAD_TOP + 1.3, 0), rgb(70, 75, 92), { Name = "BridgeKerb", Material = Enum.Material.Metal })
+			P(f, Vector3.new(0.8, 4, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 4.6), ROAD_TOP + 2.5, 0), GLASS, { Name = "BridgeRail", Material = Enum.Material.Glass, Transparency = 0.55 })
+			P(f, Vector3.new(0.5, 0.5, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 4.6), ROAD_TOP + 4.7, 0), col, decorOpts({ Name = "BridgeNeon", Material = Enum.Material.Neon }))
+			P(f, Vector3.new(0.5, 0.1, over), cf * CFrame.new(sx * (BRIDGE_W / 2 - 1), ROAD_TOP + 0.05, 0), col, decorOpts({ Name = "BridgeGuide", Material = Enum.Material.Neon }))
+			P(f, Vector3.new(0.4, 0.3, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 5.15), ROAD_TOP - 2.4 - 1, 0), col, decorOpts({ Name = "BridgeUnderNeon", Material = Enum.Material.Neon }))
+		end
+	end
+	-- lane dashes following the slope
+	do
+		local s = 8
+		while s < lenDeck - 4 do
+			local p0, p1 = at(s - 3, ROAD_TOP + 0.06), at(s + 3, ROAD_TOP + 0.06)
+			P(folders.Markings, Vector3.new(0.8, 0.1, (p1 - p0).Magnitude), CFrame.lookAt((p0 + p1) / 2, p1), DASH, decorOpts({ Name = "LaneDash" }))
+			s += 16
+		end
+	end
+
+	local towers = math.max(2, math.floor(lenDeck / 100) + 1)
+	local towerS = {}
+	for i = 0, towers - 1 do
+		table.insert(towerS, 20 + (lenDeck - 40) * i / (towers - 1))
+	end
+	for i, ts in towerS do
+		local up = frameAt(ts) -- tilted with the deck, for the parts hugging its underside
+		local level = CFrame.lookAt(at(ts), at(ts) + d) -- upright frame for the vertical towers
+		for _, sx in { -1, 1 } do
+			P(f, Vector3.new(2.5, 30, 2.5), level * CFrame.new(sx * (BRIDGE_W / 2 + 7), ROAD_TOP + 14, 0), rgb(220, 220, 230), { Name = "BridgeTower", Material = Enum.Material.Metal })
+			Ball(f, (level * CFrame.new(sx * (BRIDGE_W / 2 + 7), ROAD_TOP + 29.5, 0)).Position, 2.8, if i % 2 == 0 then fromZ.Color else toZ.Color, decorOpts({ Name = "TowerLight", Material = Enum.Material.Neon }))
 		end
 		local keelCol = if i % 2 == 0 then fromZ.Color else toZ.Color
-		P(f, Vector3.new(BRIDGE_W + 8, 3, 5), cf * CFrame.new(0, -3.6, tz), rgb(70, 75, 92), decorOpts({ Name = "BridgeCross", Material = Enum.Material.Metal }))
-		P(f, Vector3.new(12, 7, 8), cf * CFrame.new(0, -8.5, tz), rgb(48, 52, 66), decorOpts({ Name = "HoverKeel", Material = Enum.Material.Metal }))
+		P(f, Vector3.new(BRIDGE_W + 8, 3, 5), up * CFrame.new(0, -4.6, 0), rgb(70, 75, 92), decorOpts({ Name = "BridgeCross", Material = Enum.Material.Metal }))
+		P(f, Vector3.new(12, 7, 8), level * CFrame.new(0, -9.5, 0), rgb(48, 52, 66), decorOpts({ Name = "HoverKeel", Material = Enum.Material.Metal }))
 		for _, sx in { -1, 1 } do
-			P(f, Vector3.new(5, 5, 8), cf * CFrame.new(sx * 9, -6.5, tz) * CFrame.Angles(0, 0, math.rad(-sx * 30)), rgb(110, 118, 135), decorOpts({ Name = "HoverKeelWing", Material = Enum.Material.Metal }))
+			P(f, Vector3.new(5, 5, 8), level * CFrame.new(sx * 9, -7.5, 0) * CFrame.Angles(0, 0, math.rad(-sx * 30)), rgb(110, 118, 135), decorOpts({ Name = "HoverKeelWing", Material = Enum.Material.Metal }))
 		end
-		Cyl(f, (cf * CFrame.new(0, -12.6, tz)).Position, 1.4, 11, keelCol, decorOpts({ Name = "HoverDisk", Material = Enum.Material.Neon }))
-		Cyl(f, (cf * CFrame.new(0, -19, tz)).Position, 12, 6, keelCol, decorOpts({ Name = "HoverBeam", Material = Enum.Material.ForceField, Transparency = 0.5 }))
+		Cyl(f, (level * CFrame.new(0, -13.6, 0)).Position, 1.4, 11, keelCol, decorOpts({ Name = "HoverDisk", Material = Enum.Material.Neon }))
+		Cyl(f, (level * CFrame.new(0, -20, 0)).Position, 12, 6, keelCol, decorOpts({ Name = "HoverBeam", Material = Enum.Material.ForceField, Transparency = 0.5 }))
 	end
-	for i = 1, #towerZ - 1 do
-		local z0, z1 = towerZ[i], towerZ[i + 1]
+	for i = 1, #towerS - 1 do
+		local s0, s1 = towerS[i], towerS[i + 1]
 		local n = 6
 		for _, sx in { -1, 1 } do
+			local side = Vector3.new(d.Z, 0, -d.X) * sx * (BRIDGE_W / 2 + 7)
 			local prev: Vector3? = nil
 			for k = 0, n do
 				local t = k / n
-				local zz = z0 + (z1 - z0) * t
+				local top0 = at(s0, ROAD_TOP + 28)
+				local top1 = at(s1, ROAD_TOP + 28)
 				local sag = 4 * t * (1 - t) * 17
-				local pnt = (cf * CFrame.new(sx * (BRIDGE_W / 2 + 7), ROAD_TOP + 28 - sag, zz)).Position
+				local pnt = top0:Lerp(top1, t) + side - Vector3.new(0, sag, 0)
 				if prev then
 					local m = (prev + pnt) / 2
 					P(f, Vector3.new(0.4, 0.4, (pnt - prev).Magnitude + 0.2), CFrame.lookAt(m, pnt), toZ.Color:Lerp(WHITE, 0.3), decorOpts({ Name = "Cable", Material = Enum.Material.Neon }))
@@ -1342,22 +1417,26 @@ local function bridge(fromZ: Zone, toZ: Zone, lane: number): (Vector3, Vector3)
 			end
 		end
 	end
-	local function endSign(at: Vector3, facing: Vector3, target: Zone)
-		local scf = CFrame.lookAt(at, at + facing)
+	local function endSign(atPos: Vector3, facing: Vector3, target: Zone)
+		local scf = CFrame.lookAt(atPos, atPos + facing)
 		local s = P(f, Vector3.new(18, 4.5, 0.6), scf * CFrame.new(BRIDGE_W / 2 + 14, 9, 0), rgb(20, 20, 30), { Name = "BridgeSign" })
-		local txt = if target.MinLevel > 1 then string.format("→ %s  (LVL %d)", string.upper(target.Name), target.MinLevel) else "→ " .. string.upper(target.Name)
+		local arrow = if target.Height > (if target == toZ then fromZ.Height else toZ.Height) + 2 then "↗" elseif target.Height < (if target == toZ then fromZ.Height else toZ.Height) - 2 then "↘" else "→"
+		local txt = if target.MinLevel > 1 then string.format("%s %s  (LVL %d)", arrow, string.upper(target.Name), target.MinLevel) else arrow .. " " .. string.upper(target.Name)
 		surfaceText(s, Enum.NormalId.Front, txt, target.Color, nil, 14)
 		P(f, Vector3.new(0.8, 9, 0.8), scf * CFrame.new(BRIDGE_W / 2 + 14, 3.5, 0.6), LAMP_POLE, { Name = "BridgeSignPole" })
 	end
-	endSign(edgeA - d * 20 + Vector3.new(0, ROAD_TOP, 0), -d, toZ)
-	endSign(edgeB + d * 20 + Vector3.new(0, ROAD_TOP, 0), d, fromZ)
+	endSign(edgeA - d * 20 + Vector3.new(0, fromZ.Height + ROAD_TOP, 0), -d, toZ)
+	endSign(edgeB + d * 20 + Vector3.new(0, toZ.Height + ROAD_TOP, 0), d, fromZ)
 	if toZ.MinLevel > 1 then
-		levelGate(toZ, Vector3.new(edgeB.X, ROAD_TOP, edgeB.Z) - d * 20, -d) -- just outside the island edge
+		levelGate(toZ, at(lenDeck - 20, ROAD_TOP), -d) -- on the deck, just outside the island edge
+		-- push-back spot further down the (sloped) deck, standing on the real surface
+		local back, look = at(lenDeck - 42, ROAD_TOP + 4), at(lenDeck - 70, ROAD_TOP + 4)
+		toZ.GateBack = CFrame.lookAt(back, Vector3.new(look.X, back.Y, look.Z))
 	end
 	local step = 80
 	local dd = step
 	while dd < lenDeck - step / 2 do
-		table.insert(crateSpawnPoints, Vector3.new(edgeA.X, ROAD_TOP, edgeA.Z) + d * dd + Vector3.new(d.Z, 0, d.X) * rng:NextNumber(-10, 10))
+		table.insert(crateSpawnPoints, at(dd, ROAD_TOP) + Vector3.new(d.Z, 0, d.X) * rng:NextNumber(-10, 10))
 		dd += step
 	end
 	return edgeA, edgeB
@@ -2887,6 +2966,7 @@ local function setupZones()
 			InDir = Vector3.new(0, 0, 1),
 			Frame = CFrame.new(def.Center),
 			GateBack = nil,
+			Height = def.Height or 0,
 		}
 		table.insert(zones, z)
 		zoneById[z.Id] = z
@@ -2897,6 +2977,91 @@ local function setupZones()
 			local dv = parent.Center - z.Center
 			z.InDir = if math.abs(dv.X) > math.abs(dv.Z) then Vector3.new(math.sign(dv.X), 0, 0) else Vector3.new(0, 0, math.sign(dv.Z))
 			z.Frame = CFrame.lookAt(z.Center, z.Center - z.InDir) -- local +Z = InDir
+		end
+	end
+end
+
+-- nearest island to an XZ point (distance to its rectangle)
+local function nearestZone(p: Vector3): Zone?
+	local best: Zone? = nil
+	local bestD = math.huge
+	for _, z in zones do
+		local dx = math.max(0, math.abs(p.X - z.Center.X) - z.HalfX)
+		local dz = math.max(0, math.abs(p.Z - z.Center.Z) - z.HalfZ)
+		local dd = dx * dx + dz * dz
+		if dd < bestD then
+			bestD = dd
+			best = z
+		end
+	end
+	return best
+end
+
+-- Every builder works at Y = 0. This lifts/lowers each island's content to the island's Height:
+-- models move with PivotTo (welds, breakable templates stay consistent), loose parts by CFrame.
+-- Bridges + gates are already built at their real heights. In the cloud folder only the parts that
+-- islands added (islets, biome clouds) move: `cloudKeep` = the cloud sea, which stays put.
+local function liftIslands(map: Instance, cloudKeep: { [Instance]: boolean })
+	local skip = { [folders.Bridges] = true, [folders.Gates] = true }
+	local moved: { [Instance]: number } = {}
+	local function shiftOf(pos: Vector3): number
+		local z = nearestZone(pos)
+		return if z then z.Height else 0
+	end
+	local function walk(parent: Instance)
+		for _, child in parent:GetChildren() do
+			if skip[child] or cloudKeep[child] then
+				continue
+			end
+			if child:IsA("Model") then
+				local dy = shiftOf(child:GetPivot().Position)
+				if dy ~= 0 then
+					child:PivotTo(child:GetPivot() + Vector3.new(0, dy, 0))
+					moved[child] = dy
+				end
+			elseif child:IsA("BasePart") then
+				local dy = shiftOf(child.Position)
+				if dy ~= 0 then
+					child.CFrame += Vector3.new(0, dy, 0)
+					local home = child:GetAttribute("HomeCFrame")
+					if typeof(home) == "CFrame" then
+						child:SetAttribute("HomeCFrame", home + Vector3.new(0, dy, 0))
+					end
+				end
+				walk(child)
+			else
+				walk(child)
+			end
+		end
+	end
+	walk(map)
+	for _, b in breakables do
+		local dy = moved[b.Model]
+		if dy then
+			b.Center += Vector3.new(0, dy, 0)
+			pcall(function()
+				b.Template:PivotTo(b.Template:GetPivot() + Vector3.new(0, dy, 0))
+			end)
+		end
+	end
+	-- runtime data that holds absolute positions
+	for _, z in zones do
+		if z.Height ~= 0 then
+			z.Center += Vector3.new(0, z.Height, 0)
+			z.Frame += Vector3.new(0, z.Height, 0)
+		end
+	end
+	local arena = zoneById.arena
+	if arenaInfo and arena and arena.Height ~= 0 then
+		local up = Vector3.new(0, arena.Height, 0)
+		arenaInfo.Center += up
+		arenaInfo.PadA += up
+		arenaInfo.PadB += up
+		for _, d in folders.Arena:GetDescendants() do
+			local c = d:GetAttribute("Center")
+			if typeof(c) == "Vector3" then
+				d:SetAttribute("Center", c + up)
+			end
 		end
 	end
 end
@@ -2986,7 +3151,19 @@ local function buildWorld()
 	runSection("buildCloudKingdom", buildCloudKingdom, zoneById.cloud)
 
 	runSection("buildDashes", buildDashes)
+	local cloudKeep: { [Instance]: boolean } = {}
+	local islandClouds: { [Instance]: boolean } = {}
+	for _, c in folders.Clouds:GetChildren() do
+		islandClouds[c] = true
+	end
 	runSection("buildCloudSea", buildCloudSea)
+	for _, c in folders.Clouds:GetChildren() do
+		if not islandClouds[c] then
+			cloudKeep[c] = true
+		end
+	end
+	-- every island to its own height (bridges are already sloped to match)
+	runSection("liftIslands", liftIslands, map, cloudKeep)
 
 	-- crate spawn points along every road (not plots / ramps / barrels / the spawn plaza) ...
 	for _, seg in roadSegments do
@@ -3000,7 +3177,7 @@ local function buildWorld()
 				local d = rng:NextNumber(0, step)
 				while d < len do
 					local p = seg.A + u * d + perp * rng:NextNumber(-seg.W / 2 + 4, seg.W / 2 - 4)
-					p = Vector3.new(p.X, ROAD_TOP, p.Z)
+					p = Vector3.new(p.X, ROAD_TOP + surfaceY(p), p.Z)
 					if not isInsidePlot(p, 6) and not nearAny(p, rampSpots, 18) and not nearAny(p, barrelSpots, 8) then
 						table.insert(crateSpawnPoints, p)
 					end
@@ -3016,6 +3193,7 @@ local function buildWorld()
 		while got < want and tries < want * 12 do
 			tries += 1
 			local p = randPoint(z, 16) + Vector3.new(0, ROAD_TOP, 0)
+			p = Vector3.new(p.X, z.Height + ROAD_TOP, p.Z)
 			if not isBlocked(p, 5) and not nearAny(p, rampSpots, 14) and not isInsidePlot(p, 6) then
 				table.insert(crateSpawnPoints, p)
 				got += 1
@@ -3048,11 +3226,8 @@ end
 -- Zone queries
 ----------------------------------------------------------------------
 local function zoneAt(pos: Vector3): Zone?
-	if pos.Y < -40 then
-		return nil
-	end
 	for _, z in zones do
-		if math.abs(pos.X - z.Center.X) <= z.HalfX + 2 and math.abs(pos.Z - z.Center.Z) <= z.HalfZ + 2 then
+		if pos.Y >= z.Height - 40 and math.abs(pos.X - z.Center.X) <= z.HalfX + 2 and math.abs(pos.Z - z.Center.Z) <= z.HalfZ + 2 then
 			return z
 		end
 	end
@@ -3144,7 +3319,7 @@ local function zoneStep()
 			player:SetAttribute("Zone", z.Id)
 		end
 		-- lava hurts on foot
-		if z and z.Biome == "lava" and not hum.SeatPart and pos.Y < 8 then
+		if z and z.Biome == "lava" and not hum.SeatPart and pos.Y < z.Height + 8 then
 			local fp = flat(pos)
 			for _, pool in lavaPools do
 				if (fp - pool.P).Magnitude < pool.R then
@@ -3236,7 +3411,7 @@ function MapService.GetRandomRoadPoint(...: any): Vector3
 		local u = dir.Unit
 		local perp = Vector3.new(-u.Z, 0, u.X)
 		local p = chosen.A + dir * math.random() + perp * ((math.random() - 0.5) * chosen.W * 0.5)
-		p = Vector3.new(p.X, ROAD_TOP, p.Z)
+		p = Vector3.new(p.X, ROAD_TOP + surfaceY(p), p.Z)
 		fallback = p
 		if flat(p).Magnitude > PLAZA_RADIUS + 6 and not isInsidePlot(p, 6) and not nearAny(p, rampSpots, 16) then
 			return p
