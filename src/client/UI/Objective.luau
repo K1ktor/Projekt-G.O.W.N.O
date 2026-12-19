@@ -249,11 +249,11 @@ local function steps(): { [string]: Step }
 		open_base_crate = { Text = "Press [E] on your glowing Unboxing Pad to open it!", Target = readyUnboxPad, Label = "🎁 OPEN CRATE" },
 		see_influencer = { Text = "Go see your new influencer at your base", Target = myInfluencer, Label = "🎥 YOUR INFLUENCER" },
 		collect_cash = { Text = "Step on the green pad to collect your cash", Target = collector, Label = "💰 COLLECT" },
-		buy_studio = { Text = "Open 🔨 BUILD and build Recording Room 1" .. Theme.KeyHint("B"), Target = buyButton("room1"), Label = "🔨 BUILD", Button = { "Menu", "Build" } },
-		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Crates" } },
+		buy_studio = { Text = "Open 🔨 BUILD and build Recording Room 1" .. Theme.KeyHint("B"), Target = buyButton("room1"), Label = "🔨 BUILD", Button = { "Menu", "Dock", "Build" } },
+		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Dock", "Crates" } },
 		buy_gate_lock = { Text = "Build the Front Gate, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("entrance"), Label = "🚧 GATE", Button = { "RightButtons", "Lock" } },
 		ride_scooter = { Text = "Spawn your scooter and ride it" .. Theme.KeyHint("F"), Button = { "RightButtons", "Car" } },
-		buy_ringlight = { Text = "Build Lighting in the BUILD menu for +5% income", Target = buyButton("lights"), Label = "🔨 BUILD", Button = { "Menu", "Build" } },
+		buy_ringlight = { Text = "Build Lighting in the BUILD menu for +5% income", Target = buyButton("lights"), Label = "🔨 BUILD", Button = { "Menu", "Dock", "Build" } },
 	}
 end
 
