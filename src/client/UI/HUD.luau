@@ -1126,7 +1126,7 @@ function HUD.Init(c: any)
 		if lastCash and targetCash > lastCash then
 			local delta = targetCash - lastCash
 			if delta >= 1 then
-				ctx.Effects.FloatText("+" .. Theme.Money(delta), Theme.Colors.Cash, UDim2.new(0.5, 0, 0, 96))
+				-- "+$X" pops, coins and combo live in UI/Juice
 				local sc = cashPill:FindFirstChild("Bump") :: UIScale?
 				if not sc then
 					sc = Theme.new("UIScale", { Name = "Bump", Parent = cashPill })
@@ -1172,8 +1172,7 @@ function HUD.Init(c: any)
 				local pop = xpBar:FindFirstChild("Pop") :: UIScale
 				pop.Scale = 1.25
 				Theme.Tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Elastic)
-				ctx.Effects.FloatText("⭐ LEVEL " .. s.Level .. "!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 118))
-				ctx.Effects.Confetti(30, { Theme.Colors.Yellow, Theme.Colors.Cyan, Theme.Colors.Purple })
+				-- LEVEL UP banner + confetti live in UI/Juice
 				Theme.PlaySound("LevelUp", 0.6)
 			end
 			lastLevel = s.Level

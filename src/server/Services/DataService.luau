@@ -1182,6 +1182,9 @@ function DataService:Init()
 		if isFiniteNumber(incoming.SfxVolume) then
 			settings.SfxVolume = math.clamp(incoming.SfxVolume, 0, 1)
 		end
+		if incoming.Effects == "Full" or incoming.Effects == "Low" or incoming.Effects == "Off" then
+			settings.Effects = incoming.Effects
+		end
 
 		DataService.Push(player)
 	end)

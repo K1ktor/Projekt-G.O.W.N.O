@@ -13,6 +13,7 @@ local sfxOn = true
 local musicVol = 0.5
 local sfxVol = 1
 local hydrated = false
+local effects = "Full" -- "Full" | "Low" | "Off" (UI/Juice dopamine effects)
 local applyingMusic = false
 local refreshFns: { () -> () } = {}
 
@@ -59,6 +60,7 @@ local function fireSettings()
 		SfxMuted = not sfxOn,
 		MusicVolume = musicVol,
 		SfxVolume = sfxVol,
+		Effects = effects,
 	})
 end
 
@@ -97,9 +99,79 @@ local function hydrateFromSnapshot(s: any)
 	if type(st.SfxVolume) == "number" then
 		sfxVol = clampVol(st.SfxVolume)
 	end
+	if st.Effects == "Full" or st.Effects == "Low" or st.Effects == "Off" then
+		effects = st.Effects
+	end
 	applyMusic()
 	applySfx()
+	if ctx.Juice then
+		ctx.Juice.SetQuality(effects)
+	end
 	refreshUI()
+end
+
+-- Effects row: one button cycling Full -> Low -> Off (numbers, coins, banners, particles)
+local EFFECT_ORDER = { "Full", "Low", "Off" }
+local EFFECT_COLOR = { Full = Theme.Colors.Green, Low = Theme.Colors.Orange, Off = Theme.Colors.Grey }
+local EFFECT_HINT = {
+	Full = "All the juice: numbers, coins, banners, particles",
+	Low = "Fewer particles & pops (weak devices)",
+	Off = "No pop-up effects (sounds stay)",
+}
+local function effectsRow(parent: Instance, order: number)
+	local row = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.Card,
+		Size = UDim2.new(1, 0, 0, 96),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Theme.Corner(row, 16)
+	Theme.Stroke(row, Theme.Colors.Dark, 3)
+	Theme.Label({
+		Text = "✨ Effects",
+		TextSize = 25,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 8),
+		Size = UDim2.new(1, -190, 0, 40),
+		Parent = row,
+	})
+	local hint = Theme.Label({
+		Text = "",
+		TextSize = 15,
+		Font = Theme.FontBody,
+		TextColor3 = Theme.Colors.SubText,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 50),
+		Size = UDim2.new(1, -190, 0, 36),
+		Parent = row,
+	})
+	local btn: TextButton
+	local function update()
+		btn.Text = string.upper(effects)
+		Theme.SetButtonColor(btn, EFFECT_COLOR[effects] or Theme.Colors.Green)
+		hint.Text = EFFECT_HINT[effects] or ""
+	end
+	btn = Theme.Button({
+		Text = "FULL",
+		Color = Theme.Colors.Green,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(150, 56),
+		TextSize = 24,
+		Parent = row,
+		Callback = function()
+			local i = table.find(EFFECT_ORDER, effects) or 1
+			effects = EFFECT_ORDER[i % #EFFECT_ORDER + 1]
+			if ctx.Juice then
+				ctx.Juice.SetQuality(effects)
+			end
+			update()
+			saveSettings()
+		end,
+	})
+	table.insert(refreshFns, update)
+	update()
 end
 
 local function audioRow(
@@ -372,7 +444,7 @@ function Settings.Init(c: any)
 		sfxVol = clampVol(sg.Volume)
 	end
 
-	local panel = Theme.Panel(ctx.Gui, { Title = "SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 530 })
+	local panel = Theme.Panel(ctx.Gui, { Title = "SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 640 })
 	ctx.RegisterPanel("Settings", panel)
 	Theme.List(panel.Content, 12)
 
@@ -418,7 +490,8 @@ function Settings.Init(c: any)
 		end
 	)
 
-	codesRow(panel.Content, 3)
+	effectsRow(panel.Content, 3)
+	codesRow(panel.Content, 4)
 
 	-- Keep UI synced if Music.client.luau top-right widget updates SoundService.Music attributes
 	local function syncFromMusicGroup()
