@@ -12,6 +12,7 @@ local ORDER = {
 	"PlotService",
 	"InfluencerService",
 	"CrateService",
+	"CrateDroneService",
 	"StealService",
 	"CombatService",
 	"VehicleService",
