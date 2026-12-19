@@ -2,6 +2,7 @@
 -- BaseBuilder (v2): neon geometry of the player base (rules and prices: Shared/BasePlan.luau).
 --
 -- Plot-local space (same as PlotService): origin = plot Base top centre, +Z = towards the gate (Z 30).
+-- All numbers here are DESIGN UNITS: the world is BasePlan.Scale (1.5) times bigger (at/sub/part/cn scale).
 --   HQ tower      X -16..16, Z -40..-20, floors every 10 studs (slabs at y 0 / 10 / 20 / 30, roof 40).
 --   Studio pods   X -43..-33 / 33..43 (3 per side), wings X -75..-65 / 65..75.
 --   Garages       X 32..44, Z 2..14 / 16..28.   Back deck lots Z -68..-56.   Corner lots X 57..75.
@@ -11,6 +12,12 @@
 -- so buying a level makes just the new parts rise. Composite upgrades (walls/towers/lasers, street
 -- lamps, neon floors) depend on the land size and are rebuilt whole: BuildComposite(key).
 local BaseBuilder = {}
+
+local BasePlan = require(game:GetService("ReplicatedStorage").Shared.BasePlan)
+-- Every coordinate and size below is in "design units"; at() / sub() / part() multiply them by S,
+-- so the whole base is S times bigger in the world than the numbers in this file.
+local S = BasePlan.Scale
+BaseBuilder.Scale = S
 
 local NEON = Enum.Material.Neon
 local SMOOTH = Enum.Material.SmoothPlastic
@@ -57,7 +64,12 @@ type Ctx = any
 -- Part helpers (coordinates are local to c.Frame)
 ----------------------------------------------------------------------
 local function at(c: Ctx, x: number, y: number, z: number): CFrame
-	return c.Frame * CFrame.new(x, y, z)
+	return c.Frame * CFrame.new(x * S, y * S, z * S)
+end
+
+-- scaled offset (use after a rotation: at(...) * CFrame.Angles(...) * cn(0, 1, 0))
+local function cn(x: number, y: number, z: number): CFrame
+	return CFrame.new(x * S, y * S, z * S)
 end
 
 local function part(c: Ctx, name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material?, shape: Enum.PartType?): Part
@@ -67,7 +79,7 @@ local function part(c: Ctx, name: string, size: Vector3, cf: CFrame, color: Colo
 	if shape then
 		p.Shape = shape
 	end
-	p.Size = size
+	p.Size = size * S
 	p.CFrame = cf
 	p.Color = color
 	p.Material = mat or SMOOTH
@@ -128,7 +140,7 @@ end
 local function lamp(p: BasePart, color: Color3, range: number, brightness: number)
 	local l = Instance.new("PointLight")
 	l.Color = color
-	l.Range = range
+	l.Range = math.min(60, range * S)
 	l.Brightness = brightness
 	l.Shadows = false
 	l.Parent = p
@@ -208,7 +220,7 @@ local function rampX(c: Ctx, xa: number, ya: number, xb: number, yb: number, z: 
 	local dx, dy = xb - xa, yb - ya
 	local len = math.sqrt(dx * dx + dy * dy)
 	local ang = math.atan2(dy, dx)
-	local mid = at(c, (xa + xb) / 2, (ya + yb) / 2, z) * CFrame.Angles(0, 0, ang) * CFrame.new(0, -0.3, 0)
+	local mid = at(c, (xa + xb) / 2, (ya + yb) / 2, z) * CFrame.Angles(0, 0, ang) * cn(0, -0.3, 0)
 	return part(c, "Ramp", Vector3.new(len, 0.6, width), mid, color, METALM)
 end
 
@@ -217,13 +229,13 @@ local function rampZ(c: Ctx, za: number, ya: number, zb: number, yb: number, x: 
 	local dz, dy = zb - za, yb - ya
 	local len = math.sqrt(dz * dz + dy * dy)
 	local ang = math.atan2(dy, dz)
-	local mid = at(c, x, (ya + yb) / 2, (za + zb) / 2) * CFrame.Angles(-ang, 0, 0) * CFrame.new(0, -0.3, 0)
+	local mid = at(c, x, (ya + yb) / 2, (za + zb) / 2) * CFrame.Angles(-ang, 0, 0) * cn(0, -0.3, 0)
 	return part(c, "Ramp", Vector3.new(width, 0.6, len), mid, color, METALM)
 end
 
 -- a sub context with its own local frame (rot = yaw; local +Z of a lot faces its circle)
 local function sub(c: Ctx, x: number, z: number, rot: number, y: number?): Ctx
-	return { Frame = c.Frame * CFrame.new(x, y or 0, z) * CFrame.Angles(0, rot, 0), Model = c.Model, Out = c.Out, Base = c.Base, Owner = c.Owner }
+	return { Frame = c.Frame * cn(x, y or 0, z) * CFrame.Angles(0, rot, 0), Model = c.Model, Out = c.Out, Base = c.Base, Owner = c.Owner }
 end
 
 local FACE_PX = math.pi / 2 -- local +Z -> world +X
@@ -521,7 +533,7 @@ L.bridges = function(c, lvl)
 			-- glowing rail: a thin neon ramp above the deck edge
 			local rail = rampX(c, xa, ya + 1.2, xb, yb + 1.2, z + sz * 1.4, 0.15, col)
 			rail.Material = NEON
-			rail.Size = Vector3.new(rail.Size.X, 0.15, 0.15)
+			rail.Size = Vector3.new(rail.Size.X, 0.15 * S, 0.15 * S)
 			ghost(rail)
 		end
 	end
@@ -642,7 +654,7 @@ L.party = roomBuilder(2, 0.5, 15.4, {
 		for i, col in { K.Green, K.Red, K.Cyan, K.Pink } do
 			local b = nb(c, cx - 0.06, y + 1, -32, cx + 0.06, y + 1.12, -23, col)
 			b.CFrame = at(c, cx, y + 5, -30) * CFrame.Angles(0.5, i * 0.8, 0)
-			b.Size = Vector3.new(0.1, 0.1, 9)
+			b.Size = Vector3.new(0.1, 0.1, 9) * S
 		end
 	end,
 })
@@ -903,7 +915,7 @@ local PROPS: { [string]: { (Ctx, any) -> () } } = {
 			end
 			local tip = nb(c, -1.2, 3.6, -4.3, 1.2, 6, -4.1, t.A)
 			tip.CFrame = at(c, 0, 4.6, -4.2) * CFrame.Angles(0, 0, math.pi / 4)
-			tip.Size = Vector3.new(2.4, 2.4, 0.3)
+			tip.Size = Vector3.new(2.4, 2.4, 0.3) * S
 		end,
 		function(c, t)
 			for i, x in { -4.4, 4.4 } do
@@ -998,8 +1010,8 @@ local PROPS: { [string]: { (Ctx, any) -> () } } = {
 		function(c, t)
 			for i = 0, 4 do
 				local p = nb(c, -0.3, 0, -0.1, 0.3, 3, 0.1, t.A)
-				p.CFrame = at(c, 0, 5.4, -4.2) * CFrame.Angles(0, 0, i * 2 * math.pi / 5) * CFrame.new(0, 1.2, 0)
-				p.Size = Vector3.new(1, 2.6, 0.3)
+				p.CFrame = at(c, 0, 5.4, -4.2) * CFrame.Angles(0, 0, i * 2 * math.pi / 5) * cn(0, 1.2, 0)
+				p.Size = Vector3.new(1, 2.6, 0.3) * S
 			end
 			glowBall(c, 0, 5.4, -4.2, 1.4, t.A, 12)
 		end,
@@ -1167,7 +1179,7 @@ L.helipad = function(c0, lvl)
 		bx(c, "WindSock", 5.4, 2.4, 5.3, 6.8, 2.9, 5.5, K.Orange, NEON)
 	elseif lvl == 3 then
 		local body = ball(c, "HeliBody", 0, 2, 0.5, 3.2, K.Body2)
-		body.Size = Vector3.new(3, 2.6, 4.4)
+		body.Size = Vector3.new(3, 2.6, 4.4) * S
 		gl(c, -1, 1.6, 2, 1, 3, 2.8, 0.3)
 		bx(c, "HeliTail", -0.3, 2.2, -5.5, 0.3, 2.8, -1.4, K.Body2)
 		bx(c, "Rotor", -4.5, 3.4, 0.35, 4.5, 3.5, 0.65, K.Metal, METALM)
@@ -1193,7 +1205,7 @@ L.garage_future = function(c0, lvl)
 		for i = 0, segs - 1 do
 			local a = (i + 0.5) / segs * math.pi
 			local p = bx(c, "HangarPanel", -0.1, 0, -6, 0.1, 1, 4, K.Body)
-			p.Size = Vector3.new(0.4, 8 * math.pi / segs * 1.05, 10)
+			p.Size = Vector3.new(0.4, 8 * math.pi / segs * 1.05, 10) * S
 			p.CFrame = at(c, 8 * math.cos(a), 0.5 + 8 * math.sin(a), -1)
 		end
 	elseif lvl == 3 then
@@ -1316,7 +1328,7 @@ L.timer = function(c0, lvl)
 	elseif lvl == 2 then
 		nb(c, 4.3, 11, 1.8, 4.5, 12.6, 1.9, K.White)
 		local h = nb(c, 4.3, 11, 1.8, 4.5, 12, 1.9, K.Pink)
-		h.CFrame = at(c, 4.4, 11, 1.85) * CFrame.Angles(0, 0, -1.2) * CFrame.new(0, 0.5, 0)
+		h.CFrame = at(c, 4.4, 11, 1.85) * CFrame.Angles(0, 0, -1.2) * cn(0, 0.5, 0)
 	elseif lvl == 3 then
 		ringZ(c, 4.4, 11, 1.8, 2.5, 0.2, K.Gold, 12, math.pi / 2, math.pi * 1.9)
 	elseif lvl == 4 then
@@ -1328,7 +1340,7 @@ L.timer = function(c0, lvl)
 		for i = 0, 1 do
 			local b = nb(c, 0, 0, 0, 0.4, 2.2, 0.2, K.Gold)
 			b.CFrame = at(c, 2.2 + i * 4.4, 12, 1.5) * CFrame.Angles(0, 0, if i == 0 then 0.5 else -0.5)
-			b.Size = Vector3.new(0.4, 2.4, 0.3)
+			b.Size = Vector3.new(0.4, 2.4, 0.3) * S
 			lamp(b, K.Gold, 8, 0.8)
 		end
 	end
@@ -1344,7 +1356,7 @@ L.vault = function(c0, lvl)
 		cylZ(c, "VaultWheel", 0, 4, 5.7, 1.4, 0.3, K.Gold, NEON)
 		for i = 0, 3 do
 			local s = bx(c, "Spoke", -0.1, 0, 0, 0.1, 1, 0.1, K.Gold, NEON)
-			s.Size = Vector3.new(0.2, 2.8, 0.2)
+			s.Size = Vector3.new(0.2, 2.8, 0.2) * S
 			s.CFrame = at(c, 0, 4, 5.8) * CFrame.Angles(0, 0, i * math.pi / 4)
 			ghost(s)
 		end
@@ -1550,7 +1562,7 @@ L.generator = function(c0, lvl)
 			local a = i / 6 * 2 * math.pi
 			local f = bx(c, "Fin", 0, 0, 0, 0.3, 6, 2, K.Metal, METALM)
 			f.CFrame = at(c, 3 * math.cos(a), 4, -1 + 3 * math.sin(a)) * CFrame.Angles(0, -a, 0)
-			f.Size = Vector3.new(0.3, 6, 1.6)
+			f.Size = Vector3.new(0.3, 6, 1.6) * S
 		end
 	elseif lvl == 3 then
 		for _, x in { -5, 5 } do
@@ -1578,8 +1590,8 @@ L.fame = function(c0, lvl)
 	elseif lvl == 2 then
 		for i = 0, 4 do
 			local p = nb(c, 0, 0, 0, 1, 3, 0.4, K.Gold)
-			p.CFrame = at(c, 0, 7, -1.5) * CFrame.Angles(0, 0, i * 2 * math.pi / 5) * CFrame.new(0, 1.6, 0)
-			p.Size = Vector3.new(1.6, 3.6, 0.6)
+			p.CFrame = at(c, 0, 7, -1.5) * CFrame.Angles(0, 0, i * 2 * math.pi / 5) * cn(0, 1.6, 0)
+			p.Size = Vector3.new(1.6, 3.6, 0.6) * S
 		end
 		glowBall(c, 0, 7, -1.5, 2, K.Gold, 22)
 		cyl(c, "StarPost", 0, 2, -1.5, 0.5, 3.5, K.Metal, METALM)
@@ -1793,7 +1805,8 @@ CB.defense = function(c)
 	local exp = lvlOf(c, "expand")
 	local wl, rl, hl = lvlOf(c, "wall"), lvlOf(c, "reinforce"), lvlOf(c, "wallheight")
 	local tl, ll = lvlOf(c, "towers"), lvlOf(c, "lasers")
-	local h = 3.5 + 1.1 * hl
+	-- wall height: 3x the v2 wall in the world at Lv.0 (Wiktor: the fence was far too low), up to ~2x more with Wall Height
+	local h = 7 + 2.2 * hl
 	local t = 0.8 + 0.2 * rl
 	if wl > 0 then
 		for _, e in landEdges(exp) do
@@ -1885,37 +1898,49 @@ CB.defense = function(c)
 			end
 		end
 	end
-	-- watchtowers at the land corners (front-left, front-right, back-left, back-right)
+	-- watchtowers standing on the land corners (front-left, front-right, back-left, back-right),
+	-- big castle-style towers (Wiktor: 3x bigger than v2 -> k = 2 in design units, x Scale in the world)
 	if tl > 0 then
 		local lx0, lx1, lz0, lz1 = landBounds(exp)
-		local corners = { { lx0 + 2, lz1 - 2 }, { lx1 - 2, lz1 - 2 }, { lx0 + 2, lz0 + 2 }, { lx1 - 2, lz0 + 2 } }
-		local th = 14 + (if tl >= 5 then 3 else 0)
+		local bx0, bx1 = lx0, lx1
+		if exp == 3 then
+			bx0, bx1 = -48, 48 -- back deck without the corner decks
+		end
+		local corners = { { lx0, lz1 }, { lx1, lz1 }, { bx0, lz0 }, { bx1, lz0 } }
+		local k = 2
+		local th = 26 + (if tl >= 5 then 4 else 0)
 		for i = 1, math.min(tl, 4) do
 			local x, z = corners[i][1], corners[i][2]
-			bx(c, "TowerLeg", x - 1.5, 0, z - 1.5, x + 1.5, th, z + 1.5, K.Metal, METALM)
-			nb(c, x - 1.6, 0.5, z + 1.45, x - 1.3, th, z + 1.6, K.Red)
-			nb(c, x + 1.3, 0.5, z + 1.45, x + 1.6, th, z + 1.6, K.Red)
-			bx(c, "TowerDeck", x - 2.4, th, z - 2.4, x + 2.4, th + 0.5, z + 2.4, K.Body2)
-			gl(c, x - 2.2, th + 0.5, z - 2.2, x + 2.2, th + 3, z + 2.2, 0.5)
-			bx(c, "TowerRoof", x - 2.6, th + 3, z - 2.6, x + 2.6, th + 3.5, z + 2.6, K.Body)
-			nb(c, x - 2.7, th + 3.2, z - 2.7, x + 2.7, th + 3.5, z + 2.7, K.Red)
+			local fz = if i <= 2 then 1 else -1 -- side facing away from the base centre
+			bx(c, "TowerLeg", x - 1.5 * k, 0, z - 1.5 * k, x + 1.5 * k, th, z + 1.5 * k, K.Metal, METALM)
+			for _, sx in { -1, 1 } do
+				nb(c, x + sx * 1.45 * k - 0.15 * k, 0.5, z + fz * 1.45 * k - 0.15 * k, x + sx * 1.45 * k + 0.15 * k, th, z + fz * 1.45 * k + 0.15 * k, K.Red)
+			end
+			for yy = 6, th - 4, 8 do
+				nb(c, x - 1.55 * k, yy, z - 1.55 * k, x + 1.55 * k, yy + 0.4, z + 1.55 * k, K.Cyan)
+			end
+			bx(c, "TowerDeck", x - 2.4 * k, th, z - 2.4 * k, x + 2.4 * k, th + 0.5 * k, z + 2.4 * k, K.Body2)
+			gl(c, x - 2.2 * k, th + 0.5 * k, z - 2.2 * k, x + 2.2 * k, th + 3 * k, z + 2.2 * k, 0.5)
+			bx(c, "TowerRoof", x - 2.6 * k, th + 3 * k, z - 2.6 * k, x + 2.6 * k, th + 3.5 * k, z + 2.6 * k, K.Body)
+			nb(c, x - 2.7 * k, th + 3.2 * k, z - 2.7 * k, x + 2.7 * k, th + 3.5 * k, z + 2.7 * k, K.Red)
+			local top = th + 3.5 * k
 			if i == 1 then
-				local head = ball(c, "TurretHead", x, th + 4.5, z, 1.8, K.Metal, METALM)
-				local barrel = cylZ(c, "TurretBarrel", x, th + 4.5, z + 1.4, 0.45, 2.4, K.Red, NEON)
+				local head = ball(c, "TurretHead", x, top + 1.4 * k, z, 1.8 * k, K.Metal, METALM)
+				local barrel = cylZ(c, "TurretBarrel", x, top + 1.4 * k, z + 1.4 * k, 0.45 * k, 2.4 * k, K.Red, NEON)
 				ghost(barrel)
 				c.Out.TurretHead = head
 				c.Out.TurretBarrel = barrel
 			else
-				glowBall(c, x, th + 4.1, z, 0.8, K.Red, 12)
+				glowBall(c, x, top + 1.2 * k, z, 0.8 * k, K.Red, 16)
 			end
 			if ll > 0 then
 				-- laser emitters
 				for _, dx in { -1.8, 1.8 } do
-					nb(c, x + dx - 0.25, th + 1.4, z - 0.25, x + dx + 0.25, th + 1.9, z + 0.25, K.Red)
+					nb(c, x + dx * k - 0.25 * k, th + 1.4 * k, z - 0.25 * k, x + dx * k + 0.25 * k, th + 1.9 * k, z + 0.25 * k, K.Red)
 				end
 			end
 			if tl >= 5 then
-				ringY(c, x, th + 5.6, z, 1.6, 0.2, K.Gold, 12)
+				ringY(c, x, top + 2.8 * k, z, 1.6 * k, 0.2 * k, K.Gold, 14)
 			end
 		end
 	end

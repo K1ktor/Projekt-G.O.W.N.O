@@ -33,7 +33,9 @@
 --   MapService.GetArenaInfo() -> {Center: CFrame, Radius: number, PadA: CFrame, PadB: CFrame, Floor: BasePart}
 --
 -- Plot geometry: 8 plots on Creator Island, 4 north / 4 south of the boulevard (Z = 0),
---   centres X = -480, -160, 160, 480, Z = +-105. Base = 96x1x84, local +Z faces the boulevard.
+--   centres X = -580, -218, 218, 580, Z = +-108. Base = 144x1x126, local +Z faces the boulevard.
+--   (2026-12-19: the player base is 1.5x bigger, BasePlan.Scale; wings reach 54 studs beyond the plot
+--   sides and the back deck 42 studs behind it, watchtowers stick out ~8 more.)
 --   Base top surface at world Y = 1.0. No starting perimeter walls (low cyber boundary curb only).
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
@@ -60,18 +62,19 @@ local MapService = {}
 -- Layout constants
 ----------------------------------------------------------------------
 local PLOT_COUNT = 8
-local PLOT_W = 96
-local PLOT_D = 84
+local PLOT_W = 144
+local PLOT_D = 126
 local PLOT_HALF_X = PLOT_W / 2
 local PLOT_HALF_Z = PLOT_D / 2
 local BASE_Y = 0.5 -- Base center Y (Base spans 0..1)
 
-local HUB_HALF_X = 760 -- Creator Island is a 1520 x 600 rounded rectangle
-local HUB_HALF_Z = 300
+local HUB_HALF_X = 900 -- Creator Island is a 1800 x 680 rounded rectangle
+local HUB_HALF_Z = 340
 local PLAZA_RADIUS = 75 -- (only used to keep lane dashes off the middle of the boulevard)
 local BOULEVARD_W = 44 -- the straight "drag strip" along Z = 0 that crosses all east/west islands
-local LOOP_HX = 640 -- hub outer loop (rounded rectangle)
-local LOOP_HZ = 215
+local LOOP_HX = 780 -- hub outer loop (rounded rectangle)
+local LOOP_HZ = 255
+local AVE_X = 390 -- the two hub cross streets (and the market / arena bridges) at X = -AVE_X / +AVE_X
 local LOOP_R = 120 -- wide corner radius so cars can take it fast
 local LOOP_W = 36
 local CROSS_W = 36
@@ -171,11 +174,11 @@ export type Zone = {
 }
 
 -- Layout: one long straight "drag strip" along Z=0 runs Cloud - Frost - HUB - Desert - Lava (~5.5k studs).
--- Market sits north of the hub (bridge at X=-320), Arena south (bridge at X=+320).
+-- Market sits north of the hub (bridge at X=-AVE_X), Arena south (bridge at X=+AVE_X).
 local ISLAND_DEFS = {
 	{ Id = "hub", Name = "Creator Island", MinLevel = 0, Center = Vector3.new(0, 0, 0), Half = Vector2.new(HUB_HALF_X, HUB_HALF_Z), Color = rgb(120, 220, 120), Biome = "hub" },
-	{ Id = "shop", Name = "Crate Market", MinLevel = 1, Center = Vector3.new(-320, 0, 830), Half = Vector2.new(300, 230), Color = rgb(190, 120, 255), Biome = "shop", From = "hub" },
-	{ Id = "arena", Name = "PvP Arena", MinLevel = 5, Center = Vector3.new(320, 0, -850), Half = Vector2.new(300, 300), Color = rgb(255, 70, 90), Biome = "arena", From = "hub" },
+	{ Id = "shop", Name = "Crate Market", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, 830), Half = Vector2.new(300, 230), Color = rgb(190, 120, 255), Biome = "shop", From = "hub" },
+	{ Id = "arena", Name = "PvP Arena", MinLevel = 5, Center = Vector3.new(AVE_X, 0, -850), Half = Vector2.new(300, 300), Color = rgb(255, 70, 90), Biome = "arena", From = "hub" },
 	{ Id = "desert", Name = "Neon Desert", MinLevel = 10, Center = Vector3.new(1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(255, 170, 60), Biome = "desert", From = "hub" },
 	{ Id = "frost", Name = "Frost Peaks", MinLevel = 20, Center = Vector3.new(-1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(130, 220, 255), Biome = "frost", From = "hub" },
 	{ Id = "lava", Name = "Lava Rift", MinLevel = 35, Center = Vector3.new(2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 80, 20), Biome = "lava", From = "desert" },
@@ -339,12 +342,12 @@ local function folder(name: string, parent: Instance): Folder
 	return f
 end
 
--- PLOT_BACK_EXPANSION: the player base can grow 28 studs behind the plot (PlotService Back Deck)
-local PLOT_BACK_EXPANSION = 34
+-- PLOT_BACK_EXPANSION: the player base can grow 42 studs behind the plot (PlotService Back Deck) + towers
+local PLOT_BACK_EXPANSION = 50
 local function isInsidePlot(p: Vector3, margin: number): boolean
 	for _, cf in plotCFrames do
 		local l = cf:PointToObjectSpace(Vector3.new(p.X, cf.Position.Y, p.Z))
-		if math.abs(l.X) < PLOT_HALF_X + 40 + margin and l.Z < PLOT_HALF_Z + margin and l.Z > -(PLOT_HALF_Z + PLOT_BACK_EXPANSION + margin) then
+		if math.abs(l.X) < PLOT_HALF_X + 62 + margin and l.Z < PLOT_HALF_Z + margin and l.Z > -(PLOT_HALF_Z + PLOT_BACK_EXPANSION + margin) then
 			return true
 		end
 	end
@@ -1429,8 +1432,8 @@ end
 -- Creator Island (hub): straight boulevard + grid, plots on both sides, spawn plaza in the middle
 ----------------------------------------------------------------------
 -- Plot layout: 4 north of the boulevard (facing -Z), 4 south (facing +Z).
-local PLOT_XS = { -480, -160, 160, 480 }
-local PLOT_Z = 105
+local PLOT_XS = { -580, -218, 218, 580 }
+local PLOT_Z = 108
 
 local function plotCenter(i: number): (Vector3, Vector3)
 	local north = i <= 4
@@ -1442,7 +1445,7 @@ end
 
 local function buildPlaza()
 	local f = folders.Plaza
-	-- spawn plaza: narrowed to 140x150 between inner plots so ±160 plot wing expansions (±84 -> |X|=76) stay clear
+	-- spawn plaza: 140x150 between the inner plots (X = +-218, wings + towers reach |X| = 84)
 	local PC = Vector3.new(0, 0, 105)
 	P(f, Vector3.new(140, 1, 150), CFrame.new(PC + Vector3.new(0, 0, 0)), rgb(250, 235, 215), { Name = "PlazaFloor", Material = Enum.Material.Pavement })
 	P(f, Vector3.new(146, 0.9, 156), CFrame.new(PC + Vector3.new(0, -0.06, 0)), rgb(255, 120, 170), { Name = "PlazaTrim" })
@@ -1493,7 +1496,7 @@ local function buildPlaza()
 	block(sp, 10)
 	block(PC, 0) -- (plaza area itself is excluded from crate points by isInsideRect below)
 
-	-- benches, trees, lamps around the plaza (staying clear of ±76 plot wing bands at Z = 63..147)
+	-- benches, trees, lamps around the plaza (inner plots with wings start at |X| = 84)
 	for _, x in { -60, -32, 32, 60 } do
 		tree(Vector3.new(x, 0.5, 170), 1.2)
 		bench(Vector3.new(x, 0.5, 158), Vector3.new(x, 0.5, 100))
@@ -1551,13 +1554,13 @@ local function buildPlot(i: number)
 		addCurb("CurbFront" .. sideTag, "CurbGlowFront" .. sideTag, Vector3.new(frontSegW, 0.25, 0.7), Vector3.new(frontSegW - 0.6, 0.08, 0.18), Vector3.new(fx, curbY, PLOT_HALF_Z - 0.35), Vector3.new(fx, glowY, PLOT_HALF_Z - 0.35))
 	end
 
-	-- Front entrance arch pillars flanking Entrance (Z = 30)
+	-- Front entrance arch pillars flanking Entrance (Z = 45 = base gate line 30 * BasePlan.Scale)
 	local arch = folder("EntranceArch", model)
 	for _, sx in { -1, 1 } do
-		P(arch, Vector3.new(3, 22, 3), cf * CFrame.new(sx * 13.5, 0.5 + 11, 30), accent:Lerp(Color3.new(0, 0, 0), 0.2), { Name = "EntrancePillar", Material = Enum.Material.Metal })
+		P(arch, Vector3.new(4.5, 33, 4.5), cf * CFrame.new(sx * 20.25, 0.5 + 16.5, 45), accent:Lerp(Color3.new(0, 0, 0), 0.2), { Name = "EntrancePillar", Material = Enum.Material.Metal })
 	end
 
-	local sign = P(model, Vector3.new(24, 5, 1), cf * CFrame.new(0, 20.5, 30), rgb(30, 30, 45), { Name = "Sign" })
+	local sign = P(model, Vector3.new(36, 7.5, 1), cf * CFrame.new(0, 30.75, 45), rgb(30, 30, 45), { Name = "Sign" })
 	local sg = Instance.new("SurfaceGui")
 	sg.Name = "SurfaceGui"
 	sg.Face = Enum.NormalId.Back
@@ -1584,14 +1587,14 @@ local function buildPlot(i: number)
 	pad.PaddingBottom = UDim.new(0.1, 0)
 	pad.Parent = owner
 
-	P(model, Vector3.new(6, 0.2, 4), cf * CFrame.new(0, 0.6, 24.5), WHITE, { Name = "Spawn", Transparency = 0.6, CanCollide = false, CanQuery = false, CanTouch = false })
-	P(model, Vector3.new(6, 1, 6), cf * CFrame.new(0, 0.5, 16), rgb(40, 220, 90), { Name = "Collector", Material = Enum.Material.Neon })
-	P(model, Vector3.new(24, 12, 2), cf * CFrame.new(0, 6.5, 30), rgb(255, 255, 255), { Name = "Entrance", Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = true })
+	P(model, Vector3.new(6, 0.2, 4), cf * CFrame.new(0, 0.6, 36.75), WHITE, { Name = "Spawn", Transparency = 0.6, CanCollide = false, CanQuery = false, CanTouch = false })
+	P(model, Vector3.new(6, 1, 6), cf * CFrame.new(0, 0.5, 24), rgb(40, 220, 90), { Name = "Collector", Material = Enum.Material.Neon })
+	P(model, Vector3.new(36, 18, 2), cf * CFrame.new(0, 9.5, 45), rgb(255, 255, 255), { Name = "Entrance", Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = true })
 
 	model.Parent = plotsFolder
 	plotModels[i] = model
 	plotCFrames[i] = cf
-	block(center, 58)
+	block(center, 90)
 
 	-- entrance ramp from the driveway up to the base top (outside the plot, local Z 42..46)
 	local rampCF = cf * CFrame.new(0, (ROAD_TOP + 0.35) - BASE_Y, PLOT_HALF_Z + 2) * CFrame.Angles(0, math.pi, 0)
@@ -1612,7 +1615,7 @@ local function buildHub(z: Zone)
 	-- outer loop: rounded rectangle with wide gentle corners
 	loopRoadRect(Vector3.zero, LOOP_HX, LOOP_HZ, LOOP_R, LOOP_W, ROAD, "Ring", true)
 	-- cross streets between the blocks
-	for _, x in { -320, 320 } do
+	for _, x in { -AVE_X, AVE_X } do
 		road(Vector3.new(x, 0, -LOOP_HZ), Vector3.new(x, 0, LOOP_HZ), CROSS_W, "Avenue", true)
 		crosswalk(Vector3.new(x, 0, BOULEVARD_W / 2 + 6), Vector3.new(0, 0, 1), CROSS_W)
 		crosswalk(Vector3.new(x, 0, -BOULEVARD_W / 2 - 6), Vector3.new(0, 0, 1), CROSS_W)
@@ -1620,14 +1623,14 @@ local function buildHub(z: Zone)
 		table.insert(dashSkip, { P = Vector3.new(x, 0, LOOP_HZ), R = LOOP_W })
 		table.insert(dashSkip, { P = Vector3.new(x, 0, -LOOP_HZ), R = LOOP_W })
 	end
-	-- short connectors from the loop to the market (north, x=-320) and arena (south, x=+320) bridges
-	road(Vector3.new(-320, 0, LOOP_HZ), Vector3.new(-320, 0, HZ), CROSS_W, "Avenue", true)
-	road(Vector3.new(320, 0, -LOOP_HZ), Vector3.new(320, 0, -HZ), CROSS_W, "Avenue", true)
+	-- short connectors from the loop to the market (north, x=-AVE_X) and arena (south, x=+AVE_X) bridges
+	road(Vector3.new(-AVE_X, 0, LOOP_HZ), Vector3.new(-AVE_X, 0, HZ), CROSS_W, "Avenue", true)
+	road(Vector3.new(AVE_X, 0, -LOOP_HZ), Vector3.new(AVE_X, 0, -HZ), CROSS_W, "Avenue", true)
 	for _, x in { -LOOP_HX, LOOP_HX } do
 		table.insert(dashSkip, { P = Vector3.new(x, 0, 0), R = BOULEVARD_W })
 	end
 	-- lamps along the boulevard (great for smashing at full speed)
-	local skip = { Vector3.new(-320, 0, 0), Vector3.new(320, 0, 0), Vector3.new(-LOOP_HX, 0, 0), Vector3.new(LOOP_HX, 0, 0) }
+	local skip = { Vector3.new(-AVE_X, 0, 0), Vector3.new(AVE_X, 0, 0), Vector3.new(-LOOP_HX, 0, 0), Vector3.new(LOOP_HX, 0, 0) }
 	for _, x in PLOT_XS do
 		table.insert(skip, Vector3.new(x, 0, 0)) -- keep the plot driveways clear
 	end
@@ -1643,7 +1646,7 @@ local function buildHub(z: Zone)
 			x += 38
 		end
 	end
-	for _, p in { Vector3.new(-340, SIDEWALK_TOP, 40), Vector3.new(340, SIDEWALK_TOP, -40), Vector3.new(-662, 0, 40), Vector3.new(662, 0, -40) } do
+	for _, p in { Vector3.new(-AVE_X - 20, SIDEWALK_TOP, 40), Vector3.new(AVE_X + 20, SIDEWALK_TOP, -40), Vector3.new(-LOOP_HX - 22, 0, 40), Vector3.new(LOOP_HX + 22, 0, -40) } do
 		barrel(p)
 	end
 	-- kickers on the long loop straights (north and south), landing further along
@@ -1799,11 +1802,11 @@ local function buildShop(z: Zone)
 		return F * CFrame.new(x, y, zz)
 	end
 	-- main road from the bridge straight to the shop forecourt
-	local arrive = Vector3.new(-320, 0, z.Center.Z - z.HalfZ)
+	local arrive = Vector3.new(-AVE_X, 0, z.Center.Z - z.HalfZ)
 	local shopFront = (F * CFrame.new(0, 0, 62)).Position
 	road(arrive, Vector3.new(arrive.X, 0, shopFront.Z), CROSS_W, "MarketLoop", true)
 	loopRoadRect(z.Center, z.HalfX - 50, z.HalfZ - 50, 110, 30, ROAD, "MarketLoop", true)
-	table.insert(dashSkip, { P = Vector3.new(-320, 0, z.Center.Z - (z.HalfZ - 50)), R = CROSS_W })
+	table.insert(dashSkip, { P = Vector3.new(-AVE_X, 0, z.Center.Z - (z.HalfZ - 50)), R = CROSS_W })
 
 	-- Forecourt plaza in front of the Mega-Mall
 	P(f, Vector3.new(126, 0.6, 46), at(0, -0.4, 58), rgb(34, 38, 54), { Name = "Forecourt", Material = Enum.Material.Slate })
@@ -2032,7 +2035,7 @@ local function buildShop(z: Zone)
 			tree(p)
 		end
 	end
-	roadLamps(arrive, Vector3.new(arrive.X, 0, shopFront.Z - 14), CROSS_W, 60, rgb(220, 170, 255), { Vector3.new(-320, 0, z.Center.Z - (z.HalfZ - 50)) })
+	roadLamps(arrive, Vector3.new(arrive.X, 0, shopFront.Z - 14), CROSS_W, 60, rgb(220, 170, 255), { Vector3.new(-AVE_X, 0, z.Center.Z - (z.HalfZ - 50)) })
 	islets(z, 8)
 end
 
@@ -2110,7 +2113,7 @@ local function buildArena(z: Zone)
 	local origin = CFrame.lookAt(arenaPos, arenaPos + z.InDir)
 
 	-- Road from the bridge to the arena entrance + drivable loop around the island
-	local arrive = Vector3.new(320, 0, z.Center.Z + z.HalfZ)
+	local arrive = Vector3.new(AVE_X, 0, z.Center.Z + z.HalfZ)
 	local loopNorthZ = z.Center.Z + (z.HalfZ - 45)
 	local roadEnd = arenaPos + z.InDir * (arenaR + 6)
 	road(arrive, Vector3.new(arrive.X, 0, roadEnd.Z), CROSS_W, "ArenaRoad", true)
@@ -2915,7 +2918,7 @@ local function publishZones(map: Instance)
 end
 
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
-local BRIDGE_LANE: { [string]: number } = { shop = -320, arena = 320, desert = 0, frost = 0, lava = 0, cloud = 0 }
+local BRIDGE_LANE: { [string]: number } = { shop = -AVE_X, arena = AVE_X, desert = 0, frost = 0, lava = 0, cloud = 0 }
 
 local function buildWorld()
 	local old = Workspace:FindFirstChild("Map")

@@ -21,9 +21,12 @@ BasePlan.WINDOW = 6 -- how many of the next unbought steps may show a circle at 
 BasePlan.FirstPrice = 100
 BasePlan.LastPrice = 250_000_000
 BasePlan.CurveBend = 0.85
+-- World scale of the whole base: every plot-local number in this file and in BaseBuilder is a
+-- "design unit"; the world position/size is that number * Scale (Wiktor 2026-12-19: base 1.5x bigger).
+BasePlan.Scale = 1.5
 
 ----------------------------------------------------------------------
--- Stations (circle spots), plot-local studs: X right, Z towards the boulevard (gate at Z = 30).
+-- Stations (circle spots), plot-local design units (world studs = value * Scale): X right, Z towards the boulevard (gate at Z = 30).
 -- The plot is 96 x 84 (X -48..48, Z -42..42). Expansions add: West wing X -84..-48, East wing
 -- X 48..84 (both Z -42..30), Back deck X -48..48 Z -70..-42, corner decks.
 ----------------------------------------------------------------------

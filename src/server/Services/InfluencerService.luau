@@ -636,7 +636,8 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.2 + extraY, 0)
 	bb.LightInfluence = 0
 	bb.MaxDistance = 70
-	bb.AlwaysOnTop = false
+	-- on top: influencers stand inside studio pods, the name/income must not vanish in the pod ceiling
+	bb.AlwaysOnTop = true
 	bb.Parent = model
 
 	local layout = Instance.new("UIListLayout")
