@@ -46,6 +46,8 @@ Remotes.EventNames = {
 	"TradeAction", -- (action: "Request"|"Respond"|"SetOffer"|"Accept"|"Cancel", arg: any, arg2: any?) wymiana influencerów (TradeService)
 	"TradeRequest", -- serwer -> klient: (fromUserId: number, fromName: string, expiresIn: number) zaproszenie do wymiany
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
+	"BaseUpgrade", -- (pieceId: string) zbuduj / ulepsz element bazy o 1 tier (PlotService, zasady w Shared/BasePlan)
+	"OpenBaseBuild", -- serwer -> klient: () otwórz panel BUILD (gracz użył terminala w bazie)
 }
 
 Remotes.FunctionNames = {

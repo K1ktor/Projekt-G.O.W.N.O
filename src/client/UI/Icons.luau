@@ -396,6 +396,20 @@ function builders.Achievements(root: Frame, size: number, tint: Color3?)
 	round(shine, 0.5)
 end
 
+function builders.Build(root: Frame, size: number, tint: Color3?)
+	local gold = tint or Color3.fromRGB(255, 176, 60)
+	local s = sw(size, 0.06, 1)
+	-- hammer: wooden handle + metal head, tilted
+	local handle = box(root, 0.16, 0.66, 0.46, 0.56, Color3.fromRGB(170, 112, 60), 1, 35)
+	round(handle, 0.4)
+	outline(handle, DARK, s)
+	local head = box(root, 0.56, 0.24, 0.62, 0.3, gold, 2, 35)
+	round(head, 0.25)
+	outline(head, DARK, s)
+	local shine = box(root, 0.3, 0.06, 0.6, 0.25, WHITE, 3, 35)
+	shine.BackgroundTransparency = 0.4
+end
+
 function builders.Trade(root: Frame, size: number, tint: Color3?)
 	local accent = tint or Color3.fromRGB(56, 232, 255)
 	local s = sw(size, 0.06, 1)
