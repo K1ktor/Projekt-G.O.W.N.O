@@ -180,7 +180,7 @@ BasePlan.Upgrades = {
 	{ Id = "conveyor", Name = "Crate Conveyor", Cat = "Crates", Emoji = "🛤️", Max = 4, Station = "E3", Kind = "Income", Rank = 82, Gap = 14,
 		Needs = { [1] = { storage = 1 } }, Desc = "Crates rolling in nonstop.", Income = 0.02 },
 	{ Id = "machine", Name = "Unboxing Machine", Cat = "Crates", Emoji = "🎰", Max = 5, Station = "E4", Kind = "Unbox", Rank = 52, Gap = 12,
-		Needs = { [0] = { expand = 2 } }, Desc = "Opens your crates by itself + extra pads.", AutoOpen = true, UnboxPads = { 1, 1, 2, 2, 2 }, Income = 0.01 },
+		Needs = { [0] = { expand = 2 } }, Desc = "Extra unboxing pads; Lv.4 opens crates by itself.", UnboxPads = { 1, 1, 2, 2, 2 }, Income = 0.01 },
 	{ Id = "timer", Name = "Timer Booster", Cat = "Crates", Emoji = "⏱️", Max = 5, Station = "E4", Kind = "UnboxSpeed", Rank = 70, Gap = 12,
 		Needs = { [1] = { machine = 2 } }, Desc = "Crates open faster.", UnboxSpeed = 0.05 },
 	{ Id = "vault", Name = "Premium Vault", Cat = "Crates", Emoji = "🏦", Max = 5, Station = "E5", Kind = "Stash", Rank = 100, Gap = 13,
@@ -527,9 +527,11 @@ function BasePlan.DroneInfo(data: any): any?
 	return BasePlan.DroneLevels[math.min(lvl, #BasePlan.DroneLevels)]
 end
 
--- the Unboxing Machine (any level) opens finished pad crates automatically
+-- the Unboxing Machine from this level on opens finished pad crates automatically (midgame, ~step 110);
+-- the owner can switch it off at the machine (data.AutoOpenOff)
+BasePlan.AutoOpenLevel = 4
 function BasePlan.HasAutoOpen(data: any): boolean
-	return BasePlan.Level(data, "machine") > 0
+	return BasePlan.Level(data, "machine") >= BasePlan.AutoOpenLevel
 end
 
 -- short perk text of buying `level` (what this level adds)
@@ -606,9 +608,10 @@ function BasePlan.Describe(id: string, level: number): string
 			table.insert(parts, 1, "Unlocks weapons")
 		elseif u.Kind == "Fence" then
 			table.insert(parts, 1, "Blocks thieves")
-		elseif u.Kind == "Unbox" then
-			table.insert(parts, 1, "Auto-opens crates")
 		end
+	end
+	if u.Kind == "Unbox" and level == BasePlan.AutoOpenLevel then
+		table.insert(parts, 1, "Auto-opens crates")
 	end
 	if #parts == 0 then
 		return "Looks awesome"
