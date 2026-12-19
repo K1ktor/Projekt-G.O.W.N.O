@@ -249,6 +249,8 @@ type Builder = {
 	FrontKnuckle: BasePart?,
 	HitchLocalPos: Vector3?,
 	WheelX: number?,
+	WheelDecor: { any }?, -- części kół z modelu (g="wheel"), spawane potem do fizycznych kół
+	HideSeat: boolean?,
 }
 
 -- Część karoserii przyspawana do podwozia (Massless). localCF względem podwozia.
@@ -291,6 +293,52 @@ local function addPart(b: Builder, name: string, size: Vector3, localCF: CFrame,
 	return p
 end
 
+-- Jedna część ze specu (PartSpec) w świecie w worldCF, przyspawana do weldTo. Bez kolizji, Massless.
+local function specPartAt(ps: any, worldCF: CFrame, weldTo: BasePart, parent: Instance): BasePart
+	local size = Vector3.new(ps.size[1], ps.size[2], ps.size[3])
+	local p: BasePart
+	if ps.s == "Wedge" then
+		p = Instance.new("WedgePart")
+	else
+		local pp = Instance.new("Part")
+		if ps.s == "Ball" then
+			pp.Shape = Enum.PartType.Ball
+			local d = math.min(size.X, size.Y, size.Z)
+			size = Vector3.new(d, d, d)
+		elseif ps.s == "Cylinder" then
+			pp.Shape = Enum.PartType.Cylinder
+		elseif ps.s == "Ellipsoid" then
+			local m = Instance.new("SpecialMesh")
+			m.MeshType = Enum.MeshType.Sphere
+			m.Parent = pp
+		end
+		p = pp
+	end
+	local okMat, mat = pcall(function()
+		return (Enum.Material :: any)[ps.m or "SmoothPlastic"]
+	end)
+	p.Name = ps.n or "Part"
+	p.Size = size
+	p.CFrame = worldCF
+	p.Color = Color3.fromHex(ps.c or "#a3a2a5")
+	p.Material = if okMat and mat then mat else Enum.Material.SmoothPlastic
+	p.Transparency = ps.t or 0
+	p.CastShadow = ps.m ~= "Neon"
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Anchored = false
+	p.Massless = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Parent = parent
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = weldTo
+	w.Part1 = p
+	w.Parent = p
+	return p
+end
+
 local function addHeadlight(b: Builder, localPos: Vector3, size: Vector3)
 	local p = addPart(b, "Headlight", size, CFrame.new(localPos), Color3.fromRGB(255, 250, 220), Enum.Material.Neon)
 	local spot = Instance.new("SpotLight")
@@ -324,18 +372,26 @@ local DARK = Color3.fromRGB(30, 30, 35)
 -- Karoseria ze specyfikacji Staszka (ModelLibrary.*Spec). Spec ma koła na y=wheelR
 -- i przód w -Z, tak jak nasze podwozie, więc przesuwamy tylko o -wheelR w Y.
 -- Koła ze specu pomijamy (mamy fizyczne), na dole zostaje niewidzialny kolidujący klocek.
-local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any, specOpts: { skipCrateMounts: boolean?, seatCF: CFrame? }?): CFrame
+local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any, specOpts: { skipCrateMounts: boolean?, seatCF: CFrame?, wheelDecor: boolean? }?): CFrame
 	local top = spec.CH / 2
 	local meta = bodySpec.meta
 	local wheelR = (type(meta) == "table" and tonumber(meta.wheelR)) or spec.WheelR
 	addPart(b, "BodyCollider", Vector3.new(spec.CW + 0.3, 1.4, spec.CL + 0.6), CFrame.new(0, top + 0.7, 0), v.Color, Enum.Material.SmoothPlastic, { Collide = true, Transparency = 1 })
 	for _, ps in bodySpec.parts do
 		local t = ps.t or 0
-		if ps.g == "wheel" or t >= 1 then
+		if t >= 1 then
 			continue
 		end
 		local rot = ps.r or { 0, 0, 0 }
 		local localCF = CFrame.new(ps.p[1], ps.p[2] - wheelR, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3]))
+		if ps.g == "wheel" then
+			-- fizyczne opony buduje buildVehicle; felgi/szprychy modelu spawamy potem do kół
+			if specOpts and specOpts.wheelDecor then
+				b.WheelDecor = b.WheelDecor or {}
+				table.insert(b.WheelDecor :: { any }, { ps = ps, localCF = localCF })
+			end
+			continue
+		end
 		local size = Vector3.new(ps.size[1], ps.size[2], ps.size[3])
 		local okMat, mat = pcall(function()
 			return (Enum.Material :: any)[ps.m or "SmoothPlastic"]
@@ -565,7 +621,50 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 		-- nóżka (kosmetyczna)
 		addPart(b, "Kickstand", Vector3.new(0.12, 0.12, 1.0), CFrame.new(-0.6, -0.45, 0.6) * CFrame.Angles(0, math.rad(-20), math.rad(30)), metal, Enum.Material.Metal)
 		return CFrame.new(0, 1.75, 0.6) -- siedzisko
-	elseif style == "car" and ModelLibrary and v.BodyStyle then
+	end
+
+	-- Nowe modele z garażu (Models/Cars/Drive*.luau, jakość showroomu). Fizyka (SPECS, koła) bez zmian.
+	if ModelLibrary and ModelLibrary.DriveSpec then
+		local okSpec, bodySpec = pcall(ModelLibrary.DriveSpec, v.Id, v.Color, v.AccentColor)
+		if okSpec and type(bodySpec) == "table" and type(bodySpec.parts) == "table" then
+			local meta = bodySpec.meta or {}
+			local wheelR = tonumber(meta.wheelR) or spec.WheelR
+			local seatCF = CFrame.new(tonumber(meta.seatX) or 0, (tonumber(meta.seatY) or (wheelR + 1.3)) - wheelR, tonumber(meta.seatZ) or 0)
+			buildSpecBody(b, spec, v, bodySpec, { skipCrateMounts = true, seatCF = seatCF, wheelDecor = true })
+			b.HideSeat = true
+			if type(meta.wheelX) == "number" then
+				b.WheelX = meta.wheelX
+			end
+			for _, m in (meta.crateMounts or {}) do
+				if type(m) == "table" and m[1] and m[2] and m[3] then
+					table.insert(b.CrateMounts, { Part = b.Chassis, CF = CFrame.new(m[1], m[2] - wheelR, m[3]) })
+				end
+			end
+			for _, m in (meta.cargoSlots or {}) do
+				if type(m) == "table" and m[1] and m[2] and m[3] then
+					table.insert(b.CargoSlots, { Part = b.Chassis, CF = CFrame.new(m[1], m[2] - wheelR, m[3]) })
+				end
+			end
+			if type(meta.hitchZ) == "number" then
+				b.HitchLocalPos = Vector3.new(0, (tonumber(meta.hitchY) or wheelR) - wheelR, meta.hitchZ)
+			end
+			if type(meta.nozzles) == "table" then
+				for _, n in meta.nozzles do
+					if type(n) == "table" and n[1] and n[2] and n[3] then
+						attachRocketNitroAt(b, CFrame.new(n[1], n[2] - wheelR, n[3]) * CFrame.Angles(math.rad(-(n[4] or 0)), 0, 0), nil)
+					end
+				end
+				local sp = Instance.new("Sparkles")
+				sp.SparkleColor = col
+				sp.Parent = b.Chassis
+			end
+			return seatCF
+		elseif not okSpec then
+			warn("[VehicleService] DriveSpec failed for " .. tostring(v.Id) .. ": " .. tostring(bodySpec))
+		end
+	end
+
+	if style == "car" and ModelLibrary and v.BodyStyle then
 		local okSpec, bodySpec = pcall(ModelLibrary.HatchbackSpec, v.BodyStyle, v.Color, v.AccentColor)
 		if okSpec and type(bodySpec) == "table" and type(bodySpec.parts) == "table" then
 			return buildSpecBody(b, spec, v, bodySpec)
@@ -753,7 +852,17 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 	local back, up = Vector3.new(0, 0, 1), Vector3.new(0, 1, 0)
 
 	local cyberTrailerSpec: any = nil
-	if v.Id == "getaway" and ModelLibrary and ModelLibrary.GetawayTrailerSpec then
+	local driveTrailer = false
+	if ModelLibrary and ModelLibrary.DriveTrailerSpec then
+		local okSpec, res = pcall(ModelLibrary.DriveTrailerSpec, v.Id, v.Color, v.AccentColor, len)
+		if okSpec and type(res) == "table" and type(res.parts) == "table" then
+			cyberTrailerSpec = res
+			driveTrailer = true
+		elseif not okSpec then
+			warn("[VehicleService] DriveTrailerSpec failed: " .. tostring(res))
+		end
+	end
+	if not cyberTrailerSpec and v.Id == "getaway" and ModelLibrary and ModelLibrary.GetawayTrailerSpec then
 		local okSpec, res = pcall(ModelLibrary.GetawayTrailerSpec, v.Color, v.AccentColor, len)
 		if okSpec and type(res) == "table" and type(res.parts) == "table" then
 			cyberTrailerSpec = res
@@ -815,8 +924,13 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 		deck.Parent = b.Model
 
 		-- Wszystkie części klatki cybernetycznej / ramp / lamp przyspawane do deck (CanCollide=false, Massless=true)
+		local trailerDecor: { any } = {}
 		for _, ps in cyberTrailerSpec.parts do
 			local t = ps.t or 0
+			if driveTrailer and ps.g == "wheel" and t < 1 then
+				table.insert(trailerDecor, ps)
+				continue
+			end
 			if ps.g == "wheel" or ps.n == "TrailerDeck" or t >= 1 then
 				continue
 			end
@@ -898,40 +1012,51 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 			wheel.CanCollide = true
 			wheel.CustomPhysicalProperties = physProps(trailerMass * 0.075 / wheelVol, 1.2, 0, 100, 100)
 			wheel.Parent = b.Model
+			if driveTrailer then
+				for _, ps in trailerDecor do
+					if not ps._used and math.sign(ps.p[1]) == sx and math.abs(ps.p[3] - wheelZ) < tWheelR and math.abs(math.abs(ps.p[1]) - wheelX) < wheelW + 1.2 then
+						ps._used = true
+						if not string.find(ps.n or "", "^Tyre") then
+							local rot = ps.r or { 0, 0, 0 }
+							specPartAt(ps, deckCF * CFrame.new(ps.p[1], ps.p[2] - deckCenterY, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3])), wheel, b.Model)
+						end
+					end
+				end
+			else
+				local neonRim = Instance.new("Part")
+				neonRim.Name = "RimGlow"
+				neonRim.Shape = Enum.PartType.Cylinder
+				neonRim.Size = Vector3.new(wheelW + 0.04, tWheelR * 1.4, tWheelR * 1.4)
+				neonRim.CFrame = wheel.CFrame
+				neonRim.Color = neonCol
+				neonRim.Material = Enum.Material.Neon
+				neonRim.Anchored = false
+				neonRim.Massless = true
+				neonRim.CanCollide = false
+				neonRim.CanQuery = false
+				neonRim.Parent = b.Model
+				local nw = Instance.new("WeldConstraint")
+				nw.Part0 = wheel
+				nw.Part1 = neonRim
+				nw.Parent = neonRim
 
-			local neonRim = Instance.new("Part")
-			neonRim.Name = "RimGlow"
-			neonRim.Shape = Enum.PartType.Cylinder
-			neonRim.Size = Vector3.new(wheelW + 0.04, tWheelR * 1.4, tWheelR * 1.4)
-			neonRim.CFrame = wheel.CFrame
-			neonRim.Color = neonCol
-			neonRim.Material = Enum.Material.Neon
-			neonRim.Anchored = false
-			neonRim.Massless = true
-			neonRim.CanCollide = false
-			neonRim.CanQuery = false
-			neonRim.Parent = b.Model
-			local nw = Instance.new("WeldConstraint")
-			nw.Part0 = wheel
-			nw.Part1 = neonRim
-			nw.Parent = neonRim
-
-			local rim = Instance.new("Part")
-			rim.Name = "Rim"
-			rim.Shape = Enum.PartType.Cylinder
-			rim.Size = Vector3.new(wheelW + 0.08, tWheelR * 1.05, tWheelR * 1.05)
-			rim.CFrame = wheel.CFrame
-			rim.Color = Color3.fromRGB(140, 150, 166)
-			rim.Material = Enum.Material.Metal
-			rim.Anchored = false
-			rim.Massless = true
-			rim.CanCollide = false
-			rim.CanQuery = false
-			rim.Parent = b.Model
-			local rw = Instance.new("WeldConstraint")
-			rw.Part0 = wheel
-			rw.Part1 = rim
-			rw.Parent = rim
+				local rim = Instance.new("Part")
+				rim.Name = "Rim"
+				rim.Shape = Enum.PartType.Cylinder
+				rim.Size = Vector3.new(wheelW + 0.08, tWheelR * 1.05, tWheelR * 1.05)
+				rim.CFrame = wheel.CFrame
+				rim.Color = Color3.fromRGB(140, 150, 166)
+				rim.Material = Enum.Material.Metal
+				rim.Anchored = false
+				rim.Massless = true
+				rim.CanCollide = false
+				rim.CanQuery = false
+				rim.Parent = b.Model
+				local rw = Instance.new("WeldConstraint")
+				rw.Part0 = wheel
+				rw.Part1 = rim
+				rw.Parent = rim
+			end
 
 			local a0 = Instance.new("Attachment")
 			a0.Position = localPos
@@ -948,6 +1073,13 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 			ncDeck.Part1 = wheel
 			ncDeck.Parent = wheel
 			table.insert(trailerParts, wheel)
+		end
+
+		for _, ps in trailerDecor do -- ozdobne osie naczepy (bez fizyki)
+			if not ps._used then
+				local rot = ps.r or { 0, 0, 0 }
+				specPartAt(ps, deckCF * CFrame.new(ps.p[1], ps.p[2] - deckCenterY, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3])), deck, b.Model)
+			end
 		end
 
 		local hA = Instance.new("Attachment")
@@ -1293,6 +1425,9 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	seat.HeadsUpDisplay = false -- own speedometer on client
 	seat.CustomPhysicalProperties = physProps(0.1, 0.3, 0)
 	seat.Parent = model
+	if b.HideSeat then
+		seat.Transparency = 1 -- model ma własne fotele
+	end
 	local sw = Instance.new("WeldConstraint")
 	sw.Part0 = chassis
 	sw.Part1 = seat
@@ -1376,58 +1511,71 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			tw.Part1 = tire
 			tw.Parent = tire
 		end
-		if cyberWheels then
-			local neonRim = Instance.new("Part")
-			neonRim.Name = "RimGlow"
-			neonRim.Shape = Enum.PartType.Cylinder
-			neonRim.Size = Vector3.new(spec.WheelW + 0.04, r * 1.45, r * 1.45)
-			neonRim.CFrame = wcf
-			neonRim.Color = neonRimColor
-			neonRim.Material = Enum.Material.Neon
-			neonRim.Anchored = false
-			neonRim.Massless = true
-			neonRim.CanCollide = false
-			neonRim.CanQuery = false
-			neonRim.Parent = model
-			local nw = Instance.new("WeldConstraint")
-			nw.Part0 = wheel
-			nw.Part1 = neonRim
-			nw.Parent = neonRim
+		if b.WheelDecor then
+			-- felgi/szprychy z modelu: spawane do koła (kręcą się i skręcają razem z nim)
+			for _, d in b.WheelDecor :: { any } do
+				local pos = d.localCF.Position
+				if not d.used and math.abs(pos.Z - localPos.Z) < r and math.sign(pos.X) == sx and math.abs(math.abs(pos.X) - wx) < spec.WheelW + 1.2 then
+					d.used = true
+					if not string.find(d.ps.n or "", "^Tyre") then -- opona = fizyczne koło
+						specPartAt(d.ps, cf * d.localCF, wheel, model)
+					end
+				end
+			end
+		else
+			if cyberWheels then
+				local neonRim = Instance.new("Part")
+				neonRim.Name = "RimGlow"
+				neonRim.Shape = Enum.PartType.Cylinder
+				neonRim.Size = Vector3.new(spec.WheelW + 0.04, r * 1.45, r * 1.45)
+				neonRim.CFrame = wcf
+				neonRim.Color = neonRimColor
+				neonRim.Material = Enum.Material.Neon
+				neonRim.Anchored = false
+				neonRim.Massless = true
+				neonRim.CanCollide = false
+				neonRim.CanQuery = false
+				neonRim.Parent = model
+				local nw = Instance.new("WeldConstraint")
+				nw.Part0 = wheel
+				nw.Part1 = neonRim
+				nw.Parent = neonRim
+			end
+
+			local rim = Instance.new("Part")
+			rim.Name = "Rim"
+			rim.Shape = Enum.PartType.Cylinder
+			rim.Size = Vector3.new(spec.WheelW + 0.08, r * 1.1, r * 1.1)
+			rim.CFrame = wcf
+			rim.Color = rimColor
+			rim.Material = Enum.Material.Metal
+			rim.Anchored = false
+			rim.Massless = true
+			rim.CanCollide = false
+			rim.CanQuery = false
+			rim.Parent = model
+			local rw = Instance.new("WeldConstraint")
+			rw.Part0 = wheel
+			rw.Part1 = rim
+			rw.Parent = rim
+			-- szprycha żeby było widać obrót koła
+			local spoke = Instance.new("Part")
+			spoke.Name = "Spoke"
+			spoke.Size = Vector3.new(spec.WheelW + 0.12, r * 1.0, 0.25)
+			spoke.CFrame = wcf
+			spoke.Color = if cyberWheels then neonRimColor else v.Color
+			spoke.Material = Enum.Material.SmoothPlastic
+			spoke.Anchored = false
+			spoke.Massless = true
+			spoke.CanCollide = false
+			spoke.CanQuery = false
+			spoke.Parent = model
+			local spw = Instance.new("WeldConstraint")
+			spw.Part0 = wheel
+			spw.Part1 = spoke
+			spw.Parent = spoke
+
 		end
-
-		local rim = Instance.new("Part")
-		rim.Name = "Rim"
-		rim.Shape = Enum.PartType.Cylinder
-		rim.Size = Vector3.new(spec.WheelW + 0.08, r * 1.1, r * 1.1)
-		rim.CFrame = wcf
-		rim.Color = rimColor
-		rim.Material = Enum.Material.Metal
-		rim.Anchored = false
-		rim.Massless = true
-		rim.CanCollide = false
-		rim.CanQuery = false
-		rim.Parent = model
-		local rw = Instance.new("WeldConstraint")
-		rw.Part0 = wheel
-		rw.Part1 = rim
-		rw.Parent = rim
-		-- szprycha żeby było widać obrót koła
-		local spoke = Instance.new("Part")
-		spoke.Name = "Spoke"
-		spoke.Size = Vector3.new(spec.WheelW + 0.12, r * 1.0, 0.25)
-		spoke.CFrame = wcf
-		spoke.Color = if cyberWheels then neonRimColor else v.Color
-		spoke.Material = Enum.Material.SmoothPlastic
-		spoke.Anchored = false
-		spoke.Massless = true
-		spoke.CanCollide = false
-		spoke.CanQuery = false
-		spoke.Parent = model
-		local spw = Instance.new("WeldConstraint")
-		spw.Part0 = wheel
-		spw.Part1 = spoke
-		spw.Parent = spoke
-
 		local wheelAtt = Instance.new("Attachment")
 		wheelAtt.Name = "AxleAtt"
 		wheelAtt.Parent = wheel -- domyślna orientacja: Axis = X koła
@@ -1553,6 +1701,14 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		end
 	end
 
+	-- części kół modelu, które nie trafiły na fizyczne koło (np. dodatkowa oś ozdobna) = statyczne
+	if b.WheelDecor then
+		for _, d in b.WheelDecor :: { any } do
+			if not d.used then
+				specPartAt(d.ps, cf * d.localCF, chassis, model)
+			end
+		end
+	end
 	if v.Trailer and spec.TrailerLen then
 		buildTrailer(b, spec, v, chassisMass)
 	end

@@ -210,6 +210,47 @@ function ModelLibrary.Studio(...)
 	return ModelSpec.Build(ModelLibrary.StudioSpec(params), opts)
 end
 
+-- Drivable garage cars (showroom-quality CarKit models in Models/Cars/Drive*.luau).
+-- Spec space: ground y=0, front -Z, wheel centres at y=meta.wheelR, x=±meta.wheelX, z=±wheelbase/2 (= VehicleService SPECS).
+-- spec.meta = { wheelR, wheelX, seatX?, seatY, seatZ, crateMounts={{x,y,z}}, cargoSlots={{x,y,z}}, nozzles?, hitchY?, hitchZ? }
+-- Parts with g="wheel" are welded to the physical wheels (they spin and steer); "Tyre*" parts are skipped.
+ModelLibrary.DriveModules = {
+	hatchback = "DriveHatchback",
+	tuner = "DriveTuner",
+	van = "DriveVan",
+	getaway = "DriveGetaway",
+	sports = "DriveSupercar",
+	monster = "DriveMonster",
+	rocket = "DriveRocket",
+}
+local function driveGen(vehicleId)
+	local name = ModelLibrary.DriveModules[vehicleId]
+	local folder = script.Parent:FindFirstChild("Cars")
+	local mod = name and folder and folder:FindFirstChild(name)
+	if not mod then
+		return nil
+	end
+	return require(mod)
+end
+-- returns spec (or nil when this vehicle has no drive model)
+function ModelLibrary.DriveSpec(...)
+	local vehicleId, color, accent = args(...)
+	local gen = driveGen(vehicleId)
+	if not gen then
+		return nil
+	end
+	return gen.build({ id = "drive_" .. tostring(vehicleId), color = if color ~= nil then hex(color) else nil, accent = if accent ~= nil then hex(accent) else nil })
+end
+-- trailer spec for vehicles with a trailer (getaway); same contract as GetawayTrailerSpec
+function ModelLibrary.DriveTrailerSpec(...)
+	local vehicleId, color, accent, trailerLen = args(...)
+	local gen = driveGen(vehicleId)
+	if not gen or type(gen.buildTrailer) ~= "function" then
+		return nil
+	end
+	return gen.buildTrailer({ id = "drive_" .. tostring(vehicleId) .. "_trailer", color = if color ~= nil then hex(color) else nil, accent = if accent ~= nil then hex(accent) else nil, trailerLen = trailerLen })
+end
+
 function ModelLibrary.Build(...)
 	local spec, opts = args(...)
 	return ModelSpec.Build(spec, opts)
