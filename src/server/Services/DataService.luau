@@ -49,7 +49,7 @@ local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:Generate
 -- Fields that only live for the session and are never written to the DataStore.
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
-local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true }
+local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true } -- pity threshold stays server-only
 local VALID_BASE_CRATE_KEYS = {
 	["1"] = true,
 	["2"] = true,

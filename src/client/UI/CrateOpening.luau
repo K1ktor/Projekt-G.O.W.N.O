@@ -3,7 +3,7 @@
 -- Opening a crate cuts to a separate local 3D scene (an enclosed studio pre-built far away from the map at
 -- Init, so nothing in the world - players, buildings - can cover the crate and nothing lags when it opens):
 --   1. the crate drops from the sky onto a pedestal,
---   2. the player taps / clicks it 3 times (any tap on the screen counts, tablet-friendly); each tap swings a
+--   2. the player taps / clicks it Config.CrateUpgrade.Hits (4) times (any tap on the screen counts, tablet-friendly); each tap swings a
 --      hammer into the crate (sparks, cracks, shake),
 --   3. on any hit the crate may UPGRADE to a better one (decided by the SERVER up front:
 --      result.Upgrades = { {Hit, CrateId} }, result.CrateId = final crate; the client only animates),
@@ -49,7 +49,7 @@ local SCENE_POS = Vector3.new(-9000, 1600, -9000)
 local STAGE_CF = CFrame.new(SCENE_POS)
 local PEDESTAL_TOP = 0.6
 local CRATE_SIZE = 4.4
-local HITS = 3
+local HITS = math.clamp(math.floor(tonumber(Config.CrateUpgrade and Config.CrateUpgrade.Hits) or 4), 1, 8)
 local IDLE_AUTO_HIT = 12 -- s without a tap -> the hammer swings by itself (AFK safety)
 local FOV = 50
 local CAM_SMOOTH = 7
@@ -1453,7 +1453,7 @@ local function runSession(firstEntry: Entry)
 			setHint(if hits < HITS then (if isTouch then "TAP THE CRATE!" else "CLICK THE CRATE!") else "", hits)
 			if ctx and ctx.Juice and ctx.Juice.Pop then
 				local vp = if workspace.CurrentCamera then workspace.CurrentCamera.ViewportSize else Vector2.new(1280, 720)
-				local words = { "BONK!", "SMASH!", "CRACK!" }
+				local words = { "BONK!", "SMASH!", "CRACK!", "KABOOM!", "WHAM!", "POW!", "BOOM!", "KAPOW!" }
 				pcall(ctx.Juice.Pop, words[hits] or "BONK!", Color3.fromRGB(255, 230, 120), {
 					Size = 44,
 					Pos = Vector2.new(vp.X * (0.5 + (math.random() - 0.5) * 0.2), vp.Y * 0.3),
