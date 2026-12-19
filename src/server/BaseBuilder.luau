@@ -1753,6 +1753,75 @@ L.secret = function(c0, _lvl)
 	lamp(sign, K.Purple, 12, 1)
 end
 
+-- Player power-ups (left front yard) -------------------------------------------
+-- Sprint Track: a neon running lane along the left wall, X -45.6..-40.6, Z 12..24
+L.sprint = function(c, lvl)
+	local x0, x1, z0, z1 = -45.6, -40.6, 12, 24
+	if lvl == 1 then
+		bx(c, "TrackLane", x0, 0, z0, x1, 0.3, z1, K.Body2)
+		nb(c, x0, 0.28, z0, x0 + 0.25, 0.36, z1, K.Cyan)
+		nb(c, x1 - 0.25, 0.28, z0, x1, 0.36, z1, K.Cyan)
+		nb(c, (x0 + x1) / 2 - 0.08, 0.3, z0 + 0.5, (x0 + x1) / 2 + 0.08, 0.34, z1 - 0.5, K.White)
+	elseif lvl == 2 then
+		-- chevrons pointing to the gate
+		for z = z0 + 1.5, z1 - 2, 2.5 do
+			for _, sx in { -1, 1 } do
+				local p = nb(c, -0.1, 0, -0.9, 0.1, 0.08, 0.9, K.Pink)
+				p.CFrame = at(c, (x0 + x1) / 2 + sx * 0.6, 0.34, z) * CFrame.Angles(0, sx * 0.9, 0)
+			end
+		end
+	elseif lvl == 3 then
+		for _, z in { z0 + 0.4, z1 - 0.4 } do
+			for _, x in { x0 - 0.1, x1 + 0.1 } do
+				bx(c, "ArchPost", x - 0.2, 0.3, z - 0.2, x + 0.2, 4.6, z + 0.2, K.Metal, METALM)
+			end
+			nb(c, x0 - 0.3, 4.6, z - 0.25, x1 + 0.3, 4.9, z + 0.25, if z < 18 then K.Green else K.Red)
+		end
+	elseif lvl == 4 then
+		local boost = nb(c, x0 + 0.8, 0.3, 17, x1 - 0.8, 0.42, 19.5, K.Gold)
+		lamp(boost, K.Gold, 10, 0.8)
+		for _, z in { 15, 21.5 } do
+			glowBall(c, x1 + 0.4, 1.2, z, 0.5, K.Cyan, 6)
+		end
+	elseif lvl == 5 then
+		board(c, x0 - 0.1, 5.2, x1 + 0.1, 6.8, z1 - 0.4, "SPEED", K.Cyan, K.Pink)
+		for z = z0 + 1, z1 - 1, 2.75 do
+			glowBall(c, x0 - 0.1, 2.2, z, 0.35, K.Gold, nil)
+		end
+	end
+end
+
+-- Gravity Pad: neon trampoline, centre (-33.5, 17), radius 3.3
+L.jumppad = function(c, lvl)
+	local cx, cz = -33.5, 17
+	if lvl == 1 then
+		cyl(c, "PadFrame", cx, 0, cz, 6.6, 0.8, K.Body2)
+		local top = ghost(cyl(c, "PadTop", cx, 0.8, cz, 5.4, 0.08, K.Purple, NEON))
+		top.Transparency = 0.25
+		ringY(c, cx, 0.85, cz, 3.2, 0.25, K.Cyan, 20)
+	elseif lvl == 2 then
+		for i = 0, 5 do
+			local a = i / 6 * 2 * math.pi
+			cyl(c, "Spring", cx + math.cos(a) * 3.6, 0, cz + math.sin(a) * 3.6, 0.5, 1.4, K.Metal, METALM)
+			glowBall(c, cx + math.cos(a) * 3.6, 1.5, cz + math.sin(a) * 3.6, 0.35, K.Pink, nil)
+		end
+	elseif lvl == 3 then
+		for k, y in { 3, 5, 7 } do
+			local r = 2.2 - k * 0.35
+			local g = ghost(cyl(c, "GravityRing", cx, y, cz, r * 2, 0.12, K.Cyan, NEON))
+			g.Transparency = 0.35
+		end
+	elseif lvl == 4 then
+		local beam = ghost(cyl(c, "GravityBeam", cx, 0.9, cz, 4.6, 9, K.Purple, NEON))
+		beam.Transparency = 0.85
+		lamp(beam, K.Purple, 14, 0.8)
+	elseif lvl == 5 then
+		cyl(c, "SignPost", cx - 3.9, 0, cz - 3.9, 0.3, 5, K.Metal, METALM)
+		board(c, cx - 6.2, 5, cx - 1.6, 6.6, cz - 3.7, "JUMP", K.Purple, K.Gold)
+		ringY(c, cx, 10.5, cz, 2.4, 0.25, K.Gold, 20)
+	end
+end
+
 -- Crate drone hub (east corner deck, X 76.5..83.5, Z -65.5..-58.5). CrateDroneService docks the
 -- flying drones on the "DroneDock" deck (top y 14.4).
 L.cratedrones = function(c0, lvl)
