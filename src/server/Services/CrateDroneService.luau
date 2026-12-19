@@ -1,6 +1,6 @@
 -- CrateDroneService: base automation for crates (Wiktor 2026-12-19).
---   * Unboxing Machine (BasePlan "machine", any level): finished pad crates open by themselves in the
---     background (CrateService.AutoOpenReady: same server roll, no cutscene). What came out is kept in
+--   * Unboxing Machine (BasePlan "machine" Lv.4+, BasePlan.AutoOpenLevel, midgame): finished pad crates
+--     open by themselves in the background (owner toggles it at the machine screen: data.AutoOpenOff) (CrateService.AutoOpenReady: same server roll, no cutscene). What came out is kept in
 --     data.UnboxFeed (last FEED_MAX) and shown on the machine's "UnboxFeed" screen in the base.
 --   * Crate Drones (BasePlan "cratedrones", endgame, 5 levels, BasePlan.DroneLevels): N drones fly
 --     out from the drone hub ("DroneDock"), pick up landed map crates on the islands their level
@@ -87,8 +87,52 @@ end
 ----------------------------------------------------------------------
 -- Unboxing Machine: auto-open + feed screen
 ----------------------------------------------------------------------
-local function feedKey(feed: { any }): string
-	local parts = {}
+local function autoState(data: any): string
+	if not BasePlan.HasAutoOpen(data) then
+		return "locked"
+	end
+	return if data.AutoOpenOff == true then "off" else "on"
+end
+
+local renderFeed: (Player, any, boolean?) -> ()
+
+local function ensureToggle(player: Player, screen: BasePart, data: any)
+	local prompt = screen:FindFirstChild("AutoOpenToggle") :: ProximityPrompt?
+	if not BasePlan.HasAutoOpen(data) then
+		if prompt then
+			prompt:Destroy()
+		end
+		return
+	end
+	if not prompt then
+		local pp = Instance.new("ProximityPrompt")
+		pp.Name = "AutoOpenToggle"
+		pp.ObjectText = "Unboxing Machine"
+		pp.HoldDuration = 0
+		pp.MaxActivationDistance = 14
+		pp.RequiresLineOfSight = false
+		pp.Parent = screen
+		pp.Triggered:Connect(function(who: Player)
+			if who ~= player then
+				notify(who, "🔒 This is not your Unboxing Machine!", Color3.fromRGB(255, 80, 80), 2.5)
+				return
+			end
+			local d = getData(player)
+			if not d then
+				return
+			end
+			d.AutoOpenOff = not (d.AutoOpenOff == true)
+			call("DataService", "Push", player)
+			notify(player, if d.AutoOpenOff then "🤖 Auto-open OFF: open your crates yourself" else "🤖 Auto-open ON: crates open by themselves", COL_BOT, 3)
+			renderFeed(player, d, true)
+		end)
+		prompt = pp
+	end
+	(prompt :: ProximityPrompt).ActionText = if data.AutoOpenOff == true then "Turn Auto-Open ON" else "Turn Auto-Open OFF"
+end
+
+local function feedKey(feed: { any }, data: any): string
+	local parts = { autoState(data) }
 	for i = 1, math.min(#feed, FEED_SHOWN) do
 		local e = feed[i]
 		table.insert(parts, tostring(e.Id) .. ":" .. tostring(e.At))
@@ -96,14 +140,15 @@ local function feedKey(feed: { any }): string
 	return table.concat(parts, "|")
 end
 
-local function renderFeed(player: Player, data: any, force: boolean?)
+renderFeed = function(player: Player, data: any, force: boolean?)
 	local screen = ownedPart(player, "UnboxFeed")
 	if not screen then
 		feedShown[player] = nil
 		return
 	end
 	local feed = if type(data.UnboxFeed) == "table" then data.UnboxFeed else {}
-	local key = feedKey(feed)
+	ensureToggle(player, screen, data)
+	local key = feedKey(feed, data)
 	local gui = screen:FindFirstChild("FeedGui") :: SurfaceGui?
 	if gui and not force and feedShown[player] == key then
 		return
@@ -141,9 +186,16 @@ local function renderFeed(player: Player, data: any, force: boolean?)
 		l.TextStrokeTransparency = 0.5
 		l.Parent = bg
 	end
-	line(0, "🤖 AUTO-UNBOXED", Color3.fromRGB(255, 205, 60), 0.16)
+	line(0, "🤖 AUTO-UNBOXED", Color3.fromRGB(255, 205, 60), 0.14)
+	local st = autoState(data)
+	if st == "locked" then
+		line(1, string.format("🔒 Auto-open unlocks at Machine Lv.%d", BasePlan.AutoOpenLevel), Color3.fromRGB(180, 190, 220), 0.1)
+	elseif st == "on" then
+		line(1, "AUTO-OPEN: ON  (press E to switch off)", Color3.fromRGB(90, 255, 125), 0.1)
+	else
+		line(1, "AUTO-OPEN: OFF  (press E to switch on)", Color3.fromRGB(255, 90, 90), 0.1)
+	end
 	if #feed == 0 then
-		line(1, "Crates on your pads open here by themselves", Color3.fromRGB(180, 190, 220), 0.12)
 		return
 	end
 	for i = 1, math.min(#feed, FEED_SHOWN) do
@@ -151,12 +203,12 @@ local function renderFeed(player: Player, data: any, force: boolean?)
 		local rarity, inf = rarityOf(e.Id)
 		local mut = if type(e.Mutation) == "string" and e.Mutation ~= "Normal" then e.Mutation .. " " else ""
 		local txt = string.format("%s%s%s (%s)", if e.IsNew then "🆕 " else "", mut, inf and inf.Name or tostring(e.Id), rarity and rarity.Name or "?")
-		line(i, txt, rarity and rarity.Color or Color3.new(1, 1, 1), 0.13)
+		line(i + 1, txt, rarity and rarity.Color or Color3.new(1, 1, 1), 0.12)
 	end
 end
 
 local function autoOpen(player: Player, data: any)
-	if not BasePlan.HasAutoOpen(data) then
+	if not BasePlan.HasAutoOpen(data) or data.AutoOpenOff == true then
 		return
 	end
 	local ok, opened = call("CrateService", "AutoOpenReady", player)
