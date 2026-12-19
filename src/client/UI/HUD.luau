@@ -793,13 +793,13 @@ function HUD.Init(c: any)
 		BackgroundTransparency = 0.28,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 12, 0.54, 0),
-		Size = UDim2.fromOffset(130, 308),
+		Size = UDim2.fromOffset(130, 368),
 		Parent = gui,
 	})
 	Theme.Corner(left, 16)
 	Theme.Stroke(left, Color3.new(1, 1, 1), 1, 0.86)
 	Theme.Padding(left, 7)
-	Theme.HudScale(left, nil, 360)
+	Theme.HudScale(left, nil, 420)
 
 	local grid = Theme.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(55, 54),
@@ -812,6 +812,9 @@ function HUD.Init(c: any)
 	})
 	local _ = grid
 
+	glassMenuTile(left, "Build", "Build", "B", ACCENT_GOLD, 0, function()
+		ctx.TogglePanel("Build")
+	end)
 	glassMenuTile(left, "Crates", "Crates", "C", ACCENT_CRATES, 1, function()
 		ctx.TogglePanel("Crates")
 	end)

@@ -176,6 +176,16 @@ local function pruneReceipts(receipts: any): { [string]: number }
 	return kept
 end
 
+-- Prices of the pre-2026-12 tycoon buildings, refunded when an old save is loaded.
+local LEGACY_BUILDING_PRICES: { [string]: number } = {
+	studio1 = 100, gate1 = 300, ringlight1 = 750, studio2 = 1_500, armory = 2_500, garage = 5_000, studio3 = 8_000,
+	ringlight2 = 12_000, gate2 = 20_000, server_room = 40_000, studio4 = 75_000, billboard = 100_000, turret = 200_000,
+	studio5 = 350_000, cloud = 500_000, ringlight3 = 1_000_000, studio6 = 2_500_000, gate3 = 5_000_000, fence1 = 1_000,
+	fence2 = 60_000, speed_pad1 = 1_200, speed_pad2 = 25_000, speed_pad3 = 250_000, wing_left = 15_000,
+	studio_left1 = 30_000, studio_left2 = 180_000, wing_right = 35_000, studio_right1 = 65_000, studio_right2 = 320_000,
+	studio_sky = 5_000_000,
+}
+
 local function defaultData(): any
 	local now = os.time()
 	return {
@@ -189,7 +199,8 @@ local function defaultData(): any
 		DiscoveredMutations = {}, -- Indeks: [influencerId] = { [mutation] = true }
 		BaseCrates = {}, -- [padIndex "1".."6"] = { Uid, CrateId, PlacedAt, UnlockAt }
 		CrateStash = {}, -- { { Uid, CrateId }, ... }
-		Buildings = {},
+		Buildings = {}, -- lustro: { [pieceId] = true } dla zbudowanych elementów bazy
+		Base = {}, -- baza tierowa: { [pieceId] = tier 1..4 } (Shared/BasePlan)
 		Vehicles = { scooter = true },
 		Weapons = { selfie_stick = true },
 		Stats = {
@@ -222,6 +233,8 @@ local function reconcile(data: any): any
 	if type(data) ~= "table" then
 		return defaults
 	end
+	-- saves from before the tiered base have no Base table: every old building gets refunded
+	local legacyBase = type(data.Base) ~= "table"
 
 	local function fill(target, template)
 		for k, v in template do
@@ -367,11 +380,24 @@ local function reconcile(data: any): any
 	end
 	data.CrateStash = cleanedStash
 
-	-- Buildings / vehicles / weapons: drop unknown ids.
+	-- Tiered base (2026-12): old saves had separate studio buildings (studio1, gate1, ...). They are
+	-- refunded as Cash once (PlotService shows the BaseRefund note), then the base starts from scratch.
+	local legacyRefund = 0
 	for id in data.Buildings do
-		if not Config.Buildings[id] then
+		if legacyBase or not Config.Buildings[id] then
+			legacyRefund += LEGACY_BUILDING_PRICES[id] or 0
 			data.Buildings[id] = nil
 		end
+	end
+	if legacyRefund > 0 then
+		data.Cash += legacyRefund
+		data.BaseRefund = (tonumber(data.BaseRefund) or 0) + legacyRefund
+	end
+	-- Base tiers: clean ids/tiers, then rebuild the Buildings mirror from it.
+	data.Base = Config.BasePlan.Sanitize(data.Base)
+	data.Buildings = {}
+	for id in data.Base do
+		data.Buildings[id] = true
 	end
 	for id in data.Vehicles do
 		if not Config.Vehicles[id] then
@@ -790,14 +816,7 @@ end
 -- Offline income
 ----------------------------------------------------------------------
 local function offlineCap(data: any): number
-	local cap = Config.Game.OfflineCapSeconds
-	for id in data.Buildings do
-		local b = Config.Buildings[id]
-		if b and b.Kind == "Offline" and b.OfflineBonus then
-			cap += b.OfflineBonus
-		end
-	end
-	return cap
+	return Config.Game.OfflineCapSeconds + Config.BasePlan.Totals(data).Offline
 end
 
 local function grantOfflineIncome(player: Player)
@@ -1054,6 +1073,7 @@ local function doRebirth(player: Player)
 	data.Cash = Config.Game.StartCash
 	data.Pending = 0
 	data.Buildings = {}
+	data.Base = {}
 	-- Kolekcja (Influencers, Indeks), auta i bronie zostają; resetuje się tylko kasa i budynki.
 	-- Sloty wracają do startowych, więc zarabia tylko top N, dopóki gracz nie odbuduje studiów.
 	data.Rebirths += 1
