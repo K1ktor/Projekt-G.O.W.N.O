@@ -38,7 +38,7 @@ Config.Game = {
 	FriendBonusPerFriend = 0.1, -- +10% dochodu za każdego znajomego na tym samym serwerze
 	FriendBonusMax = 0.3, -- maks. +30%
 	BaseUnboxPads = 4, -- startowe pady do otwierania skrzynek w bazie
-	MaxUnboxPads = 6, -- maks. padów (5 i 6 odblokowywane przez Studio #2 i Studio Floor 2)
+	MaxUnboxPads = 6, -- maks. padów (5 i 6 odblokowuje Loading Bay w BasePlan)
 	MaxCrateStash = 20, -- kolejka skrzynek w magazynie bazy, gdy pady są zajęte
 	VipUnboxSpeedMult = 0.75, -- VIP otwiera skrzynki czasowe o 25% szybciej
 }
@@ -295,19 +295,18 @@ Config.IndexSets = {
 Config.IndexMutationBonus = 0.002 -- +0.2% dochodu za każdą unikalną parę influencer+mutacja (poza Normal)
 
 ----------------------------------------------------------------------
--- Budynki tycoona (przyciski na działce)
+-- Baza gracza = JEDEN duży budynek z tierami (Drewno -> Kamień -> Stal -> Neon).
+-- Cała definicja (25 elementów x 4 tiery = 100 upgrade'ów, ceny, bramka fundamentu) jest w
+-- src/shared/BasePlan.luau. Tutaj tylko lustro dla starego kodu, który pyta o Config.Buildings
+-- (Kind "Garage"/"Armory"/"Lock", XP za budowę w LevelService, cel w Objective).
 -- Kind:
---   "Slot"   = studio nagrań, +Slots slotów na influencerów
---   "Income" = +IncomeBonus do mnożnika dochodu (0.1 = +10%)
---   "Lock"   = brama z zamkiem; LockDuration nadpisuje Config.Game.LockDuration
---   "Garage" = odblokowuje kupowanie aut
---   "Armory" = odblokowuje kupowanie broni
---   "Turret" = automatycznie przewraca złodziei w bazie
---   "Offline"= +OfflineBonus sekund limitu offline
---   "Decor"  = tylko wygląd/prestiż
--- Requires: Id budynku, który musi być kupiony wcześniej (przycisk pojawia się dopiero wtedy).
--- Offset: pozycja względem środka działki (studs), Size: rozmiar budynku.
+--   "Slot" = pokój nagrań (sloty), "Income" = bonus dochodu, "Lock" = brama z zamkiem,
+--   "Garage"/"Armory" = odblokowują auta/bronie, "Turret", "Offline", "Speed", "Fence", "Unbox", "Structure".
+-- Price = cena tieru 1 (Drewno). Pozostałe tiery: Config.BasePlan.Price(id, tier).
 ----------------------------------------------------------------------
+local BasePlan = require(script.Parent.BasePlan)
+Config.BasePlan = BasePlan
+
 export type Building = {
 	Id: string,
 	Name: string,
@@ -326,38 +325,25 @@ export type Building = {
 	Size: Vector3,
 }
 
-Config.BuildingList = {
-	{ Id = "studio1", Name = "Studio #1", Price = 100, Kind = "Slot", Slots = 2, Color = C(240, 240, 255), Offset = Vector3.new(-18, 0, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "gate1", Name = "Gate + Lock", Price = 300, Kind = "Lock", LockDuration = 30, Requires = "studio1", Color = C(80, 80, 90), Offset = Vector3.new(0, 0, 30), Size = Vector3.new(24, 12, 2) },
-	{ Id = "ringlight1", Name = "Ring Light Tower", Price = 750, Kind = "Income", IncomeBonus = 0.1, Requires = "studio1", Color = C(255, 255, 200), Offset = Vector3.new(22, 0, 22), Size = Vector3.new(4, 16, 4) },
-	{ Id = "studio2", Name = "Studio #2", Price = 1_500, Kind = "Slot", Slots = 2, Requires = "studio1", Color = C(220, 240, 255), Offset = Vector3.new(0, 0, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "armory", Name = "Armory", Price = 2_500, Kind = "Armory", Requires = "studio1", Color = C(120, 60, 60), Offset = Vector3.new(-22, 0, 14), Size = Vector3.new(10, 9, 10) },
-	{ Id = "garage", Name = "Garage", Price = 5_000, Kind = "Garage", Requires = "studio2", Color = C(60, 60, 70), Offset = Vector3.new(22, 0, 8), Size = Vector3.new(12, 9, 14) },
-	{ Id = "studio3", Name = "Studio #3", Price = 8_000, Kind = "Slot", Slots = 2, Requires = "studio2", Color = C(200, 230, 255), Offset = Vector3.new(18, 0, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "ringlight2", Name = "Ring Light Tower Lv2", Price = 12_000, Kind = "Income", IncomeBonus = 0.15, Requires = "ringlight1", Color = C(255, 255, 150), Offset = Vector3.new(-26, 0, 26), Size = Vector3.new(4, 20, 4) },
-	{ Id = "gate2", Name = "Reinforced Gate", Price = 20_000, Kind = "Lock", LockDuration = 60, Requires = "gate1", Color = C(50, 50, 60), Offset = Vector3.new(0, 0, 31), Size = Vector3.new(24, 14, 3) },
-	{ Id = "server_room", Name = "Algorithm Server Room", Price = 40_000, Kind = "Income", IncomeBonus = 0.25, Requires = "studio3", Color = C(30, 30, 50), Offset = Vector3.new(-10, 0, 8), Size = Vector3.new(10, 8, 8) },
-	{ Id = "studio4", Name = "Studio Floor 2", Price = 75_000, Kind = "Slot", Slots = 3, Requires = "studio3", Color = C(180, 220, 255), Offset = Vector3.new(-18, 10, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "billboard", Name = "Billboard", Price = 100_000, Kind = "Decor", Requires = "studio3", Color = C(255, 100, 0), Offset = Vector3.new(0, 0, -28), Size = Vector3.new(24, 14, 1) },
-	{ Id = "turret", Name = "Anti-Thief Turret", Price = 200_000, Kind = "Turret", Requires = "gate2", Color = C(150, 30, 30), Offset = Vector3.new(14, 0, 28), Size = Vector3.new(4, 8, 4) },
-	{ Id = "studio5", Name = "Studio Floor 2B", Price = 350_000, Kind = "Slot", Slots = 3, Requires = "studio4", Color = C(160, 210, 255), Offset = Vector3.new(0, 10, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "cloud", Name = "Cloud Backup", Price = 500_000, Kind = "Offline", OfflineBonus = 4 * 3600, Requires = "server_room", Color = C(220, 220, 255), Offset = Vector3.new(10, 0, 8), Size = Vector3.new(8, 8, 8) },
-	{ Id = "ringlight3", Name = "Mega Ring Light", Price = 1_000_000, Kind = "Income", IncomeBonus = 0.5, Requires = "ringlight2", Color = C(255, 255, 100), Offset = Vector3.new(26, 0, -26), Size = Vector3.new(6, 26, 6) },
-	{ Id = "studio6", Name = "Penthouse Studio", Price = 2_500_000, Kind = "Slot", Slots = 4, Requires = "studio5", Color = C(255, 215, 120), Offset = Vector3.new(18, 10, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "gate3", Name = "Laser Gate", Price = 5_000_000, Kind = "Lock", LockDuration = 120, Requires = "gate2", Color = C(255, 0, 60), Offset = Vector3.new(0, 0, 32), Size = Vector3.new(24, 16, 1) },
-	{ Id = "fence1", Name = "Cyber Perimeter Fence", Price = 1_000, Kind = "Fence", Requires = "studio1", Color = C(0, 220, 255), Offset = Vector3.new(-28, 0, 30), Size = Vector3.new(4, 9, 4) },
-	{ Id = "fence2", Name = "Laser Security Fence", Price = 60_000, Kind = "Fence", Requires = "fence1", Color = C(255, 40, 140), Offset = Vector3.new(-34, 0, 30), Size = Vector3.new(4, 11, 4) },
-	{ Id = "speed_pad1", Name = "Turbo Sneakers (+6 Speed)", Price = 1_200, Kind = "Speed", SpeedBonus = 6, JumpBonus = 6, Requires = "studio1", Color = C(0, 240, 255), Offset = Vector3.new(-32, 0, 14), Size = Vector3.new(6, 5, 6) },
-	{ Id = "speed_pad2", Name = "Hyper Energy Bar (+8 Speed)", Price = 25_000, Kind = "Speed", SpeedBonus = 8, JumpBonus = 10, Requires = "speed_pad1", Color = C(255, 220, 40), Offset = Vector3.new(-32, 0, 4), Size = Vector3.new(6, 6, 6) },
-	{ Id = "speed_pad3", Name = "Viral Overdrive (+10 Speed)", Price = 250_000, Kind = "Speed", SpeedBonus = 10, JumpBonus = 14, Requires = "speed_pad2", Color = C(255, 40, 210), Offset = Vector3.new(-32, 0, -6), Size = Vector3.new(6, 7, 6) },
-	{ Id = "wing_left", Name = "Expand Base LEFT", Price = 15_000, Kind = "Expansion", Side = "Left", Requires = "studio2", Color = C(0, 220, 255), Offset = Vector3.new(-46, 0, 0), Size = Vector3.new(36, 1, 84) },
-	{ Id = "studio_left1", Name = "West Cyber Studio", Price = 30_000, Kind = "Slot", Slots = 3, Requires = "wing_left", Color = C(0, 200, 255), Offset = Vector3.new(-66, 0, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "studio_left2", Name = "West Sky Studio", Price = 180_000, Kind = "Slot", Slots = 3, Requires = "studio_left1", Color = C(140, 100, 255), Offset = Vector3.new(-66, 10, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "wing_right", Name = "Expand Base RIGHT", Price = 35_000, Kind = "Expansion", Side = "Right", Requires = "studio3", Color = C(255, 60, 180), Offset = Vector3.new(46, 0, 0), Size = Vector3.new(36, 1, 84) },
-	{ Id = "studio_right1", Name = "East Cyber Studio", Price = 65_000, Kind = "Slot", Slots = 3, Requires = "wing_right", Color = C(255, 80, 180), Offset = Vector3.new(66, 0, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "studio_right2", Name = "East Sky Studio", Price = 320_000, Kind = "Slot", Slots = 3, Requires = "studio_right1", Color = C(255, 190, 60), Offset = Vector3.new(66, 10, -14), Size = Vector3.new(14, 10, 10) },
-	{ Id = "studio_sky", Name = "Floor 3 Mega Penthouse", Price = 5_000_000, Kind = "Slot", Slots = 5, Requires = "studio6", Color = C(255, 215, 70), Offset = Vector3.new(0, 20, -14), Size = Vector3.new(16, 10, 10) },
-} :: { Building }
+Config.BuildingList = {} :: { Building }
+for _, piece in BasePlan.Pieces do
+	table.insert(Config.BuildingList, {
+		Id = piece.Id,
+		Name = piece.Name,
+		Price = BasePlan.Price(piece.Id, 1) or piece.Price,
+		Kind = piece.Kind,
+		Requires = piece.Requires,
+		Slots = if piece.Slots then piece.Slots[1] else nil,
+		IncomeBonus = if piece.Income then piece.Income[1] else nil,
+		LockDuration = if piece.Lock then piece.Lock[1] else nil,
+		OfflineBonus = if piece.Offline then piece.Offline[1] else nil,
+		SpeedBonus = if piece.Speed then piece.Speed[1] else nil,
+		JumpBonus = if piece.Jump then piece.Jump[1] else nil,
+		Color = BasePlan.Tiers[1].Color,
+		Offset = Vector3.zero,
+		Size = Vector3.one,
+	})
+end
 
 Config.Buildings = {} :: { [string]: Building }
 for _, b in Config.BuildingList do
@@ -480,10 +466,10 @@ Config.Rewards = {
 		{ Id = "deliver_crate", Text = "Bring the crate back to your Base Drop-Off!", Reward = { Kind = "Cash", Amount = 50 } },
 		{ Id = "open_base_crate", Text = "Press [E] on your glowing Unboxing Pad to open it!", Reward = { Kind = "Cash", Amount = 75 } },
 		{ Id = "collect_cash", Text = "Step on the green pad to collect your cash!", Reward = { Kind = "Cash", Amount = 100 } },
-		{ Id = "buy_studio", Text = "Buy Studio #1 for more influencer slots!", Reward = { Kind = "Cash", Amount = 150 } },
+		{ Id = "buy_studio", Text = "Open 🔨 BUILD (B) and build your first Recording Room!", Reward = { Kind = "Cash", Amount = 150 } },
 		{ Id = "ride_scooter", Text = "Spawn your scooter (F) to haul crates faster!", Reward = { Kind = "Cash", Amount = 250 } },
-		{ Id = "buy_gate_lock", Text = "Buy the Gate and lock your base (L)!", Reward = { Kind = "Cash", Amount = 300 } },
-		{ Id = "buy_ringlight", Text = "Buy Ring Light Tower (+10% income)!", Reward = { Kind = "Crate", CrateId = "silver" } },
+		{ Id = "buy_gate_lock", Text = "Build the Front Gate and lock your base (L)!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "buy_ringlight", Text = "Build Lighting in the 🔨 BUILD menu (+5% income)!", Reward = { Kind = "Crate", CrateId = "silver" } },
 	},
 	VeteranEarned = 20_000,
 }
@@ -499,7 +485,7 @@ Config.Levels = {
 	XP = {
 		OnlinePer10s = 1, -- za samo granie
 		NewInfluencerByRarity = { Common = 5, Uncommon = 10, Rare = 20, Epic = 40, Legendary = 80, Mythic = 160, Godly = 320, Secret = 640 },
-		BuildingPerLog = 10, -- budynek: 10 * log10(cena)^2 (Studio #1 = 40, Laser Gate ~450)
+		BuildingPerLog = 10, -- budynek: 10 * log10(cena)^2 (Room 1 = 47, ulepszenia bazy dostają XP z ceny ulepszenia)
 		Steal = 50,
 		Kill = 25, -- za przewrócenie/wyeliminowanie innego gracza (max 1 na ofiarę na minutę)
 		Rebirth = 500,

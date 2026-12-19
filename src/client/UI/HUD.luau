@@ -823,7 +823,7 @@ function HUD.Init(c: any)
 	------------------------------------------------------------------ left dock (touch-first; middle-left, above the thumbstick zone)
 	-- Only the 4 most used panels stay on screen. Everything else lives behind MORE (key M),
 	-- a flyout grid that opens to the right of the dock and closes when any panel opens.
-	local DOCK_ITEMS = 5 -- Crates, Inventory, Garage, Store, More
+	local DOCK_ITEMS = 6 -- Build, Crates, Inventory, Garage, Store, More
 	local menu = Theme.new("Frame", {
 		Name = "Menu",
 		BackgroundTransparency = 1,
@@ -953,6 +953,7 @@ function HUD.Init(c: any)
 	end
 
 	-- primary dock (always visible)
+	glassMenuTile(dock, "Build", "Build", "B", ACCENT_GOLD, 0, openFromMenu("Build"))
 	glassMenuTile(dock, "Crates", "Crates", "C", ACCENT_CRATES, 1, openFromMenu("Crates"))
 	glassMenuTile(dock, "Inventory", "Inventory", "I", ACCENT_INV, 2, openFromMenu("Inventory"))
 	glassMenuTile(dock, "Garage", "Garage", "G", ACCENT_GARAGE, 3, openFromMenu("Garage"))

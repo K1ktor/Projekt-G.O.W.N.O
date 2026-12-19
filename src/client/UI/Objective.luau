@@ -49,10 +49,11 @@ local function myPlot(): Model?
 	return nil
 end
 
-local function buyButton(buildingId: string): () -> Instance?
+-- the tiered base is built from the BUILD menu; the waypoint points at the base's BuildTerminal
+local function buyButton(_buildingId: string): () -> Instance?
 	return function()
 		local plot = myPlot()
-		return plot and plot:FindFirstChild("BuyButton_" .. buildingId, true)
+		return plot and plot:FindFirstChild("BuildTerminal", true)
 	end
 end
 
@@ -248,11 +249,11 @@ local function steps(): { [string]: Step }
 		open_base_crate = { Text = "Press [E] on your glowing Unboxing Pad to open it!", Target = readyUnboxPad, Label = "🎁 OPEN CRATE" },
 		see_influencer = { Text = "Go see your new influencer at your base", Target = myInfluencer, Label = "🎥 YOUR INFLUENCER" },
 		collect_cash = { Text = "Step on the green pad to collect your cash", Target = collector, Label = "💰 COLLECT" },
-		buy_studio = { Text = "Buy Studio #1: step on the button at your base", Target = buyButton("studio1"), Label = "🏗️ STUDIO #1" },
+		buy_studio = { Text = "Open 🔨 BUILD and build Recording Room 1" .. Theme.KeyHint("B"), Target = buyButton("room1"), Label = "🔨 BUILD", Button = { "Menu", "Dock", "Build" } },
 		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Dock", "Crates" } },
-		buy_gate_lock = { Text = "Buy the Gate, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("gate1"), Label = "🚧 GATE", Button = { "RightButtons", "Lock" } },
+		buy_gate_lock = { Text = "Build the Front Gate, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("entrance"), Label = "🚧 GATE", Button = { "RightButtons", "Lock" } },
 		ride_scooter = { Text = "Spawn your scooter and ride it" .. Theme.KeyHint("F"), Button = { "RightButtons", "Car" } },
-		buy_ringlight = { Text = "Buy the Ring Light Tower for +10% income", Target = buyButton("ringlight1"), Label = "💡 RING LIGHT" },
+		buy_ringlight = { Text = "Build Lighting in the BUILD menu for +5% income", Target = buyButton("lights"), Label = "🔨 BUILD", Button = { "Menu", "Dock", "Build" } },
 	}
 end
 
@@ -282,38 +283,26 @@ end
 ----------------------------------------------------------------------
 -- Next goal (after the tutorial)
 ----------------------------------------------------------------------
-local function buildingPerk(b: any): string
-	if b.Kind == "Slot" then
-		return string.format("+%d slots", b.Slots or 0)
-	elseif b.Kind == "Income" then
-		return string.format("+%d%% income", math.floor((b.IncomeBonus or 0) * 100 + 0.5))
-	elseif b.Kind == "Lock" then
-		return "lock your base"
-	elseif b.Kind == "Garage" then
-		return "unlocks cars"
-	elseif b.Kind == "Armory" then
-		return "unlocks weapons"
-	elseif b.Kind == "Turret" then
-		return "auto-zaps thieves"
-	elseif b.Kind == "Offline" then
-		return "longer offline earnings"
+
+-- returns (title, price) of the next thing to save up for
+-- cheapest base upgrade available right now, shaped like a building def (Id, Name, Price, Perk)
+local function nextBaseUpgrade(s: any): any
+	local BasePlan = Config.BasePlan
+	local id, tier, price = BasePlan.Cheapest(s)
+	if not id then
+		return nil
 	end
-	return "looks awesome"
+	local piece = BasePlan.ById[id]
+	local tierDef = BasePlan.Tiers[tier]
+	local name = if tier == 1 then piece.Name else string.format("%s %s", tierDef.Name, piece.Name)
+	return { Id = id, Name = name, Price = price, Perk = BasePlan.Describe(piece, tier) }
 end
 
 -- returns (title, price) of the next thing to save up for
 function Objective.NextGoal(s: any): (string, number)
-	local owned = if type(s.Buildings) == "table" then s.Buildings else {}
-	local best = nil
-	for _, b in Config.BuildingList do
-		if not owned[b.Id] and (not b.Requires or owned[b.Requires]) then
-			if not best or b.Price < best.Price then
-				best = b
-			end
-		end
-	end
+	local best = nextBaseUpgrade(s)
 	if best then
-		return string.format("%s (%s)", best.Name, buildingPerk(best)), best.Price
+		return string.format("%s (%s)", best.Name, best.Perk), best.Price
 	end
 	local cost = s.RebirthCost or Config.Game.RebirthBaseCost * ((s.Rebirths or 0) + 1)
 	return "Rebirth (permanent income boost)", cost
@@ -402,16 +391,7 @@ local function showTutorial(t: any)
 end
 
 local function bestCheapestBuilding(s: any): any
-	local owned = if type(s.Buildings) == "table" then s.Buildings else {}
-	local best = nil
-	for _, b in Config.BuildingList do
-		if not owned[b.Id] and (not b.Requires or owned[b.Requires]) then
-			if not best or b.Price < best.Price then
-				best = b
-			end
-		end
-	end
-	return best
+	return nextBaseUpgrade(s)
 end
 
 local function bestNextHauler(s: any): any
@@ -503,7 +483,7 @@ local function showGoal(s: any)
 		title = string.format("%s (%d Crate Trunk!)", bestHauler.Name, bestHauler.CrateSlots)
 		price = bestHauler.Price
 	elseif bestBuilding then
-		title = string.format("%s (%s)", bestBuilding.Name, buildingPerk(bestBuilding))
+		title = string.format("%s (%s)", bestBuilding.Name, bestBuilding.Perk)
 		price = bestBuilding.Price
 	else
 		title, price = Objective.NextGoal(s)
@@ -520,7 +500,7 @@ local function showGoal(s: any)
 	end
 
 	if bestBuilding and cash >= bestBuilding.Price then
-		setGoalWaypoint("build:" .. bestBuilding.Id, buyButton(bestBuilding.Id), "🏗️ " .. string.upper(bestBuilding.Name))
+		setGoalWaypoint("build:" .. bestBuilding.Id, buyButton(bestBuilding.Id), "🔨 " .. string.upper(bestBuilding.Name))
 	elseif #baseCrates == 0 and nearestMapCrateDistance() <= 400 then
 		setGoalWaypoint("map_crate", nearestMapCrate, "📦 FREE CRATE")
 	else
