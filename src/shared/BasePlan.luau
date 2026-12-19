@@ -71,6 +71,8 @@ BasePlan.Stations = {
 	-- corner decks
 	CW = { X = -66, Z = -49 },
 	CE = { X = 66, Z = -49 },
+	-- crate drone hub (east corner deck, model X 76..84, Z -66..-58)
+	DR = { X = 80, Z = -50 },
 }
 
 ----------------------------------------------------------------------
@@ -178,13 +180,16 @@ BasePlan.Upgrades = {
 	{ Id = "conveyor", Name = "Crate Conveyor", Cat = "Crates", Emoji = "🛤️", Max = 4, Station = "E3", Kind = "Income", Rank = 82, Gap = 14,
 		Needs = { [1] = { storage = 1 } }, Desc = "Crates rolling in nonstop.", Income = 0.02 },
 	{ Id = "machine", Name = "Unboxing Machine", Cat = "Crates", Emoji = "🎰", Max = 5, Station = "E4", Kind = "Unbox", Rank = 52, Gap = 12,
-		Needs = { [0] = { expand = 2 } }, Desc = "Unlocks extra unboxing pads.", UnboxPads = { 1, 1, 2, 2, 2 }, Income = 0.01 },
+		Needs = { [0] = { expand = 2 } }, Desc = "Opens your crates by itself + extra pads.", AutoOpen = true, UnboxPads = { 1, 1, 2, 2, 2 }, Income = 0.01 },
 	{ Id = "timer", Name = "Timer Booster", Cat = "Crates", Emoji = "⏱️", Max = 5, Station = "E4", Kind = "UnboxSpeed", Rank = 70, Gap = 12,
 		Needs = { [1] = { machine = 2 } }, Desc = "Crates open faster.", UnboxSpeed = 0.05 },
 	{ Id = "vault", Name = "Premium Vault", Cat = "Crates", Emoji = "🏦", Max = 5, Station = "E5", Kind = "Stash", Rank = 100, Gap = 13,
 		Needs = { [0] = { expand = 2 } }, Desc = "Armored stash for rare crates.", Stash = 2 },
 	{ Id = "cratelab", Name = "Crate Lab", Cat = "Crates", Emoji = "🧪", Max = 5, Station = "E5", Kind = "Income", Rank = 130, Gap = 14,
 		Needs = { [1] = { vault = 2 } }, Desc = "Science makes crates spicier.", Income = 0.02 },
+	-- endgame: drones fly around the map, pick up crates and bring them to your stash (CrateDroneService)
+	{ Id = "cratedrones", Name = "Crate Drones", Cat = "Crates", Emoji = "🚁", Max = 5, Station = "DR", Kind = "Drones", Rank = 190, Gap = 10,
+		Needs = { [0] = { expand = 4 } }, Desc = "Drones collect crates for you, better islands each level." },
 
 	-- 4. Garage & transport
 	{ Id = "garage", Name = "Garage", Cat = "Garage", Emoji = "🚗", Max = 3, Station = "G1", Kind = "Garage", Rank = 14, Gap = 12,
@@ -504,6 +509,29 @@ local function fmtTime(s: number): string
 	return string.format("%ds", s)
 end
 
+-- Crate Drones per level: how many drones fly and which islands (MapService zone ids) they reach.
+-- Upgraded drones go for the most valuable crate (highest Crate Order) they can reach.
+BasePlan.DroneLevels = {
+	{ Count = 1, Zones = { "hub", "shop" }, Speed = 70, Label = "Hub + Market" },
+	{ Count = 2, Zones = { "hub", "shop", "arena", "desert" }, Speed = 85, Label = "Arena + Neon Desert" },
+	{ Count = 3, Zones = { "hub", "shop", "arena", "desert", "frost" }, Speed = 100, Label = "Frost Peaks" },
+	{ Count = 4, Zones = { "hub", "shop", "arena", "desert", "frost", "lava" }, Speed = 115, Label = "Lava Rift" },
+	{ Count = 5, Zones = { "hub", "shop", "arena", "desert", "frost", "lava", "cloud" }, Speed = 135, Label = "Cloud Kingdom" },
+}
+
+function BasePlan.DroneInfo(data: any): any?
+	local lvl = BasePlan.Level(data, "cratedrones")
+	if lvl <= 0 then
+		return nil
+	end
+	return BasePlan.DroneLevels[math.min(lvl, #BasePlan.DroneLevels)]
+end
+
+-- the Unboxing Machine (any level) opens finished pad crates automatically
+function BasePlan.HasAutoOpen(data: any): boolean
+	return BasePlan.Level(data, "machine") > 0
+end
+
 -- short perk text of buying `level` (what this level adds)
 function BasePlan.Describe(id: string, level: number): string
 	local u = BasePlan.ById[id]
@@ -512,6 +540,16 @@ function BasePlan.Describe(id: string, level: number): string
 	end
 	if u.Id == "expand" and u.LevelNames then
 		return "+" .. (u.LevelNames[level] or "land")
+	end
+	if u.Kind == "Drones" then
+		local d = BasePlan.DroneLevels[level]
+		if not d then
+			return ""
+		end
+		if level == 1 then
+			return "1 crate drone: " .. d.Label
+		end
+		return "+1 drone, reaches " .. d.Label
 	end
 	local function delta(stat: string): number
 		return BasePlan.StatAt(u, stat, level) - BasePlan.StatAt(u, stat, level - 1)
@@ -568,6 +606,8 @@ function BasePlan.Describe(id: string, level: number): string
 			table.insert(parts, 1, "Unlocks weapons")
 		elseif u.Kind == "Fence" then
 			table.insert(parts, 1, "Blocks thieves")
+		elseif u.Kind == "Unbox" then
+			table.insert(parts, 1, "Auto-opens crates")
 		end
 	end
 	if #parts == 0 then

@@ -2394,6 +2394,145 @@ function CrateService.RefreshBasePads(a: any, b: any)
 end
 
 ----------------------------------------------------------------------
+-- Automation API (CrateDroneService: Unboxing Machine auto-open + Crate Drones)
+----------------------------------------------------------------------
+local function playerArg(a: any, b: any): Player?
+	local p = if a == CrateService then b else a
+	if typeof(p) == "Instance" and p:IsA("Player") and p.Parent == Players then
+		return p
+	end
+	return nil
+end
+
+-- Opens every finished pad crate in the background: same server roll, no cutscene, no reel.
+-- Returns { { Id, Mutation, CrateId, IsNew } } of what came out (empty when nothing was ready).
+function CrateService.AutoOpenReady(a: any, b: any): { any }
+	local opened = {}
+	local player = playerArg(a, b)
+	if not player or openPadBusy[player] then
+		return opened
+	end
+	local ds = svc("DataService")
+	local data = ds and ds.Get(player)
+	if not data then
+		return opened
+	end
+	ensureCrateData(data)
+	local is = svc("InfluencerService")
+	if not (is and is.AddInfluencer) then
+		return opened
+	end
+	openPadBusy[player] = true
+	local now = os.time()
+	local padCount = getUnboxPadCount(player)
+	for i = 1, padCount do
+		local key = tostring(i)
+		local entry = data.BaseCrates[key]
+		if type(entry) == "table" and type(entry.CrateId) == "string" and now >= (tonumber(entry.UnlockAt) or 0) then
+			local crate = Config.Crates[entry.CrateId]
+			if not crate then
+				data.BaseCrates[key] = nil
+				continue
+			end
+			local infId, mutation = roll(entry.CrateId, player, hasLuck(player))
+			if not infId then
+				continue
+			end
+			local wasDiscovered = type(data.Discovered) == "table" and data.Discovered[infId] == true
+			local ok, record = pcall(is.AddInfluencer, player, infId, mutation)
+			if not ok or not record then
+				warn("[CrateService] auto-open AddInfluencer failed:", record)
+				continue
+			end
+			data.BaseCrates[key] = nil
+			if type(entry.Uid) == "string" then
+				readyNotified[entry.Uid] = nil
+			end
+			clearPadVisual(player, i)
+			data.Stats.CratesOpened = (tonumber(data.Stats.CratesOpened) or 0) + 1
+			table.insert(opened, {
+				Id = record.Id or infId,
+				Mutation = record.Mutation or mutation or "Normal",
+				CrateId = entry.CrateId,
+				IsNew = not wasDiscovered,
+			})
+			local inf = Config.Influencers[infId]
+			local rarity = inf and Config.Rarities[inf.Rarity]
+			if inf and rarity and rarity.Order >= Config.Game.AnnounceRarityOrder then
+				local mutText = if mutation and mutation ~= "Normal" then mutation .. " " else ""
+				local color = if rarity.Name == "Secret" then Color3.fromRGB(255, 0, 255) else rarity.Color
+				Remotes.Event("Announce"):FireAllClients(
+					string.format("%s's Unboxing Machine pulled %s %s%s from %s!", player.Name, string.upper(rarity.Name), mutText, inf.Name, crate.Name),
+					color
+				)
+			end
+		end
+	end
+	if #opened > 0 then
+		promoteStashToPads(player, data)
+		refreshBasePads(player)
+		tryCall("DataService", "Push", player)
+	end
+	openPadBusy[player] = nil
+	return opened
+end
+
+-- landed, unclaimed map crates: { { Model, CrateId, Position } }
+function CrateService.ListMapCrates(...: any): { any }
+	local out = {}
+	for m, info in active do
+		if info.Landed and not info.Claimed and m.Parent then
+			local root = m.PrimaryPart
+			table.insert(out, { Model = m, CrateId = info.CrateId, Position = if root then root.Position else info.Position })
+		end
+	end
+	return out
+end
+
+-- a drone grabs a map crate: returns its CrateId, or nil if someone was faster
+function CrateService.ClaimMapCrate(a: any, b: any): string?
+	local model = if a == CrateService then b else a
+	local info = active[model]
+	if not info or info.Claimed or not info.Landed then
+		return nil
+	end
+	info.Claimed = true
+	active[model] = nil
+	local crate = Config.Crates[info.CrateId]
+	local root = info.Model.PrimaryPart
+	local pos = if root then root.Position else info.Position
+	pickupEffect(pos, crate and crate.Color or Color3.new(1, 1, 1))
+	fadeAndDestroy(info)
+	return info.CrateId
+end
+
+-- free pad + stash places for one more crate
+function CrateService.FreeBaseSpace(a: any, b: any): number
+	local player = playerArg(a, b)
+	local ds = svc("DataService")
+	local data = player and ds and ds.Get(player)
+	if not player or not data then
+		return 0
+	end
+	return countFreeBaseSlots(player, data)
+end
+
+-- put crates straight into the base (pads, then stash); returns how many fit
+function CrateService.DeliverToBase(a: any, b: any, c: any): number
+	local player, items
+	if a == CrateService then
+		player, items = b, c
+	else
+		player, items = a, b
+	end
+	if not playerArg(player) or type(items) ~= "table" then
+		return 0
+	end
+	local placed, stashed = deliverCratesToBase(player, items, true)
+	return #placed + #stashed
+end
+
+----------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------
 function CrateService:Init()

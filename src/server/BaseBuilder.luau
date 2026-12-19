@@ -1293,6 +1293,12 @@ L.machine = function(c0, lvl)
 		bx(c, "MachineBase", -6, 0, -6, 6, 0.6, 6, K.Body2)
 		cyl(c, "Drum", 0, 0.6, -1.5, 7, 6, K.Body)
 		ringY(c, 0, 0.9, -1.5, 3.6, 0.3, K.Gold, 18)
+		-- auto-open feed: CrateService writes what the machine opened on this screen ("UnboxFeed")
+		cyl(c, "FeedPost", -4.3, 0.6, 5.7, 0.4, 3, K.Metal, METALM)
+		local feed = bx(c, "UnboxFeed", -6, 3.4, 5.5, -2.6, 7.4, 5.9, K.Dark)
+		feed.Name = "UnboxFeed"
+		nb(c, -6.1, 7.4, 5.45, -2.5, 7.6, 5.95, K.Gold)
+		nb(c, -6.1, 3.2, 5.45, -2.5, 3.4, 5.95, K.Gold)
 	elseif lvl == 2 then
 		local f = bx(c, "Hopper", -2, 6.6, -3.5, 2, 8, 0.5, K.Metal, METALM)
 		f.Name = "Hopper"
@@ -1745,6 +1751,49 @@ L.secret = function(c0, _lvl)
 	local sign = bx(c, "SecretSign", -1, 2, -4.2, 1, 4, -4, K.Dark)
 	surfaceText(sign, FRONT, "?", K.Purple)
 	lamp(sign, K.Purple, 12, 1)
+end
+
+-- Crate drone hub (east corner deck, X 76.5..83.5, Z -65.5..-58.5). CrateDroneService docks the
+-- flying drones on the "DroneDock" deck (top y 14.4).
+L.cratedrones = function(c0, lvl)
+	local c = sub(c0, 80, -62, FACE_PZ)
+	if lvl == 1 then
+		bx(c, "HubFoot", -3.5, 0, -3.5, 3.5, 0.6, 3.5, K.Body2)
+		nb(c, -3.6, 0.3, -3.6, 3.6, 0.65, 3.6, K.Cyan)
+		cyl(c, "HubMast", 0, 0.6, 0, 2.4, 13.4, K.Metal, METALM)
+		for _, y in { 4, 8, 12 } do
+			ringY(c, 0, y, 0, 1.4, 0.2, K.Cyan, 12)
+		end
+		local dock = bx(c, "DroneDock", -3.5, 14, -3.5, 3.5, 14.4, 3.5, K.Body2)
+		dock.Name = "DroneDock"
+		nb(c, -3.6, 13.8, -3.6, 3.6, 14, 3.6, K.Cyan)
+		ringY(c, 0, 14.5, 0, 2.6, 0.15, K.Gold, 18)
+		local sign = bx(c, "HubSign", -2.4, 1.6, 1.25, 2.4, 3.2, 1.45, K.Dark)
+		surfaceText(sign, FRONT, "🚁 DRONES", K.Cyan)
+	elseif lvl == 2 then
+		-- side pads towards the deck centre and the circle (the outer sides hold the wall + watchtower)
+		bx(c, "DockArm", -6, 13.6, -0.6, -3.5, 14, 0.6, K.Metal, METALM)
+		cyl(c, "SidePad", -6.2, 13.6, 0, 2.6, 0.4, K.Body2)
+		ringY(c, -6.2, 14.1, 0, 1.2, 0.12, K.Pink, 12)
+		bx(c, "DockArm", -0.6, 13.6, 3.5, 0.6, 14, 6, K.Metal, METALM)
+		cyl(c, "SidePad", 0, 13.6, 6.2, 2.6, 0.4, K.Body2)
+		ringY(c, 0, 14.1, 6.2, 1.2, 0.12, K.Pink, 12)
+	elseif lvl == 3 then
+		cyl(c, "RadarPost", 0, 14.4, -2.6, 0.3, 2.4, K.Metal, METALM)
+		local dish = cylZ(c, "RadarDish", 0, 17.2, -2.4, 3, 0.3, K.White)
+		dish.CFrame = dish.CFrame * CFrame.Angles(0.5, 0, 0)
+		glowBall(c, 0, 17.2, -2.1, 0.4, K.Red, 8)
+	elseif lvl == 4 then
+		board(c, -3.4, 16, 3.4, 18, 3.4, "DRONE HUB", K.Cyan, K.Pink)
+		for _, sx in { -1, 1 } do
+			bx(c, "SignLeg", sx * 3 - 0.15, 14.4, 3.1, sx * 3 + 0.15, 16, 3.3, K.Metal, METALM)
+		end
+	elseif lvl == 5 then
+		for _, q in { { -3.5, -3.5 }, { 3.5, -3.5 }, { -3.5, 3.5 }, { 3.5, 3.5 } } do
+			glowBall(c, q[1], 14.9, q[2], 0.5, K.Gold, 10)
+		end
+		ringY(c, 0, 19.5, 0, 4, 0.25, K.Gold, 24)
+	end
 end
 
 -- Base expansion slabs ------------------------------------------------------------
