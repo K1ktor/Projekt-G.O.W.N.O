@@ -49,11 +49,11 @@ local function myPlot(): Model?
 	return nil
 end
 
--- the tiered base is built from the BUILD menu; the waypoint points at the base's BuildTerminal
-local function buyButton(_buildingId: string): () -> Instance?
+-- the base is built with buy circles on the floor: "BuyButton_<id>" models in my plot
+local function buyButton(buildingId: string): () -> Instance?
 	return function()
 		local plot = myPlot()
-		return plot and plot:FindFirstChild("BuildTerminal", true)
+		return plot and plot:FindFirstChild("BuyButton_" .. buildingId, true)
 	end
 end
 
@@ -249,11 +249,11 @@ local function steps(): { [string]: Step }
 		open_base_crate = { Text = "Press [E] on your glowing Unboxing Pad to open it!", Target = readyUnboxPad, Label = "🎁 OPEN CRATE" },
 		see_influencer = { Text = "Go see your new influencer at your base", Target = myInfluencer, Label = "🎥 YOUR INFLUENCER" },
 		collect_cash = { Text = "Step on the green pad to collect your cash", Target = collector, Label = "💰 COLLECT" },
-		buy_studio = { Text = "Open 🔨 BUILD and build Recording Room 1" .. Theme.KeyHint("B"), Target = buyButton("room1"), Label = "🔨 BUILD", Button = { "Menu", "Dock", "Build" } },
+		buy_studio = { Text = "Step into the glowing Starter Studio circle in your base", Target = buyButton("studio_basic"), Label = "🎥 BUILD STUDIO" },
 		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Dock", "Crates" } },
-		buy_gate_lock = { Text = "Build the Front Gate, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("entrance"), Label = "🚧 GATE", Button = { "RightButtons", "Lock" } },
+		buy_gate_lock = { Text = "Step into the Main Gate circle, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("gate"), Label = "🚪 GATE", Button = { "RightButtons", "Lock" } },
 		ride_scooter = { Text = "Spawn your scooter and ride it" .. Theme.KeyHint("F"), Button = { "RightButtons", "Car" } },
-		buy_ringlight = { Text = "Build Lighting in the BUILD menu for +5% income", Target = buyButton("lights"), Label = "🔨 BUILD", Button = { "Menu", "Dock", "Build" } },
+		buy_ringlight = { Text = "Step into the Neon Sign circle for more income", Target = buyButton("sign"), Label = "🪧 NEON SIGN" },
 	}
 end
 
@@ -288,14 +288,11 @@ end
 -- cheapest base upgrade available right now, shaped like a building def (Id, Name, Price, Perk)
 local function nextBaseUpgrade(s: any): any
 	local BasePlan = Config.BasePlan
-	local id, tier, price = BasePlan.Cheapest(s)
+	local id, level, price = BasePlan.Cheapest(s)
 	if not id then
 		return nil
 	end
-	local piece = BasePlan.ById[id]
-	local tierDef = BasePlan.Tiers[tier]
-	local name = if tier == 1 then piece.Name else string.format("%s %s", tierDef.Name, piece.Name)
-	return { Id = id, Name = name, Price = price, Perk = BasePlan.Describe(piece, tier) }
+	return { Id = id, Name = BasePlan.StepName(id, level), Price = price, Perk = BasePlan.Describe(id, level) }
 end
 
 -- returns (title, price) of the next thing to save up for

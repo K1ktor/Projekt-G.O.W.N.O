@@ -186,6 +186,24 @@ local LEGACY_BUILDING_PRICES: { [string]: number } = {
 	studio_sky = 5_000_000,
 }
 
+-- PR #40 tiered base (2026-12-19 morning, replaced the same day by the buy-circle base v2):
+-- money spent per piece up to tier 1..4, refunded once when such a save is loaded.
+local TIERED_BASE_SPENT: { [string]: { number } } = {
+	foundation = { 25, 320025, 4920025, 68920025 }, walls = { 75, 1175, 16175, 226175 },
+	room1 = { 150, 2250, 31250, 441250 }, entrance = { 300, 4500, 63500, 883500 },
+	lights = { 500, 7500, 105500, 1505500 }, room2 = { 800, 11800, 171800, 2371800 },
+	fence = { 1000, 15000, 215000, 2915000 }, gym = { 1200, 18200, 258200, 3558200 },
+	armory = { 1500, 22500, 312500, 4412500 }, room3 = { 2500, 37500, 527500, 7427500 },
+	garage = { 3000, 45000, 635000, 8835000 }, floor1 = { 4000, 60000, 840000, 11840000 },
+	room4 = { 5000, 75000, 1055000, 15055000 }, servers = { 6000, 90000, 1290000, 17290000 },
+	loading = { 7500, 117500, 1617500, 22617500 }, room5 = { 9000, 139000, 1939000, 26939000 },
+	generator = { 10000, 150000, 2150000, 29150000 }, turret = { 12000, 182000, 2582000, 35582000 },
+	room6 = { 13000, 193000, 2693000, 38693000 }, floor2 = { 15000, 225000, 3125000, 44125000 },
+	room7 = { 18000, 268000, 3768000, 52768000 }, room8 = { 22000, 332000, 4632000, 64632000 },
+	roof = { 26000, 386000, 5486000, 76486000 }, sign = { 28000, 418000, 5918000, 82918000 },
+	antenna = { 30000, 450000, 6350000, 88350000 },
+}
+
 local function defaultData(): any
 	local now = os.time()
 	return {
@@ -199,8 +217,9 @@ local function defaultData(): any
 		DiscoveredMutations = {}, -- Indeks: [influencerId] = { [mutation] = true }
 		BaseCrates = {}, -- [padIndex "1".."6"] = { Uid, CrateId, PlacedAt, UnlockAt }
 		CrateStash = {}, -- { { Uid, CrateId }, ... }
-		Buildings = {}, -- lustro: { [pieceId] = true } dla zbudowanych elementów bazy
-		Base = {}, -- baza tierowa: { [pieceId] = tier 1..4 } (Shared/BasePlan)
+		Buildings = {}, -- lustro: { [upgradeId] = true } dla zbudowanych elementów bazy
+		Base = {}, -- baza v2 (kółeczka): { [upgradeId] = level } (Shared/BasePlan)
+		BaseVersion = 2, -- 2 = baza z kółeczkami; brak/1 = stara baza tierowa z PR #40
 		Vehicles = { scooter = true },
 		Weapons = { selfie_stick = true },
 		Stats = {
@@ -235,6 +254,8 @@ local function reconcile(data: any): any
 	end
 	-- saves from before the tiered base have no Base table: every old building gets refunded
 	local legacyBase = type(data.Base) ~= "table"
+	-- saves of the PR #40 tiered base (Base table, no BaseVersion 2): refunded too
+	local tieredBase = not legacyBase and data.BaseVersion ~= 2
 
 	local function fill(target, template)
 		for k, v in template do
@@ -350,8 +371,9 @@ local function reconcile(data: any): any
 	end
 	data.BaseCrates = cleanedBaseCrates
 
-	-- CrateStash: dense array of { Uid, CrateId }, capped at MaxCrateStash.
-	local maxStash = Config.Game.MaxCrateStash or 20
+	-- CrateStash: dense array of { Uid, CrateId }, capped at MaxCrateStash (+ Crate Storage / Premium Vault).
+	local maxStash = (Config.Game.MaxCrateStash or 20)
+		+ (if tieredBase then 0 else Config.BasePlan.Totals({ Base = Config.BasePlan.Sanitize(data.Base) }).Stash)
 	local stashIndices: { number } = {}
 	for k in data.CrateStash do
 		if isFiniteNumber(k) and k >= 1 and k == math.floor(k) then
@@ -383,6 +405,18 @@ local function reconcile(data: any): any
 	-- Tiered base (2026-12): old saves had separate studio buildings (studio1, gate1, ...). They are
 	-- refunded as Cash once (PlotService shows the BaseRefund note), then the base starts from scratch.
 	local legacyRefund = 0
+	if tieredBase then
+		for id, tier in data.Base do
+			local spent = TIERED_BASE_SPENT[id]
+			local t = tonumber(tier)
+			if spent and t and t == t then
+				legacyRefund += spent[math.clamp(math.floor(t), 1, 4)] or 0
+			end
+		end
+		data.Base = {}
+		data.Buildings = {}
+	end
+	data.BaseVersion = 2
 	for id in data.Buildings do
 		if legacyBase or not Config.Buildings[id] then
 			legacyRefund += LEGACY_BUILDING_PRICES[id] or 0
@@ -393,7 +427,7 @@ local function reconcile(data: any): any
 		data.Cash += legacyRefund
 		data.BaseRefund = (tonumber(data.BaseRefund) or 0) + legacyRefund
 	end
-	-- Base tiers: clean ids/tiers, then rebuild the Buildings mirror from it.
+	-- Base levels: clean ids/levels, then rebuild the Buildings mirror from it.
 	data.Base = Config.BasePlan.Sanitize(data.Base)
 	data.Buildings = {}
 	for id in data.Base do

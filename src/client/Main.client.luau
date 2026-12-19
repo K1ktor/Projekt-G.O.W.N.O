@@ -24,7 +24,6 @@ local Objective = require(UI:WaitForChild("Objective"))
 local Rewards = require(UI:WaitForChild("Rewards"))
 local Index = require(UI:WaitForChild("Index"))
 local Achievements = require(UI:WaitForChild("Achievements"))
-local BaseBuild = require(UI:WaitForChild("BaseBuild"))
 local Trade = require(UI:WaitForChild("Trade"))
 local Settings = require(UI:WaitForChild("Settings"))
 local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
@@ -154,7 +153,6 @@ local modules = {
 	{ "Rewards", Rewards },
 	{ "Index", Index },
 	{ "Achievements", Achievements },
-	{ "BaseBuild", BaseBuild },
 	{ "Trade", Trade },
 	{ "Settings", Settings },
 	{ "OfflineEarnings", OfflineEarnings },
@@ -225,10 +223,6 @@ onEvent("OfflineEarnings", function(amount: number, seconds: number, cap: number
 	end
 end)
 
-onEvent("OpenBaseBuild", function()
-	ctx.OpenPanel("Build")
-end)
-
 onEvent("Knocked", function(seconds: number?)
 	Effects.Knocked(if type(seconds) == "number" then seconds else Config.Game.KnockdownSeconds)
 end)
@@ -267,8 +261,6 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		ctx.TogglePanel("Inventory")
 	elseif key == Enum.KeyCode.G then
 		ctx.TogglePanel("Garage")
-	elseif key == Enum.KeyCode.B then
-		ctx.TogglePanel("Build")
 	elseif key == Enum.KeyCode.L then
 		HUD.ToggleLock()
 	elseif key == Enum.KeyCode.F then

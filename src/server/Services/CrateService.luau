@@ -239,18 +239,33 @@ local function getUnboxPadCFrames(player: Player): { CFrame }
 	return {}
 end
 
+-- crate stash size: base + Crate Storage / Premium Vault in the player's base
+local function maxStashFor(player: Player): number
+	local base = Config.Game.MaxCrateStash or 20
+	local ok, bonus = tryCall("PlotService", "GetStashBonus", player)
+	if ok and type(bonus) == "number" and bonus > 0 then
+		return base + math.floor(bonus)
+	end
+	return base
+end
+
 local function calcOpenTime(player: Player, crateId: string): number
 	local crate = Config.Crates[crateId]
 	local base = crate and tonumber(crate.OpenTime) or 0
 	if base <= 0 then
 		return 0
 	end
+	-- Timer Booster in the player's base (PlotService, up to -25%)
+	local okB, bonus = tryCall("PlotService", "GetUnboxSpeedBonus", player)
+	if okB and type(bonus) == "number" and bonus > 0 then
+		base *= 1 - math.clamp(bonus, 0, 0.5)
+	end
 	local ok, isVip = tryCall("MonetizationService", "HasPass", player, "VIP")
 	if ok and isVip == true then
 		local mult = Config.Game.VipUnboxSpeedMult or 0.75
 		return math.max(1, math.floor(base * mult))
 	end
-	return math.floor(base)
+	return math.max(1, math.floor(base))
 end
 
 local function getVehicleModel(player: Player): Model?
@@ -908,7 +923,7 @@ local function refreshBasePads(player: Player)
 	local padCFrames = getUnboxPadCFrames(player)
 	local padCount = math.min(getUnboxPadCount(player), #padCFrames)
 	local maxPads = Config.Game.MaxUnboxPads or 6
-	local maxStash = Config.Game.MaxCrateStash or 20
+	local maxStash = maxStashFor(player)
 	local relocated = false
 
 	-- Relocate any crate stranded on pads that are now locked (e.g. after Rebirth)
@@ -1051,7 +1066,7 @@ local function countFreeBaseSlots(player: Player, data: any): number
 			freePads += 1
 		end
 	end
-	local maxStash = Config.Game.MaxCrateStash or 20
+	local maxStash = maxStashFor(player)
 	local freeStash = math.max(0, maxStash - #data.CrateStash)
 	return freePads + freeStash
 end
@@ -1071,7 +1086,7 @@ local function deliverCratesToBase(player: Player, items: { any }, silent: boole
 	ensureCrateData(data)
 
 	local padCount = getUnboxPadCount(player)
-	local maxStash = Config.Game.MaxCrateStash or 20
+	local maxStash = maxStashFor(player)
 	local now = os.time()
 
 	for _, raw in items do
@@ -1384,7 +1399,7 @@ local function stashItemsIntoData(player: Player, data: any, items: { any })
 		return
 	end
 	ensureCrateData(data)
-	local maxStash = Config.Game.MaxCrateStash or 20
+	local maxStash = maxStashFor(player)
 	local padCount = getUnboxPadCount(player)
 	local now = os.time()
 	for _, raw in items do

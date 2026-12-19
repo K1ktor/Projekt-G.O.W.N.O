@@ -38,7 +38,7 @@ Config.Game = {
 	FriendBonusPerFriend = 0.1, -- +10% dochodu za każdego znajomego na tym samym serwerze
 	FriendBonusMax = 0.3, -- maks. +30%
 	BaseUnboxPads = 4, -- startowe pady do otwierania skrzynek w bazie
-	MaxUnboxPads = 6, -- maks. padów (5 i 6 odblokowuje Loading Bay w BasePlan)
+	MaxUnboxPads = 6, -- maks. padów (5 i 6 odblokowuje Unboxing Machine lv1/lv3 w BasePlan)
 	MaxCrateStash = 20, -- kolejka skrzynek w magazynie bazy, gdy pady są zajęte
 	VipUnboxSpeedMult = 0.75, -- VIP otwiera skrzynki czasowe o 25% szybciej
 }
@@ -295,14 +295,15 @@ Config.IndexSets = {
 Config.IndexMutationBonus = 0.002 -- +0.2% dochodu za każdą unikalną parę influencer+mutacja (poza Normal)
 
 ----------------------------------------------------------------------
--- Baza gracza = JEDEN duży budynek z tierami (Drewno -> Kamień -> Stal -> Neon).
--- Cała definicja (25 elementów x 4 tiery = 100 upgrade'ów, ceny, bramka fundamentu) jest w
--- src/shared/BasePlan.luau. Tutaj tylko lustro dla starego kodu, który pyta o Config.Buildings
--- (Kind "Garage"/"Armory"/"Lock", XP za budowę w LevelService, cel w Objective).
+-- Baza gracza (v2, 2026-12-19): kółeczka na podłodze (tycoon). 60 upgrade'ów + rozbudowa działki,
+-- 240 poziomów, każdy poziom = osobne kółko. Cała definicja (kolejność, ceny, statystyki, pozycje
+-- kółek) jest w src/shared/BasePlan.luau. Tutaj tylko lustro dla starego kodu, który pyta o
+-- Config.Buildings (Kind "Garage"/"Armory"/"Lock", XP za budowę w LevelService, cel w Objective).
 -- Kind:
---   "Slot" = pokój nagrań (sloty), "Income" = bonus dochodu, "Lock" = brama z zamkiem,
---   "Garage"/"Armory" = odblokowują auta/bronie, "Turret", "Offline", "Speed", "Fence", "Unbox", "Structure".
--- Price = cena tieru 1 (Drewno). Pozostałe tiery: Config.BasePlan.Price(id, tier).
+--   "Slot" = studio (sloty), "Income" = bonus dochodu, "Lock" = główna brama z zamkiem,
+--   "Garage"/"Armory" = odblokowują auta/bronie, "Turret", "Offline", "Speed", "Jump", "Fence",
+--   "Unbox", "UnboxSpeed", "Stash", "Defense", "Structure", "Expansion".
+-- Price = cena poziomu 1. Pozostałe poziomy: Config.BasePlan.Price(id, level).
 ----------------------------------------------------------------------
 local BasePlan = require(script.Parent.BasePlan)
 Config.BasePlan = BasePlan
@@ -326,20 +327,24 @@ export type Building = {
 }
 
 Config.BuildingList = {} :: { Building }
-for _, piece in BasePlan.Pieces do
+local function nz(v: number): number?
+	return if v ~= 0 then v else nil
+end
+for _, u in BasePlan.Upgrades do
+	local cat = BasePlan.CategoryById[u.Cat]
 	table.insert(Config.BuildingList, {
-		Id = piece.Id,
-		Name = piece.Name,
-		Price = BasePlan.Price(piece.Id, 1) or piece.Price,
-		Kind = piece.Kind,
-		Requires = piece.Requires,
-		Slots = if piece.Slots then piece.Slots[1] else nil,
-		IncomeBonus = if piece.Income then piece.Income[1] else nil,
-		LockDuration = if piece.Lock then piece.Lock[1] else nil,
-		OfflineBonus = if piece.Offline then piece.Offline[1] else nil,
-		SpeedBonus = if piece.Speed then piece.Speed[1] else nil,
-		JumpBonus = if piece.Jump then piece.Jump[1] else nil,
-		Color = BasePlan.Tiers[1].Color,
+		Id = u.Id,
+		Name = u.Name,
+		Price = BasePlan.Price(u.Id, 1) or 0,
+		Kind = u.Kind,
+		Requires = nil,
+		Slots = nz(BasePlan.StatAt(u, "Slots", 1)),
+		IncomeBonus = nz(BasePlan.StatAt(u, "Income", 1)),
+		LockDuration = nz(BasePlan.StatAt(u, "Lock", 1)),
+		OfflineBonus = nz(BasePlan.StatAt(u, "Offline", 1)),
+		SpeedBonus = nz(BasePlan.StatAt(u, "Speed", 1)),
+		JumpBonus = nz(BasePlan.StatAt(u, "Jump", 1)),
+		Color = if cat then cat.Color else Color3.new(1, 1, 1),
 		Offset = Vector3.zero,
 		Size = Vector3.one,
 	})
@@ -466,10 +471,10 @@ Config.Rewards = {
 		{ Id = "deliver_crate", Text = "Bring the crate back to your Base Drop-Off!", Reward = { Kind = "Cash", Amount = 50 } },
 		{ Id = "open_base_crate", Text = "Press [E] on your glowing Unboxing Pad to open it!", Reward = { Kind = "Cash", Amount = 75 } },
 		{ Id = "collect_cash", Text = "Step on the green pad to collect your cash!", Reward = { Kind = "Cash", Amount = 100 } },
-		{ Id = "buy_studio", Text = "Open 🔨 BUILD (B) and build your first Recording Room!", Reward = { Kind = "Cash", Amount = 150 } },
+		{ Id = "buy_studio", Text = "Step into the Starter Studio circle in your base!", Reward = { Kind = "Cash", Amount = 150 } },
 		{ Id = "ride_scooter", Text = "Spawn your scooter (F) to haul crates faster!", Reward = { Kind = "Cash", Amount = 250 } },
-		{ Id = "buy_gate_lock", Text = "Build the Front Gate and lock your base (L)!", Reward = { Kind = "Cash", Amount = 300 } },
-		{ Id = "buy_ringlight", Text = "Build Lighting in the 🔨 BUILD menu (+5% income)!", Reward = { Kind = "Crate", CrateId = "silver" } },
+		{ Id = "buy_gate_lock", Text = "Build the Main Gate and lock your base (L)!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "buy_ringlight", Text = "Build the Neon Sign on your HQ (+income)!", Reward = { Kind = "Crate", CrateId = "silver" } },
 	},
 	VeteranEarned = 20_000,
 }
