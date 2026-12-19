@@ -249,7 +249,7 @@ local function steps(): { [string]: Step }
 		see_influencer = { Text = "Go see your new influencer at your base", Target = myInfluencer, Label = "🎥 YOUR INFLUENCER" },
 		collect_cash = { Text = "Step on the green pad to collect your cash", Target = collector, Label = "💰 COLLECT" },
 		buy_studio = { Text = "Buy Studio #1: step on the button at your base", Target = buyButton("studio1"), Label = "🏗️ STUDIO #1" },
-		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Crates" } },
+		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Dock", "Crates" } },
 		buy_gate_lock = { Text = "Buy the Gate, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("gate1"), Label = "🚧 GATE", Button = { "RightButtons", "Lock" } },
 		ride_scooter = { Text = "Spawn your scooter and ride it" .. Theme.KeyHint("F"), Button = { "RightButtons", "Car" } },
 		buy_ringlight = { Text = "Buy the Ring Light Tower for +10% income", Target = buyButton("ringlight1"), Label = "💡 RING LIGHT" },

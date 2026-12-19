@@ -17,13 +17,14 @@ gui.Parent = player:WaitForChild("PlayerGui")
 
 local btn = Instance.new("TextButton")
 btn.Name = "Showroom"
-btn.AnchorPoint = Vector2.new(0, 1)
-btn.Position = UDim2.new(0, 12, 1, -12)
-btn.Size = UDim2.fromOffset(170, 46)
+-- top-right under the Roblox top bar: bottom corners belong to the touch thumbstick / jump button
+btn.AnchorPoint = Vector2.new(1, 0)
+btn.Position = UDim2.new(1, -12, 0, 8)
+btn.Size = UDim2.fromOffset(150, 38)
 btn.BackgroundColor3 = Color3.fromRGB(255, 200, 40)
 btn.TextColor3 = Color3.fromRGB(25, 25, 30)
 btn.Font = Enum.Font.GothamBlack
-btn.TextSize = 18
+btn.TextSize = 15
 btn.Text = "🚗 SHOWROOM"
 btn.AutoButtonColor = true
 btn.Parent = gui

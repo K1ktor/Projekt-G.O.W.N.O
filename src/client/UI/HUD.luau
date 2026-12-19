@@ -1,5 +1,7 @@
--- HUD: Obsidian Glass minimal HUD (top capsule + integrated XP hairline, active status chips, floating left dock, right action rail).
+-- HUD: Obsidian Glass HUD, touch-first (tablets): top capsule + XP hairline, status chips, left dock with the 4 main
+-- panels + MORE flyout (key M) for the rest, right action rail (Lock/Car) placed above the touch jump button.
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -41,6 +43,13 @@ local ACCENT_INDEX = Color3.fromRGB(172, 108, 255)
 local ACCENT_LOCKED = Color3.fromRGB(72, 245, 140)
 local ACCENT_UNLOCKED = Color3.fromRGB(255, 175, 55)
 local ACCENT_MUTED = Color3.fromRGB(130, 140, 168)
+
+-- Touch-first sizing: every tap target is >= 62px before scaling (~58px on a 1024x768 tablet).
+local TILE = 62 -- left dock / MORE grid tile (square)
+local TILE_GAP = 8
+local DOCK_PAD = 7
+local PILL_W = if Theme.IsTouch() then 156 else 132 -- right action pills
+local PILL_H = if Theme.IsTouch() then 54 else 40
 
 local ctx: any
 local displayedCash = 0
@@ -206,6 +215,31 @@ local function wirePressAndClick(btn: TextButton, cb: () -> (), onEnter: (() -> 
 	end)
 end
 
+-- 3x3 dot grid glyph for the MORE button (no vector icon for it in Icons).
+local function makeMoreIcon(parent: Instance, size: number): Frame
+	local holder: Frame = Theme.new("Frame", {
+		Name = "MoreIcon",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(size, size),
+		Parent = parent,
+	})
+	local dot = math.max(4, math.floor(size * 0.22))
+	for row = 0, 2 do
+		for col = 0, 2 do
+			local d = Theme.new("Frame", {
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.16 + col * 0.34, 0.16 + row * 0.34),
+				Size = UDim2.fromOffset(dot, dot),
+				Parent = holder,
+			})
+			Theme.Corner(d, 2)
+		end
+	end
+	return holder
+end
+
 -- Left dock tile: dark translucent card, colored halo icon, subtle bottom accent line, clean caption & optional key hint.
 local function glassMenuTile(parent: Instance, iconName: string, label: string, key: string?, accent: Color3, order: number, cb: () -> ()): TextButton
 	local b: TextButton = Theme.new("TextButton", {
@@ -214,7 +248,7 @@ local function glassMenuTile(parent: Instance, iconName: string, label: string, 
 		Text = "",
 		BackgroundColor3 = TILE_BG,
 		BackgroundTransparency = 0.18,
-		Size = UDim2.fromOffset(55, 54),
+		Size = UDim2.fromOffset(TILE, TILE),
 		LayoutOrder = order,
 		ZIndex = 2,
 		Parent = parent,
@@ -233,13 +267,13 @@ local function glassMenuTile(parent: Instance, iconName: string, label: string, 
 		BackgroundTransparency = 0.84,
 		BorderSizePixel = 0,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 5),
-		Size = UDim2.fromOffset(30, 26),
+		Position = UDim2.new(0.5, 0, 0, 6),
+		Size = UDim2.fromOffset(36, 30),
 		ZIndex = 2,
 		Parent = b,
 	})
-	Theme.Corner(halo, 8)
-	local icon = Icons.Create(halo, iconName, 20)
+	Theme.Corner(halo, 9)
+	local icon = if iconName == "More" then makeMoreIcon(halo, 22) else Icons.Create(halo, iconName, 22)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.Position = UDim2.fromScale(0.5, 0.5)
 	icon.ZIndex = 3
@@ -266,13 +300,13 @@ local function glassMenuTile(parent: Instance, iconName: string, label: string, 
 		Name = "Caption",
 		Text = label,
 		Font = Theme.FontBody,
-		TextSize = 10,
+		TextSize = 11,
 		TextColor3 = Color3.fromRGB(230, 236, 255),
 		TextStrokeTransparency = 0.85,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.new(0, 2, 1, -18),
-		Size = UDim2.new(1, -4, 0, 13),
+		Position = UDim2.new(0, 2, 1, -19),
+		Size = UDim2.new(1, -4, 0, 14),
 		ZIndex = 3,
 		Parent = b,
 	})
@@ -342,7 +376,7 @@ local function glassActionPill(parent: Instance, name: string, height: number, a
 		Text = "",
 		BackgroundColor3 = GLASS_BG,
 		BackgroundTransparency = 0.18,
-		Size = UDim2.fromOffset(128, height),
+		Size = UDim2.fromOffset(PILL_W, height),
 		LayoutOrder = order,
 		ZIndex = 2,
 		Parent = parent,
@@ -620,7 +654,7 @@ function HUD.Init(c: any)
 		TextScaled = true,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Position = UDim2.fromOffset(2, 0),
-		Size = UDim2.new(1, -72, 1, 0),
+		Size = UDim2.new(1, -80, 1, 0),
 		Parent = pendingSeg,
 	})
 	Theme.new("UITextSizeConstraint", { MinTextSize = 10, MaxTextSize = 15, Parent = pendingLabel })
@@ -630,14 +664,14 @@ function HUD.Init(c: any)
 		AutoButtonColor = false,
 		Text = "COLLECT",
 		Font = Theme.FontBold,
-		TextSize = 10,
+		TextSize = 12,
 		TextColor3 = Color3.fromRGB(139, 148, 180),
 		TextStrokeTransparency = 1,
 		BackgroundColor3 = Color3.fromRGB(32, 37, 56),
 		BackgroundTransparency = 0.25,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(64, 26),
+		Size = UDim2.fromOffset(74, 32),
 		Parent = pendingSeg,
 	})
 	Theme.Corner(collectBtn, 8)
@@ -786,84 +820,244 @@ function HUD.Init(c: any)
 	trunkPill, trunkLabel = microChip(statusRow, ACCENT_GARAGE, 4)
 	unboxPill, unboxLabel = microChip(statusRow, ACCENT_CRATES, 5)
 
-	------------------------------------------------------------------ left floating dock (middle-left; clear of chat, Showroom & thumbstick)
-	local left = Theme.new("Frame", {
+	------------------------------------------------------------------ left dock (touch-first; middle-left, above the thumbstick zone)
+	-- Only the 4 most used panels stay on screen. Everything else lives behind MORE (key M),
+	-- a flyout grid that opens to the right of the dock and closes when any panel opens.
+	local DOCK_ITEMS = 5 -- Crates, Inventory, Garage, Store, More
+	local menu = Theme.new("Frame", {
 		Name = "Menu",
-		BackgroundColor3 = DOCK_BG,
-		BackgroundTransparency = 0.28,
+		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.54, 0),
-		Size = UDim2.fromOffset(130, 308),
+		Position = UDim2.new(0, 12, 0.5, 0),
+		Size = UDim2.fromOffset(TILE + DOCK_PAD * 2, DOCK_ITEMS * TILE + (DOCK_ITEMS - 1) * TILE_GAP + DOCK_PAD * 2),
 		Parent = gui,
 	})
-	Theme.Corner(left, 16)
-	Theme.Stroke(left, Color3.new(1, 1, 1), 1, 0.86)
-	Theme.Padding(left, 7)
-	Theme.HudScale(left, nil, 360)
-
-	local grid = Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(55, 54),
-		CellPadding = UDim2.fromOffset(6, 6),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		FillDirectionMaxCells = 2,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Top,
-		Parent = left,
+	local dock = Theme.new("Frame", {
+		Name = "Dock",
+		BackgroundColor3 = DOCK_BG,
+		BackgroundTransparency = 0.3,
+		Size = UDim2.fromScale(1, 1),
+		Parent = menu,
 	})
-	local _ = grid
+	Theme.Corner(dock, 16)
+	Theme.Stroke(dock, Color3.new(1, 1, 1), 1, 0.86)
+	Theme.Padding(dock, DOCK_PAD)
+	local dockGrid = Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(TILE, TILE),
+		CellPadding = UDim2.fromOffset(TILE_GAP, TILE_GAP),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		FillDirection = Enum.FillDirection.Vertical,
+		FillDirectionMaxCells = DOCK_ITEMS,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Parent = dock,
+	})
 
-	glassMenuTile(left, "Crates", "Crates", "C", ACCENT_CRATES, 1, function()
-		ctx.TogglePanel("Crates")
+	-- One column on tablets/desktop; two columns on short (phone-landscape) screens so the dock never
+	-- reaches the Roblox top bar or the thumbstick. Scale = shared HUD scale, capped to 62% of screen height.
+	Theme.CustomScale(menu, function(sc, vp)
+		local cols = if vp.Y < 500 then 2 else 1
+		local rows = math.ceil(DOCK_ITEMS / cols)
+		local w = cols * TILE + (cols - 1) * TILE_GAP + DOCK_PAD * 2
+		local h = rows * TILE + (rows - 1) * TILE_GAP + DOCK_PAD * 2
+		dockGrid.FillDirectionMaxCells = rows
+		menu.Size = UDim2.fromOffset(w, h)
+		menu.Position = UDim2.new(0, 12, if Theme.IsTouch() then 0.47 else 0.5, 0)
+		sc.Scale = math.min(Theme.HudBaseScale(), vp.Y * 0.62 / h, vp.X * 0.2 / w)
 	end)
-	glassMenuTile(left, "Inventory", "Inventory", "I", ACCENT_INV, 2, function()
-		ctx.TogglePanel("Inventory")
-	end)
-	glassMenuTile(left, "Garage", "Garage", "G", ACCENT_GARAGE, 3, function()
-		ctx.TogglePanel("Garage")
-	end)
-	glassMenuTile(left, "Weapons", "Weapons", nil, ACCENT_WEAPONS, 4, function()
-		ctx.TogglePanel("Weapons")
-	end)
-	glassMenuTile(left, "Store", "Store", nil, ACCENT_STORE, 5, function()
-		ctx.TogglePanel("Store")
-	end)
-	rebirthBtn = glassMenuTile(left, "Rebirth", "Rebirth", nil, ACCENT_REBIRTH, 6, HUD.Rebirth)
+
+	-- MORE flyout (grid, 3 per row), anchored to the right of the dock and scaled with it
+	local MORE_COLS = 3
+	local moreOpen = false
+	local morePanel = Theme.new("Frame", {
+		Name = "MorePanel",
+		BackgroundColor3 = DOCK_BG,
+		BackgroundTransparency = 0.12,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(1, 10, 0.5, 0),
+		Size = UDim2.fromOffset(MORE_COLS * TILE + (MORE_COLS - 1) * TILE_GAP + DOCK_PAD * 2, TILE + DOCK_PAD * 2),
+		Visible = false,
+		ZIndex = 4,
+		Parent = menu,
+	})
+	Theme.Corner(morePanel, 16)
+	Theme.Stroke(morePanel, Color3.new(1, 1, 1), 1, 0.78)
+	Theme.Padding(morePanel, DOCK_PAD)
+	local morePop = Theme.new("UIScale", { Name = "Pop", Parent = morePanel })
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(TILE, TILE),
+		CellPadding = UDim2.fromOffset(TILE_GAP, TILE_GAP),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		FillDirection = Enum.FillDirection.Horizontal,
+		FillDirectionMaxCells = MORE_COLS,
+		HorizontalAlignment = Enum.HorizontalAlignment.Left,
+		VerticalAlignment = Enum.VerticalAlignment.Top,
+		Parent = morePanel,
+	})
+
+	local moreBtn: TextButton
+	local moreTiles: { TextButton } = {}
+
+	local function setMoreOpen(open: boolean)
+		if open == moreOpen then
+			return
+		end
+		moreOpen = open
+		morePanel.Visible = open
+		if open then
+			ctx.CloseAll()
+			morePop.Scale = 0.86
+			Theme.Tween(morePop, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
+		if moreBtn then
+			local cap = moreBtn:FindFirstChild("Caption") :: TextLabel?
+			if cap then
+				cap.Text = if open then "Close" else "More"
+			end
+			local st = moreBtn:FindFirstChild("Stroke") :: UIStroke?
+			if st then
+				st.Color = if open then ACCENT_INDEX else ((moreBtn:GetAttribute("IdleStrokeColor") :: Color3?) or Color3.new(1, 1, 1))
+				st.Transparency = if open then 0.1 else ((moreBtn:GetAttribute("IdleStrokeTrans") :: number?) or 0.88)
+			end
+		end
+	end
+	HUD.SetMoreOpen = setMoreOpen
+	function HUD.ToggleMore()
+		setMoreOpen(not moreOpen)
+	end
+
+	local function relayoutMore()
+		local n = 0
+		for _, t in moreTiles do
+			if t.Visible then
+				n += 1
+			end
+		end
+		local rows = math.max(1, math.ceil(n / MORE_COLS))
+		morePanel.Size = UDim2.fromOffset(MORE_COLS * TILE + (MORE_COLS - 1) * TILE_GAP + DOCK_PAD * 2, rows * TILE + (rows - 1) * TILE_GAP + DOCK_PAD * 2)
+	end
+
+	local function openFromMenu(panelName: string)
+		return function()
+			setMoreOpen(false)
+			ctx.TogglePanel(panelName)
+		end
+	end
+
+	local function moreTile(iconName: string, label: string, accent: Color3, order: number, cb: () -> ()): TextButton
+		local t = glassMenuTile(morePanel, iconName, label, nil, accent, order, cb)
+		t.ZIndex = 5
+		table.insert(moreTiles, t)
+		t:GetPropertyChangedSignal("Visible"):Connect(relayoutMore)
+		return t
+	end
+
+	-- primary dock (always visible)
+	glassMenuTile(dock, "Crates", "Crates", "C", ACCENT_CRATES, 1, openFromMenu("Crates"))
+	glassMenuTile(dock, "Inventory", "Inventory", "I", ACCENT_INV, 2, openFromMenu("Inventory"))
+	glassMenuTile(dock, "Garage", "Garage", "G", ACCENT_GARAGE, 3, openFromMenu("Garage"))
+	glassMenuTile(dock, "Store", "Store", nil, ACCENT_STORE, 4, openFromMenu("Store"))
+	moreBtn = glassMenuTile(dock, "More", "More", "M", ACCENT_INDEX, 5, HUD.ToggleMore)
+
+	-- secondary (behind MORE)
 	ctx.MenuButtons = {
-		Rewards = glassMenuTile(left, "Rewards", "Rewards", nil, ACCENT_REWARDS, 7, function()
-			ctx.TogglePanel("Rewards")
-		end),
-		Index = glassMenuTile(left, "Index", "Index", nil, ACCENT_INDEX, 8, function()
-			ctx.TogglePanel("Index")
-		end),
-		Achievements = glassMenuTile(left, "Achievements", "Trophies", nil, ACCENT_GOLD, 9, function()
-			ctx.TogglePanel("Achievements")
-		end),
-		Trade = glassMenuTile(left, "Trade", "Trade", nil, ACCENT_GARAGE, 10, function()
-			ctx.TogglePanel("Trade")
-		end),
+		Rewards = moreTile("Rewards", "Rewards", ACCENT_REWARDS, 1, openFromMenu("Rewards")),
+		Weapons = moreTile("Weapons", "Weapons", ACCENT_WEAPONS, 2, openFromMenu("Weapons")),
+		Index = moreTile("Index", "Index", ACCENT_INDEX, 3, openFromMenu("Index")),
+		Achievements = moreTile("Achievements", "Trophies", ACCENT_GOLD, 5, openFromMenu("Achievements")),
+		Trade = moreTile("Trade", "Trade", ACCENT_GARAGE, 6, openFromMenu("Trade")),
+		Settings = moreTile("Settings", "Settings", ACCENT_MUTED, 7, openFromMenu("Settings")),
 	}
+	rebirthBtn = moreTile("Rebirth", "Rebirth", ACCENT_REBIRTH, 4, function()
+		setMoreOpen(false)
+		HUD.Rebirth()
+	end)
+	ctx.MenuButtons.Rebirth = rebirthBtn
+	relayoutMore()
 
-	------------------------------------------------------------------ right action rail (bottom-right cluster)
+	-- red counter on MORE = sum of badges hidden inside it (e.g. claimable rewards); gold rim when Rebirth is affordable
+	local moreBadge = moreBtn:FindFirstChild("Badge") :: Frame
+	local moreBadgeText = moreBadge and moreBadge:FindFirstChild("Text") :: TextLabel?
+	local lastMoreGold: boolean? = nil
+	local function refreshMoreHints()
+		local n = 0
+		for _, t in moreTiles do
+			local b = t:FindFirstChild("Badge") :: Frame?
+			if t.Visible and b and b.Visible then
+				local tx = b:FindFirstChild("Text") :: TextLabel?
+				n += tonumber(tx and tx.Text) or 1
+			end
+		end
+		if moreBadge then
+			moreBadge.Visible = n > 0 and not moreOpen
+			if moreBadgeText then
+				moreBadgeText.Text = if n > 9 then "9+" else tostring(n)
+			end
+		end
+		local gold = lastRebirthReady == true
+		if gold ~= lastMoreGold then
+			lastMoreGold = gold
+			moreBtn:SetAttribute("IdleStrokeColor", if gold then ACCENT_GOLD else Color3.new(1, 1, 1))
+			moreBtn:SetAttribute("IdleStrokeTrans", if gold then 0.35 else 0.88)
+			if not moreOpen then
+				local st = moreBtn:FindFirstChild("Stroke") :: UIStroke?
+				if st then
+					st.Color = if gold then ACCENT_GOLD else Color3.new(1, 1, 1)
+					st.Transparency = if gold then 0.35 else 0.88
+				end
+			end
+		end
+	end
+	HUD.RefreshMoreHints = refreshMoreHints
+
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or UserInputService:GetFocusedTextBox() then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.M then
+			HUD.ToggleMore()
+		end
+	end)
+
+	------------------------------------------------------------------ right action rail (Lock + Car, big pills)
+	-- Touch: sits right above Roblox's jump button (thumb zone), never on top of it.
+	-- Keyboard/mouse: bottom-right corner as before.
+	local RAIL_H = PILL_H * 2 + 6 + 24 + 6 -- 2 pills + room for the DEV chip
 	local right = Theme.new("Frame", {
 		Name = "RightButtons",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -12, 1, -12),
-		Size = UDim2.fromOffset(128, 152),
+		Position = UDim2.new(1, -14, 1, -14),
+		Size = UDim2.fromOffset(PILL_W, RAIL_H),
 		Parent = gui,
 	})
-	Theme.HudScale(right, nil, 175)
+	Theme.CustomScale(right, function(sc, vp)
+		local s = Theme.HudBaseScale()
+		if UserInputService.TouchEnabled then
+			-- same geometry as Roblox's TouchJump: small screens 70px at Y-90, large 120px at Y-210
+			local jumpTop = if math.min(vp.X, vp.Y) <= 500 then 90 else 210
+			right.Position = UDim2.new(1, -16, 1, -(jumpTop + 12))
+			s = math.min(s, math.max(0.5, (vp.Y - jumpTop - 12 - 64) / RAIL_H))
+		else
+			right.Position = UDim2.new(1, -14, 1, -14)
+		end
+		sc.Scale = s
+	end)
 	local rightList = Theme.List(right, 6, false, Enum.HorizontalAlignment.Right)
 	rightList.VerticalAlignment = Enum.VerticalAlignment.Bottom
 
-	lockBtn = glassActionPill(right, "Lock", 36, ACCENT_UNLOCKED, "L", 1, HUD.ToggleLock)
-	lockIconClosed = Icons.Create(lockBtn, "Lock", 18)
+	local railIcon = if isTouchOnly() then 24 else 18
+	local railText = if isTouchOnly() then 15 else 12
+	local railTextX = railIcon + 22
+
+	lockBtn = glassActionPill(right, "Lock", PILL_H, ACCENT_UNLOCKED, "L", 1, HUD.ToggleLock)
+	lockIconClosed = Icons.Create(lockBtn, "Lock", railIcon)
 	lockIconClosed.AnchorPoint = Vector2.new(0, 0.5)
 	lockIconClosed.Position = UDim2.new(0, 14, 0.5, 0)
 	lockIconClosed.ZIndex = 3
 	lockIconClosed.Visible = false
 
-	lockIconOpen = Icons.Create(lockBtn, "Unlock", 18)
+	lockIconOpen = Icons.Create(lockBtn, "Unlock", railIcon)
 	lockIconOpen.AnchorPoint = Vector2.new(0, 0.5)
 	lockIconOpen.Position = UDim2.new(0, 14, 0.5, 0)
 	lockIconOpen.ZIndex = 3
@@ -872,19 +1066,19 @@ function HUD.Init(c: any)
 		Name = "Status",
 		Text = "LOCK BASE",
 		Font = Theme.FontBold,
-		TextSize = 11,
+		TextSize = railText,
 		TextColor3 = TEXT_MAIN,
 		TextStrokeTransparency = 0.85,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = false,
 		TextScaled = true,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 36, 0.5, 0),
-		Size = UDim2.new(1, if isTouchOnly() then -44 else -56, 0, 22),
+		Position = UDim2.new(0, railTextX, 0.5, 0),
+		Size = UDim2.new(1, if isTouchOnly() then -(railTextX + 8) else -(railTextX + 20), 0, 24),
 		ZIndex = 3,
 		Parent = lockBtn,
 	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 8, MaxTextSize = 11, Parent = lockSub })
+	Theme.new("UITextSizeConstraint", { MinTextSize = 8, MaxTextSize = railText, Parent = lockSub })
 
 	local function setLockVisual(state: string, accent: Color3)
 		if state == lastLockState then
@@ -903,10 +1097,10 @@ function HUD.Init(c: any)
 		end
 	end
 
-	carBtn = glassActionPill(right, "Car", 34, ACCENT_GARAGE, "F", 2, function()
+	carBtn = glassActionPill(right, "Car", PILL_H, ACCENT_GARAGE, "F", 2, function()
 		ctx.SpawnLastVehicle()
 	end)
-	local carIcon = Icons.Create(carBtn, "Car", 18)
+	local carIcon = Icons.Create(carBtn, "Car", railIcon)
 	carIcon.AnchorPoint = Vector2.new(0, 0.5)
 	carIcon.Position = UDim2.new(0, 14, 0.5, 0)
 	carIcon.ZIndex = 3
@@ -914,37 +1108,15 @@ function HUD.Init(c: any)
 		Name = "Label",
 		Text = "CAR",
 		Font = Theme.FontBold,
-		TextSize = 11,
+		TextSize = railText,
 		TextColor3 = TEXT_MAIN,
 		TextStrokeTransparency = 0.85,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextWrapped = false,
-		Position = UDim2.fromOffset(36, 0),
-		Size = UDim2.new(1, if isTouchOnly() then -44 else -56, 1, 0),
+		Position = UDim2.fromOffset(railTextX, 0),
+		Size = UDim2.new(1, if isTouchOnly() then -(railTextX + 8) else -(railTextX + 20), 1, 0),
 		ZIndex = 3,
 		Parent = carBtn,
-	})
-
-	local settingsBtn = glassActionPill(right, "Settings", 30, ACCENT_INDEX, nil, 3, function()
-		ctx.TogglePanel("Settings")
-	end)
-	local settingsIcon = Icons.Create(settingsBtn, "Settings", 16)
-	settingsIcon.AnchorPoint = Vector2.new(0, 0.5)
-	settingsIcon.Position = UDim2.new(0, 14, 0.5, 0)
-	settingsIcon.ZIndex = 3
-	Theme.Label({
-		Name = "Label",
-		Text = "SETTINGS",
-		Font = Theme.FontBody,
-		TextSize = 10,
-		TextColor3 = Color3.fromRGB(215, 222, 245),
-		TextStrokeTransparency = 0.85,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = false,
-		Position = UDim2.fromOffset(35, 0),
-		Size = UDim2.new(1, -42, 1, 0),
-		ZIndex = 3,
-		Parent = settingsBtn,
 	})
 
 	------------------------------------------------------------------ updates
@@ -1139,6 +1311,18 @@ function HUD.Init(c: any)
 					end
 				else
 					unboxPill.Visible = false
+				end
+				-- MORE flyout: close when a panel takes over, keep its hint badge in sync
+				if HUD.SetMoreOpen then
+					for _, p in ctx.Panels do
+						if p.IsOpen then
+							HUD.SetMoreOpen(false)
+							break
+						end
+					end
+				end
+				if HUD.RefreshMoreHints then
+					HUD.RefreshMoreHints()
 				end
 				-- lock
 				if not ctx.HasBuildingKind("Lock") then

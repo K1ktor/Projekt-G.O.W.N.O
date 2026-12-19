@@ -235,6 +235,10 @@ end
 
 function Theme.HudBaseScale(): number
 	local vp = viewport()
+	if Theme.IsTouch() then
+		-- tablets/phones: bigger thumb targets (iPad 1024x768 -> ~0.93 instead of 0.75)
+		return math.clamp(math.min(vp.X / 1100, vp.Y / 740), 0.72, 1.15)
+	end
 	return math.clamp(math.min(vp.X / 1366, vp.Y / 800), 0.72, 1.0)
 end
 
