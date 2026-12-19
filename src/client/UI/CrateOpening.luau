@@ -9,8 +9,11 @@
 --      result.Upgrades = { {Hit, CrateId} }, result.CrateId = final crate; the client only animates),
 --   4. after the 3rd hit the crate bursts open and the influencer jumps out.
 --      Below Config.CrateUpgrade.CutsceneFromOrder (Legendary): quick reveal.
---      Legendary and up: suspense cutscene (dim lights, rising hum + drumroll, words slam in one by one
---      SUPER! -> MEGA! -> ... -> rarity -> "1 in N" with the real odds), then the big reveal.
+--      Legendary and up: suspense cutscene (dim lights, rising hum + drumroll, words slam in and fall out
+--      SUPER! -> MEGA! -> ..., then the rarity is spelled letter by letter (each letter waves), "!",
+--      real "1 in N" odds, the letters blow apart, the influencer jumps out as a black silhouette, its name
+--      pops in piece by piece, then the silhouette transforms into the real model).
+--   Faster tapping = faster hammer swings (up to 2.8x); every hit throws sparks + a light pop.
 -- The camera always frames the whole influencer between the top title and the result card (any aspect).
 -- Softlock-proof: restoreAndCleanup() always restores camera/HUD/controls and fires CrateCutsceneDone.
 local ContextActionService = game:GetService("ContextActionService")
@@ -616,7 +619,7 @@ end
 
 local function clearWords()
 	for _, ch in wordLayer:GetChildren() do
-		if ch:IsA("TextLabel") and ch ~= oddsLabel then
+		if ch:IsA("GuiObject") and ch ~= oddsLabel then
 			ch:Destroy()
 		end
 	end
@@ -735,6 +738,230 @@ local function setContinueEnabled(enabled: boolean)
 end
 
 ----------------------------------------------------------------------
+-- Juice helpers: hammer sparks, letter-by-letter rarity, name words, silhouette
+----------------------------------------------------------------------
+-- Hot streak sparks + a quick light pop at the impact point. power 1..3
+local function impactSparks(cf: CFrame, power: number)
+	local holder = makePart(dynFolder, "Sparks", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), cf, Color3.new(1, 1, 1), Enum.Material.Neon, 1)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 220, 90)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 90, 20)),
+	})
+	pe.LightEmission = 1
+	pe.LightInfluence = 0
+	pe.Orientation = Enum.ParticleOrientation.VelocityParallel
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0.02) })
+	pe.Squash = NumberSequence.new(2.2)
+	pe.Lifetime = NumberRange.new(0.18, 0.45)
+	pe.Speed = NumberRange.new(28, 46 + power * 8)
+	pe.SpreadAngle = Vector2.new(75, 75)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Acceleration = Vector3.new(0, -70, 0)
+	pe.Drag = 1.5
+	pe.Rate = 0
+	pe.Parent = holder
+	pe:Emit(math.floor(22 + power * 14))
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 220, 140)
+	light.Range = 14 + power * 4
+	light.Brightness = 6 + power * 2
+	light.Shadows = false
+	light.Parent = holder
+	TweenService:Create(light, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0 }):Play()
+	flashBall(cf, Color3.fromRGB(255, 245, 200), 2.2 + power * 0.8, 0.12)
+	Debris:AddItem(holder, 1)
+end
+
+type Spelled = { Container: Frame, Labels: { TextLabel }, Conn: RBXScriptConnection? }
+
+-- Big word built letter by letter; every letter waves on its own.
+local function newSpelled(maxLetters: number, yScale: number): Spelled
+	local container = Theme.new("Frame", {
+		Name = "Spelled",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, yScale),
+		Size = UDim2.new(0.94, 0, 0, 150),
+		ZIndex = 53,
+		Parent = wordLayer,
+	})
+	Theme.List(container, 0, true, Enum.HorizontalAlignment.Center)
+	local sp: Spelled = { Container = container, Labels = {}, Conn = nil }
+	local slotW = math.min(1 / math.max(maxLetters, 1), 0.105)
+	sp.Container:SetAttribute("SlotW", slotW)
+	local t0 = os.clock()
+	sp.Conn = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - t0
+		for i, lbl in sp.Labels do
+			lbl.Position = UDim2.new(0.5, 0, 0.5, math.sin(t * 5 + i * 0.75) * 12)
+			lbl.Rotation = math.sin(t * 3.2 + i * 1.3) * 9
+		end
+	end)
+	return sp
+end
+
+local function spellAdd(sp: Spelled, ch: string, color: Color3)
+	local slotW = sp.Container:GetAttribute("SlotW") or 0.1
+	local holder = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(slotW, 0, 1, 0),
+		LayoutOrder = #sp.Labels + 1,
+		ZIndex = 53,
+		Parent = sp.Container,
+	})
+	local lbl = Theme.Label({
+		Text = ch,
+		Font = Theme.Font,
+		TextSize = 120,
+		TextScaled = true,
+		TextColor3 = color,
+		TextStrokeTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.25, 1),
+		ZIndex = 54,
+		Parent = holder,
+	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 130, MinTextSize = 14, Parent = lbl })
+	local st = Instance.new("UIStroke")
+	st.Color = Color3.fromRGB(16, 10, 30)
+	st.Thickness = 5
+	st.Parent = lbl
+	local sc = Instance.new("UIScale")
+	sc.Scale = 3
+	sc.Parent = lbl
+	Theme.Tween(sc, 0.2, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	table.insert(sp.Labels, lbl)
+end
+
+-- All letters blow apart in every direction.
+local function spellExplode(sp: Spelled)
+	if sp.Conn then
+		sp.Conn:Disconnect()
+		sp.Conn = nil
+	end
+	local n = #sp.Labels
+	for i, lbl in sp.Labels do
+		local dx = (i - (n + 1) / 2) * 2.2 + (math.random() - 0.5) * 3
+		local dy = (math.random() - 0.5) * 7
+		Theme.Tween(lbl, 0.65, {
+			Position = UDim2.fromScale(0.5 + dx, 0.5 + dy),
+			Rotation = math.random(-540, 540),
+			TextTransparency = 1,
+		}, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+		local st = lbl:FindFirstChildOfClass("UIStroke")
+		if st then
+			Theme.Tween(st, 0.5, { Transparency = 1 })
+		end
+		local sc = lbl:FindFirstChildOfClass("UIScale")
+		if sc then
+			Theme.Tween(sc, 0.65, { Scale = 2.2 })
+		end
+	end
+	Debris:AddItem(sp.Container, 0.8)
+end
+
+-- Splits a name into the pieces that pop in one by one: words, or ~3-letter chunks for one long word.
+local function namePieces(name: string): ({ string }, boolean)
+	local words = {}
+	for w in string.gmatch(name, "%S+") do
+		table.insert(words, w)
+	end
+	if #words >= 2 then
+		return words, true
+	end
+	local one = words[1] or name
+	local len = utf8.len(one) or #one
+	if len <= 4 then
+		return { one }, true
+	end
+	local parts = math.clamp(math.ceil(len / 3), 2, 4)
+	local per = math.ceil(len / parts)
+	local chunks = {}
+	local buf, count = "", 0
+	for _, code in utf8.codes(one) do
+		buf ..= utf8.char(code)
+		count += 1
+		if count >= per then
+			table.insert(chunks, buf)
+			buf, count = "", 0
+		end
+	end
+	if buf ~= "" then
+		table.insert(chunks, buf)
+	end
+	return chunks, false
+end
+
+local function newNameLine(yScale: number, spaced: boolean): Frame
+	local line = Theme.new("Frame", {
+		Name = "NameLine",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, yScale),
+		Size = UDim2.new(0.94, 0, 0, 70),
+		ZIndex = 53,
+		Parent = wordLayer,
+	})
+	Theme.List(line, if spaced then 14 else 0, true, Enum.HorizontalAlignment.Center)
+	return line
+end
+
+local function nameLineAdd(line: Frame, piece: string, color: Color3, index: number)
+	local lbl = Theme.Label({
+		Text = string.upper(piece),
+		Font = Theme.Font,
+		TextSize = 62,
+		TextColor3 = color,
+		TextStrokeTransparency = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.new(0, 0, 1, 0),
+		LayoutOrder = index,
+		ZIndex = 54,
+		Parent = line,
+	})
+	local st = Instance.new("UIStroke")
+	st.Color = Color3.fromRGB(16, 10, 30)
+	st.Thickness = 4
+	st.Parent = lbl
+	local sc = Instance.new("UIScale")
+	sc.Scale = 2.4
+	sc.Parent = lbl
+	Theme.Tween(sc, 0.22, { Scale = 1 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	-- keep the whole line inside the screen
+	task.defer(function()
+		local w = line.AbsoluteSize.X
+		local layout = line:FindFirstChildOfClass("UIListLayout")
+		local content = if layout then layout.AbsoluteContentSize.X else 0
+		local fit = line:FindFirstChild("Fit") :: UIScale?
+		if not fit then
+			fit = Instance.new("UIScale")
+			fit.Name = "Fit"
+			fit.Parent = line
+		end
+		if content > 0 and w > 0 then
+			(fit :: UIScale).Scale = math.min(1, w / content)
+		end
+	end)
+end
+
+-- Black silhouette with a rarity-coloured outline (Highlight), revealed later.
+local function makeSilhouette(model: Model, outline: Color3): Highlight
+	local hl = Instance.new("Highlight")
+	hl.Name = "Silhouette"
+	hl.FillColor = Color3.new(0, 0, 0)
+	hl.FillTransparency = 0
+	hl.OutlineColor = outline
+	hl.OutlineTransparency = 0
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Adornee = model
+	hl.Parent = model
+	return hl
+end
+
+----------------------------------------------------------------------
 -- Session runner
 ----------------------------------------------------------------------
 local function runSession(firstEntry: Entry)
@@ -748,6 +975,8 @@ local function runSession(firstEntry: Entry)
 	local abortSession = false
 	local cleaned = false
 	local tapCount = 0 -- taps received during the current "wait for tap" window
+	local lastTapInput = 0
+	local tapInterval = 1 -- seconds between the player's last two taps (drives hammer speed)
 	local continueRequested = false
 	local acceptTaps = false
 	local acceptContinue = false
@@ -865,6 +1094,9 @@ local function runSession(firstEntry: Entry)
 
 	local function onTapInput()
 		if acceptTaps then
+			local now = os.clock()
+			tapInterval = now - lastTapInput
+			lastTapInput = now
 			tapCount += 1
 		elseif acceptContinue then
 			continueRequested = true
@@ -1177,28 +1409,40 @@ local function runSession(firstEntry: Entry)
 			lastTapAt = os.clock()
 			hits += 1
 
+			-- faster tapping = faster hammer (1x .. 2.8x); queued taps push it to the top
+			local speed = math.clamp(0.55 / math.max(tapInterval, 0.05), 1, 2.8)
+			if tapCount > 0 then
+				speed = math.max(speed, 2.4)
+			end
+			local power = 1 + (speed - 1) / 0.9 -- 1..3 for effects
+
 			-- wind-up + swing
-			Theme.PlaySound("Swing", 0.5, 1.1)
+			Theme.PlaySound("Swing", 0.5, 1.0 + speed * 0.12)
 			local th0 = hammerTheta
-			animate(0.07, function(u)
-				hammerTheta = th0 + (math.rad(40) - th0) * u
+			local windTo = math.rad(40 + 10 / speed)
+			animate(0.1 / speed, function(u)
+				hammerTheta = th0 + (windTo - th0) * u
 				poseHammer()
 			end)
-			animate(0.09, function(u)
-				hammerTheta = math.rad(40) + (math.rad(-90) - math.rad(40)) * (u * u)
+			animate(0.12 / speed, function(u)
+				hammerTheta = windTo + (math.rad(-90) - windTo) * (u * u)
 				poseHammer()
 			end)
 
 			-- IMPACT
 			jolt = 1
 			local topCF = at(0, PEDESTAL_TOP + crateHeight, 0)
+			impactSparks(topCF * CFrame.new(0, 0.2, -0.3), power + hits * 0.3)
+			if ctx and ctx.Effects and ctx.Effects.Flash then
+				ctx.Effects.Flash(Color3.fromRGB(255, 240, 200), 0.1 + power * 0.04, 0.12)
+			end
 			burstParticles(topCF, Color3.fromRGB(255, 230, 150), 14 + hits * 6, 16)
 			burstParticles(topCF, accent, 10, 10)
 			shockwave(topCF, Color3.new(1, 1, 1), 4 + hits, 0.3)
 			Theme.PlaySound("HeavyHit", 0.75, 0.95 + hits * 0.08)
 			Theme.PlaySound("Build", 0.5, 1 + hits * 0.05)
 			if ctx and ctx.Effects and ctx.Effects.Shake then
-				ctx.Effects.Shake(0.18 + hits * 0.04, 0.9 + hits * 0.35)
+				ctx.Effects.Shake(0.18 + hits * 0.04, 0.9 + hits * 0.35 + power * 0.25)
 			end
 			addCrack(2)
 			if glow then
@@ -1252,14 +1496,21 @@ local function runSession(firstEntry: Entry)
 				end)
 			end
 
-			-- hammer returns
-			if not waitFor(0.05) then
+			-- hammer returns (a new tap cuts the return short -> rapid-fire bonking)
+			if not waitFor(0.05 / speed) then
 				return
 			end
-			animate(0.2, function(u)
+			local backDur = 0.24 / speed
+			local tb = os.clock()
+			while not abortSession do
+				local u = math.clamp((os.clock() - tb) / backDur, 0, 1)
 				hammerTheta = math.rad(-90) + (math.rad(25) - math.rad(-90)) * easeOutCubic(u)
 				poseHammer()
-			end)
+				if u >= 1 or (tapCount > 0 and u > 0.35 and hits < HITS and not upId) then
+					break
+				end
+				RunService.RenderStepped:Wait()
+			end
 			if upId then
 				waitFor(0.5) -- let the upgrade sink in
 			end
@@ -1336,9 +1587,36 @@ local function runSession(firstEntry: Entry)
 			if prev then
 				dropWord(prev)
 			end
-			-- rarity name
-			local rarWord = slamWord(string.upper(r.Name or "LEGENDARY") .. "!", rc, 84, 0.4, true)
+			if not waitFor(0.35) then
+				rollStop = true
+				return
+			end
+			-- rarity name, letter by letter; every letter waves on its own, then "!"
 			setAccent(rc)
+			local rarName = string.upper(r.Name or "LEGENDARY")
+			local nLetters = utf8.len(rarName) or #rarName
+			local spelled = newSpelled(nLetters + 1, 0.38)
+			local li = 0
+			for _, code in utf8.codes(rarName) do
+				li += 1
+				spellAdd(spelled, utf8.char(code), rc)
+				jitter = 0.1 + li * 0.04
+				jolt = 0.35
+				Theme.PlaySound("HeavyHit", 0.45, 0.9 + li * 0.07)
+				Theme.PlaySound("Tick", 0.5, 1 + li * 0.08)
+				if ctx and ctx.Effects and ctx.Effects.Shake then
+					ctx.Effects.Shake(0.12, 0.6 + li * 0.12)
+				end
+				if not waitFor(0.2) then
+					rollStop = true
+					return
+				end
+			end
+			if not waitFor(0.15) then
+				rollStop = true
+				return
+			end
+			spellAdd(spelled, "!", COL_GOLD)
 			jitter = 0.45
 			Theme.PlaySound("WinEpic", 0.7)
 			Theme.PlaySound("Boom", 0.8, 0.7)
@@ -1389,7 +1667,18 @@ local function runSession(firstEntry: Entry)
 			if not waitFor(0.6) then
 				return
 			end
-			dropWord(rarWord)
+			-- letters blow apart
+			spellExplode(spelled)
+			Theme.PlaySound("Explosion", 0.6, 1.2)
+			Theme.PlaySound("Boom", 0.9, 0.6)
+			if ctx and ctx.Effects then
+				if ctx.Effects.Flash then
+					ctx.Effects.Flash(Color3.new(1, 1, 1), 0.5, 0.3)
+				end
+				if ctx.Effects.Shake then
+					ctx.Effects.Shake(0.4, 2.6)
+				end
+			end
 			oddsLabel.Visible = false
 			for _, ch in wordLayer:GetChildren() do
 				if ch:IsA("TextLabel") and ch ~= oddsLabel then
@@ -1428,7 +1717,9 @@ local function runSession(firstEntry: Entry)
 				ctx.Effects.Shake(0.4 + math.max(0, order - 4) * 0.15, 1.1 + math.max(0, order - 4) * 0.4)
 			end
 		end
-		playRevealSound(order, 0.75)
+		if not bigCutscene then
+			playRevealSound(order, 0.75)
+		end
 		Theme.PlaySound("CrateOpen", 0.6, 1.0)
 
 		-- wait (briefly) for the figure model
@@ -1448,6 +1739,10 @@ local function runSession(firstEntry: Entry)
 			figBottom = (c0.Y - s0.Y / 2) - PEDESTAL_TOP
 			figSize = s0
 			fig:PivotTo(at(0, PEDESTAL_TOP + crateHeight * 0.3, 0))
+		end
+		local silhouette: Highlight? = nil
+		if bigCutscene and figure then
+			silhouette = makeSilhouette(figure :: Model, rc)
 		end
 		local heroCenter = Vector3.new(0, PEDESTAL_TOP + figSize.Y / 2, -2.2)
 		camGoal = frameBox(heroCenter, Vector3.new(math.max(figSize.X, 4), math.max(figSize.Y, 4) + 0.6, math.max(figSize.Z, 2)), true)
@@ -1469,11 +1764,74 @@ local function runSession(firstEntry: Entry)
 				local y = PEDESTAL_TOP + crateHeight * 0.3 * (1 - walkA) + arcY - figBottom * walkA
 				;(figure :: Model):PivotTo(at(0, y, -2.2 * walkA) * CFrame.Angles(0, spinA, 0))
 			end
-			if u > 0.5 and not cardShown then
+			if u > 0.5 and not cardShown and not bigCutscene then
 				cardShown = true
 				showResultCard(finalCrate, result, isNew)
 			end
 		end)
+
+		-- Legendary+: the black silhouette stands there, its name pops in piece by piece, then it transforms
+		if bigCutscene and not abortSession then
+			titleLabel.Visible = false
+			local inf = Config.Influencers[result.Id or ""]
+			local pieces, spaced = namePieces(inf and inf.Name or "???")
+			local line = newNameLine(0.74, spaced)
+			if not waitFor(0.45) then
+				return
+			end
+			for i, piece in pieces do
+				nameLineAdd(line, piece, Color3.new(1, 1, 1):Lerp(rc, 0.35), i)
+				Theme.PlaySound("HeavyHit", 0.55, 0.85 + i * 0.1)
+				Theme.PlaySound("Boom", 0.5, 0.8 + i * 0.08)
+				if ctx and ctx.Effects and ctx.Effects.Shake then
+					ctx.Effects.Shake(0.15, 0.8 + i * 0.3)
+				end
+				if not waitFor(0.5) then
+					return
+				end
+			end
+			if not waitFor(0.35) then
+				return
+			end
+			-- TRANSFORM
+			if silhouette then
+				local hl = silhouette :: Highlight
+				hl.FillColor = Color3.new(1, 1, 1)
+				TweenService:Create(hl, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					FillTransparency = 1,
+					OutlineTransparency = 1,
+				}):Play()
+				Debris:AddItem(hl, 0.5)
+			end
+			local figCF = at(0, PEDESTAL_TOP + figSize.Y / 2, -2.2)
+			flashBall(figCF, Color3.new(1, 1, 1), math.max(figSize.Y, 5) * 1.8, 0.45)
+			shockwave(at(0, PEDESTAL_TOP + 0.2, -2.2), rc, 22, 0.8)
+			burstParticles(figCF, rc, 60, 26)
+			confetti3D(figCF, 120, { rc, COL_GOLD, Color3.new(1, 1, 1), Theme.Colors.Cyan })
+			if ctx and ctx.Effects then
+				if ctx.Effects.Flash then
+					ctx.Effects.Flash(Color3.new(1, 1, 1), 0.75, 0.5)
+				end
+				if ctx.Effects.Confetti then
+					ctx.Effects.Confetti(80, { rc, COL_GOLD, Color3.new(1, 1, 1), Theme.Colors.Pink })
+				end
+				if ctx.Effects.Shake then
+					ctx.Effects.Shake(0.5, 2.4)
+				end
+			end
+			playRevealSound(order, 0.8)
+			Theme.PlaySound("Firework", 0.6)
+			for _, lbl in line:GetChildren() do
+				if lbl:IsA("TextLabel") then
+					Theme.Tween(lbl, 0.4, { TextTransparency = 1 })
+				end
+			end
+			Debris:AddItem(line, 0.5)
+			titleLabel.Visible = true
+			if not waitFor(0.25) then
+				return
+			end
+		end
 		if not cardShown then
 			showResultCard(finalCrate, result, isNew)
 		end
