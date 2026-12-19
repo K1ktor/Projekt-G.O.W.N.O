@@ -1019,6 +1019,173 @@ function HUD.Init(c: any)
 		end
 	end)
 
+	------------------------------------------------------------------ CLAIM REWARD beacon (right-middle, only while a reward is claimable)
+	-- Big, flashing, god-rays button outside MORE so a claimable daily / playtime reward can't be missed.
+	-- Sits right-middle: right thumb zone on tablets, above the Lock/Car rail and the jump button.
+	local CLAIM_SIZE = 104
+	local claimHolder = Theme.new("Frame", {
+		Name = "ClaimReward",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -18, 0.38, 0),
+		Size = UDim2.fromOffset(CLAIM_SIZE, CLAIM_SIZE + 26),
+		Visible = false,
+		Parent = gui,
+	})
+	Theme.CustomScale(claimHolder, function(sc, vp)
+		sc.Scale = math.min(Theme.HudBaseScale(), vp.Y * 0.3 / (CLAIM_SIZE + 26))
+	end)
+
+	-- god rays: 6 bars through the centre = 12 rays, fading out to the tips, spun every frame
+	local rays = Theme.new("Frame", {
+		Name = "Rays",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, CLAIM_SIZE / 2),
+		Size = UDim2.fromOffset(CLAIM_SIZE * 2, CLAIM_SIZE * 2),
+		ZIndex = 1,
+		Parent = claimHolder,
+	})
+	for i = 0, 5 do
+		local ray = Theme.new("Frame", {
+			BackgroundColor3 = Color3.fromRGB(255, 226, 110),
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, 0, 0, math.floor(CLAIM_SIZE * 0.16)),
+			Rotation = i * 30,
+			ZIndex = 1,
+			Parent = rays,
+		})
+		Theme.new("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.3, 0.55),
+				NumberSequenceKeypoint.new(0.5, 0.15),
+				NumberSequenceKeypoint.new(0.7, 0.55),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Parent = ray,
+		})
+	end
+	-- soft glow disc behind the button
+	local glowDisc = Theme.new("Frame", {
+		Name = "Glow",
+		BackgroundColor3 = Color3.fromRGB(255, 214, 70),
+		BackgroundTransparency = 0.55,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, CLAIM_SIZE / 2),
+		Size = UDim2.fromOffset(CLAIM_SIZE * 1.15, CLAIM_SIZE * 1.15),
+		ZIndex = 1,
+		Parent = claimHolder,
+	})
+	Theme.Corner(glowDisc, CLAIM_SIZE)
+
+	local claimBtn: TextButton = Theme.new("TextButton", {
+		Name = "Button",
+		AutoButtonColor = false,
+		Text = "",
+		BackgroundColor3 = Color3.fromRGB(255, 196, 40),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, CLAIM_SIZE / 2),
+		Size = UDim2.fromOffset(CLAIM_SIZE * 0.82, CLAIM_SIZE * 0.82),
+		ZIndex = 3,
+		Parent = claimHolder,
+	})
+	Theme.Corner(claimBtn, CLAIM_SIZE)
+	Theme.Gradient(claimBtn, Color3.fromRGB(255, 236, 120), Color3.fromRGB(255, 150, 20), 90)
+	local claimStroke = Theme.Stroke(claimBtn, Color3.new(1, 1, 1), 3, 0)
+	claimStroke.Name = "Stroke"
+	local claimPulse = Theme.new("UIScale", { Name = "PressScale", Parent = claimBtn })
+	local giftIcon = Icons.Create(claimBtn, "Rewards", math.floor(CLAIM_SIZE * 0.5))
+	giftIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	giftIcon.Position = UDim2.fromScale(0.5, 0.5)
+	for _, ch in giftIcon:GetDescendants() do
+		if ch:IsA("GuiObject") then
+			ch.ZIndex += 3
+		end
+	end
+	giftIcon.ZIndex = 4
+
+	local claimCount = Theme.new("Frame", {
+		Name = "Badge",
+		BackgroundColor3 = Color3.fromRGB(255, 50, 80),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -8, 0, 8),
+		Size = UDim2.fromOffset(28, 28),
+		ZIndex = 7,
+		Parent = claimBtn,
+	})
+	Theme.Corner(claimCount, 14)
+	Theme.Stroke(claimCount, Color3.new(1, 1, 1), 2, 0)
+	local claimCountText = Theme.Label({
+		Text = "1",
+		Font = Theme.FontBold,
+		TextSize = 16,
+		TextStrokeTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 8,
+		Parent = claimCount,
+	})
+
+	local claimLabel = Theme.Label({
+		Name = "Label",
+		Text = "CLAIM!",
+		Font = Theme.FontBold,
+		TextSize = 20,
+		TextColor3 = Color3.fromRGB(255, 240, 120),
+		TextStrokeTransparency = 0,
+		TextStrokeColor3 = Color3.fromRGB(60, 20, 0),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.new(1, 30, 0, 26),
+		ZIndex = 6,
+		Parent = claimHolder,
+	})
+
+	wirePressAndClick(claimBtn, function()
+		setMoreOpen(false)
+		ctx.OpenPanel("Rewards")
+	end)
+
+	local claimFlash = { Color3.new(1, 1, 1), Color3.fromRGB(255, 60, 120), Color3.fromRGB(80, 255, 160), Color3.fromRGB(80, 200, 255) }
+	RunService.RenderStepped:Connect(function()
+		if not claimHolder.Visible then
+			return
+		end
+		local t = os.clock()
+		rays.Rotation = (t * 40) % 360
+		-- crazy pulse: fast heartbeat + wobble, rim and label flash through colours
+		local beat = math.abs(math.sin(t * 6))
+		claimPulse.Scale = 1 + beat * 0.14
+		claimBtn.Rotation = math.sin(t * 9) * 7
+		glowDisc.BackgroundTransparency = 0.35 + beat * 0.45
+		glowDisc.Size = UDim2.fromOffset(CLAIM_SIZE * (1.05 + beat * 0.3), CLAIM_SIZE * (1.05 + beat * 0.3))
+		local c = claimFlash[math.floor(t * 6) % #claimFlash + 1]
+		claimStroke.Color = c
+		claimLabel.TextColor3 = if math.floor(t * 4) % 2 == 0 then Color3.fromRGB(255, 240, 120) else Color3.new(1, 1, 1)
+	end)
+
+	local function refreshClaimBeacon()
+		local rb = ctx.MenuButtons and ctx.MenuButtons.Rewards
+		local badge = rb and rb:FindFirstChild("Badge") :: Frame?
+		local n = 0
+		if rb and rb.Visible and badge and badge.Visible then
+			local tx = badge:FindFirstChild("Text") :: TextLabel?
+			n = tonumber(tx and tx.Text) or 1
+		end
+		local panelOpen = ctx.Panels.Rewards and ctx.Panels.Rewards.IsOpen
+		-- menu.Visible is false while a crate cutscene hides the HUD
+		local show = n > 0 and not panelOpen and menu.Visible
+		if show and not claimHolder.Visible then
+			Theme.PlaySound("Ping", 0.5, 1.1)
+		end
+		claimHolder.Visible = show
+		claimCount.Visible = n > 1
+		claimCountText.Text = if n > 9 then "9+" else tostring(n)
+	end
+	HUD.RefreshClaimBeacon = refreshClaimBeacon
+
 	------------------------------------------------------------------ right action rail (Lock + Car, big pills)
 	-- Touch: sits right above Roblox's jump button (thumb zone), never on top of it.
 	-- Keyboard/mouse: bottom-right corner as before.
@@ -1322,6 +1489,9 @@ function HUD.Init(c: any)
 				end
 				if HUD.RefreshMoreHints then
 					HUD.RefreshMoreHints()
+				end
+				if HUD.RefreshClaimBeacon then
+					HUD.RefreshClaimBeacon()
 				end
 				-- lock
 				if not ctx.HasBuildingKind("Lock") then
