@@ -145,6 +145,7 @@ type VState = {
 	LastRamCheck: number,
 	RamHits: { [Player]: number },
 	DriverOwned: Player?,
+	SeatedChar: Model?, -- postać na fotelu, której części są chwilowo Massless
 	Conns: { RBXScriptConnection },
 	Cargo: { any },
 	CargoVisuals: { Model? },
@@ -1866,6 +1867,43 @@ local function setOwnership(st: VState, player: Player?)
 end
 
 ----------------------------------------------------------------------
+-- Kierowca bez masy: postać przyspawana do fotela dokładała ciężar wysoko i z tyłu
+-- (Kukirin po wsiadaniu przysiadał na tyle, stabilizator to prostował i wbijał koło w ziemię
+-- albo hulajnoga się wywracała). Na czas jazdy części postaci są Massless, potem przywracamy.
+----------------------------------------------------------------------
+local masslessSaved: { [Model]: { [BasePart]: boolean } } = setmetatable({}, { __mode = "k" }) :: any
+
+local function setCharacterMassless(char: Model?, on: boolean)
+	if not char then
+		return
+	end
+	if on then
+		if masslessSaved[char] then
+			return
+		end
+		local saved: { [BasePart]: boolean } = {}
+		masslessSaved[char] = saved
+		for _, d in char:GetDescendants() do
+			if d:IsA("BasePart") then
+				saved[d] = d.Massless
+				d.Massless = true
+			end
+		end
+	else
+		local saved = masslessSaved[char]
+		if not saved then
+			return
+		end
+		masslessSaved[char] = nil
+		for part, was in saved do
+			if part.Parent then
+				part.Massless = was
+			end
+		end
+	end
+end
+
+----------------------------------------------------------------------
 -- Usuwanie
 ----------------------------------------------------------------------
 local function destroyVehicle(player: Player, reason: string?)
@@ -1899,7 +1937,12 @@ local function destroyVehicle(player: Player, reason: string?)
 	end
 	local occ = st.Seat.Occupant
 	if occ then
+		setCharacterMassless(occ.Parent :: Model?, false)
 		occ.Sit = false
+	end
+	if st.SeatedChar then
+		setCharacterMassless(st.SeatedChar, false)
+		st.SeatedChar = nil
 	end
 	st.Model:Destroy()
 end
@@ -2328,6 +2371,10 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 			if drivePrompt then
 				drivePrompt.Enabled = occ == nil
 			end
+			if st.SeatedChar and (not occ or occ.Parent ~= st.SeatedChar) then
+				setCharacterMassless(st.SeatedChar, false)
+				st.SeatedChar = nil
+			end
 			if not occ then
 				-- stop auto re-seating when walking past after exiting
 				st.Seat.Disabled = true
@@ -2343,6 +2390,13 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 					occ.Sit = false
 					occ.Jump = true
 				end)
+			elseif occ.Parent and occ.Parent:IsA("Model") then
+				st.SeatedChar = occ.Parent
+				setCharacterMassless(occ.Parent, true)
+				if st.TwoWheel and st.DriverOwned == nil then
+					-- hulajnoga: wygaś szarpnięcie z wejścia (fizykę jeszcze liczy serwer)
+					st.Chassis.AssemblyAngularVelocity = Vector3.zero
+				end
 			end
 		end)
 	)
