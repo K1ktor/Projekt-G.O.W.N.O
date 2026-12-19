@@ -442,29 +442,58 @@ local function rollMutation(crate: any): string
 	return weightedPick(entries) or "Normal"
 end
 
+-- Hidden pity for hammer upgrades, saved in data.CrateUpgradePity = { Count, Threshold }
+-- (DataService keeps it out of the client snapshot).
+local function newPityThreshold(): number
+	local cu = Config.CrateUpgrade or {}
+	local lo = math.floor(tonumber(cu.PityMin) or 10)
+	local hi = math.max(lo, math.floor(tonumber(cu.PityMax) or 30))
+	return rng:NextInteger(lo, hi)
+end
+
+local function getPity(data: any): { Count: number, Threshold: number }
+	local cu = Config.CrateUpgrade or {}
+	local lo = math.floor(tonumber(cu.PityMin) or 10)
+	local hi = math.max(lo, math.floor(tonumber(cu.PityMax) or 30))
+	local p = data.CrateUpgradePity
+	if type(p) ~= "table" then
+		p = { Count = 0, Threshold = newPityThreshold() }
+		data.CrateUpgradePity = p
+	end
+	local c = tonumber(p.Count)
+	local t = tonumber(p.Threshold)
+	p.Count = if c and c == c and c ~= math.huge then math.clamp(math.floor(c), 0, 10_000) else 0
+	p.Threshold = if t and t == t and t ~= math.huge then math.clamp(math.floor(t), lo, hi) else newPityThreshold()
+	return p
+end
+
 -- Hammer upgrades: decided here, up front, so the client can't influence them.
 -- Returns the final crate id and a list { {Hit = n, CrateId = id} } for the client animation.
-local function rollUpgrades(crateId: string): (string, { { Hit: number, CrateId: string } })
+local function rollUpgrades(crateId: string, data: any?): (string, { { Hit: number, CrateId: string } })
 	local cu = Config.CrateUpgrade
 	local ups = {}
 	if type(cu) ~= "table" or type(cu.Next) ~= "table" then
 		return crateId, ups
 	end
+	local pity = if type(data) == "table" then getPity(data) else nil
 	local cur = crateId
-	for hit = 1, cu.Hits or 3 do
+	for hit = 1, cu.Hits or 4 do
 		if #ups >= (cu.MaxUpgrades or 1) then
 			break
 		end
 		local nextId = cu.Next[cur]
 		local nextCrate = nextId and Config.Crates[nextId]
-		local curCrate = Config.Crates[cur]
-		if nextCrate and curCrate and not nextCrate.RobuxProduct and (nextCrate.RequiresRebirths or 0) <= 0 then
-			local chance = if (curCrate.Price or 0) >= (cu.HighTierFromPrice or math.huge)
-				then (cu.HighTierChancePerHit or 0)
-				else (cu.ChancePerHit or 0)
-			if rng:NextNumber() < chance then
+		if nextCrate and Config.Crates[cur] and not nextCrate.RobuxProduct and (nextCrate.RequiresRebirths or 0) <= 0 then
+			local forced = pity ~= nil and pity.Count >= pity.Threshold
+			if forced or rng:NextNumber() < (cu.ChancePerHit or 0) then
 				cur = nextId
 				table.insert(ups, { Hit = hit, CrateId = nextId })
+				if pity then
+					pity.Count = 0
+					pity.Threshold = newPityThreshold()
+				end
+			elseif pity then
+				pity.Count += 1
 			end
 		end
 	end
@@ -514,7 +543,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 	end
 
 	local luck = hasLuck(player)
-	local finalCrateId, upgrades = rollUpgrades(crateId)
+	local finalCrateId, upgrades = rollUpgrades(crateId, data)
 	local finalCrate = Config.Crates[finalCrateId] or crate
 	local infId, mutation = roll(finalCrateId, player, luck)
 	if not infId then

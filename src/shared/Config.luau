@@ -256,13 +256,15 @@ end
 
 -- Hammer crate opening (UI/CrateOpening + CrateService): the player hits the crate Hits times.
 -- On every hit the SERVER may upgrade the crate to Next[crateId] (rolled up front, the client only
--- animates it). Kept small on purpose: ~4.4% per crate (cheap) / ~2.4% (1M+) for at least one upgrade.
--- No upgrades into Robux or rebirth-gated crates.
+-- animates it): flat ChancePerHit, plus a hidden per-player pity (saved, never sent to the client):
+-- after Threshold upgradable hits in a row without an upgrade (Threshold re-rolled in PityMin..PityMax
+-- after every upgrade) the next upgradable hit always upgrades. No upgrades into Robux or rebirth-gated
+-- crates; hits that can't upgrade (top crate / MaxUpgrades reached) don't count for the pity.
 Config.CrateUpgrade = {
-	Hits = 3,
-	ChancePerHit = 0.015,
-	HighTierChancePerHit = 0.008,
-	HighTierFromPrice = 1_000_000,
+	Hits = 4,
+	ChancePerHit = 0.02,
+	PityMin = 10,
+	PityMax = 30,
 	MaxUpgrades = 2,
 	Next = {
 		cardboard = "basic",
