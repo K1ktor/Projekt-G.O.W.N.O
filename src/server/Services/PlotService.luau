@@ -1359,6 +1359,27 @@ local function applySpeedAndJump(player: Player)
 	end
 end
 
+-- Gravity Pad / elevator jump boost works everywhere except inside someone else's base, so a
+-- boosted jump never clears another player's wall.
+local function jumpGate(player: Player)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not hum or hum.Health <= 0 or not root or not root:IsA("BasePart") then
+		return
+	end
+	local _, jumpBonus = PlotService.GetSpeedBonus(player)
+	if jumpBonus <= 0 then
+		return
+	end
+	local _, owner = PlotService.GetPlotAt(root.Position)
+	local want = if owner ~= nil and owner ~= player then 50 else 50 + jumpBonus
+	if hum.JumpPower ~= want then
+		hum.UseJumpPower = true
+		hum.JumpPower = want
+	end
+end
+
 local function buildAllOwned(state: PlayerState)
 	local data = getData(state.Player)
 	state.Info.Expansion = BasePlan.Level(data, "expand")
@@ -2290,12 +2311,13 @@ function PlotService:Start()
 		end)
 	end
 
-	-- buy circles: arming + affordability, 5x per second
+	-- buy circles: arming + affordability, 5x per second (+ jump boost off inside other players' bases)
 	task.spawn(function()
 		while true do
 			task.wait(0.2)
 			for player, state in states do
 				if player.Parent == Players then
+					pcall(jumpGate, player)
 					local ok, err = pcall(circleTick, state)
 					if not ok then
 						warn("[PlotService] circle tick error: " .. tostring(err))

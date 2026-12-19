@@ -21,6 +21,8 @@ BasePlan.WINDOW = 6 -- how many of the next unbought steps may show a circle at 
 BasePlan.FirstPrice = 100
 BasePlan.LastPrice = 250_000_000
 BasePlan.CurveBend = 0.85
+BasePlan.MaxSpeedBonus = 16
+BasePlan.MaxJumpBonus = 25
 -- World scale of the whole base: every plot-local number in this file and in BaseBuilder is a
 -- "design unit"; the world position/size is that number * Scale (Wiktor 2026-12-19: base 1.5x bigger).
 BasePlan.Scale = 1.5
@@ -71,6 +73,9 @@ BasePlan.Stations = {
 	-- corner decks
 	CW = { X = -66, Z = -49 },
 	CE = { X = 66, Z = -49 },
+	-- left front yard: player power-ups (models X -46..-29, Z 12..24)
+	PS = { X = -20, Z = 22 },
+	PJ = { X = -20, Z = 15.5 },
 	-- crate drone hub (east corner deck, model X 76..84, Z -66..-58)
 	DR = { X = 80, Z = -50 },
 }
@@ -124,6 +129,7 @@ BasePlan.Categories = {
 	{ Id = "Tech", Name = "⚡ Special Tech", Color = Color3.fromRGB(120, 255, 230) },
 	{ Id = "Extras", Name = "✨ Extras", Color = Color3.fromRGB(255, 255, 255) },
 	{ Id = "Expansion", Name = "🗺️ Base Expansion", Color = Color3.fromRGB(255, 230, 120) },
+	{ Id = "Power", Name = "👟 Player Power-ups", Color = Color3.fromRGB(80, 200, 255) },
 }
 BasePlan.CategoryById = {} :: { [string]: any }
 for _, c in BasePlan.Categories do
@@ -190,6 +196,12 @@ BasePlan.Upgrades = {
 	-- endgame: drones fly around the map, pick up crates and bring them to your stash (CrateDroneService)
 	{ Id = "cratedrones", Name = "Crate Drones", Cat = "Crates", Emoji = "🚁", Max = 5, Station = "DR", Kind = "Drones", Rank = 190, Gap = 10,
 		Needs = { [0] = { expand = 4 } }, Desc = "Drones collect crates for you, better islands each level." },
+
+	-- player power-ups (Wiktor 2026-12-19): faster running, higher jumps
+	{ Id = "sprint", Name = "Sprint Track", Cat = "Power", Emoji = "👟", Max = 5, Station = "PS", Kind = "Speed", Rank = 26, Gap = 30,
+		Desc = "Run faster everywhere.", Speed = 2 },
+	{ Id = "jumppad", Name = "Gravity Pad", Cat = "Power", Emoji = "🦘", Max = 5, Station = "PJ", Kind = "Jump", Rank = 36, Gap = 30,
+		Desc = "Jump higher (normal jump inside other bases).", Jump = 3 },
 
 	-- 4. Garage & transport
 	{ Id = "garage", Name = "Garage", Cat = "Garage", Emoji = "🚗", Max = 3, Station = "G1", Kind = "Garage", Rank = 14, Gap = 12,
@@ -499,6 +511,9 @@ function BasePlan.Totals(data: any): Totals
 	end
 	t.Expansion = BasePlan.Level(data, "expand")
 	t.UnboxSpeed = math.min(t.UnboxSpeed, 0.5)
+	-- movement caps (combat / stealing balance): WalkSpeed max +16, JumpPower max +25
+	t.Speed = math.min(t.Speed, BasePlan.MaxSpeedBonus)
+	t.Jump = math.min(t.Jump, BasePlan.MaxJumpBonus)
 	return t :: Totals
 end
 
