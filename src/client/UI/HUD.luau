@@ -1,8 +1,13 @@
--- HUD: Obsidian Glass HUD, touch-first (tablets): top capsule + XP hairline, status chips, left dock with the 4 main
--- panels + MORE flyout (key M) for the rest, right action rail (Lock/Car) placed above the touch jump button.
+-- HUD: chunky cartoon HUD, touch-first (tablets). No boxes: big 3D-looking pack icons with fat outlined captions.
+--  * top centre: level star + XP bar (Capsule), objective slot, status/timer pills (next event, boosts, cargo...)
+--  * left: currency stack (Cash, Pending + COLLECT, Luck) with green "+" buttons, then a 3-wide menu grid
+--    (Crates, Inventory, Garage, Missions, Rewards, Menu) with red "!" badges; Menu (key M) opens the rest
+--  * right: icon column (Store, Rebirth, Trade, Weapons) kept above the touch jump button
+--  * bottom centre: big action buttons (Lock base, Car) + the flashing CLAIM beacon when a reward is ready
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Theme = require(script.Parent.Theme)
@@ -20,36 +25,38 @@ function HUD.TopBottom(): number
 	return HUD.TOP_Y + math.ceil(HUD.TOP_H * Theme.HudBaseScale())
 end
 
--- Obsidian Glass palette constants (shared language across HUD, Objective, DevChip).
-local GLASS_BG = Color3.fromRGB(11, 14, 24)
-local GLASS_TOP = Color3.fromRGB(22, 26, 44)
-local GLASS_BOT = Color3.fromRGB(10, 12, 21)
-local DOCK_BG = Color3.fromRGB(9, 11, 20)
-local TILE_BG = Color3.fromRGB(19, 23, 38)
-local TEXT_MAIN = Color3.fromRGB(242, 245, 255)
-local TEXT_DIM = Color3.fromRGB(154, 166, 204)
-local TEXT_KEY = Color3.fromRGB(130, 142, 178)
+-- Cartoon palette
+local FONT = Enum.Font.LuckiestGuy
+local INK = Color3.fromRGB(22, 18, 38) -- text outline
+local WHITE = Color3.new(1, 1, 1)
+local NAVY_TOP = Color3.fromRGB(52, 78, 170)
+local NAVY_BOT = Color3.fromRGB(24, 36, 88)
+local PLUS_TOP = Color3.fromRGB(110, 236, 92)
+local PLUS_BOT = Color3.fromRGB(36, 176, 54)
+local PLUS_EDGE = Color3.fromRGB(16, 92, 30)
+local BADGE_RED = Color3.fromRGB(240, 40, 50)
 
-local ACCENT_CASH = Color3.fromRGB(72, 245, 140)
-local ACCENT_GOLD = Color3.fromRGB(255, 214, 70)
+local ACCENT_CASH = Color3.fromRGB(110, 255, 120)
+local ACCENT_GOLD = Color3.fromRGB(255, 214, 60)
 local ACCENT_CRATES = Color3.fromRGB(255, 165, 55)
-local ACCENT_INV = Color3.fromRGB(80, 175, 255)
 local ACCENT_GARAGE = Color3.fromRGB(56, 232, 255)
-local ACCENT_WEAPONS = Color3.fromRGB(255, 82, 102)
-local ACCENT_STORE = Color3.fromRGB(46, 224, 136)
 local ACCENT_REBIRTH = Color3.fromRGB(255, 96, 208)
-local ACCENT_REWARDS = Color3.fromRGB(98, 240, 118)
-local ACCENT_INDEX = Color3.fromRGB(172, 108, 255)
-local ACCENT_LOCKED = Color3.fromRGB(72, 245, 140)
-local ACCENT_UNLOCKED = Color3.fromRGB(255, 175, 55)
-local ACCENT_MUTED = Color3.fromRGB(130, 140, 168)
+local ACCENT_LOCKED = Color3.fromRGB(110, 255, 120)
+local ACCENT_UNLOCKED = Color3.fromRGB(255, 190, 60)
+local ACCENT_MUTED = Color3.fromRGB(190, 196, 220)
+local ACCENT_LUCK = Color3.fromRGB(110, 255, 140)
 
--- Touch-first sizing: every tap target is >= 62px before scaling (~58px on a 1024x768 tablet).
-local TILE = 62 -- left dock / MORE grid tile (square)
-local TILE_GAP = 8
-local DOCK_PAD = 7
-local PILL_W = if Theme.IsTouch() then 156 else 132 -- right action pills
-local PILL_H = if Theme.IsTouch() then 54 else 40
+-- Touch-first sizing (before HUD scaling): every tap target >= 62px.
+local BTN_W = 74 -- menu / right column icon button
+local BTN_H = 80
+local BTN_ICON = 54
+local GRID_GAP = 4
+local GRID_COLS = 3
+local ROW_H = 50 -- currency row
+local ROW_GAP = 6
+local ACT_W = 96 -- bottom action buttons
+local ACT_H = 98
+local ACT_ICON = 66
 
 local ctx: any
 local displayedCash = 0
@@ -81,13 +88,12 @@ local trunkPill: Frame
 local trunkLabel: TextLabel
 local unboxPill: Frame
 local unboxLabel: TextLabel
-local xpDivider: Frame
 local xpBar: Frame
-local xpTrack: Frame
 local xpFill: Frame
 local levelLabel: TextLabel
 local titleLabel: TextLabel
 local xpText: TextLabel
+local actionInner: Frame
 local lastLevel: number? = nil
 
 local function snapshot(): any
@@ -99,178 +105,120 @@ local function isTouchOnly(): boolean
 end
 
 ----------------------------------------------------------------------
--- Obsidian Glass building blocks
+-- Cartoon building blocks
 ----------------------------------------------------------------------
-local function makeDivider(parent: Instance, order: number): Frame
-	return Theme.new("Frame", {
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.88,
-		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(1, 22),
-		LayoutOrder = order,
+-- Fat dark outline around text (Contextual stroke = follows the glyphs, not the box).
+local function outline(lbl: TextLabel | TextButton, thickness: number?): UIStroke
+	return Theme.new("UIStroke", {
+		Name = "Outline",
+		Color = INK,
+		Thickness = thickness or 2,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+		LineJoinMode = Enum.LineJoinMode.Round,
+		Parent = lbl,
+	})
+end
+
+-- White cartoon text with a thick outline.
+local function cartoonLabel(props: { [string]: any }, thickness: number?): TextLabel
+	props.Font = props.Font or FONT
+	props.TextStrokeTransparency = 1
+	if props.TextWrapped == nil then
+		props.TextWrapped = false
+	end
+	local lbl = Theme.Label(props)
+	outline(lbl, thickness)
+	return lbl
+end
+
+-- Pack icon with a soft drop shadow underneath (looks chunky / 3D without a box behind it).
+local function chunkyIcon(parent: Instance, iconName: string, size: number): Frame
+	local holder: Frame = Theme.new("Frame", {
+		Name = iconName .. "Chunky",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(size, size),
 		Parent = parent,
 	})
-end
-
-local function microChip(parent: Instance, accent: Color3, order: number): (Frame, TextLabel)
-	local f = Theme.new("Frame", {
-		BackgroundColor3 = GLASS_BG,
-		BackgroundTransparency = 0.22,
-		Size = UDim2.fromOffset(0, 22),
-		AutomaticSize = Enum.AutomaticSize.X,
-		LayoutOrder = order,
-		Visible = false,
-		Parent = parent,
-	})
-	f:SetAttribute("AccentColor", accent)
-	Theme.new("UISizeConstraint", { MinSize = Vector2.new(0, 22), MaxSize = Vector2.new(220, 22), Parent = f })
-	Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 9), Parent = f })
-	Theme.Corner(f, 11)
-	local st = Theme.Stroke(f, accent, 1, 0.35)
-	st.Name = "Stroke"
-
-	local list = Theme.List(f, 5, true, Enum.HorizontalAlignment.Left)
-	list.VerticalAlignment = Enum.VerticalAlignment.Center
-
-	local dot = Theme.new("Frame", {
-		Name = "Dot",
-		BackgroundColor3 = accent,
-		BorderSizePixel = 0,
-		Size = UDim2.fromOffset(6, 6),
-		LayoutOrder = 1,
-		Parent = f,
-	})
-	Theme.Corner(dot, 3)
-
-	local lbl = Theme.Label({
-		Name = "Label",
-		Text = "",
-		Font = Theme.FontBody,
-		TextSize = 11,
-		TextColor3 = TEXT_MAIN,
-		TextStrokeTransparency = 0.85,
-		TextWrapped = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 22),
-		LayoutOrder = 2,
-		Parent = f,
-	})
-	return f, lbl
-end
-
--- Luck badge (always on, starts at x1) hanging off the right end of the capsule + a status chip
--- for the timed luck boosts. Values come from player / workspace attributes set by LuckService.
-local ACCENT_LUCK = Color3.fromRGB(80, 255, 140)
-local luckChip: Frame? = nil
-local luckChipLabel: TextLabel? = nil
-
-local function buildLuckBadge(parentCapsule: Frame, statusRow: Frame)
-	local lp = game:GetService("Players").LocalPlayer
-	local badge = Theme.new("Frame", {
-		Name = "LuckBadge",
-		BackgroundColor3 = GLASS_BG,
-		BackgroundTransparency = 0.16,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(1, 8, 0.5, 0),
-		Size = UDim2.fromOffset(84, 36),
-		Parent = parentCapsule,
-	})
-	Theme.Corner(badge, 12)
-	local stroke = Theme.Stroke(badge, ACCENT_LUCK, 1.5, 0.35)
-	local pop = Theme.new("UIScale", { Name = "Pop", Parent = badge })
-	local value = Theme.Label({
-		Name = "Value",
-		Text = "🍀 x1",
-		Font = Theme.FontBold,
-		TextSize = 15,
-		TextColor3 = ACCENT_LUCK,
-		TextStrokeTransparency = 0.8,
-		TextWrapped = false,
-		Position = UDim2.fromOffset(4, 2),
-		Size = UDim2.new(1, -8, 0, 20),
-		Parent = badge,
-	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 15, Parent = value })
-	value.TextScaled = true
-	Theme.Label({
-		Name = "Caption",
-		Text = "LUCK",
-		Font = Theme.FontBody,
-		TextSize = 9,
-		TextColor3 = TEXT_DIM,
-		TextStrokeTransparency = 1,
-		TextWrapped = false,
-		Position = UDim2.fromOffset(4, 21),
-		Size = UDim2.new(1, -8, 0, 12),
-		Parent = badge,
-	})
-	luckChip, luckChipLabel = microChip(statusRow, ACCENT_LUCK, 6)
-
-	local last: number? = nil
-	local function apply()
-		local luck = tonumber(lp:GetAttribute("Luck")) or 1
-		value.Text = "🍀 " .. Config.FormatLuck(luck)
-		local boosted = luck > 1.001
-		value.TextColor3 = if luck >= 4 then ACCENT_GOLD elseif boosted then ACCENT_LUCK else TEXT_MAIN
-		stroke.Color = if luck >= 4 then ACCENT_GOLD else ACCENT_LUCK
-		stroke.Transparency = if boosted then 0.2 else 0.6
-		if last and luck > last + 0.001 then
-			pop.Scale = 1.3
-			Theme.Tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Elastic)
-		end
-		last = luck
-	end
-	lp:GetAttributeChangedSignal("Luck"):Connect(apply)
-	apply()
-end
-
--- called from the 4x/s timer loop
-local function updateLuckChip(now: number)
-	if not (luckChip and luckChipLabel) then
-		return
-	end
-	local lp = game:GetService("Players").LocalPlayer
-	local eventLeft = (tonumber(workspace:GetAttribute("LuckEventUntil")) or 0) - now
-	local potionLeft = (tonumber(lp:GetAttribute("LuckPotionUntil")) or 0) - now
-	local mult = tonumber(workspace:GetAttribute("LuckEventMult")) or 2
-	if eventLeft > 0 then
-		luckChip.Visible = true
-		luckChipLabel.Text = string.format("x%g LUCKY HOUR · %s", mult, Theme.Time(eventLeft))
-		if potionLeft > 0 then
-			luckChipLabel.Text ..= " + POTION"
-		end
-	elseif potionLeft > 0 then
-		luckChip.Visible = true
-		luckChipLabel.Text = "LUCK POTION · " .. Theme.Time(potionLeft)
+	local shadow = Icons.Create(holder, iconName, size)
+	local asset = shadow:FindFirstChild("Asset") :: ImageLabel?
+	if asset then
+		shadow.Name = "Shadow"
+		shadow.Position = UDim2.fromOffset(math.max(2, math.floor(size * 0.04)), math.max(3, math.floor(size * 0.07)))
+		shadow.ZIndex = 1
+		asset.ImageColor3 = Color3.new(0, 0, 0)
+		asset.ImageTransparency = 0.6
 	else
-		luckChip.Visible = false
+		shadow:Destroy()
 	end
+	local icon = Icons.Create(holder, iconName, size)
+	icon.Name = "Icon"
+	icon.ZIndex = 2
+	return holder
 end
 
-local function recolorPill(f: Frame, color: Color3)
-	if f:GetAttribute("AccentColor") == color then
-		return
+-- 2x2 coloured tiles glyph for the Menu button (no pack icon for it).
+local function makeMenuGlyph(parent: Instance, size: number): Frame
+	local holder: Frame = Theme.new("Frame", {
+		Name = "MenuGlyph",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(size, size),
+		Parent = parent,
+	})
+	local cols = { Color3.fromRGB(255, 200, 40), Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 220, 90), Color3.fromRGB(70, 150, 255) }
+	local cell = math.floor(size * 0.42)
+	for i, c in cols do
+		local x = (i - 1) % 2
+		local y = (i - 1) // 2
+		local sq = Theme.new("Frame", {
+			BackgroundColor3 = WHITE, -- tinted by the gradient
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.27 + x * 0.46, 0.27 + y * 0.46),
+			Size = UDim2.fromOffset(cell, cell),
+			Parent = holder,
+		})
+		Theme.Corner(sq, math.floor(cell * 0.3))
+		Theme.Stroke(sq, INK, 2, 0)
+		Theme.Gradient(sq, Theme.Lighten(c, 0.25), c, 90)
 	end
-	f:SetAttribute("AccentColor", color)
-	local st = f:FindFirstChild("Stroke") :: UIStroke?
-	if st then
-		st.Color = color
-	end
-	local dot = f:FindFirstChild("Dot") :: Frame?
-	if dot then
-		dot.BackgroundColor3 = color
-	end
+	return holder
 end
 
-local function wirePressAndClick(btn: TextButton, cb: () -> (), onEnter: (() -> ())?, onLeave: (() -> ())?)
+-- Red "!" bubble (child "Text" may be set to a count by Rewards/Missions/Invite).
+local function makeBadge(parent: Instance, size: number, pos: UDim2): Frame
+	local badge = Theme.new("Frame", {
+		Name = "Badge",
+		BackgroundColor3 = WHITE, -- tinted by the gradient
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = pos,
+		Size = UDim2.fromOffset(size, size),
+		Visible = false,
+		ZIndex = 8,
+		Parent = parent,
+	})
+	Theme.Corner(badge, size)
+	Theme.Stroke(badge, WHITE, 2.5, 0)
+	Theme.Gradient(badge, Color3.fromRGB(255, 96, 96), BADGE_RED, 90)
+	cartoonLabel({
+		Name = "Text",
+		Text = "!",
+		TextSize = math.floor(size * 0.72),
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, 1),
+		ZIndex = 9,
+		Parent = badge,
+	}, 1.5)
+	return badge
+end
+
+local function wirePressAndClick(btn: GuiButton, cb: () -> (), onEnter: (() -> ())?, onLeave: (() -> ())?)
 	local sc = btn:FindFirstChild("PressScale") :: UIScale
 	btn.MouseEnter:Connect(function()
 		if btn:GetAttribute("Disabled") or isTouchOnly() then
 			return
 		end
 		if sc then
-			Theme.Tween(sc, 0.14, { Scale = 1.04 }, Enum.EasingStyle.Back)
+			Theme.Tween(sc, 0.14, { Scale = 1.08 }, Enum.EasingStyle.Back)
 		end
 		if onEnter then
 			onEnter()
@@ -286,7 +234,7 @@ local function wirePressAndClick(btn: TextButton, cb: () -> (), onEnter: (() -> 
 	end)
 	btn.MouseButton1Down:Connect(function()
 		if sc then
-			Theme.Tween(sc, 0.08, { Scale = 0.94 })
+			Theme.Tween(sc, 0.08, { Scale = 0.9 })
 		end
 	end)
 	btn.MouseButton1Up:Connect(function()
@@ -304,219 +252,271 @@ local function wirePressAndClick(btn: TextButton, cb: () -> (), onEnter: (() -> 
 	end)
 end
 
--- 3x3 dot grid glyph for the MORE button (no vector icon for it in Icons).
-local function makeMoreIcon(parent: Instance, size: number): Frame
-	local holder: Frame = Theme.new("Frame", {
-		Name = "MoreIcon",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(size, size),
-		Parent = parent,
-	})
-	local dot = math.max(4, math.floor(size * 0.22))
-	for row = 0, 2 do
-		for col = 0, 2 do
-			local d = Theme.new("Frame", {
-				BackgroundColor3 = Color3.new(1, 1, 1),
-				BorderSizePixel = 0,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.16 + col * 0.34, 0.16 + row * 0.34),
-				Size = UDim2.fromOffset(dot, dot),
-				Parent = holder,
-			})
-			Theme.Corner(d, 2)
-		end
-	end
-	return holder
-end
-
--- Left dock tile: dark translucent card, colored halo icon, subtle bottom accent line, clean caption & optional key hint.
-local function glassMenuTile(parent: Instance, iconName: string, label: string, key: string?, accent: Color3, order: number, cb: () -> ()): TextButton
+-- Box-less icon button: big icon (tilts on hover), fat outlined caption under it, red "!" badge.
+-- Children used by other modules: Caption, Badge (+ Text), PressScale.
+local function iconButton(parent: Instance, iconName: string, label: string, key: string?, order: number, cb: () -> (), w: number?, h: number?, iconSize: number?): TextButton
+	w = w or BTN_W
+	h = h or BTN_H
+	iconSize = iconSize or BTN_ICON
 	local b: TextButton = Theme.new("TextButton", {
 		Name = label,
 		AutoButtonColor = false,
 		Text = "",
-		BackgroundColor3 = TILE_BG,
-		BackgroundTransparency = 0.18,
-		Size = UDim2.fromOffset(TILE, TILE),
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(w :: number, h :: number),
 		LayoutOrder = order,
 		ZIndex = 2,
 		Parent = parent,
 	})
-	b:SetAttribute("AccentColor", accent)
-	b:SetAttribute("IdleStrokeColor", Color3.new(1, 1, 1))
-	b:SetAttribute("IdleStrokeTrans", 0.88)
-	Theme.Corner(b, 11)
-	local stroke = Theme.Stroke(b, Color3.new(1, 1, 1), 1, 0.88)
-	stroke.Name = "Stroke"
+	Theme.Corner(b, 16) -- rounds the tutorial glow stroke
 	Theme.new("UIScale", { Name = "PressScale", Parent = b })
 
-	local halo = Theme.new("Frame", {
-		Name = "IconHalo",
-		BackgroundColor3 = accent,
-		BackgroundTransparency = 0.84,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 6),
-		Size = UDim2.fromOffset(36, 30),
-		ZIndex = 2,
-		Parent = b,
-	})
-	Theme.Corner(halo, 9)
-	local icon = if iconName == "More" then makeMoreIcon(halo, 22) else Icons.Create(halo, iconName, 22)
-	icon.AnchorPoint = Vector2.new(0.5, 0.5)
-	icon.Position = UDim2.fromScale(0.5, 0.5)
+	local icon = if iconName == "More" then makeMenuGlyph(b, iconSize :: number - 6) else chunkyIcon(b, iconName, iconSize :: number)
+	icon.Name = "IconHolder"
+	icon.AnchorPoint = Vector2.new(0.5, 0)
+	icon.Position = UDim2.new(0.5, 0, 0, if iconName == "More" then 5 else 1)
 	icon.ZIndex = 3
-	for _, ch in icon:GetDescendants() do
-		if ch:IsA("GuiObject") then
-			ch.ZIndex = ch.ZIndex + 2
-		end
-	end
 
-	local bar = Theme.new("Frame", {
-		Name = "AccentBar",
-		BackgroundColor3 = accent,
-		BackgroundTransparency = 0.35,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -2),
-		Size = UDim2.fromOffset(20, 2),
-		ZIndex = 3,
-		Parent = b,
-	})
-	Theme.Corner(bar, 2)
-
-	local cap = Theme.Label({
+	cartoonLabel({
 		Name = "Caption",
 		Text = label,
-		Font = Theme.FontBody,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(230, 236, 255),
-		TextStrokeTransparency = 0.85,
-		TextWrapped = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.new(0, 2, 1, -19),
-		Size = UDim2.new(1, -4, 0, 14),
-		ZIndex = 3,
-		Parent = b,
-	})
-	cap.Name = "Caption"
-
-	-- Red notification dot (used by Rewards etc.)
-	local badge = Theme.new("Frame", {
-		Name = "Badge",
-		BackgroundColor3 = Color3.fromRGB(255, 62, 92),
-		Size = UDim2.fromOffset(18, 18),
-		Position = UDim2.new(0, -4, 0, -4),
-		Visible = false,
+		TextSize = 16,
+		TextScaled = true,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.new(1, 14, 0, 20),
 		ZIndex = 5,
 		Parent = b,
-	})
-	Theme.Corner(badge, 9)
-	Theme.Stroke(badge, GLASS_BG, 1.5)
-	Theme.Label({
-		Name = "Text",
-		Text = "!",
-		Font = Theme.FontBold,
-		TextSize = 10,
-		TextStrokeTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 6,
-		Parent = badge,
-	})
+	}, 2)
+	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 17, Parent = b:FindFirstChild("Caption") })
+
+	makeBadge(b, 24, UDim2.new(1, -10, 0, 8))
 
 	if key and not isTouchOnly() then
-		Theme.Label({
+		cartoonLabel({
 			Name = "KeyHint",
 			Text = key,
-			Font = Theme.FontBold,
-			TextSize = 9,
-			TextColor3 = TEXT_KEY,
-			TextStrokeTransparency = 1,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -4, 0, 3),
-			Size = UDim2.fromOffset(12, 11),
-			ZIndex = 4,
+			TextSize = 13,
+			TextColor3 = Color3.fromRGB(220, 228, 255),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.fromOffset(4, 0),
+			Size = UDim2.fromOffset(16, 16),
+			ZIndex = 6,
 			Parent = b,
-		})
+		}, 1.5)
 	end
 
 	wirePressAndClick(b, cb, function()
-		local curAccent = b:GetAttribute("AccentColor") :: Color3
-		Theme.Tween(b, 0.14, { BackgroundColor3 = TILE_BG:Lerp(curAccent, 0.18), BackgroundTransparency = 0.08 })
-		Theme.Tween(stroke, 0.14, { Color = curAccent, Transparency = 0.15 })
-		Theme.Tween(bar, 0.14, { Size = UDim2.fromOffset(34, 2), BackgroundTransparency = 0 })
+		Theme.Tween(icon, 0.14, { Rotation = -8 }, Enum.EasingStyle.Back)
 	end, function()
-		local idleCol = (b:GetAttribute("IdleStrokeColor") :: Color3?) or Color3.new(1, 1, 1)
-		local idleTr = (b:GetAttribute("IdleStrokeTrans") :: number?) or 0.88
-		Theme.Tween(b, 0.14, { BackgroundColor3 = TILE_BG, BackgroundTransparency = 0.18 })
-		Theme.Tween(stroke, 0.14, { Color = idleCol, Transparency = idleTr })
-		Theme.Tween(bar, 0.14, { Size = UDim2.fromOffset(20, 2), BackgroundTransparency = 0.35 })
+		Theme.Tween(icon, 0.14, { Rotation = 0 })
 	end)
-
 	return b
 end
 
--- Right action pill: sleek obsidian pill with vertical neon accent bar on left & subtle keybind on right.
-local function glassActionPill(parent: Instance, name: string, height: number, accent: Color3, keyHint: string?, order: number, cb: () -> ()): TextButton
+-- Glossy green rounded button ("+" or a short word like COLLECT).
+local function greenButton(parent: Instance, text: string, w: number, h: number, cb: () -> ()): (TextButton, UIGradient, UIStroke)
 	local b: TextButton = Theme.new("TextButton", {
-		Name = name,
+		Name = if text == "+" then "Plus" else text,
 		AutoButtonColor = false,
 		Text = "",
-		BackgroundColor3 = GLASS_BG,
-		BackgroundTransparency = 0.18,
-		Size = UDim2.fromOffset(PILL_W, height),
-		LayoutOrder = order,
-		ZIndex = 2,
+		BackgroundColor3 = WHITE,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(w, h),
+		ZIndex = 3,
 		Parent = parent,
 	})
-	b:SetAttribute("AccentColor", accent)
-	Theme.Corner(b, 11)
-	local stroke = Theme.Stroke(b, accent, 1.5, 0.45)
-	stroke.Name = "Stroke"
-	Theme.Gradient(b, GLASS_TOP, GLASS_BOT, 90)
+	Theme.Corner(b, 10)
+	local st = Theme.Stroke(b, PLUS_EDGE, 2.5, 0)
+	st.Name = "Stroke"
+	local grad = Theme.Gradient(b, PLUS_TOP, PLUS_BOT, 90)
 	Theme.new("UIScale", { Name = "PressScale", Parent = b })
-
-	local accentBar = Theme.new("Frame", {
-		Name = "AccentBar",
-		BackgroundColor3 = accent,
+	-- glossy top highlight
+	local gloss = Theme.new("Frame", {
+		Name = "Gloss",
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 0.72,
 		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 5, 0.5, 0),
-		Size = UDim2.fromOffset(3, math.floor(height * 0.52)),
-		ZIndex = 3,
+		Position = UDim2.fromOffset(4, 3),
+		Size = UDim2.new(1, -8, 0.36, 0),
+		ZIndex = 4,
 		Parent = b,
 	})
-	Theme.Corner(accentBar, 2)
-
-	if keyHint and not isTouchOnly() then
-		Theme.Label({
-			Name = "KeyHint",
-			Text = keyHint,
-			Font = Theme.FontBold,
-			TextSize = 10,
-			TextColor3 = TEXT_KEY,
-			TextStrokeTransparency = 1,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -9, 0.5, 0),
-			Size = UDim2.fromOffset(14, 14),
-			ZIndex = 3,
-			Parent = b,
-		})
+	Theme.Corner(gloss, 6)
+	cartoonLabel({
+		Name = "Label",
+		Text = text,
+		TextSize = if text == "+" then 30 else 16,
+		TextScaled = text ~= "+",
+		Position = UDim2.fromOffset(4, if text == "+" then 2 else 0),
+		Size = UDim2.new(1, -8, 1, 0),
+		ZIndex = 5,
+		Parent = b,
+	}, 2)
+	if text ~= "+" then
+		Theme.new("UITextSizeConstraint", { MinTextSize = 8, MaxTextSize = 16, Parent = b:FindFirstChild("Label") })
 	end
+	wirePressAndClick(b, cb)
+	return b, grad, st
+end
 
-	wirePressAndClick(b, cb, function()
-		local cur = b:GetAttribute("AccentColor") :: Color3
-		Theme.Tween(b, 0.14, { BackgroundColor3 = GLASS_BG:Lerp(cur, 0.14), BackgroundTransparency = 0.08 })
-		Theme.Tween(stroke, 0.14, { Transparency = 0.1 })
-	end, function()
-		local cur = b:GetAttribute("AccentColor") :: Color3
-		Theme.Tween(b, 0.14, { BackgroundColor3 = GLASS_BG:Lerp(cur, 0.05), BackgroundTransparency = 0.18 })
-		Theme.Tween(stroke, 0.14, { Transparency = 0.45 })
+-- Currency row: chunky icon, big outlined number (+ optional sub line), green button on the right.
+local function currencyRow(parent: Instance, name: string, iconName: string, order: number): (Frame, TextLabel, TextLabel)
+	local row: Frame = Theme.new("Frame", {
+		Name = name,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, ROW_H),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	local icon = chunkyIcon(row, iconName, 44)
+	icon.AnchorPoint = Vector2.new(0, 0.5)
+	icon.Position = UDim2.new(0, 0, 0.5, 0)
+	icon.ZIndex = 2
+	local value = cartoonLabel({
+		Name = "Value",
+		Text = "0",
+		TextSize = 30,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(52, 2),
+		Size = UDim2.new(1, -106, 0, 32),
+		ZIndex = 3,
+		Parent = row,
+	}, 2.5)
+	Theme.new("UITextSizeConstraint", { MinTextSize = 12, MaxTextSize = 30, Parent = value })
+	local sub = cartoonLabel({
+		Name = "Sub",
+		Text = "",
+		TextSize = 13,
+		TextColor3 = ACCENT_CASH,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(53, 33),
+		Size = UDim2.new(1, -106, 0, 15),
+		ZIndex = 3,
+		Parent = row,
+	}, 1.5)
+	return row, value, sub
+end
+
+-- Status / timer pill (navy, white rim, outlined text). Children "Stroke" + "Dot" are recoloured by recolorPill.
+local function statusPill(parent: Instance, accent: Color3, order: number, iconName: string?, height: number?): (Frame, TextLabel)
+	local hgt = height or 28
+	local f = Theme.new("Frame", {
+		BackgroundColor3 = WHITE,
+		Size = UDim2.fromOffset(0, hgt),
+		AutomaticSize = Enum.AutomaticSize.X,
+		LayoutOrder = order,
+		Visible = false,
+		Parent = parent,
+	})
+	f:SetAttribute("AccentColor", accent)
+	Theme.new("UISizeConstraint", { MinSize = Vector2.new(0, hgt), MaxSize = Vector2.new(360, hgt), Parent = f })
+	Theme.new("UIPadding", { PaddingLeft = UDim.new(0, if iconName then 4 else 10), PaddingRight = UDim.new(0, 12), Parent = f })
+	Theme.Corner(f, hgt)
+	Theme.Gradient(f, NAVY_TOP, NAVY_BOT, 90)
+	local st = Theme.Stroke(f, WHITE, 2.5, 0)
+	st.Name = "Stroke"
+
+	local list = Theme.List(f, 6, true, Enum.HorizontalAlignment.Left)
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+
+	if iconName then
+		local ic = chunkyIcon(f, iconName, hgt - 2)
+		ic.LayoutOrder = 1
+	end
+	local dot = Theme.new("Frame", {
+		Name = "Dot",
+		BackgroundColor3 = accent,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(9, 9),
+		LayoutOrder = 2,
+		Visible = iconName == nil,
+		Parent = f,
+	})
+	Theme.Corner(dot, 5)
+	Theme.Stroke(dot, INK, 1.5, 0)
+
+	local lbl = cartoonLabel({
+		Name = "Label",
+		Text = "",
+		TextSize = if hgt >= 32 then 19 else 15,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, hgt),
+		Position = UDim2.fromOffset(0, 1),
+		LayoutOrder = 3,
+		Parent = f,
+	}, 2)
+	return f, lbl
+end
+
+local function recolorPill(f: Frame, color: Color3)
+	if f:GetAttribute("AccentColor") == color then
+		return
+	end
+	f:SetAttribute("AccentColor", color)
+	local dot = f:FindFirstChild("Dot") :: Frame?
+	if dot then
+		dot.BackgroundColor3 = color
+	end
+end
+
+-- Luck row (always on, starts at x1) + a status pill for the timed luck boosts.
+-- Values come from player / workspace attributes set by LuckService.
+local luckChip: Frame? = nil
+local luckChipLabel: TextLabel? = nil
+
+local function buildLuckRow(stack: Frame, statusRow: Frame)
+	local lp = Players.LocalPlayer
+	local row, value, sub = currencyRow(stack, "LuckRow", "Luck", 3)
+	sub.Text = "LUCK"
+	sub.TextColor3 = ACCENT_LUCK
+	local pop = Theme.new("UIScale", { Name = "Pop", Parent = row })
+	greenButton(row, "+", 46, 40, function()
+		ctx.OpenPanel("Store")
 	end)
+	luckChip, luckChipLabel = statusPill(statusRow, ACCENT_LUCK, 6, "Luck")
 
-	return b
+	local last: number? = nil
+	local function apply()
+		local luck = tonumber(lp:GetAttribute("Luck")) or 1
+		value.Text = Config.FormatLuck(luck)
+		local boosted = luck > 1.001
+		value.TextColor3 = if luck >= 4 then ACCENT_GOLD elseif boosted then ACCENT_LUCK else WHITE
+		if last and luck > last + 0.001 then
+			pop.Scale = 1.25
+			Theme.Tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Elastic)
+		end
+		last = luck
+	end
+	lp:GetAttributeChangedSignal("Luck"):Connect(apply)
+	apply()
+end
+
+-- called from the 4x/s timer loop
+local function updateLuckChip(now: number)
+	if not (luckChip and luckChipLabel) then
+		return
+	end
+	local lp = Players.LocalPlayer
+	local eventLeft = (tonumber(workspace:GetAttribute("LuckEventUntil")) or 0) - now
+	local potionLeft = (tonumber(lp:GetAttribute("LuckPotionUntil")) or 0) - now
+	local mult = tonumber(workspace:GetAttribute("LuckEventMult")) or 2
+	if eventLeft > 0 then
+		luckChip.Visible = true
+		luckChipLabel.Text = string.format("x%g LUCKY HOUR %s", mult, Theme.Time(eventLeft))
+		if potionLeft > 0 then
+			luckChipLabel.Text ..= " + POTION"
+		end
+	elseif potionLeft > 0 then
+		luckChip.Visible = true
+		luckChipLabel.Text = "LUCK POTION " .. Theme.Time(potionLeft)
+	else
+		luckChip.Visible = false
+	end
 end
 
 ----------------------------------------------------------------------
@@ -589,303 +589,106 @@ function HUD.Init(c: any)
 	ctx = c
 	local gui = ctx.Gui
 
-	------------------------------------------------------------------ top bar (single Obsidian Glass capsule + 3px XP hairline)
+	------------------------------------------------------------------ top centre: level star + XP bar, objective slot, timer pills
 	local top = Theme.new("Frame", {
 		Name = "TopBar",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, HUD.TOP_Y),
-		Size = UDim2.fromOffset(HUD.TOP_W, 104),
+		Size = UDim2.fromOffset(HUD.TOP_W, 112),
 		Parent = gui,
 	})
 	ctx.HudTop = top
 	Theme.HudScale(top, HUD.TOP_W + 220, nil)
 
-	-- Unified frosted capsule (366px before Level loads, 500px with Level/XP segment)
+	-- Capsule = chunky navy pill holding the XP bar, with a gold level star overlapping its left end.
 	capsule = Theme.new("Frame", {
 		Name = "Capsule",
-		BackgroundColor3 = GLASS_BG,
-		BackgroundTransparency = 0.16,
+		BackgroundColor3 = WHITE,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.fromOffset(366, 44),
+		Position = UDim2.new(0.5, 10, 0, 4),
+		Size = UDim2.fromOffset(300, 36),
 		Parent = top,
 	})
-	Theme.Corner(capsule, 14)
-	Theme.Stroke(capsule, Color3.new(1, 1, 1), 1, 0.84)
-	Theme.Gradient(capsule, GLASS_TOP, GLASS_BOT, 90)
+	Theme.Corner(capsule, 18)
+	Theme.Gradient(capsule, NAVY_TOP, NAVY_BOT, 90)
+	Theme.Stroke(capsule, WHITE, 2.5, 0)
+	xpBar = capsule
+	Theme.new("UIScale", { Name = "Pop", Parent = capsule })
 
-	-- Crisp 1px top inner glass highlight
-	Theme.new("Frame", {
-		Name = "Sheen",
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.90,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(14, 0),
-		Size = UDim2.new(1, -28, 0, 1),
-		ZIndex = 3,
-		Parent = capsule,
-	})
-
-	-- Integrated 3px neon XP hairline along capsule bottom edge (shown once Level arrives)
-	xpTrack = Theme.new("Frame", {
+	local xpTrack = Theme.new("Frame", {
 		Name = "XPTrack",
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.90,
+		BackgroundColor3 = Color3.fromRGB(14, 20, 52),
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
-		Position = UDim2.new(0, 12, 1, -4),
-		Size = UDim2.new(1, -24, 0, 3),
-		Visible = false,
-		ZIndex = 4,
+		Position = UDim2.fromOffset(30, 6),
+		Size = UDim2.new(1, -38, 1, -12),
+		ZIndex = 2,
 		Parent = capsule,
 	})
-	Theme.Corner(xpTrack, 2)
+	Theme.Corner(xpTrack, 12)
 	xpFill = Theme.new("Frame", {
 		Name = "XPFill",
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundColor3 = WHITE,
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(0, 1),
-		ZIndex = 5,
+		ZIndex = 3,
 		Parent = xpTrack,
 	})
-	Theme.Corner(xpFill, 2)
-	Theme.new("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(56, 232, 255)),
-			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(168, 100, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 92, 200)),
-		}),
-		Parent = xpFill,
-	})
-
-	local topRow = Theme.new("Frame", {
-		Name = "Row",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(10, 0),
-		Size = UDim2.new(1, -20, 1, -4),
-		Parent = capsule,
-	})
-	local topList = Theme.List(topRow, 8, true, Enum.HorizontalAlignment.Left)
-	topList.VerticalAlignment = Enum.VerticalAlignment.Center
-
-	-- 1) Cash + /s income segment
-	cashPill = Theme.new("Frame", {
-		Name = "CashSegment",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(182, 36),
-		LayoutOrder = 1,
-		Parent = topRow,
-	})
-	local cashIconBg = Theme.new("Frame", {
-		BackgroundColor3 = ACCENT_CASH,
-		BackgroundTransparency = 0.86,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 0, 0.5, 0),
-		Size = UDim2.fromOffset(28, 28),
-		Parent = cashPill,
-	})
-	Theme.Corner(cashIconBg, 8)
-	Theme.Stroke(cashIconBg, ACCENT_CASH, 1, 0.65)
-	local cashIcon = Icons.Create(cashIconBg, "Cash", 19)
-	cashIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	cashIcon.Position = UDim2.fromScale(0.5, 0.5)
-
-	cashLabel = Theme.Label({
-		Name = "Cash",
-		Text = "$0",
-		Font = Theme.FontBold,
-		TextSize = 17,
-		TextColor3 = Color3.new(1, 1, 1),
-		TextStrokeTransparency = 0.82,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(35, 1),
-		Size = UDim2.new(1, -36, 0, 19),
-		Parent = cashPill,
-	})
-	incomeLabel = Theme.Label({
-		Name = "Income",
-		Text = "+$0/s",
-		Font = Theme.FontBody,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(102, 255, 165),
-		TextStrokeTransparency = 0.85,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(35, 20),
-		Size = UDim2.new(1, -36, 0, 14),
-		Parent = cashPill,
-	})
-
-	-- Divider 1
-	makeDivider(topRow, 2)
-
-	-- 2) Pending + Collect pill segment
-	local pendingSeg = Theme.new("Frame", {
-		Name = "PendingSegment",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(147, 36),
-		LayoutOrder = 3,
-		Parent = topRow,
-	})
-	pendingLabel = Theme.Label({
-		Name = "Pending",
-		Text = "💰 $0",
-		Font = Theme.FontBold,
-		TextSize = 15,
-		TextColor3 = ACCENT_GOLD,
-		TextStrokeTransparency = 0.82,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = false,
-		TextScaled = true,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(2, 0),
-		Size = UDim2.new(1, -80, 1, 0),
-		Parent = pendingSeg,
-	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 10, MaxTextSize = 15, Parent = pendingLabel })
-
-	collectBtn = Theme.new("TextButton", {
-		Name = "Collect",
-		AutoButtonColor = false,
-		Text = "COLLECT",
-		Font = Theme.FontBold,
-		TextSize = 12,
-		TextColor3 = Color3.fromRGB(139, 148, 180),
-		TextStrokeTransparency = 1,
-		BackgroundColor3 = Color3.fromRGB(32, 37, 56),
-		BackgroundTransparency = 0.25,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(74, 32),
-		Parent = pendingSeg,
-	})
-	Theme.Corner(collectBtn, 8)
-	local collectStroke = Theme.Stroke(collectBtn, Color3.new(1, 1, 1), 1, 0.85)
-	collectStroke.Name = "Stroke"
-	Theme.new("UIScale", { Name = "PressScale", Parent = collectBtn })
-
-	local function applyCollectStyle(state: string)
-		if state == lastCollectState then
-			return
-		end
-		lastCollectState = state
-		if state == "auto" then
-			collectBtn.Text = "AUTO ✓"
-			collectBtn.BackgroundColor3 = Color3.fromRGB(22, 74, 48)
-			collectBtn.BackgroundTransparency = 0.15
-			collectBtn.TextColor3 = Color3.fromRGB(120, 255, 175)
-			collectStroke.Color = ACCENT_CASH
-			collectStroke.Transparency = 0.35
-		elseif state == "ready" then
-			collectBtn.Text = "COLLECT"
-			collectBtn.BackgroundColor3 = Color3.fromRGB(255, 210, 62)
-			collectBtn.BackgroundTransparency = 0
-			collectBtn.TextColor3 = Color3.fromRGB(18, 14, 30)
-			collectStroke.Color = Color3.fromRGB(255, 238, 150)
-			collectStroke.Transparency = 0.2
-		else
-			collectBtn.Text = "COLLECT"
-			collectBtn.BackgroundColor3 = Color3.fromRGB(32, 37, 56)
-			collectBtn.BackgroundTransparency = 0.25
-			collectBtn.TextColor3 = Color3.fromRGB(139, 148, 180)
-			collectStroke.Color = Color3.new(1, 1, 1)
-			collectStroke.Transparency = 0.85
-		end
-	end
-	wirePressAndClick(collectBtn, HUD.Collect, function()
-		if lastCollectState == "ready" then
-			Theme.Tween(collectBtn, 0.12, { BackgroundColor3 = Color3.fromRGB(255, 224, 96) })
-		else
-			Theme.Tween(collectStroke, 0.12, { Transparency = 0.2 })
-		end
-	end, function()
-		if lastCollectState == "ready" then
-			Theme.Tween(collectBtn, 0.12, { BackgroundColor3 = Color3.fromRGB(255, 210, 62) })
-		elseif lastCollectState == "auto" then
-			Theme.Tween(collectStroke, 0.12, { Transparency = 0.35 })
-		else
-			Theme.Tween(collectStroke, 0.12, { Transparency = 0.85 })
-		end
-	end)
-
-	-- Divider 2 (revealed with Level)
-	xpDivider = makeDivider(topRow, 4)
-	xpDivider.Visible = false
-
-	-- 3) Level badge + title + XP counter segment (hidden until server sends Level)
-	xpBar = Theme.new("Frame", {
-		Name = "XPBar",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(117, 36),
-		LayoutOrder = 5,
-		Visible = false,
-		Parent = topRow,
-	})
-	Theme.new("UIScale", { Name = "Pop", Parent = xpBar })
-
-	local lvChip = Theme.new("Frame", {
-		Name = "LvChip",
-		BackgroundColor3 = ACCENT_GOLD,
-		BackgroundTransparency = 0.86,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 0, 0.5, 0),
-		Size = UDim2.fromOffset(38, 24),
-		ZIndex = 2,
-		Parent = xpBar,
-	})
-	Theme.Corner(lvChip, 7)
-	Theme.Stroke(lvChip, ACCENT_GOLD, 1.5, 0.25)
-	levelLabel = Theme.Label({
-		Name = "Level",
-		Text = "LV 1",
-		Font = Theme.FontBold,
-		TextSize = 11,
-		TextScaled = true,
-		TextColor3 = Color3.fromRGB(255, 224, 102),
-		TextStrokeTransparency = 1,
-		TextWrapped = false,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 3,
-		Parent = lvChip,
-	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 8, MaxTextSize = 11, Parent = levelLabel })
-
-	titleLabel = Theme.Label({
-		Name = "Title",
-		Text = "",
-		Font = Theme.FontBody,
-		TextSize = 11,
-		TextColor3 = TEXT_MAIN,
-		TextStrokeTransparency = 0.85,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(43, 3),
-		Size = UDim2.new(1, -43, 0, 14),
-		ZIndex = 2,
-		Parent = xpBar,
-	})
-	xpText = Theme.Label({
+	Theme.Corner(xpFill, 12)
+	Theme.Gradient(xpFill, Color3.fromRGB(150, 255, 90), Color3.fromRGB(40, 190, 70), 90)
+	xpText = cartoonLabel({
 		Name = "XPText",
 		Text = "",
-		Font = Enum.Font.GothamMedium,
-		TextSize = 10,
-		TextColor3 = TEXT_DIM,
-		TextStrokeTransparency = 0.9,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(43, 18),
-		Size = UDim2.new(1, -43, 0, 13),
-		ZIndex = 2,
-		Parent = xpBar,
-	})
+		TextSize = 15,
+		TextScaled = true,
+		Position = UDim2.fromOffset(6, 1),
+		Size = UDim2.new(1, -12, 1, 0),
+		ZIndex = 4,
+		Parent = xpTrack,
+	}, 1.8)
+	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 15, Parent = xpText })
 
-	-- Objective slot (whisper-thin pill directly below capsule), filled by Objective.luau
+	local star = Theme.new("Frame", {
+		Name = "LevelStar",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, 6, 0.5, 0),
+		Size = UDim2.fromOffset(52, 52),
+		ZIndex = 5,
+		Parent = capsule,
+	})
+	local starIcon = chunkyIcon(star, "Star", 52)
+	starIcon.ZIndex = 1
+	levelLabel = cartoonLabel({
+		Name = "Level",
+		Text = "1",
+		TextSize = 20,
+		TextScaled = true,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.56),
+		Size = UDim2.fromOffset(30, 20),
+		ZIndex = 3,
+		Parent = star,
+	}, 2)
+	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 20, Parent = levelLabel })
+
+	-- player title as a small tag hanging under the bar's right end
+	titleLabel = cartoonLabel({
+		Name = "Title",
+		Text = "",
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 1, -5),
+		Size = UDim2.new(1, -40, 0, 15),
+		ZIndex = 6,
+		Visible = false,
+		Parent = capsule,
+	}, 1.5)
+
+	-- Objective slot (under the bar), filled by Objective.luau
 	ctx.ObjectiveSlot = Theme.new("Frame", {
 		Name = "ObjectiveSlot",
 		BackgroundTransparency = 1,
@@ -894,89 +697,137 @@ function HUD.Init(c: any)
 		Parent = top,
 	})
 
-	-- Active-only status chips row (hidden unless boost / event / shield / cargo / unboxing active)
+	-- Timer / status pills (only while active). The next event pill is the big one with a stopwatch.
 	local statusRow = Theme.new("Frame", {
 		Name = "StatusRow",
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 78),
-		Size = UDim2.new(1, 0, 0, 22),
+		Size = UDim2.new(1, 0, 0, 34),
 		Parent = top,
 	})
-	Theme.List(statusRow, 6, true, Enum.HorizontalAlignment.Center)
-	boostPill, boostLabel = microChip(statusRow, ACCENT_CRATES, 1)
-	shieldPill, shieldLabel = microChip(statusRow, ACCENT_GARAGE, 2)
-	eventPill, eventLabel = microChip(statusRow, ACCENT_REBIRTH, 3)
-	trunkPill, trunkLabel = microChip(statusRow, ACCENT_GARAGE, 4)
-	unboxPill, unboxLabel = microChip(statusRow, ACCENT_CRATES, 5)
-	buildLuckBadge(capsule, statusRow)
+	local statusList = Theme.List(statusRow, 6, true, Enum.HorizontalAlignment.Center)
+	statusList.VerticalAlignment = Enum.VerticalAlignment.Center
+	eventPill, eventLabel = statusPill(statusRow, ACCENT_REBIRTH, 0, "Clock", 34)
+	boostPill, boostLabel = statusPill(statusRow, ACCENT_CRATES, 1, "Lightning")
+	shieldPill, shieldLabel = statusPill(statusRow, ACCENT_GARAGE, 2, "Shield")
+	trunkPill, trunkLabel = statusPill(statusRow, ACCENT_GARAGE, 4)
+	unboxPill, unboxLabel = statusPill(statusRow, ACCENT_CRATES, 5)
 
-	------------------------------------------------------------------ left dock (touch-first; middle-left, above the thumbstick zone)
-	-- Only the 4 most used panels stay on screen. Everything else lives behind MORE (key M),
-	-- a flyout grid that opens to the right of the dock and closes when any panel opens.
-	local DOCK_ITEMS = 5 -- Crates, Inventory, Garage, Store, More
+	------------------------------------------------------------------ left: currency stack + menu grid
+	local GRID_W = GRID_COLS * BTN_W + (GRID_COLS - 1) * GRID_GAP
+	local STACK_H = 3 * ROW_H + 2 * ROW_GAP
+	local GRID_ROWS = 2
+	local GRID_H = GRID_ROWS * BTN_H + (GRID_ROWS - 1) * GRID_GAP
+	local MENU_H = STACK_H + 14 + GRID_H
+
 	local menu = Theme.new("Frame", {
 		Name = "Menu",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.5, 0),
-		Size = UDim2.fromOffset(TILE + DOCK_PAD * 2, DOCK_ITEMS * TILE + (DOCK_ITEMS - 1) * TILE_GAP + DOCK_PAD * 2),
+		Position = UDim2.new(0, 12, 0.53, 0),
+		Size = UDim2.fromOffset(GRID_W, MENU_H),
 		Parent = gui,
 	})
-	local dock = Theme.new("Frame", {
-		Name = "Dock",
-		BackgroundColor3 = DOCK_BG,
-		BackgroundTransparency = 0.3,
-		Size = UDim2.fromScale(1, 1),
+	Theme.CustomScale(menu, function(sc, vp)
+		menu.Position = UDim2.new(0, if vp.X < 900 then 6 else 12, 0.53, 0)
+		sc.Scale = math.min(Theme.HudBaseScale(), vp.Y * 0.74 / MENU_H, vp.X * 0.27 / GRID_W)
+	end)
+
+	local stack = Theme.new("Frame", {
+		Name = "Currencies",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(GRID_W - 6, STACK_H),
 		Parent = menu,
 	})
-	Theme.Corner(dock, 16)
-	Theme.Stroke(dock, Color3.new(1, 1, 1), 1, 0.86)
-	Theme.Padding(dock, DOCK_PAD)
-	local dockGrid = Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(TILE, TILE),
-		CellPadding = UDim2.fromOffset(TILE_GAP, TILE_GAP),
+	Theme.List(stack, ROW_GAP, false, Enum.HorizontalAlignment.Left)
+
+	-- 1) Cash + income
+	local cashValue, cashSub
+	cashPill, cashValue, cashSub = currencyRow(stack, "CashRow", "Cash", 1)
+	cashLabel = cashValue
+	incomeLabel = cashSub
+	greenButton(cashPill, "+", 46, 40, function()
+		ctx.OpenPanel("Store")
+	end)
+
+	-- 2) Pending (cash waiting at base) + COLLECT
+	local pendingRow, pendingValue, pendingSub = currencyRow(stack, "PendingRow", "Pending", 2)
+	pendingLabel = pendingValue
+	pendingLabel.TextColor3 = ACCENT_GOLD
+	pendingSub.Text = "AT BASE"
+	pendingSub.TextColor3 = Color3.fromRGB(255, 226, 130)
+	pendingLabel.Size = UDim2.new(1, -144, 0, 32)
+	pendingSub.Size = UDim2.new(1, -144, 0, 15)
+	local collectGrad: UIGradient
+	local collectStroke: UIStroke
+	collectBtn, collectGrad, collectStroke = greenButton(pendingRow, "COLLECT", 86, 40, HUD.Collect)
+	local collectText = collectBtn:FindFirstChild("Label") :: TextLabel
+
+	local function applyCollectStyle(state: string)
+		if state == lastCollectState then
+			return
+		end
+		lastCollectState = state
+		if state == "auto" then
+			collectText.Text = "AUTO"
+			collectGrad.Color = ColorSequence.new(Color3.fromRGB(70, 170, 90), Color3.fromRGB(30, 110, 50))
+			collectStroke.Color = PLUS_EDGE
+		elseif state == "ready" then
+			collectText.Text = "COLLECT"
+			collectGrad.Color = ColorSequence.new(PLUS_TOP, PLUS_BOT)
+			collectStroke.Color = PLUS_EDGE
+		else
+			collectText.Text = "COLLECT"
+			collectGrad.Color = ColorSequence.new(Color3.fromRGB(150, 156, 176), Color3.fromRGB(96, 100, 122))
+			collectStroke.Color = Color3.fromRGB(50, 52, 70)
+		end
+	end
+
+	-- 3) Luck
+	buildLuckRow(stack, statusRow)
+
+	-- Menu grid (3 wide, box-less icon buttons). Everything else lives behind "Menu" (key M).
+	local dock = Theme.new("Frame", {
+		Name = "Dock",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.fromOffset(GRID_W, GRID_H),
+		Parent = menu,
+	})
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(BTN_W, BTN_H),
+		CellPadding = UDim2.fromOffset(GRID_GAP, GRID_GAP),
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		FillDirection = Enum.FillDirection.Vertical,
-		FillDirectionMaxCells = DOCK_ITEMS,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
+		FillDirection = Enum.FillDirection.Horizontal,
+		FillDirectionMaxCells = GRID_COLS,
+		HorizontalAlignment = Enum.HorizontalAlignment.Left,
+		VerticalAlignment = Enum.VerticalAlignment.Top,
 		Parent = dock,
 	})
 
-	-- One column on tablets/desktop; two columns on short (phone-landscape) screens so the dock never
-	-- reaches the Roblox top bar or the thumbstick. Scale = shared HUD scale, capped to 62% of screen height.
-	Theme.CustomScale(menu, function(sc, vp)
-		local cols = if vp.Y < 500 then 2 else 1
-		local rows = math.ceil(DOCK_ITEMS / cols)
-		local w = cols * TILE + (cols - 1) * TILE_GAP + DOCK_PAD * 2
-		local h = rows * TILE + (rows - 1) * TILE_GAP + DOCK_PAD * 2
-		dockGrid.FillDirectionMaxCells = rows
-		menu.Size = UDim2.fromOffset(w, h)
-		menu.Position = UDim2.new(0, 12, if Theme.IsTouch() then 0.47 else 0.5, 0)
-		sc.Scale = math.min(Theme.HudBaseScale(), vp.Y * 0.62 / h, vp.X * 0.2 / w)
-	end)
-
-	-- MORE flyout (grid, 3 per row), anchored to the right of the dock and scaled with it
+	-- "Menu" flyout: navy cartoon card to the right of the grid, closes when any panel opens
 	local MORE_COLS = 3
 	local moreOpen = false
+	local MORE_PAD = 10
 	local morePanel = Theme.new("Frame", {
 		Name = "MorePanel",
-		BackgroundColor3 = DOCK_BG,
-		BackgroundTransparency = 0.12,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(1, 10, 0.5, 0),
-		Size = UDim2.fromOffset(MORE_COLS * TILE + (MORE_COLS - 1) * TILE_GAP + DOCK_PAD * 2, TILE + DOCK_PAD * 2),
+		BackgroundColor3 = WHITE,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(1, 12, 1, 0),
+		Size = UDim2.fromOffset(MORE_COLS * BTN_W + (MORE_COLS - 1) * GRID_GAP + MORE_PAD * 2, BTN_H + MORE_PAD * 2),
 		Visible = false,
 		ZIndex = 4,
 		Parent = menu,
 	})
-	Theme.Corner(morePanel, 16)
-	Theme.Stroke(morePanel, Color3.new(1, 1, 1), 1, 0.78)
-	Theme.Padding(morePanel, DOCK_PAD)
+	Theme.Corner(morePanel, 18)
+	Theme.Gradient(morePanel, NAVY_TOP, NAVY_BOT, 90)
+	Theme.Stroke(morePanel, WHITE, 3, 0)
+	Theme.Padding(morePanel, MORE_PAD)
 	local morePop = Theme.new("UIScale", { Name = "Pop", Parent = morePanel })
 	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(TILE, TILE),
-		CellPadding = UDim2.fromOffset(TILE_GAP, TILE_GAP),
+		CellSize = UDim2.fromOffset(BTN_W, BTN_H),
+		CellPadding = UDim2.fromOffset(GRID_GAP, GRID_GAP),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		FillDirection = Enum.FillDirection.Horizontal,
 		FillDirectionMaxCells = MORE_COLS,
@@ -1002,12 +853,7 @@ function HUD.Init(c: any)
 		if moreBtn then
 			local cap = moreBtn:FindFirstChild("Caption") :: TextLabel?
 			if cap then
-				cap.Text = if open then "Close" else "More"
-			end
-			local st = moreBtn:FindFirstChild("Stroke") :: UIStroke?
-			if st then
-				st.Color = if open then ACCENT_INDEX else ((moreBtn:GetAttribute("IdleStrokeColor") :: Color3?) or Color3.new(1, 1, 1))
-				st.Transparency = if open then 0.1 else ((moreBtn:GetAttribute("IdleStrokeTrans") :: number?) or 0.88)
+				cap.Text = if open then "Close" else "Menu"
 			end
 		end
 	end
@@ -1024,7 +870,7 @@ function HUD.Init(c: any)
 			end
 		end
 		local rows = math.max(1, math.ceil(n / MORE_COLS))
-		morePanel.Size = UDim2.fromOffset(MORE_COLS * TILE + (MORE_COLS - 1) * TILE_GAP + DOCK_PAD * 2, rows * TILE + (rows - 1) * TILE_GAP + DOCK_PAD * 2)
+		morePanel.Size = UDim2.fromOffset(MORE_COLS * BTN_W + (MORE_COLS - 1) * GRID_GAP + MORE_PAD * 2, rows * BTN_H + (rows - 1) * GRID_GAP + MORE_PAD * 2)
 	end
 
 	local function openFromMenu(panelName: string)
@@ -1034,43 +880,77 @@ function HUD.Init(c: any)
 		end
 	end
 
-	local function moreTile(iconName: string, label: string, accent: Color3, order: number, cb: () -> ()): TextButton
-		local t = glassMenuTile(morePanel, iconName, label, nil, accent, order, cb)
+	local function moreTile(iconName: string, label: string, order: number, cb: () -> ()): TextButton
+		local t = iconButton(morePanel, iconName, label, nil, order, cb)
 		t.ZIndex = 5
 		table.insert(moreTiles, t)
 		t:GetPropertyChangedSignal("Visible"):Connect(relayoutMore)
 		return t
 	end
 
-	-- primary dock (always visible)
-	glassMenuTile(dock, "Crates", "Crates", "C", ACCENT_CRATES, 0, openFromMenu("Crates"))
-	glassMenuTile(dock, "Inventory", "Inventory", "I", ACCENT_INV, 1, openFromMenu("Inventory"))
-	glassMenuTile(dock, "Garage", "Garage", "G", ACCENT_GARAGE, 2, openFromMenu("Garage"))
-	glassMenuTile(dock, "Store", "Store", nil, ACCENT_STORE, 3, openFromMenu("Store"))
-	moreBtn = glassMenuTile(dock, "More", "More", "M", ACCENT_INDEX, 4, HUD.ToggleMore)
+	-- left grid (always visible)
+	iconButton(dock, "Crates", "Crates", "C", 0, openFromMenu("Crates"))
+	iconButton(dock, "Inventory", "Inventory", "I", 1, openFromMenu("Inventory"))
+	iconButton(dock, "Garage", "Garage", "G", 2, openFromMenu("Garage"))
+	local missionsBtn = iconButton(dock, "Missions", "Missions", nil, 3, openFromMenu("Missions"))
+	local rewardsBtn = iconButton(dock, "Rewards", "Rewards", nil, 4, openFromMenu("Rewards"))
+	moreBtn = iconButton(dock, "More", "Menu", "M", 5, HUD.ToggleMore)
 
-	-- secondary (behind MORE)
-	ctx.MenuButtons = {
-		Invite = moreTile("Invite", "Invite", ACCENT_GARAGE, 0, openFromMenu("Invite")),
-		Rewards = moreTile("Rewards", "Rewards", ACCENT_REWARDS, 1, openFromMenu("Rewards")),
-		Weapons = moreTile("Weapons", "Weapons", ACCENT_WEAPONS, 2, openFromMenu("Weapons")),
-		Missions = moreTile("Missions", "Missions", ACCENT_CRATES, 0, openFromMenu("Missions")),
-		Index = moreTile("Index", "Index", ACCENT_INDEX, 3, openFromMenu("Index")),
-		Achievements = moreTile("Achievements", "Trophies", ACCENT_GOLD, 5, openFromMenu("Achievements")),
-		Trade = moreTile("Trade", "Trade", ACCENT_GARAGE, 6, openFromMenu("Trade")),
-		Settings = moreTile("Settings", "Settings", ACCENT_MUTED, 7, openFromMenu("Settings")),
-	}
-	rebirthBtn = moreTile("Rebirth", "Rebirth", ACCENT_REBIRTH, 4, function()
+	------------------------------------------------------------------ right icon column (Store, Rebirth, Trade, Weapons)
+	-- Touch: sits right above Roblox's jump button (thumb zone), never on top of it. Mouse: right-middle.
+	local RIGHT_ITEMS = 4
+	local DEV_H = 30 -- DevConsole tucks its DEV chip into this column
+	local RAIL_H = RIGHT_ITEMS * BTN_H + (RIGHT_ITEMS - 1) * 6 + DEV_H
+	local right = Theme.new("Frame", {
+		Name = "RightButtons",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(BTN_W + 8, RAIL_H),
+		Parent = gui,
+	})
+	Theme.CustomScale(right, function(sc, vp)
+		local s = math.min(Theme.HudBaseScale(), vp.Y * 0.72 / RAIL_H)
+		if UserInputService.TouchEnabled then
+			-- same geometry as Roblox's TouchJump: small screens 70px at Y-90, large 120px at Y-210
+			local jumpTop = if math.min(vp.X, vp.Y) <= 500 then 90 else 210
+			right.AnchorPoint = Vector2.new(1, 1)
+			right.Position = UDim2.new(1, -8, 1, -(jumpTop + 10))
+			s = math.min(s, math.max(0.45, (vp.Y - jumpTop - 10 - 56) / RAIL_H))
+		else
+			right.AnchorPoint = Vector2.new(1, 0.5)
+			right.Position = UDim2.new(1, -10, 0.52, 0)
+		end
+		sc.Scale = s
+	end)
+	local rightList = Theme.List(right, 6, false, Enum.HorizontalAlignment.Center)
+	rightList.VerticalAlignment = Enum.VerticalAlignment.Bottom
+
+	iconButton(right, "Store", "Store", nil, 1, openFromMenu("Store"))
+	rebirthBtn = iconButton(right, "Rebirth", "Rebirth", nil, 2, function()
 		setMoreOpen(false)
 		HUD.Rebirth()
 	end)
-	ctx.MenuButtons.Rebirth = rebirthBtn
+	local tradeBtn = iconButton(right, "Trade", "Trade", nil, 3, openFromMenu("Trade"))
+	local weaponsBtn = iconButton(right, "Weapons", "Weapons", nil, 4, openFromMenu("Weapons"))
+
+	-- behind "Menu"
+	ctx.MenuButtons = {
+		Invite = moreTile("Invite", "Invite", 0, openFromMenu("Invite")),
+		Index = moreTile("Index", "Index", 1, openFromMenu("Index")),
+		Achievements = moreTile("Achievements", "Trophies", 2, openFromMenu("Achievements")),
+		Settings = moreTile("Settings", "Settings", 3, openFromMenu("Settings")),
+		Rewards = rewardsBtn,
+		Missions = missionsBtn,
+		Weapons = weaponsBtn,
+		Trade = tradeBtn,
+		Rebirth = rebirthBtn,
+	}
 	relayoutMore()
 
-	-- red counter on MORE = sum of badges hidden inside it (e.g. claimable rewards); gold rim when Rebirth is affordable
+	-- red counter on "Menu" = sum of badges hidden inside it (e.g. invite rewards to open)
 	local moreBadge = moreBtn:FindFirstChild("Badge") :: Frame
 	local moreBadgeText = moreBadge and moreBadge:FindFirstChild("Text") :: TextLabel?
-	local lastMoreGold: boolean? = nil
 	local function refreshMoreHints()
 		local n = 0
 		for _, t in moreTiles do
@@ -1086,19 +966,6 @@ function HUD.Init(c: any)
 				moreBadgeText.Text = if n > 9 then "9+" else tostring(n)
 			end
 		end
-		local gold = lastRebirthReady == true
-		if gold ~= lastMoreGold then
-			lastMoreGold = gold
-			moreBtn:SetAttribute("IdleStrokeColor", if gold then ACCENT_GOLD else Color3.new(1, 1, 1))
-			moreBtn:SetAttribute("IdleStrokeTrans", if gold then 0.35 else 0.88)
-			if not moreOpen then
-				local st = moreBtn:FindFirstChild("Stroke") :: UIStroke?
-				if st then
-					st.Color = if gold then ACCENT_GOLD else Color3.new(1, 1, 1)
-					st.Transparency = if gold then 0.35 else 0.88
-				end
-			end
-		end
 	end
 	HUD.RefreshMoreHints = refreshMoreHints
 
@@ -1111,23 +978,71 @@ function HUD.Init(c: any)
 		end
 	end)
 
-	------------------------------------------------------------------ CLAIM REWARD beacon (right-middle, only while a reward is claimable)
-	-- Big, flashing, god-rays button outside MORE so a claimable daily / playtime reward can't be missed.
-	-- Sits right-middle: right thumb zone on tablets, above the Lock/Car rail and the jump button.
-	local CLAIM_SIZE = 104
+	------------------------------------------------------------------ bottom centre: big action buttons (Lock base, Car)
+	local ACT_GAP = 16
+	local ACT_BAR_W = 2 * ACT_W + ACT_GAP
+	local actionBar = Theme.new("Frame", {
+		Name = "ActionBar",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -6),
+		Size = UDim2.fromOffset(ACT_BAR_W, ACT_H),
+		Parent = gui,
+	})
+	Theme.CustomScale(actionBar, function(sc, vp)
+		sc.Scale = math.min(Theme.HudBaseScale(), vp.Y * 0.2 / ACT_H)
+	end)
+	-- Inner frame hides while driving (the speedometer takes the bottom centre); the outer one is hidden by crate cutscenes.
+	actionInner = Theme.new("Frame", {
+		Name = "Inner",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Parent = actionBar,
+	})
+	local actList = Theme.List(actionInner, ACT_GAP, true, Enum.HorizontalAlignment.Center)
+	actList.VerticalAlignment = Enum.VerticalAlignment.Bottom
+
+	lockBtn = iconButton(actionInner, "Unlock", "Lock", "L", 1, HUD.ToggleLock, ACT_W, ACT_H, ACT_ICON)
+	lockBtn.Name = "Lock"
+	lockIconOpen = lockBtn:FindFirstChild("IconHolder") :: Frame
+	lockIconClosed = chunkyIcon(lockBtn, "Lock", ACT_ICON)
+	lockIconClosed.AnchorPoint = Vector2.new(0.5, 0)
+	lockIconClosed.Position = UDim2.new(0.5, 0, 0, 1)
+	lockIconClosed.ZIndex = 3
+	lockIconClosed.Visible = false
+	lockSub = lockBtn:FindFirstChild("Caption") :: TextLabel
+	lockSub.Text = "LOCK BASE"
+
+	local function setLockVisual(state: string, accent: Color3)
+		if state == lastLockState then
+			return
+		end
+		lastLockState = state
+		lockSub.TextColor3 = accent
+	end
+
+	carBtn = iconButton(actionInner, "Car", "Car", "F", 2, function()
+		ctx.SpawnLastVehicle()
+	end, ACT_W, ACT_H, ACT_ICON)
+
+	------------------------------------------------------------------ CLAIM REWARD beacon (left of the action buttons, only while a reward is claimable)
+	-- Big, flashing, god-rays button so a claimable daily / playtime reward can't be missed.
+	local CLAIM_SIZE = 96
 	local claimHolder = Theme.new("Frame", {
 		Name = "ClaimReward",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -18, 0.38, 0),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(0.5, -(ACT_BAR_W / 2 + 24), 1, -6),
 		Size = UDim2.fromOffset(CLAIM_SIZE, CLAIM_SIZE + 26),
 		Visible = false,
 		Parent = gui,
 	})
 	Theme.CustomScale(claimHolder, function(sc, vp)
-		sc.Scale = math.min(Theme.HudBaseScale(), vp.Y * 0.3 / (CLAIM_SIZE + 26))
+		local s = math.min(Theme.HudBaseScale(), vp.Y * 0.24 / (CLAIM_SIZE + 26))
+		local barS = math.min(Theme.HudBaseScale(), vp.Y * 0.2 / ACT_H)
+		claimHolder.Position = UDim2.new(0.5, -math.floor(ACT_BAR_W / 2 * barS + 24), 1, -6)
+		sc.Scale = s
 	end)
-
 	-- god rays: 6 bars through the centre = 12 rays, fading out to the tips, spun every frame
 	local rays = Theme.new("Frame", {
 		Name = "Rays",
@@ -1212,7 +1127,7 @@ function HUD.Init(c: any)
 	Theme.Stroke(claimCount, Color3.new(1, 1, 1), 2, 0)
 	local claimCountText = Theme.Label({
 		Text = "1",
-		Font = Theme.FontBold,
+		Font = FONT,
 		TextSize = 16,
 		TextStrokeTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
@@ -1223,7 +1138,7 @@ function HUD.Init(c: any)
 	local claimLabel = Theme.Label({
 		Name = "Label",
 		Text = "CLAIM!",
-		Font = Theme.FontBold,
+		Font = FONT,
 		TextSize = 20,
 		TextColor3 = Color3.fromRGB(255, 240, 120),
 		TextStrokeTransparency = 0,
@@ -1278,106 +1193,6 @@ function HUD.Init(c: any)
 	end
 	HUD.RefreshClaimBeacon = refreshClaimBeacon
 
-	------------------------------------------------------------------ right action rail (Lock + Car, big pills)
-	-- Touch: sits right above Roblox's jump button (thumb zone), never on top of it.
-	-- Keyboard/mouse: bottom-right corner as before.
-	local RAIL_H = PILL_H * 2 + 6 + 24 + 6 -- 2 pills + room for the DEV chip
-	local right = Theme.new("Frame", {
-		Name = "RightButtons",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -14, 1, -14),
-		Size = UDim2.fromOffset(PILL_W, RAIL_H),
-		Parent = gui,
-	})
-	Theme.CustomScale(right, function(sc, vp)
-		local s = Theme.HudBaseScale()
-		if UserInputService.TouchEnabled then
-			-- same geometry as Roblox's TouchJump: small screens 70px at Y-90, large 120px at Y-210
-			local jumpTop = if math.min(vp.X, vp.Y) <= 500 then 90 else 210
-			right.Position = UDim2.new(1, -16, 1, -(jumpTop + 12))
-			s = math.min(s, math.max(0.5, (vp.Y - jumpTop - 12 - 64) / RAIL_H))
-		else
-			right.Position = UDim2.new(1, -14, 1, -14)
-		end
-		sc.Scale = s
-	end)
-	local rightList = Theme.List(right, 6, false, Enum.HorizontalAlignment.Right)
-	rightList.VerticalAlignment = Enum.VerticalAlignment.Bottom
-
-	local railIcon = if isTouchOnly() then 24 else 18
-	local railText = if isTouchOnly() then 15 else 12
-	local railTextX = railIcon + 22
-
-	lockBtn = glassActionPill(right, "Lock", PILL_H, ACCENT_UNLOCKED, "L", 1, HUD.ToggleLock)
-	lockIconClosed = Icons.Create(lockBtn, "Lock", railIcon)
-	lockIconClosed.AnchorPoint = Vector2.new(0, 0.5)
-	lockIconClosed.Position = UDim2.new(0, 14, 0.5, 0)
-	lockIconClosed.ZIndex = 3
-	lockIconClosed.Visible = false
-
-	lockIconOpen = Icons.Create(lockBtn, "Unlock", railIcon)
-	lockIconOpen.AnchorPoint = Vector2.new(0, 0.5)
-	lockIconOpen.Position = UDim2.new(0, 14, 0.5, 0)
-	lockIconOpen.ZIndex = 3
-
-	lockSub = Theme.Label({
-		Name = "Status",
-		Text = "LOCK BASE",
-		Font = Theme.FontBold,
-		TextSize = railText,
-		TextColor3 = TEXT_MAIN,
-		TextStrokeTransparency = 0.85,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = false,
-		TextScaled = true,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, railTextX, 0.5, 0),
-		Size = UDim2.new(1, if isTouchOnly() then -(railTextX + 8) else -(railTextX + 20), 0, 24),
-		ZIndex = 3,
-		Parent = lockBtn,
-	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 8, MaxTextSize = railText, Parent = lockSub })
-
-	local function setLockVisual(state: string, accent: Color3)
-		if state == lastLockState then
-			return
-		end
-		lastLockState = state
-		lockBtn:SetAttribute("AccentColor", accent)
-		lockBtn.BackgroundColor3 = GLASS_BG:Lerp(accent, 0.05)
-		local st = lockBtn:FindFirstChild("Stroke") :: UIStroke?
-		if st then
-			st.Color = accent
-		end
-		local ab = lockBtn:FindFirstChild("AccentBar") :: Frame?
-		if ab then
-			ab.BackgroundColor3 = accent
-		end
-	end
-
-	carBtn = glassActionPill(right, "Car", PILL_H, ACCENT_GARAGE, "F", 2, function()
-		ctx.SpawnLastVehicle()
-	end)
-	local carIcon = Icons.Create(carBtn, "Car", railIcon)
-	carIcon.AnchorPoint = Vector2.new(0, 0.5)
-	carIcon.Position = UDim2.new(0, 14, 0.5, 0)
-	carIcon.ZIndex = 3
-	Theme.Label({
-		Name = "Label",
-		Text = "CAR",
-		Font = Theme.FontBold,
-		TextSize = railText,
-		TextColor3 = TEXT_MAIN,
-		TextStrokeTransparency = 0.85,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = false,
-		Position = UDim2.fromOffset(railTextX, 0),
-		Size = UDim2.new(1, if isTouchOnly() then -(railTextX + 8) else -(railTextX + 20), 1, 0),
-		ZIndex = 3,
-		Parent = carBtn,
-	})
-
 	------------------------------------------------------------------ updates
 	local function applySnapshot(s: any)
 		targetCash = s.Cash or 0
@@ -1396,7 +1211,7 @@ function HUD.Init(c: any)
 			end
 		elseif lastCash == nil then
 			displayedCash = targetCash
-			cashLabel.Text = Theme.Money(math.floor(targetCash + 0.5))
+			cashLabel.Text = Config.FormatNumber(math.floor(targetCash + 0.5))
 		end
 		lastCash = targetCash
 		incomeLabel.Text = "+" .. Theme.Money(s.IncomePerSecond or 0) .. "/s"
@@ -1406,17 +1221,12 @@ function HUD.Init(c: any)
 		if type(s.FriendBonus) == "number" and s.FriendBonus > 0 then
 			incomeLabel.Text ..= string.format(" 👥+%d%%", math.floor(s.FriendBonus * 100 + 0.5))
 		end
-		pendingLabel.Text = "💰 " .. Theme.Money(s.Pending or 0)
+		pendingLabel.Text = Config.FormatNumber(s.Pending or 0)
 		if type(s.Level) == "number" then
-			if not xpBar.Visible then
-				xpBar.Visible = true
-				xpDivider.Visible = true
-				xpTrack.Visible = true
-				capsule.Size = UDim2.fromOffset(HUD.TOP_W, 44)
-			end
-			levelLabel.Text = "LV " .. s.Level
+			levelLabel.Text = tostring(s.Level)
 			titleLabel.Text = tostring(s.Title or "")
-			titleLabel.TextColor3 = if typeof(s.TitleColor) == "Color3" then s.TitleColor else TEXT_MAIN
+			titleLabel.Visible = titleLabel.Text ~= ""
+			titleLabel.TextColor3 = if typeof(s.TitleColor) == "Color3" then s.TitleColor else WHITE
 			local need = tonumber(s.XPToNext) or 0
 			local xp = tonumber(s.XP) or 0
 			if need > 0 then
@@ -1444,21 +1254,17 @@ function HUD.Init(c: any)
 		end
 		local cost = s.RebirthCost or Config.Game.RebirthBaseCost * ((s.Rebirths or 0) + 1)
 		local ready = (s.Cash or 0) >= cost
+		-- Rebirth: caption shows the cost; gold caption + red "!" once it is affordable
 		local cap = rebirthBtn:FindFirstChild("Caption") :: TextLabel?
 		if cap then
-			cap.Text = Theme.Money(cost)
-			cap.TextColor3 = if ready then ACCENT_GOLD else Color3.fromRGB(230, 236, 255)
+			cap.Text = if ready then "Rebirth!" else Theme.Money(cost)
+			cap.TextColor3 = if ready then ACCENT_GOLD else WHITE
 		end
 		if ready ~= lastRebirthReady then
 			lastRebirthReady = ready
-			local idleCol = if ready then ACCENT_GOLD else Color3.new(1, 1, 1)
-			local idleTr = if ready then 0.35 else 0.88
-			rebirthBtn:SetAttribute("IdleStrokeColor", idleCol)
-			rebirthBtn:SetAttribute("IdleStrokeTrans", idleTr)
-			local rst = rebirthBtn:FindFirstChild("Stroke") :: UIStroke?
-			if rst then
-				rst.Color = idleCol
-				rst.Transparency = idleTr
+			local rb = rebirthBtn:FindFirstChild("Badge") :: Frame?
+			if rb then
+				rb.Visible = ready
 			end
 		end
 	end
@@ -1479,7 +1285,7 @@ function HUD.Init(c: any)
 					displayedCash = targetCash
 				end
 			end
-			cashLabel.Text = Theme.Money(math.floor(displayedCash + 0.5))
+			cashLabel.Text = Config.FormatNumber(math.floor(displayedCash + 0.5))
 		end
 	end)
 
@@ -1494,7 +1300,7 @@ function HUD.Init(c: any)
 				local boostLeft = (s.ServerBoostUntil or 0) - now
 				if boostLeft > 0 then
 					boostPill.Visible = true
-					boostLabel.Text = "x2 CASH · " .. Theme.Time(boostLeft)
+					boostLabel.Text = "x2 CASH " .. Theme.Time(boostLeft)
 				else
 					boostPill.Visible = false
 				end
@@ -1504,7 +1310,7 @@ function HUD.Init(c: any)
 				local evLeft = if type(evAt) == "number" then evAt - now else -1
 				if evLeft > 0 and evLeft < 3600 and type(evName) == "string" and evName ~= "" and boostLeft <= 0 then
 					eventPill.Visible = true
-					eventLabel.Text = string.format("%s in %s", evName, Theme.Time(evLeft))
+					eventLabel.Text = string.format("NEXT %s IN %s", string.upper(evName), Theme.Time(evLeft))
 				else
 					eventPill.Visible = false
 				end
@@ -1512,7 +1318,7 @@ function HUD.Init(c: any)
 				local shieldLeft = (s.ShieldUntil or 0) - now
 				if shieldLeft > 0 then
 					shieldPill.Visible = true
-					shieldLabel.Text = "SHIELD · " .. Theme.Time(shieldLeft)
+					shieldLabel.Text = "SHIELD " .. Theme.Time(shieldLeft)
 				else
 					shieldPill.Visible = false
 				end
@@ -1528,7 +1334,7 @@ function HUD.Init(c: any)
 						trunkLabel.Text = string.format("FULL %d/%d → BASE", carriedCount, carriedMax)
 					else
 						recolorPill(trunkPill, ACCENT_GARAGE)
-						trunkLabel.TextColor3 = TEXT_MAIN
+						trunkLabel.TextColor3 = WHITE
 						trunkLabel.Text = string.format("CARGO %d/%d", carriedCount, carriedMax)
 					end
 				else
@@ -1562,7 +1368,7 @@ function HUD.Init(c: any)
 						recolorPill(unboxPill, ACCENT_CRATES)
 						local rem = if minRemaining < math.huge then minRemaining else 0
 						local stashCount = if type(s.CrateStash) == "table" then #s.CrateStash else 0
-						local txt = "CRATE · " .. Theme.Time(rem)
+						local txt = "CRATE " .. Theme.Time(rem)
 						if stashCount > 0 then
 							txt ..= " (+" .. tostring(stashCount) .. ")"
 						end
@@ -1586,6 +1392,10 @@ function HUD.Init(c: any)
 				if HUD.RefreshClaimBeacon then
 					HUD.RefreshClaimBeacon()
 				end
+				-- big action buttons step aside while driving (the speedometer uses the bottom centre)
+				local char = Players.LocalPlayer.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				actionInner.Visible = not (hum and hum.SeatPart and hum.SeatPart:IsA("VehicleSeat"))
 				-- lock
 				if not ctx.HasBuildingKind("Lock") then
 					setLockVisual("need", ACCENT_MUTED)
