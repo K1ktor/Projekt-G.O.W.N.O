@@ -443,6 +443,10 @@ local function rollMutation(crate: any): string
 	return weightedPick(entries) or "Normal"
 end
 
+-- Dev console overrides (DevService, Studio/creator only; reset on server restart)
+local devUpgradeChance: number? = nil -- 0..1 per hit, nil = Config.CrateUpgrade.ChancePerHit
+local devNoPity = false
+
 -- Hidden pity for hammer upgrades, saved in data.CrateUpgradePity = { Count, Threshold }
 -- (DataService keeps it out of the client snapshot).
 local function newPityThreshold(): number
@@ -476,7 +480,8 @@ local function rollUpgrades(crateId: string, data: any?): (string, { { Hit: numb
 	if type(cu) ~= "table" or type(cu.Next) ~= "table" then
 		return crateId, ups
 	end
-	local pity = if type(data) == "table" then getPity(data) else nil
+	local pity = if type(data) == "table" and not devNoPity then getPity(data) else nil
+	local chancePerHit = devUpgradeChance or cu.ChancePerHit or 0
 	local cur = crateId
 	for hit = 1, cu.Hits or 4 do
 		if #ups >= (cu.MaxUpgrades or 1) then
@@ -486,7 +491,7 @@ local function rollUpgrades(crateId: string, data: any?): (string, { { Hit: numb
 		local nextCrate = nextId and Config.Crates[nextId]
 		if nextCrate and Config.Crates[cur] and not nextCrate.RobuxProduct and (nextCrate.RequiresRebirths or 0) <= 0 then
 			local forced = pity ~= nil and pity.Count >= pity.Threshold
-			if forced or rng:NextNumber() < (cu.ChancePerHit or 0) then
+			if forced or rng:NextNumber() < chancePerHit then
 				cur = nextId
 				table.insert(ups, { Hit = hit, CrateId = nextId })
 				if pity then
@@ -2483,6 +2488,27 @@ function CrateService.RefreshBasePads(a: any, b: any)
 	if typeof(player) == "Instance" and player:IsA("Player") then
 		refreshBasePads(player)
 	end
+end
+
+-- Dev console: per-hit upgrade chance override (percent 0..100, nil = back to Config) and pity on/off.
+function CrateService.DevSetUpgradeChance(a: any, b: any)
+	local pct = if a == CrateService then b else a
+	local n = tonumber(pct)
+	if n and n == n and n ~= math.huge and n ~= -math.huge then
+		devUpgradeChance = math.clamp(n, 0, 100) / 100
+	else
+		devUpgradeChance = nil
+	end
+end
+
+function CrateService.DevSetUpgradePity(a: any, b: any)
+	local on = if a == CrateService then b else a
+	devNoPity = on == false
+end
+
+function CrateService.DevGetUpgradeInfo(...: any): (number, boolean, boolean)
+	local cu = Config.CrateUpgrade or {}
+	return (devUpgradeChance or cu.ChancePerHit or 0) * 100, not devNoPity, devUpgradeChance ~= nil
 end
 
 ----------------------------------------------------------------------

@@ -203,7 +203,36 @@ local function handleBlackMarket(player: Player)
 	notify(player, if ok then "🛠️ [DEV] Mysterious Dealer spawned!" else "🛠️ [DEV] Black Market failed", if ok then nil else Color3.fromRGB(255, 90, 90))
 end
 
+local function upgradeInfoText(): string
+	local ok, pct, pityOn, overridden = pcall(function()
+		local cs = Registry.CrateService
+		return cs.DevGetUpgradeInfo()
+	end)
+	if not ok then
+		return "?"
+	end
+	return string.format("%.1f%% per hit%s, pity %s", tonumber(pct) or 0, if overridden then " (dev)" else " (config)", if pityOn then "ON" else "OFF")
+end
+
+-- arg1 = percent 0..100, or "reset" / nil to go back to Config.CrateUpgrade.ChancePerHit
+local function handleCrateUpgradeChance(player: Player, _data: any, arg1: any)
+	local n = tonumber(arg1)
+	if n and isFiniteNumber(n) then
+		callService("CrateService", "DevSetUpgradeChance", math.clamp(n, 0, 100))
+	else
+		callService("CrateService", "DevSetUpgradeChance", nil)
+	end
+	notify(player, "🛠️ [DEV] Crate hammer upgrade: " .. upgradeInfoText())
+end
+
+local function handleCrateUpgradePity(player: Player, _data: any, arg1: any)
+	callService("CrateService", "DevSetUpgradePity", arg1 == true)
+	notify(player, "🛠️ [DEV] Crate hammer upgrade: " .. upgradeInfoText())
+end
+
 local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
+	CrateUpgradeChance = handleCrateUpgradeChance,
+	CrateUpgradePity = handleCrateUpgradePity,
 	SetLevel = handleSetLevel,
 	AddCash = handleAddCash,
 	FinishTimers = handleFinishTimers,

@@ -228,7 +228,7 @@ data = {
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.
-- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth`, `GiveCrate(crateId)`, `TeleportZone(zoneId)`.
+- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth`, `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart).
 
 ### Client (`src/client/`)
 - `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened` (`crateId, result, reelIds?, padPos?`), `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` + `` ` `` (DevConsole) hotkeys.

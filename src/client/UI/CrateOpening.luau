@@ -1300,6 +1300,7 @@ local function runSession(firstEntry: Entry)
 		local jitter = 0
 		local spin = 0
 		local lidAngle = 0
+		local crateYaw = 0
 		local function poseCrate(dt: number)
 			if not built or not built.Parent then
 				return
@@ -1309,7 +1310,7 @@ local function runSession(firstEntry: Entry)
 			local jx = (math.random() - 0.5) * jitter
 			local jz = (math.random() - 0.5) * jitter
 			local cf = at(jx, PEDESTAL_TOP - crateBottom + crateY - jolt * 0.35, jz)
-				* CFrame.Angles(jolt * 0.12 + (math.random() - 0.5) * jitter * 0.3, 0, jolt * -0.1 + (math.random() - 0.5) * jitter * 0.3)
+				* CFrame.Angles(jolt * 0.12 + (math.random() - 0.5) * jitter * 0.3, crateYaw, jolt * -0.1 + (math.random() - 0.5) * jitter * 0.3)
 			built:PivotTo(cf)
 			if lid and lid.Parent then
 				lid:PivotTo(cf * lidRel * CFrame.Angles(lidAngle, 0, 0))
@@ -1464,58 +1465,146 @@ local function runSession(firstEntry: Entry)
 				})
 			end
 
-			-- UPGRADE on this hit?
+			-- UPGRADE on this hit? -> big celebration; taps are blocked until it's over
 			local upId = upgradeAt[hits]
 			if upId and Config.Crates[upId] then
+				acceptTaps = false
+				tapCount = 0
+				setHint(nil)
 				local fromName = curCrate.Name
 				local newCrate = Config.Crates[upId]
 				local newAccent = CrateModels.AccentColor(upId)
-				if ctx and ctx.Effects and ctx.Effects.Flash then
-					ctx.Effects.Flash(Color3.new(1, 1, 1), 0.7, 0.4)
+
+				-- hammer bounces back off the crate
+				animate(0.16, function(u)
+					hammerTheta = math.rad(-90) + (math.rad(35) - math.rad(-90)) * easeOutCubic(u)
+					poseHammer()
+				end)
+
+				-- A) the old crate lifts off, spins faster and faster, glows in the new colour
+				local riseTo = 3.2
+				local tickNext = 0
+				local tickN = 0
+				animate(0.85, function(u)
+					local e = u * u
+					crateY = riseTo * easeOutCubic(u)
+					crateYaw += (0.05 + e * 0.55)
+					jitter = e * 0.35
+					if glow then
+						glow.Color = accent:Lerp(newAccent, u)
+						glow.Brightness = 3 + e * 10
+						glow.Range = CRATE_SIZE * (4 + e * 4)
+					end
+					setAccent(accent:Lerp(newAccent, u))
+					if u >= tickNext then
+						tickN += 1
+						tickNext = u + math.max(0.06, 0.16 - u * 0.12)
+						Theme.PlaySound("Tick", 0.55, 0.9 * 2 ^ (tickN * 1.5 / 12))
+					end
+				end)
+				if abortSession then
+					return
 				end
-				flashBall(at(0, PEDESTAL_TOP + crateHeight / 2, 0), newAccent, 14, 0.45)
+
+				-- B) BOOM: white-out, the new crate appears in the light
+				jitter = 0
+				if ctx and ctx.Effects then
+					if ctx.Effects.Flash then
+						ctx.Effects.Flash(Color3.new(1, 1, 1), 0.85, 0.5)
+					end
+					if ctx.Effects.Shake then
+						ctx.Effects.Shake(0.45, 2.6)
+					end
+				end
+				local midCF = at(0, PEDESTAL_TOP + crateHeight / 2 + riseTo, 0)
+				flashBall(midCF, Color3.new(1, 1, 1), 16, 0.5)
+				flashBall(midCF, newAccent, 22, 0.8)
 				makeCrate(newCrate)
 				for _, d in hammer:GetDescendants() do
 					if d:IsA("BasePart") and d:GetAttribute("Accent") then
 						d.Color = newAccent
 					end
 				end
-				crateY = 3
-				task.spawn(function()
-					animate(0.3, function(u)
-						crateY = 3 * (1 - u * u)
-					end)
-					crateY = 0
-				end)
-				shockwave(at(0, PEDESTAL_TOP + 0.05, 0), newAccent, 12, 0.6)
-				confetti3D(at(0, PEDESTAL_TOP + crateHeight, 0), 50, { newAccent, COL_GOLD, Color3.new(1, 1, 1) })
-				Theme.PlaySound("LevelUp", 0.8)
-				Theme.PlaySound("Unlock", 0.6, 1.1)
-				local w1 = slamWord("CRATE UPGRADE!", COL_GOLD, 58, 0.36)
-				local w2 = slamWord(string.upper(fromName) .. "  >  " .. string.upper(newCrate.Name), newAccent:Lerp(Color3.new(1, 1, 1), 0.2), 26, 0.47)
-				task.delay(1.4, function()
-					dropWord(w1)
-					dropWord(w2)
-				end)
-			end
-
-			-- hammer returns (a new tap cuts the return short -> rapid-fire bonking)
-			if not waitFor(0.05 / speed) then
-				return
-			end
-			local backDur = 0.24 / speed
-			local tb = os.clock()
-			while not abortSession do
-				local u = math.clamp((os.clock() - tb) / backDur, 0, 1)
-				hammerTheta = math.rad(-90) + (math.rad(25) - math.rad(-90)) * easeOutCubic(u)
-				poseHammer()
-				if u >= 1 or (tapCount > 0 and u > 0.35 and hits < HITS and not upId) then
-					break
+				impactSparks(midCF, 3)
+				impactSparks(midCF * CFrame.Angles(math.pi, 0, 0), 3)
+				burstParticles(midCF, newAccent, 70, 30)
+				confetti3D(midCF, 120, { newAccent, COL_GOLD, Color3.new(1, 1, 1), Theme.Colors.Pink })
+				shockwave(at(0, PEDESTAL_TOP + 0.05, 0), newAccent, 16, 0.7)
+				shockwave(midCF, COL_GOLD, 12, 0.6)
+				if ctx and ctx.Effects and ctx.Effects.Confetti then
+					ctx.Effects.Confetti(50, { newAccent, COL_GOLD, Color3.new(1, 1, 1) })
 				end
-				RunService.RenderStepped:Wait()
-			end
-			if upId then
-				waitFor(0.5) -- let the upgrade sink in
+				Theme.PlaySound("LevelUp", 0.9)
+				Theme.PlaySound("Firework", 0.6)
+				Theme.PlaySound("Unlock", 0.6, 1.1)
+				Theme.PlaySound("Coins", 0.5, 1.2)
+				local w1 = slamWord("CRATE UPGRADE!", COL_GOLD, 64, 0.3)
+				local w2 = slamWord(string.upper(fromName) .. "  >  " .. string.upper(newCrate.Name), newAccent:Lerp(Color3.new(1, 1, 1), 0.2), 30, 0.41)
+				if ctx and ctx.Juice and ctx.Juice.Pop then
+					local vp = if workspace.CurrentCamera then workspace.CurrentCamera.ViewportSize else Vector2.new(1280, 720)
+					local pops = { { "+1 TIER!", 0.22, 0.55 }, { "+", 0.78, 0.5 }, { "+", 0.3, 0.68 }, { "+", 0.7, 0.7 }, { "UPGRADED!", 0.75, 0.58 } }
+					for i, pp in pops do
+						task.delay(i * 0.08, function()
+							pcall(ctx.Juice.Pop, pp[1], if i % 2 == 0 then COL_GOLD else newAccent:Lerp(Color3.new(1, 1, 1), 0.3), {
+								Size = if #pp[1] > 1 then 40 else 54,
+								Pos = Vector2.new(vp.X * pp[2], vp.Y * pp[3]),
+								Force = true,
+								Life = 1.3,
+							})
+						end)
+					end
+				end
+
+				-- C) the new crate slams back down, spin settles
+				animate(0.5, function(u)
+					crateY = riseTo * (1 - u * u)
+					crateYaw += 0.25 * (1 - u)
+				end)
+				crateY = 0
+				crateYaw = 0
+				jolt = 1
+				shockwave(at(0, PEDESTAL_TOP + 0.05, 0), newAccent, 10, 0.5)
+				burstParticles(at(0, PEDESTAL_TOP + 0.3, 0), Color3.fromRGB(215, 205, 190), 20, 12)
+				Theme.PlaySound("Land", 0.8, 0.9)
+				if ctx and ctx.Effects and ctx.Effects.Shake then
+					ctx.Effects.Shake(0.3, 1.6)
+				end
+				if glow then
+					glow.Brightness = 2 + hits * 1.5
+				end
+				animate(0.25, function(u)
+					hammerTheta = math.rad(35) + (math.rad(25) - math.rad(35)) * u
+					poseHammer()
+				end)
+				waitFor(0.7) -- let it sink in before the next hit is possible
+				dropWord(w1)
+				dropWord(w2)
+				if abortSession then
+					return
+				end
+				tapCount = 0
+				lastTapInput = 0
+				if hits < HITS then
+					setHint(if isTouch then "TAP THE CRATE!" else "CLICK THE CRATE!", hits)
+					acceptTaps = true
+					lastTapAt = os.clock()
+				end
+			else
+				-- hammer returns (a new tap cuts the return short -> rapid-fire bonking)
+				if not waitFor(0.05 / speed) then
+					return
+				end
+				local backDur = 0.24 / speed
+				local tb = os.clock()
+				while not abortSession do
+					local u = math.clamp((os.clock() - tb) / backDur, 0, 1)
+					hammerTheta = math.rad(-90) + (math.rad(25) - math.rad(-90)) * easeOutCubic(u)
+					poseHammer()
+					if u >= 1 or (tapCount > 0 and u > 0.35 and hits < HITS) then
+						break
+					end
+					RunService.RenderStepped:Wait()
+				end
 			end
 		end
 		acceptTaps = false
