@@ -765,6 +765,53 @@ Config.Trade = {
 }
 
 ----------------------------------------------------------------------
+-- Czarny rynek (BlackMarketService): co jakiś czas pojawia się tajemniczy dealer,
+-- który sprzedaje kilku konkretnych influencerów za cash. Cena zależy od STATUSU
+-- (dochodu $/s influencera), nie od etykiety rzadkości:
+--   cena = Income * PriceSeconds * losowy humor dealera (MoodMin..MoodMax), zaokrąglona.
+-- Oferty losowane z pasm dochodu (Bands), każda ma ograniczony zapas na serwer
+-- i limit 1 sztuki na gracza na wizytę. Odliczanie zawsze prawdziwe (bez fake timerów).
+----------------------------------------------------------------------
+Config.BlackMarket = {
+	Enabled = true,
+	FirstVisitAfter = 4 * 60, -- s od startu serwera do pierwszej wizyty
+	IntervalMin = 12 * 60, -- s między końcem wizyty a następną (losowo Min..Max)
+	IntervalMax = 18 * 60,
+	WarningBefore = 30, -- s ostrzeżenia "dealer nadchodzi"
+	Duration = 3 * 60, -- s ile dealer stoi na mapie
+	PriceSeconds = 3600, -- cena = 1 godzina dochodu influencera (premia ponad skrzynki)
+	MoodMin = 0.85, -- humor dealera: mnożnik ceny tej wizyty (jeden na wizytę)
+	MoodMax = 1.35,
+	PerPlayerLimit = 1, -- ile sztuk jednej oferty może kupić jeden gracz na wizytę
+	PromptDistance = 14,
+	-- Gdzie dealer może stanąć. Pusta lista = losowy punkt drogi na otwartych wyspach
+	-- (MapService.GetRandomRoadPoint). Można wpisać stałe Vector3 (np. środek Crate Market).
+	SpawnPoints = {} :: { Vector3 },
+	-- Sloty oferty: każdy slot losuje influencera z pasma dochodu [MinIncome, MaxIncome].
+	-- Chance < 1 = slot pojawia się tylko czasem. Stock = ile sztuk na cały serwer.
+	Bands = {
+		{ MinIncome = 7, MaxIncome = 110, Stock = 6, Chance = 1 },
+		{ MinIncome = 180, MaxIncome = 420, Stock = 4, Chance = 1 },
+		{ MinIncome = 1000, MaxIncome = 6500, Stock = 2, Chance = 1 },
+		{ MinIncome = 9000, MaxIncome = math.huge, Stock = 1, Chance = 0.35 },
+	},
+}
+
+-- Cena influencera na czarnym rynku przy danym humorze dealera (zaokrąglona do 2 cyfr znaczących).
+function Config.BlackMarketPrice(influencerId: string, mood: number?): number
+	local inf = Config.Influencers[influencerId]
+	if not inf then
+		return 0
+	end
+	local raw = inf.Income * Config.BlackMarket.PriceSeconds * (mood or 1)
+	if raw < 100 then
+		return math.max(1, math.floor(raw))
+	end
+	local mag = 10 ^ (math.floor(math.log10(raw)) - 1)
+	return math.floor(raw / mag + 0.5) * mag
+end
+
+----------------------------------------------------------------------
 -- Pomocnicze
 ----------------------------------------------------------------------
 function Config.FormatNumber(n: number): string

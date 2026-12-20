@@ -198,6 +198,11 @@ local function handleMaxBase(player: Player)
 	end
 end
 
+local function handleBlackMarket(player: Player)
+	local ok = callService("BlackMarketService", "ForceVisit")
+	notify(player, if ok then "🛠️ [DEV] Mysterious Dealer spawned!" else "🛠️ [DEV] Black Market failed", if ok then nil else Color3.fromRGB(255, 90, 90))
+end
+
 local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	SetLevel = handleSetLevel,
 	AddCash = handleAddCash,
@@ -208,6 +213,7 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	GiveCrate = handleGiveCrate,
 	TeleportZone = handleTeleportZone,
 	MaxBase = handleMaxBase,
+	BlackMarket = handleBlackMarket,
 }
 
 local function onDevCommand(player: Player, cmd: any, arg1: any, arg2: any)
