@@ -334,6 +334,70 @@ function DevConsole.Init(ctx: any)
 		panel:Close()
 	end)
 
+	-- 5. Crate hammer upgrade chance (server-side override for testing, resets on server restart)
+	local upCard = makeSection(scroller, "CRATE HAMMER UPGRADE  (% per hit, Config = 2%)", Theme.Colors.Orange, 6, 92)
+	local upRow1 = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = upCard,
+	})
+	Theme.List(upRow1, 4, true, Enum.HorizontalAlignment.Left)
+	for i, pct in { 2, 10, 25, 50, 100 } do
+		makeChip(upRow1, tostring(pct) .. "%", Color3.fromRGB(185, 105, 30), 50, i, function()
+			ctx.Fire("DevCommand", "CrateUpgradeChance", pct)
+		end)
+	end
+	local upInput: TextBox = Theme.new("TextBox", {
+		Name = "UpgradeChanceInput",
+		BackgroundColor3 = Color3.fromRGB(12, 15, 30),
+		Size = UDim2.fromOffset(66, 30),
+		Text = "",
+		PlaceholderText = "0-100 %",
+		PlaceholderColor3 = Theme.Colors.Grey,
+		Font = Theme.FontBold,
+		TextSize = 13,
+		TextColor3 = Theme.Colors.White,
+		ClearTextOnFocus = false,
+		LayoutOrder = 10,
+		Parent = upRow1,
+	})
+	Theme.Corner(upInput, 8)
+	Theme.Stroke(upInput, Theme.Colors.Orange, 1.5, 0.2)
+	makeChip(upRow1, "SET", Theme.Colors.Orange, 52, 11, function()
+		local n = tonumber((upInput.Text:gsub("%%", "")))
+		if not n then
+			ctx.Toast("Enter a percent (0-100)", Theme.Colors.Orange)
+			return
+		end
+		n = math.clamp(n, 0, 100)
+		upInput.Text = tostring(n)
+		ctx.Fire("DevCommand", "CrateUpgradeChance", n)
+	end)
+
+	local upRow2 = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 50),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = upCard,
+	})
+	Theme.List(upRow2, 6, true, Enum.HorizontalAlignment.Left)
+	makeChip(upRow2, "Reset to Config", Theme.Colors.Grey, 148, 1, function()
+		ctx.Fire("DevCommand", "CrateUpgradeChance", "reset")
+	end)
+	local pityOn = true
+	local pityBtn: TextButton
+	pityBtn = makeChip(upRow2, "Pity: ON", Theme.Colors.Green, 148, 2, function()
+		pityOn = not pityOn
+		pityBtn.Text = if pityOn then "Pity: ON" else "Pity: OFF"
+		Theme.SetButtonColor(pityBtn, if pityOn then Theme.Colors.Green else Theme.Colors.Red)
+		ctx.Fire("DevCommand", "CrateUpgradePity", pityOn)
+	end)
+	makeChip(upRow2, "Open Gold Crate", Color3.fromRGB(200, 150, 20), 148, 3, function()
+		ctx.Fire("DevCommand", "GiveCrate", "gold")
+		panel:Close()
+	end)
+
 	local function refreshStatus()
 		local s = ctx.Snapshot
 		if type(s) == "table" then
