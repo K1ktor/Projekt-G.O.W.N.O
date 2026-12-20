@@ -1126,7 +1126,7 @@ function HUD.Init(c: any)
 			local need = tonumber(s.XPToNext) or 0
 			local xp = tonumber(s.XP) or 0
 			if need > 0 then
-				xpText.Text = string.format("%s/%s XP", Config.FormatNumber(math.floor(xp)), Config.FormatNumber(need))
+				xpText.Text = string.format("%s/%s FAME", Config.FormatNumber(math.floor(xp)), Config.FormatNumber(need))
 				Theme.Tween(xpFill, 0.4, { Size = UDim2.fromScale(math.clamp(xp / need, 0, 1), 1) })
 			else
 				xpText.Text = "MAX LEVEL"

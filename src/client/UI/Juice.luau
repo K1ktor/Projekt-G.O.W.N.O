@@ -990,7 +990,7 @@ local function onSnapshot(s: any)
 	elseif (tonumber(s.XP) or 0) > (tonumber(p.XP) or 0) and lvl == plvl then
 		local r = myRoot()
 		if r then
-			worldText(r.Position + Vector3.new(0, 4, 0), "+" .. Config.FormatNumber((tonumber(s.XP) or 0) - (tonumber(p.XP) or 0)) .. " XP", Theme.Colors.Cyan, 22, 0.9, 3)
+			worldText(r.Position + Vector3.new(0, 4, 0), "+" .. Config.FormatNumber((tonumber(s.XP) or 0) - (tonumber(p.XP) or 0)) .. " FAME 🔥", Theme.Colors.Orange, 22, 0.9, 3)
 		end
 	end
 
