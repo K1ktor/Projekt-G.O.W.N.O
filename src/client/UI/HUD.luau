@@ -159,6 +159,95 @@ local function microChip(parent: Instance, accent: Color3, order: number): (Fram
 	return f, lbl
 end
 
+-- Luck badge (always on, starts at x1) hanging off the right end of the capsule + a status chip
+-- for the timed luck boosts. Values come from player / workspace attributes set by LuckService.
+local ACCENT_LUCK = Color3.fromRGB(80, 255, 140)
+local luckChip: Frame? = nil
+local luckChipLabel: TextLabel? = nil
+
+local function buildLuckBadge(parentCapsule: Frame, statusRow: Frame)
+	local lp = game:GetService("Players").LocalPlayer
+	local badge = Theme.new("Frame", {
+		Name = "LuckBadge",
+		BackgroundColor3 = GLASS_BG,
+		BackgroundTransparency = 0.16,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(1, 8, 0.5, 0),
+		Size = UDim2.fromOffset(84, 36),
+		Parent = parentCapsule,
+	})
+	Theme.Corner(badge, 12)
+	local stroke = Theme.Stroke(badge, ACCENT_LUCK, 1.5, 0.35)
+	local pop = Theme.new("UIScale", { Name = "Pop", Parent = badge })
+	local value = Theme.Label({
+		Name = "Value",
+		Text = "🍀 x1",
+		Font = Theme.FontBold,
+		TextSize = 15,
+		TextColor3 = ACCENT_LUCK,
+		TextStrokeTransparency = 0.8,
+		TextWrapped = false,
+		Position = UDim2.fromOffset(4, 2),
+		Size = UDim2.new(1, -8, 0, 20),
+		Parent = badge,
+	})
+	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 15, Parent = value })
+	value.TextScaled = true
+	Theme.Label({
+		Name = "Caption",
+		Text = "LUCK",
+		Font = Theme.FontBody,
+		TextSize = 9,
+		TextColor3 = TEXT_DIM,
+		TextStrokeTransparency = 1,
+		TextWrapped = false,
+		Position = UDim2.fromOffset(4, 21),
+		Size = UDim2.new(1, -8, 0, 12),
+		Parent = badge,
+	})
+	luckChip, luckChipLabel = microChip(statusRow, ACCENT_LUCK, 6)
+
+	local last: number? = nil
+	local function apply()
+		local luck = tonumber(lp:GetAttribute("Luck")) or 1
+		value.Text = "🍀 " .. Config.FormatLuck(luck)
+		local boosted = luck > 1.001
+		value.TextColor3 = if luck >= 4 then ACCENT_GOLD elseif boosted then ACCENT_LUCK else TEXT_MAIN
+		stroke.Color = if luck >= 4 then ACCENT_GOLD else ACCENT_LUCK
+		stroke.Transparency = if boosted then 0.2 else 0.6
+		if last and luck > last + 0.001 then
+			pop.Scale = 1.3
+			Theme.Tween(pop, 0.6, { Scale = 1 }, Enum.EasingStyle.Elastic)
+		end
+		last = luck
+	end
+	lp:GetAttributeChangedSignal("Luck"):Connect(apply)
+	apply()
+end
+
+-- called from the 4x/s timer loop
+local function updateLuckChip(now: number)
+	if not (luckChip and luckChipLabel) then
+		return
+	end
+	local lp = game:GetService("Players").LocalPlayer
+	local eventLeft = (tonumber(workspace:GetAttribute("LuckEventUntil")) or 0) - now
+	local potionLeft = (tonumber(lp:GetAttribute("LuckPotionUntil")) or 0) - now
+	local mult = tonumber(workspace:GetAttribute("LuckEventMult")) or 2
+	if eventLeft > 0 then
+		luckChip.Visible = true
+		luckChipLabel.Text = string.format("x%g LUCKY HOUR · %s", mult, Theme.Time(eventLeft))
+		if potionLeft > 0 then
+			luckChipLabel.Text ..= " + POTION"
+		end
+	elseif potionLeft > 0 then
+		luckChip.Visible = true
+		luckChipLabel.Text = "LUCK POTION · " .. Theme.Time(potionLeft)
+	else
+		luckChip.Visible = false
+	end
+end
+
 local function recolorPill(f: Frame, color: Color3)
 	if f:GetAttribute("AccentColor") == color then
 		return
@@ -819,6 +908,7 @@ function HUD.Init(c: any)
 	eventPill, eventLabel = microChip(statusRow, ACCENT_REBIRTH, 3)
 	trunkPill, trunkLabel = microChip(statusRow, ACCENT_GARAGE, 4)
 	unboxPill, unboxLabel = microChip(statusRow, ACCENT_CRATES, 5)
+	buildLuckBadge(capsule, statusRow)
 
 	------------------------------------------------------------------ left dock (touch-first; middle-left, above the thumbstick zone)
 	-- Only the 4 most used panels stay on screen. Everything else lives behind MORE (key M),
@@ -1397,6 +1487,7 @@ function HUD.Init(c: any)
 			local s = snapshot()
 			if s then
 				local now = Theme.Now()
+				updateLuckChip(now)
 				-- server boost
 				local boostLeft = (s.ServerBoostUntil or 0) - now
 				if boostLeft > 0 then

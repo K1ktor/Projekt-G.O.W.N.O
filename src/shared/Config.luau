@@ -448,7 +448,7 @@ Config.GamePasses = {
 	DoubleCash = { Id = 0, Name = "x2 Cash", Price = 399, Description = "Double all income forever" },
 	ExtraSlots = { Id = 0, Name = "+5 Slots", Price = 199, Description = "5 more influencer slots" },
 	AutoCollect = { Id = 0, Name = "Auto Collect", Price = 149, Description = "Cash goes straight to your wallet" },
-	Luck = { Id = 0, Name = "x2 Luck", Price = 499, Description = "Better odds in every crate" },
+	Luck = { Id = 0, Name = "x2 Luck", Price = 499, Description = "Doubles your luck forever: rarer influencers in every crate" },
 	RocketCar = { Id = 0, Name = "Viral Rocket Car", Price = 349, Description = "Fastest car in the game" },
 	BanHammer = { Id = 0, Name = "Ban Hammer", Price = 249, Description = "Area knockback weapon" },
 }
@@ -460,10 +460,46 @@ Config.Products = {
 	Shield = { Id = 0, Name = "Base Shield 15 min", Price = 29, Kind = "Shield", Seconds = 900 },
 	SkipLock = { Id = 0, Name = "Skip Lock Cooldown", Price = 19, Kind = "SkipLock" },
 	ViralHour = { Id = 0, Name = "Server Viral Hour (x2 for everyone)", Price = 199, Kind = "ServerBoost", Seconds = 600 },
+	LuckPotion = { Id = 0, Name = "x2 Luck Potion (15 min)", Price = 49, Kind = "LuckPotion", Seconds = 900 },
+	ServerLuck = { Id = 0, Name = "Server Lucky Hour (x2 luck for everyone)", Price = 149, Kind = "ServerLuck", Seconds = 600 },
 }
 
 Config.PassIncomeMult = { VIP = 1.5, DoubleCash = 2 }
-Config.LuckPassMult = 2 -- mnoży wagi rzadkości od Epic w górę
+
+----------------------------------------------------------------------
+-- Szczęście (LuckService). Gracz zaczyna z x1. Źródła mnożą się:
+--   (1 + ulepszenie bazy "Lucky Clover") * gamepass Luck * mikstura (produkt) * event serwera (Lucky Hour / produkt)
+-- Suma ograniczona do Max. Luck mnoży wagi rzadkości od FromOrder (Epic) w górę -> te same liczby
+-- liczy serwer (losowanie) i klient (szanse w sklepie, "1 in N" w otwieraniu).
+----------------------------------------------------------------------
+Config.Luck = {
+	Max = 10,
+	FromOrder = 4, -- Epic i rzadsze
+	PassMult = 2,
+	PotionMult = 2,
+	EventMult = 2,
+	EventSeconds = 180, -- darmowy event "Lucky Hour" w rotacji EventService
+}
+Config.LuckPassMult = Config.Luck.PassMult -- stara nazwa (zgodność)
+
+-- mnożnik wagi rzadkości o danym Order przy danym szczęściu
+function Config.LuckWeightMult(order: number, luck: number?): number
+	local l = tonumber(luck) or 1
+	if l ~= l or l <= 1 then
+		return 1
+	end
+	if order >= Config.Luck.FromOrder then
+		return math.min(l, Config.Luck.Max)
+	end
+	return 1
+end
+
+-- "x1.75" / "x2" / "x10"
+function Config.FormatLuck(luck: number?): string
+	local l = tonumber(luck) or 1
+	local txt = string.format("%.2f", l):gsub("0+$", ""):gsub("%.$", "")
+	return "x" .. txt
+end
 
 ----------------------------------------------------------------------
 -- Nagrody: daily (streak), za czas gry, samouczek (RewardService)

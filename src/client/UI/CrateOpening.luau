@@ -136,18 +136,21 @@ local function hasTag(inf: any, tags: { string }): boolean
 	return false
 end
 
-function CrateOpening.Chance(crate: any, influencerId: string, mutation: string?): number
+-- luck = the multiplier the server rolled with (result.Luck); falls back to the player's current Luck
+function CrateOpening.Chance(crate: any, influencerId: string, mutation: string?, luck: number?): number
 	local inf = Config.Influencers[influencerId]
 	if not inf or not crate or type(crate.Odds) ~= "table" then
 		return 0
 	end
-	local s = ctx and ctx.Snapshot
-	local luck = s and s.Passes and s.Passes.Luck
+	if type(luck) ~= "number" then
+		local lp = game:GetService("Players").LocalPlayer
+		luck = tonumber(lp and lp:GetAttribute("Luck")) or 1
+	end
 	local total, mine = 0, 0
 	for rarityName, w in crate.Odds do
 		local r = Config.Rarities[rarityName]
 		if r then
-			local weight = w * (if luck and r.Order >= 4 then (Config.LuckPassMult or 1) else 1)
+			local weight = w * Config.LuckWeightMult(r.Order, luck)
 			total += weight
 			if rarityName == inf.Rarity then
 				mine = weight
@@ -635,7 +638,7 @@ local function showResultCard(crate: any, result: any, isNew: boolean)
 	local r = rarityOf(result)
 	local rc = rarityColor(r)
 	local mut = Theme.Mutation(result.Mutation)
-	local chance = if crate then CrateOpening.Chance(crate, result.Id or "", result.Mutation) else 0
+	local chance = if crate then CrateOpening.Chance(crate, result.Id or "", result.Mutation, tonumber(result.Luck)) else 0
 	local nOdds = if chance > 0 then (1 / chance) else 0
 
 	resultStroke.Color = if (r.Order or 1) >= 5 then COL_GOLD else rc
@@ -1637,7 +1640,7 @@ local function runSession(firstEntry: Entry)
 				return
 			end
 			-- real odds
-			local chance = CrateOpening.Chance(finalCrate, result.Id or "", result.Mutation)
+			local chance = CrateOpening.Chance(finalCrate, result.Id or "", result.Mutation, tonumber(result.Luck))
 			if chance > 0 then
 				oddsLabel.Text = string.upper(CrateOpening.OddsText(chance))
 				oddsLabel.Visible = true

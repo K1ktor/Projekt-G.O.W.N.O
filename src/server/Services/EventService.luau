@@ -1,5 +1,5 @@
 -- EventService (agent B)
--- Every 5 minutes a rotating server event: Supply Drop -> Viral Hour -> Crate Rain -> ...
+-- Every 5 minutes a rotating server event: Supply Drop -> Viral Hour -> Crate Rain -> Lucky Hour -> ...
 -- Server-wide income boost (x2) used by Viral Hour and the "ViralHour" developer product.
 --
 -- Public API (works with "." and ":" calls):
@@ -174,10 +174,20 @@ local function crateRain()
 	end
 end
 
+-- x2 crate luck for everyone for a few minutes (LuckService, Wiktor 2026-12-20)
+local function luckyHour()
+	local secs = (Config.Luck and Config.Luck.EventSeconds) or 180
+	local ok, err = tryCall("LuckService", "StartLuckEvent", secs)
+	if not ok then
+		warn("[EventService] Lucky Hour failed: " .. tostring(err))
+	end
+end
+
 local EVENTS = {
 	{ Name = "Supply Drop", Run = supplyDrop },
 	{ Name = "Viral Hour", Run = viralHour },
 	{ Name = "Crate Rain", Run = crateRain },
+	{ Name = "Lucky Hour", Run = luckyHour },
 }
 
 ----------------------------------------------------------------------
