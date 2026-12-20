@@ -13,7 +13,7 @@ local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
 
 local InfluencerService = {}
 
-type Record = { Uid: string, Id: string, Mutation: string }
+type Record = { Uid: string, Id: string, Mutation: string, Copies: number? }
 
 local DEFAULT_SKIN = Color3.fromRGB(255, 205, 160)
 local SELL_SECONDS = 60
@@ -158,7 +158,7 @@ function InfluencerService.GetRecordIncome(...: any): number
 	if not inf then
 		return 0
 	end
-	return inf.Income * mutationOf(record.Mutation).Mult
+	return inf.Income * mutationOf(record.Mutation).Mult * Config.StarMult(record.Copies)
 end
 
 local function getSlotCount(player: Player): number
@@ -628,11 +628,11 @@ local function buildCameraProp(model: Model)
 	prop.Parent = model
 end
 
-local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: any, rarity: any, extraY: number)
+local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: any, rarity: any, extraY: number, copies: number?)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "InfluencerBillboard"
 	bb.Adornee = head
-	bb.Size = UDim2.fromOffset(210, 96)
+	bb.Size = UDim2.fromOffset(210, 114)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.2 + extraY, 0)
 	bb.LightInfluence = 0
 	bb.MaxDistance = 70
@@ -666,6 +666,12 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 		return l
 	end
 
+	-- gwiazdki z duplikatów (Config.Stars)
+	local stars = Config.StarsFromCopies(copies)
+	local starsLabel = label("StarsLabel", 0, 16, Config.StarText(stars), Config.Stars.Color, Enum.Font.GothamBlack)
+	if stars >= Config.Stars.Max then
+		starsLabel.TextColor3 = Color3.fromRGB(255, 120, 255)
+	end
 	local nameLabel = label("NameLabel", 1, 28, inf.Name, rarity.Color, Enum.Font.FredokaOne)
 	if inf.Rarity == "Secret" then
 		local s = nameLabel:FindFirstChildOfClass("UIStroke")
@@ -683,7 +689,7 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 	if inf.Rarity == "Secret" then
 		infoLabel.Text = `<font color="#ffffff">SECRET</font>` .. (mutation.Name ~= "Normal" and ` • <font color="#{toHex(mutation.Color or Color3.new(1, 1, 1))}">{string.upper(mutation.Name)}</font>` or "")
 	end
-	label("IncomeLabel", 3, 22, "$" .. Config.FormatNumber(inf.Income * mutation.Mult) .. "/s", GREEN, Enum.Font.FredokaOne)
+	label("IncomeLabel", 3, 22, "$" .. Config.FormatNumber(inf.Income * mutation.Mult * Config.StarMult(copies)) .. "/s", GREEN, Enum.Font.FredokaOne)
 
 	local row = Instance.new("Frame")
 	row.Name = "LiveRow"
@@ -887,7 +893,9 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 	end
 
 	addMutationVisuals(model, rootPart, torso, mutation)
-	buildBillboard(model, head, inf, mutation, rarity, 0.5)
+	buildBillboard(model, head, inf, mutation, rarity, 0.5, opts.Copies)
+	model:SetAttribute("Copies", Config.SanitizeCopies(opts.Copies))
+	model:SetAttribute("Stars", Config.StarsFromCopies(opts.Copies))
 
 	animParts[model] = { Bob = bob, Arm = find("armR", "ArmR"), ArmParts = armParts }
 	return model
@@ -988,7 +996,7 @@ function InfluencerService.RefreshPlot(...: any)
 		if typeof(cf) ~= "CFrame" then
 			continue -- brak slotu fizycznego (nie powinno się zdarzyć)
 		end
-		local key = `{rec.Id}|{rec.Mutation}|{i}|{tostring(cf)}|{folder:GetFullName()}|{rec.Favorite and "F" or ""}`
+		local key = `{rec.Id}|{rec.Mutation}|{Config.SanitizeCopies(rec.Copies)}|{i}|{tostring(cf)}|{folder:GetFullName()}|{rec.Favorite and "F" or ""}`
 		local entry = map[rec.Uid]
 		if entry and (entry.Key ~= key or not entry.Model.Parent) then
 			cancelTweens(entry)
@@ -997,7 +1005,7 @@ function InfluencerService.RefreshPlot(...: any)
 			entry = nil
 		end
 		if not entry then
-			local model = InfluencerService.BuildInfluencerModel(rec.Id, rec.Mutation, { Prop = true })
+			local model = InfluencerService.BuildInfluencerModel(rec.Id, rec.Mutation, { Prop = true, Copies = rec.Copies })
 			model.Name = "Influencer_" .. rec.Uid
 			model:SetAttribute("OwnerUserId", player.UserId)
 			model:SetAttribute("Uid", rec.Uid)
@@ -1056,28 +1064,124 @@ local function afterChange(player: Player)
 	push(player)
 end
 
-function InfluencerService.AddInfluencer(...: any): Record?
-	local player, id, mutation = strip(...)
+-- Rekord tego samego influencera z tą samą mutacją (cel scalenia duplikatu).
+local function findMergeTarget(data: any, id: string, mutation: string, exceptUid: string?): any
+	local best = nil
+	for uid, rec in data.Influencers do
+		if type(rec) == "table" and rec.Id == id and (rec.Mutation or "Normal") == mutation and uid ~= exceptUid then
+			if not best or Config.SanitizeCopies(rec.Copies) > Config.SanitizeCopies(best.Copies)
+				or (Config.SanitizeCopies(rec.Copies) == Config.SanitizeCopies(best.Copies) and tostring(uid) < tostring(best.Uid)) then
+				best = rec
+			end
+		end
+	end
+	return best
+end
+
+-- wartość sprzedaży jednej kopii (bez gwiazdek)
+local function copyValue(id: string, mutation: string?): number
+	local inf = Config.Influencers[id]
+	if not inf then
+		return SELL_MIN
+	end
+	return math.max(SELL_MIN, math.floor(inf.Income * mutationOf(mutation).Mult * SELL_SECONDS))
+end
+
+-- Dolicza kopie do istniejącego rekordu. Kopie ponad MaxCopies -> kasa.
+-- Zwraca info o ulepszeniu (dla UI otwierania skrzynek / powiadomień).
+local function mergeInto(player: Player, data: any, target: any, copies: number): any
+	local before = Config.SanitizeCopies(target.Copies)
+	local starsBefore = Config.StarsFromCopies(before)
+	local total = before + math.max(1, math.floor(copies))
+	local over = math.max(0, total - Config.Stars.MaxCopies)
+	target.Copies = total - over
+	local cash = 0
+	if over > 0 then
+		cash = copyValue(target.Id, target.Mutation) * over
+		data.Cash = math.floor((tonumber(data.Cash) or 0) + cash)
+	end
+	local starsAfter = Config.StarsFromCopies(target.Copies)
+	local _, have, need = Config.StarProgress(target.Copies)
+	return {
+		Duplicate = true,
+		Uid = target.Uid,
+		CopiesBefore = before,
+		Copies = target.Copies,
+		StarsBefore = starsBefore,
+		Stars = starsAfter,
+		StarUp = starsAfter > starsBefore,
+		Progress = have,
+		Need = need,
+		OverflowCash = cash,
+	}
+end
+
+local function newRecordInfo(rec: any): any
+	local copies = Config.SanitizeCopies(rec.Copies)
+	local stars, have, need = Config.StarProgress(copies)
+	return {
+		Duplicate = false,
+		Uid = rec.Uid,
+		CopiesBefore = 0,
+		Copies = copies,
+		StarsBefore = 0,
+		Stars = stars,
+		StarUp = false,
+		Progress = have,
+		Need = need,
+		OverflowCash = 0,
+	}
+end
+
+local function notifyMerge(player: Player, id: string, mutation: string, info: any)
+	local inf = Config.Influencers[id]
+	local name = (mutation ~= "Normal" and (mutation .. " ") or "") .. (inf and inf.Name or id)
+	if info.OverflowCash > 0 then
+		notify(player, string.format("%s is MAX ★! Duplicate turned into $%s", name, Config.FormatNumber(info.OverflowCash)), Config.Stars.Color)
+	elseif info.StarUp then
+		notify(player, string.format("⭐ %s upgraded to %d★! (x%s income)", name, info.Stars, tostring(Config.Stars.Mult[info.Stars])), Config.Stars.Color)
+	else
+		notify(player, string.format("Duplicate! %s %d/%d to %d★", name, info.Progress, info.Need, info.Stars + 1), Config.Stars.Color)
+	end
+end
+
+-- Nowy influencer (skrzynka, Black Market, nagrody). Duplikat (ten sam Id + mutacja) ulepsza
+-- istniejący rekord zamiast tworzyć nowy. Zwraca (rekord, info) – info.Duplicate, info.Stars itd.
+-- opts.Quiet = true: bez powiadomienia o duplikacie (np. skrzynki pokazują to w scenie otwierania).
+function InfluencerService.AddInfluencer(...: any): (Record?, any)
+	local player, id, mutation, opts = strip(...)
 	local data = getData(player)
 	if not data or not Config.Influencers[id] then
 		warn("[InfluencerService] AddInfluencer failed", player, id)
-		return nil
+		return nil, nil
 	end
 	if type(mutation) ~= "string" or not MUTATIONS[mutation] then
 		mutation = "Normal"
+	end
+	data.Influencers = data.Influencers or {}
+	local target = findMergeTarget(data, id, mutation)
+	if target then
+		local info = mergeInto(player, data, target, 1)
+		discover(player, data, id, mutation)
+		if not (type(opts) == "table" and opts.Quiet) then
+			notifyMerge(player, id, mutation, info)
+		end
+		afterChange(player)
+		return target, info
 	end
 	local okUid, uid = svcCall("DataService", "NewUid", 0)
 	if not okUid or type(uid) ~= "string" then
 		uid = game:GetService("HttpService"):GenerateGUID(false)
 	end
-	data.Influencers = data.Influencers or {}
-	local record = { Uid = uid, Id = id, Mutation = mutation }
+	local record = { Uid = uid, Id = id, Mutation = mutation, Copies = 1 }
 	data.Influencers[uid] = record
 	discover(player, data, id, mutation)
 	afterChange(player)
-	return record
+	return record, newRecordInfo(record)
 end
 
+-- Gotowy rekord (kradzież, wymiana, zwrot). Zachowuje Copies; jeśli gracz ma już ten sam
+-- Id + mutację, kopie się sumują (gwiazdki rosną), nadwyżka ponad MAX -> kasa.
 function InfluencerService.AddRecord(...: any)
 	local player, record = strip(...)
 	local data = getData(player)
@@ -1085,16 +1189,26 @@ function InfluencerService.AddRecord(...: any)
 		return false
 	end
 	data.Influencers = data.Influencers or {}
+	local mutation = MUTATIONS[record.Mutation] and record.Mutation or "Normal"
+	local copies = Config.SanitizeCopies(record.Copies)
+	local target = findMergeTarget(data, record.Id, mutation)
+	if target then
+		local info = mergeInto(player, data, target, copies)
+		discover(player, data, record.Id, mutation)
+		notifyMerge(player, record.Id, mutation, info)
+		afterChange(player)
+		return true, info
+	end
 	local uid = record.Uid
 	if type(uid) ~= "string" or data.Influencers[uid] then
 		local okUid, newUid = svcCall("DataService", "NewUid", 0)
 		uid = (okUid and type(newUid) == "string") and newUid or game:GetService("HttpService"):GenerateGUID(false)
 	end
-	local mutation = MUTATIONS[record.Mutation] and record.Mutation or "Normal"
-	data.Influencers[uid] = { Uid = uid, Id = record.Id, Mutation = mutation }
+	local rec = { Uid = uid, Id = record.Id, Mutation = mutation, Copies = copies }
+	data.Influencers[uid] = rec
 	discover(player, data, record.Id, mutation)
 	afterChange(player)
-	return true
+	return true, newRecordInfo(rec)
 end
 
 function InfluencerService.RemoveInfluencer(...: any): Record?
@@ -1116,7 +1230,7 @@ function InfluencerService.RemoveInfluencer(...: any): Record?
 		map[uid] = nil
 	end
 	afterChange(player)
-	return { Uid = record.Uid, Id = record.Id, Mutation = record.Mutation }
+	return { Uid = record.Uid, Id = record.Id, Mutation = record.Mutation, Copies = Config.SanitizeCopies(record.Copies) }
 end
 
 ----------------------------------------------------------------------
@@ -1221,9 +1335,13 @@ end
 ----------------------------------------------------------------------
 -- Sprzedaż
 ----------------------------------------------------------------------
+-- wartość sprzedaży = wartość jednej kopii × liczba kopii (scalone duplikaty nic nie tracą)
 function InfluencerService.GetSellValue(...: any): number
 	local record = strip(...)
-	return math.max(SELL_MIN, math.floor(InfluencerService.GetRecordIncome(record) * SELL_SECONDS))
+	if type(record) ~= "table" or not Config.Influencers[record.Id] then
+		return SELL_MIN
+	end
+	return copyValue(record.Id, record.Mutation) * Config.SanitizeCopies(record.Copies)
 end
 
 function InfluencerService.Sell(...: any): number?

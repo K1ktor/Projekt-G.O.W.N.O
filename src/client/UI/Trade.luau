@@ -85,8 +85,9 @@ local function card(parent: Instance, rec: any, order: number, onClick: (() -> (
 		Parent = f,
 	})
 	local mut = if rec.Mutation and rec.Mutation ~= "Normal" then rec.Mutation .. " • " else ""
+	local stars = Config.StarsFromCopies(rec.Copies)
 	Theme.Label({
-		Text = mut .. rarity,
+		Text = mut .. rarity .. (if stars > 1 then " • " .. stars .. "★" else ""),
 		TextSize = 12,
 		Font = Theme.FontBody,
 		TextColor3 = Theme.RarityColor(rarity),
@@ -222,7 +223,7 @@ local function renderTrade()
 	if snap and type(snap.Influencers) == "table" then
 		for uid, rec in snap.Influencers do
 			if type(rec) == "table" and not offered[uid] and Config.Influencers[rec.Id] then
-				table.insert(list, { Uid = uid, Id = rec.Id, Mutation = rec.Mutation or "Normal" })
+				table.insert(list, { Uid = uid, Id = rec.Id, Mutation = rec.Mutation or "Normal", Copies = rec.Copies })
 			end
 		end
 	end

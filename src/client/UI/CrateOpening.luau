@@ -695,6 +695,12 @@ local function showResultCard(crate: any, result: any, isNew: boolean)
 	if isNew then
 		pill("NEW IN INDEX!", COL_GOLD, Color3.new(0, 0, 0), Color3.fromRGB(16, 16, 22), 3)
 	end
+	local stars = Config.StarsFromCopies(result.Copies)
+	if type(result.Dupe) == "table" then
+		pill("DUPLICATE " .. Config.StarText(stars), Color3.fromRGB(60, 45, 10), Config.Stars.Color, Config.Stars.Color, 4)
+	elseif stars > 1 then
+		pill(Config.StarText(stars), Color3.fromRGB(60, 45, 10), Config.Stars.Color, Config.Stars.Color, 4)
+	end
 
 	-- Name: scaled to fit (never cut off)
 	local nameLbl = Theme.Label({
@@ -1937,6 +1943,32 @@ local function runSession(firstEntry: Entry)
 		end
 		if order >= 4 then
 			Theme.PlaySound("Coins", 0.5, 1.2)
+		end
+
+		-- DUPLICATE: the copy merges into the one you already own (+1★ progress)
+		local dupe = result.Dupe
+		if type(dupe) == "table" and not abortSession then
+			if waitFor(0.35) then
+				local starCol = Config.Stars.Color
+				local word
+				if (tonumber(dupe.OverflowCash) or 0) > 0 then
+					word = "MAX ★! +" .. Theme.Money(tonumber(dupe.OverflowCash) or 0)
+				elseif dupe.StarUp then
+					word = string.format("DUPLICATE! %d★ → %d★", tonumber(dupe.StarsBefore) or 1, tonumber(dupe.Stars) or 1)
+				else
+					word = string.format("DUPLICATE! +1 (%d/%d to %d★)", tonumber(dupe.Progress) or 0, tonumber(dupe.Need) or 0, (tonumber(dupe.Stars) or 1) + 1)
+				end
+				slamWord(word, starCol, 30, 0.2, true)
+				if dupe.StarUp or (tonumber(dupe.OverflowCash) or 0) > 0 then
+					slamWord(Config.StarText(tonumber(dupe.Stars) or 1) .. "  x" .. tostring(Config.Stars.Mult[tonumber(dupe.Stars) or 1] or 1) .. " INCOME", starCol, 24, 0.28, true)
+					Theme.PlaySound("WinRare", 0.6, 1.25)
+					if ctx and ctx.Effects and ctx.Effects.Confetti then
+						ctx.Effects.Confetti(40, { starCol, Color3.new(1, 1, 1) })
+					end
+				else
+					Theme.PlaySound("Coins", 0.5, 1.4)
+				end
+			end
 		end
 
 		-- showcase until Continue

@@ -77,6 +77,63 @@ Config.Mutations = {
 }
 
 ----------------------------------------------------------------------
+-- Gwiazdki z duplikatów (jak w gachach)
+-- Ten sam influencer z tą samą mutacją (Id + Mutation) nie jest nowym rekordem:
+-- duplikat dolicza się do Copies istniejącego rekordu i podbija gwiazdki.
+-- Inna mutacja = osobny rekord (to inny wariant w Indeksie).
+-- Kopie ponad MaxCopies (5★) zamieniają się na kasę (wartość sprzedaży jednej kopii).
+----------------------------------------------------------------------
+Config.Stars = {
+	Max = 5,
+	CopiesFor = { 1, 2, 4, 7, 12 }, -- łączna liczba kopii potrzebna na N★
+	Mult = { 1, 1.5, 2.25, 3.25, 5 }, -- mnożnik dochodu na N★
+	Color = Color3.fromRGB(255, 215, 60),
+}
+Config.Stars.MaxCopies = Config.Stars.CopiesFor[Config.Stars.Max]
+
+-- Poprawna liczba kopii z dowolnej wartości (stare zapisy nie mają pola Copies -> 1).
+function Config.SanitizeCopies(copies: any): number
+	local n = tonumber(copies)
+	if not n or n ~= n or n == math.huge then
+		return 1
+	end
+	return math.clamp(math.floor(n), 1, Config.Stars.MaxCopies)
+end
+
+function Config.StarsFromCopies(copies: any): number
+	local c = Config.SanitizeCopies(copies)
+	local stars = 1
+	for i, need in Config.Stars.CopiesFor do
+		if c >= need then
+			stars = i
+		end
+	end
+	return stars
+end
+
+function Config.StarMult(copies: any): number
+	return Config.Stars.Mult[Config.StarsFromCopies(copies)] or 1
+end
+
+-- Postęp do następnej gwiazdki: (gwiazdki, kopie ponad próg bieżącej, kopie potrzebne do następnej; 0 = max).
+function Config.StarProgress(copies: any): (number, number, number)
+	local c = Config.SanitizeCopies(copies)
+	local stars = Config.StarsFromCopies(c)
+	local cur = Config.Stars.CopiesFor[stars]
+	local nextNeed = Config.Stars.CopiesFor[stars + 1]
+	if not nextNeed then
+		return stars, 0, 0
+	end
+	return stars, c - cur, nextNeed - cur
+end
+
+-- "★★★☆☆"
+function Config.StarText(stars: number): string
+	local s = math.clamp(math.floor(tonumber(stars) or 1), 0, Config.Stars.Max)
+	return string.rep("★", s) .. string.rep("☆", Config.Stars.Max - s)
+end
+
+----------------------------------------------------------------------
 -- Influencerzy
 -- Tags: "brainrot", "block", "space", "parody" - używane przez skrzynki tematyczne.
 -- Postacie "parody" to fikcyjne parodie, NIE prawdziwe osoby. Jeśli moderacja
