@@ -50,6 +50,9 @@ Remotes.EventNames = {
 	"ClaimMission", -- (kind: "Daily"|"DailyBonus"|"Story", index: number?) odbiera nagrodę za ukończoną misję (MissionService)
 	"BlackMarketState", -- serwer -> klient: (state: { Active, EndsAt, NextAt, Position?, Mood, Offers = {{ Slot, Id, Price, Stock, MaxStock, Bought }} }, openShop: boolean?) czarny rynek (BlackMarketService)
 	"BlackMarketBuy", -- klient -> serwer: (slot: number) kup ofertę dealera
+	"DomainAction", -- klient -> serwer: (action: "Toggle"|"Challenge"|"Respond"|"Tap", arg: any?, arg2: any?) Domain Clash (DomainClashService): Toggle = otwórz/zamknij domenę, Challenge(targetUserId), Respond(fromUserId, accept), Tap = jedno tapnięcie w clashu
+	"DomainChallenge", -- serwer -> klient: (fromUserId: number, fromName: string, expiresIn: number) wyzwanie na Domain Clash
+	"DomainClashState", -- serwer -> wszyscy: (state: { Id, Phase: "Intro"|"Fight"|"End", A, B = { UserId, Name, Level }, Bar: number (-1..1, >0 = A wygrywa), StartsAt, EndsAt (server time), Winner: number? (UserId, 0 = remis), Rewards: { [userIdString]: { Fame, Cash } }? })
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 

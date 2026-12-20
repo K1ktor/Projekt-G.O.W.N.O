@@ -665,6 +665,44 @@ Config.AuraFarm = {
 	TiredMult = 0.5,
 }
 
+----------------------------------------------------------------------
+-- Domain Clash (DomainClashService + DomainClash.client): Q / przycisk DOMAIN rozwija kopułę aury
+-- (kolor tytułu, promień rośnie z levelem). Dwie otwarte domeny, które się stykają = automatyczny
+-- clash; można też wyzwać gracza w swojej domenie (musi zaakceptować). Clash = przeciąganie liny
+-- na tapanie; siła tapnięcia rośnie lekko z levelem. Przegrany nic nie traci (dzieci).
+----------------------------------------------------------------------
+Config.DomainClash = {
+	Key = "Q", -- Enum.KeyCode name (klient)
+	RadiusBase = 12, -- promień domeny (studs) = RadiusBase + RadiusPerLevel * level
+	RadiusPerLevel = 0.23, -- Lv 1 ~12, Lv 50 ~24, Lv 100 ~35
+	OpenSeconds = 25, -- jak długo domena jest otwarta bez clasha
+	Cooldown = 15, -- po zamknięciu domeny bez clasha
+	ClashCooldown = 30, -- po clashu (dla obu)
+	ClashSeconds = 10, -- długość clasha
+	IntroSeconds = 1.5, -- odliczanie przed tapaniem
+	TapsPerSecondCap = 12, -- więcej tapnięć serwer nie liczy (autoclicker)
+	PushPerTap = 0.035, -- przesunięcie paska (-1..1) za jedno tapnięcie przy sile 1
+	PowerPerLevel = 0.006, -- siła = 1 + PowerPerLevel * level (Lv 100 = 1.6x)
+	ChallengeRangeBonus = 6, -- wyzwać można gracza w promieniu domeny + tyle
+	ChallengeExpire = 12, -- s na akceptację
+	ChallengeCooldown = 20, -- s zanim znów wyzwiesz tego samego gracza
+	PairRewardCooldown = 300, -- ta sama para dostaje nagrody max raz na tyle s (anty-farm na altach)
+	Reward = {
+		WinFameBase = 30,
+		WinFamePerOppLevel = 1, -- + level przeciwnika
+		WinFameMax = 150,
+		WinCashSeconds = 45, -- kasa = max(WinCashMin, dochód/s * WinCashSeconds)
+		WinCashMin = 300,
+		LoseFame = 10, -- pocieszenie, przegrany nic nie traci
+		DrawFame = 15,
+	},
+}
+
+function Config.DomainRadius(level: number): number
+	local d = Config.DomainClash
+	return d.RadiusBase + d.RadiusPerLevel * math.clamp(level, 1, Config.Levels.MaxLevel)
+end
+
 function Config.XPToNext(level: number): number
 	local c = Config.Levels.Curve
 	return math.floor(c.Base + c.Mult * level ^ c.Exp)

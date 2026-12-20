@@ -192,6 +192,12 @@ data = {
 - API: `AddXP(player, amount, reason?)`, `GetLevel(player) -> number`, `GetTitle(player) -> string`, `SnapshotFields(player)`, `LevelChanged: Signal(player, newLevel, oldLevel)`.
 - Level up: scaled cash, free crate every 5 levels, sparkle burst, toast, server announce from Lv 20.
 
+### DomainClashService (Domain Clash: aura domains + tap tug-of-war)
+- Opt-in: `DomainAction("Toggle")` opens/closes the player's domain (radius `Config.DomainRadius(level)`, `OpenSeconds`, `Cooldown`). Two open domains that touch start a clash automatically; `DomainAction("Challenge", targetUserId)` invites a player inside your domain, who answers `DomainAction("Respond", fromUserId, accept)` (server sends `DomainChallenge(fromUserId, fromName, expiresIn)`).
+- Clash: both frozen (root anchored, hidden ForceField, character attribute `InDomainClash`; `CombatService.Knock` skips them), `IntroSeconds` + `ClashSeconds` of `DomainAction("Tap")` (server caps `TapsPerSecondCap`), bar -1..1 moved by `PushPerTap * (1 + PowerPerLevel * level)`. Winner: Fame (`LevelService.AddXP`) + cash; loser only consolation Fame, loses nothing; same pair paid once per `PairRewardCooldown`. Leave/death = draw.
+- Broadcast `DomainClashState({ Id, Phase, A, B, Bar, StartsAt, EndsAt, Winner?, Rewards? })` to all clients. Player attributes: `DomainOpen`, `DomainRadius`, `DomainUntil`, `DomainReadyAt`, `InDomainClash`.
+- API: `IsInClash(player) -> boolean`, `IsDomainOpen(player) -> boolean`. Tuning: `Config.DomainClash`. Client: `DomainClash.client.luau` (domes, clash wall/lightning/shake/flash, DOMAIN button + `Q`, CHALLENGE button, ACCEPT card, tap bar).
+
 ### LeaderboardService (global rankings)
 - Config: `Config.Leaderboards` (`TopN`, `WriteEvery`, `RefreshEvery`, `LiveEvery`, `StorePrefix`, `Boards = { {Id, Title, Stat, Log?, Prefix?, Color, Pos, Face} }`). `Stat` is a dotted path into player data (`"TotalEarned"`, `"Rebirths"`, `"Stats.Steals"`, `"Stats.CratesOpened"`); `Log = true` stores `floor(log10(v+1)*1e12)` (cash can exceed int64).
 - One `OrderedDataStore` per board (`LB_v1_<Id>`, key = UserId). Writes online players every `WriteEvery` s + on `DataService.Removing` (skips UserId <= 0 and save-disabled sessions, only when changed); reads `GetSortedAsync(false, TopN)` every `RefreshEvery` s; merges online players' live values every `LiveEvery` s. All DataStore calls pcall-ed; without API access the boards show only this server.
