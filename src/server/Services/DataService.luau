@@ -241,6 +241,7 @@ local function defaultData(): any
 		JoinTime = now,
 		FirstJoin = now,
 		ShieldUntil = 0,
+		LuckPotionUntil = 0, -- os.time() when the x2 Luck Potion ends (LuckService)
 		Receipts = {}, -- [PurchaseId] = os.time() granted; idempotency for ProcessReceipt
 	}
 end
@@ -269,7 +270,7 @@ local function reconcile(data: any): any
 	fill(data, defaults)
 
 	-- Numbers must be sane.
-	for _, field in { "Cash", "TotalEarned", "Pending", "Rebirths", "ShieldUntil", "LastOnline", "FirstJoin" } do
+	for _, field in { "Cash", "TotalEarned", "Pending", "Rebirths", "ShieldUntil", "LuckPotionUntil", "LastOnline", "FirstJoin" } do
 		if not isFiniteNumber(data[field]) or data[field] < 0 then
 			data[field] = defaults[field]
 		end

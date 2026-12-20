@@ -205,12 +205,16 @@ local function brightness(c: Color3): number
 	return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B
 end
 
-local function hasLuck(player: Player?): boolean
+-- crate luck multiplier (x1 = none), see LuckService / Config.Luck
+local function getLuck(player: Player?): number
 	if not player then
-		return false
+		return 1
 	end
-	local ok, res = tryCall("MonetizationService", "HasPass", player, "Luck")
-	return ok and res == true
+	local ok, res = tryCall("LuckService", "GetLuck", player)
+	if ok and type(res) == "number" and res == res then
+		return math.clamp(res, 1, (Config.Luck and Config.Luck.Max) or 10)
+	end
+	return 1
 end
 
 local function ensureCrateData(data: any)
@@ -370,15 +374,12 @@ end
 ----------------------------------------------------------------------
 -- Rolling
 ----------------------------------------------------------------------
-local function rollRarity(crate: any, luck: boolean): string
+local function rollRarity(crate: any, luck: number): string
 	local entries = {}
 	for rarityName, w in crate.Odds do
 		local r = Config.Rarities[rarityName]
 		if r then
-			local weight = w
-			if luck and r.Order >= 4 then
-				weight *= Config.LuckPassMult
-			end
+			local weight = w * Config.LuckWeightMult(r.Order, luck)
 			table.insert(entries, { value = rarityName, weight = weight })
 		end
 	end
@@ -514,12 +515,12 @@ local function flushAnnounces(player: Player)
 	end
 end
 
-local function roll(crateId: string, player: Player?, luckOverride: boolean?): (string?, string?)
+local function roll(crateId: string, player: Player?, luckOverride: number?): (string?, string?)
 	local crate = Config.Crates[crateId]
 	if not crate then
 		return nil, nil
 	end
-	local luck = if luckOverride ~= nil then luckOverride else hasLuck(player)
+	local luck = if type(luckOverride) == "number" then luckOverride else getLuck(player)
 	local rarity = rollRarity(crate, luck)
 	local inf = pickInfluencer(rarity, crate.Tags)
 	return inf.Id, rollMutation(crate)
@@ -542,7 +543,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		return nil
 	end
 
-	local luck = hasLuck(player)
+	local luck = getLuck(player)
 	local finalCrateId, upgrades = rollUpgrades(crateId, data)
 	local finalCrate = Config.Crates[finalCrateId] or crate
 	local infId, mutation = roll(finalCrateId, player, luck)
@@ -614,6 +615,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		IsNew = not wasDiscovered,
 		CrateId = finalCrateId,
 		Upgrades = upgrades,
+		Luck = luck, -- luck used for this roll (client "1 in N")
 	}, reelIds, padPos)
 
 	if not skipPush then
@@ -2524,7 +2526,7 @@ function CrateService.AutoOpenReady(a: any, b: any): { any }
 				data.BaseCrates[key] = nil
 				continue
 			end
-			local infId, mutation = roll(entry.CrateId, player, hasLuck(player))
+			local infId, mutation = roll(entry.CrateId, player, getLuck(player))
 			if not infId then
 				continue
 			end

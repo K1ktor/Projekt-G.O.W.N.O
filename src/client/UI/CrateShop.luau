@@ -10,16 +10,14 @@ local ctx: any
 local panel: any
 local cards: { [string]: { buy: TextButton, odds: Frame, crate: any } } = {}
 
--- Returns ordered { {rarity, percent} } for a crate, optionally with the Luck pass applied.
-function CrateShop.ComputeOdds(crate: any, luck: boolean?): { { rarity: string, percent: number } }
+-- Returns ordered { {rarity, percent} } for a crate with the player's luck multiplier applied (1 = none).
+function CrateShop.ComputeOdds(crate: any, luck: number?): { { rarity: string, percent: number } }
 	local total = 0
 	local weights = {}
 	for _, rarity in Config.RarityList do
 		local w = crate.Odds[rarity]
 		if w and w > 0 then
-			if luck and Config.Rarities[rarity].Order >= 4 then
-				w *= Config.LuckPassMult
-			end
+			w *= Config.LuckWeightMult(Config.Rarities[rarity].Order, luck)
 			weights[rarity] = w
 			total += w
 		end
@@ -43,7 +41,7 @@ local function formatPercent(p: number): string
 	return (string.format("%.2f%%", p):gsub("0+%%$", "%%"))
 end
 
-local function fillOdds(oddsFrame: Frame, crate: any, luck: boolean)
+local function fillOdds(oddsFrame: Frame, crate: any, luck: number)
 	for _, c in oddsFrame:GetChildren() do
 		if c:IsA("Frame") then
 			c:Destroy()
@@ -289,9 +287,10 @@ end
 
 local function refresh()
 	local s = ctx.Snapshot
-	local luck = s and s.Passes and s.Passes.Luck or false
+	local lp = game:GetService("Players").LocalPlayer
+	local luck = tonumber(lp and lp:GetAttribute("Luck")) or 1
 	for _, entry in cards do
-		fillOdds(entry.odds, entry.crate, luck and true or false)
+		fillOdds(entry.odds, entry.crate, luck)
 		local need = tonumber(entry.crate.RequiresRebirths) or 0
 		if need > 0 and (s and s.Rebirths or 0) < need then
 			entry.buy.Text = string.format("♻️ REBIRTH %d", need)
@@ -308,8 +307,8 @@ local function refresh()
 			Theme.SetButtonColor(entry.buy, if afford then Theme.Colors.Green else Theme.Colors.Grey)
 		end
 	end
-	if luck then
-		panel.Title.Text = "📦 CRATE SHOP  (🍀 x2 LUCK ACTIVE)"
+	if luck > 1 then
+		panel.Title.Text = "📦 CRATE SHOP  (🍀 " .. Config.FormatLuck(luck) .. " LUCK)"
 	else
 		panel.Title.Text = "📦 CRATE SHOP"
 	end
@@ -363,6 +362,12 @@ function CrateShop.Init(c: any)
 
 	table.insert(panel.OnOpen, refresh)
 	ctx.SnapshotChanged:Connect(function()
+		if panel.IsOpen then
+			refresh()
+		end
+	end)
+	-- odds follow the live luck multiplier (base upgrade, potion, Lucky Hour)
+	game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("Luck"):Connect(function()
 		if panel.IsOpen then
 			refresh()
 		end

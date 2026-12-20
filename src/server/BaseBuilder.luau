@@ -1822,6 +1822,57 @@ L.jumppad = function(c, lvl)
 	end
 end
 
+-- Lucky Clover shrine (right of the fountain, centre (14, -5), footprint X 11..17, Z -8..-2)
+-- a neon four-leaf clover hologram that grows with every level of crate luck
+local function clover(c: Ctx, x: number, y: number, z: number, size: number, color: Color3)
+	for k = 0, 3 do
+		local a = math.pi / 4 + k * math.pi / 2
+		for _, da in { -0.38, 0.38 } do
+			local la = a + da
+			local b = ghost(ball(c, "CloverLeaf", x + math.cos(la) * size * 0.95, y + math.sin(la) * size * 0.95, z, size * 1.1, color, NEON))
+			b.Transparency = 0.1
+		end
+	end
+	glowBall(c, x, y, z, size * 0.7, K.Gold, nil)
+	local stem = nb(c, x - size * 0.09, y - size * 2.2, z - size * 0.09, x + size * 0.09, y - size * 0.3, z + size * 0.09, color)
+	stem.Transparency = 0.1
+end
+
+L.luck = function(c, lvl)
+	local cx, cz = 14, -5
+	if lvl == 1 then
+		cyl(c, "ShrineBase", cx, 0, cz, 5.4, 0.6, K.Body2)
+		ringY(c, cx, 0.65, cz, 2.6, 0.22, K.Green, 18)
+		cyl(c, "ShrinePillar", cx, 0.6, cz, 1.2, 2.4, K.Metal, METALM)
+		local cap = ghost(cyl(c, "ShrineCap", cx, 3, cz, 1.8, 0.2, K.Green, NEON))
+		lamp(cap, K.Green, 12, 0.8)
+		clover(c, cx, 5, cz, 0.6, K.Green)
+	elseif lvl == 2 then
+		local beam = ghost(cyl(c, "LuckBeam", cx, 3.2, cz, 2.4, 5.5, K.Green, NEON))
+		beam.Transparency = 0.82
+		for _, y in { 4, 6.2 } do
+			ringY(c, cx, y, cz, 1.9, 0.14, K.Gold, 14)
+		end
+	elseif lvl == 3 then
+		-- lucky coins orbiting the clover
+		for i = 0, 5 do
+			local a = i / 6 * 2 * math.pi
+			local coin = ghost(cylZ(c, "LuckCoin", cx + math.cos(a) * 2.4, 5 + math.sin(a * 2) * 0.4, cz + math.sin(a) * 2.4, 0.8, 0.14, K.Gold, NEON))
+			coin.CFrame = coin.CFrame * CFrame.Angles(0, a, 0)
+		end
+	elseif lvl == 4 then
+		-- rainbow arch over the shrine
+		local cols = { K.Red, K.Orange, K.Gold, K.Green, K.Cyan, K.Purple }
+		for i, col in cols do
+			ringZ(c, cx, 0.6, cz - 1.8, 4.6 - (i - 1) * 0.24, 0.22, col, 16, 0, math.pi)
+		end
+	elseif lvl == 5 then
+		clover(c, cx, 9.6, cz, 1.1, K.Gold)
+		board(c, cx - 2.3, 0.9, cx + 2.3, 2.1, cz + 3.1, "LUCK", K.Green, K.Gold)
+		glowBall(c, cx, 12.6, cz, 0.6, K.White, 18)
+	end
+end
+
 -- Crate drone hub (east corner deck, X 76.5..83.5, Z -65.5..-58.5). CrateDroneService docks the
 -- flying drones on the "DroneDock" deck (top y 14.4).
 L.cratedrones = function(c0, lvl)
