@@ -346,3 +346,258 @@ task.spawn(function()
 	end
 end)
 updatePill()
+
+----------------------------------------------------------------------
+-- Poses: while aura farming the character strikes random flex / hero poses (bicep flex,
+-- hands on hips, pointing at the sky, crossed arms, dramatic manga lean, thinker...), switching
+-- every few seconds with a snappy blend. Fully procedural: every client overrides the R15
+-- Motor6D.Transform of farming players near it in RunService.Stepped (after the Animator ran),
+-- so everyone sees the poses without any animation asset. R6 rigs are skipped.
+-- Angles are degrees { x, y, z } in each joint's parent space: arm hanging = -Y, forward = -Z,
+-- right shoulder +Z raises the right arm sideways, left shoulder -Z mirrors it.
+----------------------------------------------------------------------
+local JOINTS = {
+	Root = { "LowerTorso", "Root" },
+	Waist = { "UpperTorso", "Waist" },
+	Neck = { "Head", "Neck" },
+	RS = { "RightUpperArm", "RightShoulder" },
+	RE = { "RightLowerArm", "RightElbow" },
+	RW = { "RightHand", "RightWrist" },
+	LS = { "LeftUpperArm", "LeftShoulder" },
+	LE = { "LeftLowerArm", "LeftElbow" },
+	LW = { "LeftHand", "LeftWrist" },
+	RH = { "RightUpperLeg", "RightHip" },
+	RK = { "RightLowerLeg", "RightKnee" },
+	LH = { "LeftUpperLeg", "LeftHip" },
+	LK = { "LeftLowerLeg", "LeftKnee" },
+}
+
+type PoseDef = { Name: string, [string]: any }
+local POSES: { PoseDef } = {
+	{ -- double bicep flex
+		Name = "Double Bicep",
+		Waist = { -6, 0, 0 },
+		Neck = { 10, 0, 0 },
+		RS = { 0, 0, 95 },
+		RE = { 0, 0, 115 },
+		LS = { 0, 0, -95 },
+		LE = { 0, 0, -115 },
+		RH = { 0, 0, 8 },
+		LH = { 0, 0, -8 },
+	},
+	{ -- hands on hips, chest out
+		Name = "Hero",
+		Waist = { -10, 0, 0 },
+		Neck = { 8, 0, 0 },
+		RS = { 0, 0, 40 },
+		RE = { 0, 0, -85 },
+		LS = { 0, 0, -40 },
+		LE = { 0, 0, 85 },
+		RH = { 0, 0, 12 },
+		LH = { 0, 0, -12 },
+	},
+	{ -- point at the sky, twisted torso, one leg forward
+		Name = "Sky Point",
+		Waist = { 0, 25, 8 },
+		Neck = { 18, -15, 0 },
+		RS = { 15, 0, 165 },
+		RE = { 0, 0, 10 },
+		LS = { 0, 0, -40 },
+		LE = { 0, 0, 85 },
+		RH = { 22, 0, 6 },
+		RK = { -28, 0, 0 },
+		LH = { -8, 0, -6 },
+	},
+	{ -- single side flex
+		Name = "Side Flex",
+		Waist = { 0, 30, 0 },
+		Neck = { 5, -25, 0 },
+		RS = { 0, 0, 90 },
+		RE = { 0, 0, 120 },
+		LS = { 50, 0, -15 },
+		LE = { 70, 0, 0 },
+		RH = { 10, 0, 6 },
+		RK = { -15, 0, 0 },
+	},
+	{ -- arms crossed, chin up
+		Name = "Arms Crossed",
+		Waist = { -4, 0, 0 },
+		Neck = { 14, 0, 0 },
+		RS = { 45, 0, -10 },
+		RE = { 20, 0, -95 },
+		LS = { 45, 0, 10 },
+		LE = { 20, 0, 95 },
+		RH = { 0, 0, 7 },
+		LH = { 0, 0, -7 },
+	},
+	{ -- dramatic manga lean: twisted, hand over face, other arm swept back
+		Name = "Menacing",
+		Root = { 0, -15, 0 },
+		Waist = { 4, -35, -12 },
+		Neck = { -6, 30, 8 },
+		RS = { 105, 0, -25 },
+		RE = { 0, 0, -100 },
+		LS = { -30, 0, -30 },
+		LE = { 0, 0, -20 },
+		RH = { 0, 0, 18 },
+		LH = { -18, 0, -12 },
+		LK = { -20, 0, 0 },
+	},
+	{ -- thinker: hand to chin, head tilted
+		Name = "Thinker",
+		Waist = { 6, 10, 0 },
+		Neck = { -4, 0, 12 },
+		RS = { 35, 0, 10 },
+		RE = { 125, 0, 0 },
+		LS = { 30, 0, 10 },
+		LE = { 15, 0, 85 },
+		LH = { 0, 0, -6 },
+	},
+	{ -- both arms up, victory
+		Name = "Victory",
+		Waist = { -12, 0, 0 },
+		Neck = { 22, 0, 0 },
+		RS = { 0, 0, 150 },
+		RE = { 0, 0, 25 },
+		LS = { 0, 0, -150 },
+		LE = { 0, 0, -25 },
+		RH = { 0, 0, 14 },
+		LH = { 0, 0, -14 },
+	},
+}
+
+local function toCF(a: { number }?): CFrame
+	if not a then
+		return CFrame.identity
+	end
+	return CFrame.Angles(math.rad(a[1]), math.rad(a[2]), math.rad(a[3]))
+end
+
+local POSE_CF: { { [string]: CFrame } } = {}
+for i, def in POSES do
+	local t = {}
+	for key in JOINTS do
+		t[key] = toCF(def[key])
+	end
+	POSE_CF[i] = t
+end
+
+local HOLD_MIN, HOLD_MAX = 2.6, 4.2
+local SWITCH_TIME = 0.35
+local BLEND_IN, BLEND_OUT = 0.4, 0.3
+local POSE_DIST = 120
+
+type Poser = {
+	Char: Model,
+	Motors: { [string]: Motor6D },
+	From: number,
+	To: number,
+	SwitchAt: number,
+	NextAt: number,
+	Weight: number,
+	Active: boolean,
+}
+
+local posers: { [Player]: Poser } = {}
+
+local function findMotors(char: Model): { [string]: Motor6D }?
+	local out = {}
+	local n = 0
+	for key, path in JOINTS do
+		local part = char:FindFirstChild(path[1])
+		local m = part and part:FindFirstChild(path[2])
+		if m and m:IsA("Motor6D") then
+			out[key] = m
+			n += 1
+		end
+	end
+	return if n >= 8 then out else nil
+end
+
+local function randomPose(except: number): number
+	local i = math.random(1, #POSES)
+	if i == except then
+		i = i % #POSES + 1
+	end
+	return i
+end
+
+local function easeBack(x: number): number
+	local c1 = 1.70158
+	local c3 = c1 + 1
+	return 1 + c3 * (x - 1) ^ 3 + c1 * (x - 1) ^ 2
+end
+
+local function wantsPose(p: Player): boolean
+	if p:GetAttribute("AuraFarming") ~= true then
+		return false
+	end
+	if p == localPlayer then
+		return true
+	end
+	if quality() == 0 then
+		return false
+	end
+	local mine = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+	local theirs = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+	return mine ~= nil and theirs ~= nil and mine:IsA("BasePart") and theirs:IsA("BasePart") and (mine.Position - theirs.Position).Magnitude <= POSE_DIST
+end
+
+RunService.Stepped:Connect(function(_, dt)
+	local now = os.clock()
+	for _, p in Players:GetPlayers() do
+		local want = wantsPose(p)
+		local ps = posers[p]
+		local char = p.Character
+		if ps and ps.Char ~= char then
+			posers[p] = nil
+			ps = nil
+		end
+		if want and not ps and char then
+			local motors = findMotors(char)
+			if motors then
+				local first = randomPose(0)
+				ps = {
+					Char = char,
+					Motors = motors,
+					From = first,
+					To = first,
+					SwitchAt = now - SWITCH_TIME,
+					NextAt = now + math.random() * (HOLD_MAX - HOLD_MIN) + HOLD_MIN,
+					Weight = 0,
+					Active = true,
+				}
+				posers[p] = ps
+			end
+		end
+		if ps then
+			ps.Active = want
+			ps.Weight = math.clamp(ps.Weight + (if want then dt / BLEND_IN else -dt / BLEND_OUT), 0, 1)
+			if ps.Weight <= 0 and not want then
+				posers[p] = nil
+			else
+				if want and now >= ps.NextAt then
+					ps.From, ps.To = ps.To, randomPose(ps.To)
+					ps.SwitchAt = now
+					ps.NextAt = now + math.random() * (HOLD_MAX - HOLD_MIN) + HOLD_MIN
+				end
+				local k = easeBack(math.clamp((now - ps.SwitchAt) / SWITCH_TIME, 0, 1))
+				local w = 1 - (1 - ps.Weight) ^ 2
+				local a, b = POSE_CF[ps.From], POSE_CF[ps.To]
+				local breathe = math.sin(now * 2.2) * 0.025
+				for key, m in ps.Motors do
+					if m.Parent then
+						local pose = a[key]:Lerp(b[key], k)
+						if key == "Waist" then
+							pose *= CFrame.Angles(-breathe, 0, 0)
+						end
+						m.Transform = m.Transform:Lerp(pose, w)
+					end
+				end
+			end
+		end
+	end
+end)
+Players.PlayerRemoving:Connect(function(p)
+	posers[p] = nil
+end)
