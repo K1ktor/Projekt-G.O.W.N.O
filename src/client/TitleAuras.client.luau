@@ -14,6 +14,10 @@
 --       Low  = simplified auras (rings + few particles, no beams / lights) for the 8 nearest (<100)
 --       Off  = no auras at all
 --   * FPS under 30 drops one quality step automatically; at most 4 lights at once
+--
+-- Size grows with EVERY level (not only per title): the outermost ring radius follows
+-- auraRadius(level), from ~1.8 studs at Lv 1 to 7.5x the player's height at MaxLevel
+-- (diameter = 15x player height, ~75 studs). The tier design is scaled to that radius.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -37,6 +41,9 @@ local FULL_COUNT, FULL_DIST = 12, 160
 local LOW_COUNT_FULLQ, LOW_DIST_FULLQ = 24, 220
 local LOW_COUNT_LOWQ, LOW_DIST_LOWQ = 8, 100
 local MAX_LIGHTS = 4
+local MIN_RADIUS = 1.8 -- outer ring radius at Lv 1
+local MAX_DIAMETER_HEIGHTS = 15 -- outer ring diameter at MaxLevel, in player heights
+local GROWTH_EXP = 1.15 -- >1 = a bit slower early, faster late (still visible every level)
 
 ----------------------------------------------------------------------
 -- Tier designs, from the lowest title to the highest (12 steps).
@@ -200,6 +207,33 @@ local function titleIndex(p: Player): number
 	return idx
 end
 
+local function levelOf(p: Player): number
+	return math.clamp(tonumber(p:GetAttribute("Level")) or 1, 1, Config.Levels.MaxLevel)
+end
+
+-- outermost ring radius for a level, given the player's height in studs
+local function auraRadius(level: number, height: number): number
+	local maxL = math.max(2, Config.Levels.MaxLevel)
+	local t = math.clamp((level - 1) / (maxL - 1), 0, 1)
+	local maxR = height * MAX_DIAMETER_HEIGHTS / 2
+	return MIN_RADIUS + (maxR - MIN_RADIUS) * t ^ GROWTH_EXP
+end
+
+-- outermost radius a tier design draws at scale 1
+local function designRadius(d: Tier): number
+	local r = d.Ring[1]
+	for _, r2 in d.Rings2 or {} do
+		r = math.max(r, r2[1])
+	end
+	if d.Arcs then
+		r = math.max(r, d.Arcs.Radius)
+	end
+	if d.Orbit then
+		r = math.max(r, d.Orbit.Radius)
+	end
+	return r
+end
+
 ----------------------------------------------------------------------
 -- Quality
 ----------------------------------------------------------------------
@@ -221,6 +255,7 @@ type Aura = {
 	Player: Player,
 	Root: BasePart,
 	Idx: number,
+	Level: number,
 	Design: Tier,
 	Color: Color3,
 	Rings: { Ring },
@@ -244,6 +279,13 @@ local function footOffset(char: Model, root: BasePart): number
 	end
 	local hip = hum and hum.HipHeight or 2
 	return root.Size.Y / 2 + hip
+end
+
+local function charHeight(char: Model): number
+	local ok, size = pcall(function()
+		return char:GetExtentsSize()
+	end)
+	return math.clamp(if ok then size.Y else 5, 4, 7)
 end
 
 local function seq(color: Color3, rainbow: boolean?): ColorSequence
@@ -323,10 +365,16 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 	local idx = titleIndex(p)
 	local d = tierDesign(idx)
 	local color = TITLES[idx].Color
+	local level = levelOf(p)
+	-- S scales every radius of the design so the outer ring hits auraRadius(level)
+	local S = math.max(1, auraRadius(level, charHeight(char)) / designRadius(d))
+	local sq = math.sqrt(S)
+	local rateMul = math.min(S, 2.5)
 	local a: Aura = {
 		Player = p,
 		Root = root,
 		Idx = idx,
+		Level = level,
 		Design = d,
 		Color = color,
 		Rings = {},
@@ -344,28 +392,30 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 
 	-- ground: glow pool + main ring + extra rings + arcs
 	if d.Disc then
-		local disc = addRing(a, d.Ring[1] + 0.2, d.Ring[1] + 0.2, d.Disc, 0)
+		local dr = (d.Ring[1] + 0.2) * S
+		local disc = addRing(a, dr, dr, d.Disc, 0)
 		disc.Height = 0.03
 	end
-	addRing(a, d.Ring[1], d.Ring[2], d.Ring[3], 0, nil, nil, (d.Pulse or 0) > 0)
+	-- big rings spin slower so their edge does not whip around
+	addRing(a, d.Ring[1] * S, d.Ring[2] * S, d.Ring[3], 0, nil, nil, (d.Pulse or 0) > 0)
 	for _, r2 in d.Rings2 or {} do
-		addRing(a, r2[1], r2[2], r2[3], r2[4])
+		addRing(a, r2[1] * S, r2[2] * S, r2[3], r2[4] / sq)
 	end
 	if d.Arcs then
 		for i = 1, d.Arcs.Count do
-			addRing(a, d.Arcs.Radius, 0.18, 0.25, d.Arcs.Speed, d.Arcs.Angle, (i - 1) / d.Arcs.Count * TAU)
+			addRing(a, d.Arcs.Radius * S, 0.18 * S, 0.25, d.Arcs.Speed / sq, d.Arcs.Angle, (i - 1) / d.Arcs.Count * TAU)
 		end
 	end
 
 	-- particles at the feet
 	local feet = addAttachment(a, "TitleAuraFeet", Vector3.new(0, y + 0.1, 0))
 	if d.Sparks then
-		addEmitter(a, feet, d.Sparks, false, {
+		addEmitter(a, feet, d.Sparks * rateMul, false, {
 			Color = cs,
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) }),
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35 * sq), NumberSequenceKeypoint.new(1, 0) }),
 			Transparency = NumberSequence.new(0.1, 1),
 			Lifetime = NumberRange.new(0.8, 1.4),
-			Speed = NumberRange.new(4, 6),
+			Speed = NumberRange.new(4 * S, 6 * S),
 			SpreadAngle = Vector2.new(180, 180),
 			Drag = 6,
 			Acceleration = Vector3.new(0, 2.5, 0),
@@ -373,12 +423,12 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		})
 	end
 	if d.Rise then
-		addEmitter(a, feet, d.Rise, true, {
+		addEmitter(a, feet, d.Rise * rateMul, true, {
 			Color = cs,
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(0.5, 0.4), NumberSequenceKeypoint.new(1, 0) }),
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25 * sq), NumberSequenceKeypoint.new(0.5, 0.4 * sq), NumberSequenceKeypoint.new(1, 0) }),
 			Transparency = NumberSequence.new(0.2, 1),
 			Lifetime = NumberRange.new(1.2, 2),
-			Speed = NumberRange.new(5, 7),
+			Speed = NumberRange.new(5 * S, 7 * S),
 			SpreadAngle = Vector2.new(180, 180),
 			Drag = 5,
 			Acceleration = Vector3.new(0, 4, 0),
@@ -387,13 +437,13 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		})
 	end
 	if d.Fire then
-		addEmitter(a, feet, d.Fire, true, {
+		addEmitter(a, feet, d.Fire * rateMul, true, {
 			Texture = FIRE,
 			Color = cs,
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 0.2) }),
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2 * sq), NumberSequenceKeypoint.new(1, 0.2 * sq) }),
 			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.5), NumberSequenceKeypoint.new(1, 1) }),
 			Lifetime = NumberRange.new(0.5, 0.9),
-			Speed = NumberRange.new(7, 9),
+			Speed = NumberRange.new(7 * S, 9 * S),
 			SpreadAngle = Vector2.new(180, 180),
 			Drag = 8,
 			Acceleration = Vector3.new(0, 7, 0),
@@ -403,18 +453,36 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		})
 	end
 
+	-- big auras: sparkles rising from points along the main ring so the whole area lives
+	local ringPoints = if d.Sparks then math.clamp(math.floor((S - 1) * 1.5), 0, 10) else 0
+	for i = 1, ringPoints do
+		local ang = (i - 1) / ringPoints * TAU
+		local rr = d.Ring[1] * S
+		local att = addAttachment(a, "TitleAuraRingFx", Vector3.new(math.cos(ang) * rr, y + 0.1, math.sin(ang) * rr))
+		addEmitter(a, att, math.max(2, (d.Sparks :: number) * 0.5), true, {
+			Color = cs,
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5 * sq), NumberSequenceKeypoint.new(1, 0) }),
+			Transparency = NumberSequence.new(0.1, 1),
+			Lifetime = NumberRange.new(1, 1.6),
+			Speed = NumberRange.new(2, 4),
+			SpreadAngle = Vector2.new(25, 25),
+			Acceleration = Vector3.new(0, 2, 0),
+			EmissionDirection = Enum.NormalId.Top,
+		})
+	end
+
 	-- orbiting comets (leave sparkle trails)
 	if d.Orbit then
 		for i = 1, d.Orbit.Count do
-			local att = addAttachment(a, "TitleAuraOrbit", Vector3.new(d.Orbit.Radius, y + 0.4, 0))
+			local att = addAttachment(a, "TitleAuraOrbit", Vector3.new(d.Orbit.Radius * S, y + 0.4, 0))
 			addEmitter(a, att, 30, true, {
 				Color = cs,
-				Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0) }),
+				Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45 * sq), NumberSequenceKeypoint.new(1, 0) }),
 				Transparency = NumberSequence.new(0, 1),
 				Lifetime = NumberRange.new(0.35, 0.5),
 				Speed = NumberRange.new(0, 0.5),
 			})
-			table.insert(a.Orbiters, { Att = att, Radius = d.Orbit.Radius, Speed = d.Orbit.Speed, Phase = (i - 1) / d.Orbit.Count * TAU, Y = y + 0.4 + (i % 2) * 0.5 })
+			table.insert(a.Orbiters, { Att = att, Radius = d.Orbit.Radius * S, Speed = d.Orbit.Speed / sq, Phase = (i - 1) / d.Orbit.Count * TAU, Y = y + 0.4 + (i % 2) * 0.5 })
 		end
 	end
 
@@ -422,15 +490,15 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 	if d.Pillars then
 		for i = 1, d.Pillars.Count do
 			local phase = (i - 1) / d.Pillars.Count * TAU
-			local r = d.Ring[1] - 0.1
+			local r = (d.Ring[1] - 0.1) * S
 			local a0 = addAttachment(a, "TitleAuraPillar0", Vector3.new(math.cos(phase) * r, y, math.sin(phase) * r))
-			local a1 = addAttachment(a, "TitleAuraPillar1", Vector3.new(math.cos(phase) * r, y + d.Pillars.Height, math.sin(phase) * r))
+			local a1 = addAttachment(a, "TitleAuraPillar1", Vector3.new(math.cos(phase) * r, y + d.Pillars.Height * sq, math.sin(phase) * r))
 			local b = Instance.new("Beam")
 			b.Name = "TitleAuraBeam"
 			b.Attachment0 = a0
 			b.Attachment1 = a1
 			b.FaceCamera = true
-			b.Width0 = d.Pillars.Width
+			b.Width0 = d.Pillars.Width * sq
 			b.Width1 = 0.02
 			b.LightEmission = 1
 			b.LightInfluence = 0
@@ -452,7 +520,7 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		local l = Instance.new("PointLight")
 		l.Name = "TitleAuraLight"
 		l.Color = color
-		l.Range = d.Light[1]
+		l.Range = math.min(60, d.Light[1] * S ^ 0.7)
 		l.Brightness = d.Light[2]
 		l.Shadows = false
 		l.Enabled = false
@@ -470,7 +538,7 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		pe.Color = cs
 		pe.LightEmission = 1
 		pe.Size = NumberSequence.new(0.7, 0)
-		pe.Speed = NumberRange.new(14, 24)
+		pe.Speed = NumberRange.new(14 * sq, 24 * sq)
 		pe.SpreadAngle = Vector2.new(180, 180)
 		pe.Lifetime = NumberRange.new(0.6, 1.2)
 		pe.Drag = 3
@@ -487,7 +555,7 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		wave.CFrame = CFrame.new(0, y + 0.05, 0) * FLAT
 		wave.Parent = holder
 		local info = TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		TweenService:Create(wave, info, { Radius = 9, InnerRadius = 8.4, Transparency = 1 }):Play()
+		TweenService:Create(wave, info, { Radius = 9 * S, InnerRadius = 8.4 * S, Transparency = 1 }):Play()
 		task.delay(2, function()
 			burst:Destroy()
 			wave:Destroy()
@@ -646,7 +714,7 @@ local function watchPlayer(p: Player)
 	local function onTitle()
 		local a = auras[p]
 		local idx = titleIndex(p)
-		if a and a.Idx == idx then
+		if a and a.Idx == idx and a.Level == levelOf(p) then
 			return
 		end
 		local up = a ~= nil and idx > a.Idx
