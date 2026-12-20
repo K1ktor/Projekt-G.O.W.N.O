@@ -1,0 +1,291 @@
+-- Missions panel (MORE -> Missions): 3 daily missions + all-done bonus, and the current Story mission.
+-- Data: snapshot.Missions (MissionService): Daily = { {Text, Target, Progress, RewardText, Reward, Done, Claimed} },
+-- Bonus = {RewardText, Claimed}, Story = {Text, Target, Progress, RewardText, Done, Claimed, Step}, DailyDay.
+-- Claim: ClaimMission("Daily", i) / ("DailyBonus") / ("Story"). Badge on the Missions tile = claimable count.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Theme = require(script.Parent.Theme)
+
+local Missions = {}
+
+local ORANGE = Color3.fromRGB(255, 165, 55)
+local GOLD = Color3.fromRGB(255, 214, 70)
+local DAY = 86400
+
+local ctx: any
+local panel: any
+local dailyHead: TextLabel
+local dailyRows: { any } = {}
+local bonusRow: any
+local storyHead: TextLabel
+local storyRow: any
+local serverOffset = 0
+
+local function count(s: any): number
+	local m = s and s.Missions
+	if type(m) ~= "table" then
+		return 0
+	end
+	local n = 0
+	local allDone = type(m.Daily) == "table" and #m.Daily > 0
+	if type(m.Daily) == "table" then
+		for _, d in m.Daily do
+			if d.Done and not d.Claimed then
+				n += 1
+			end
+			if not d.Done then
+				allDone = false
+			end
+		end
+	end
+	if allDone and type(m.Bonus) == "table" and not m.Bonus.Claimed then
+		n += 1
+	end
+	if type(m.Story) == "table" and m.Story.Done and not m.Story.Claimed then
+		n += 1
+	end
+	return n
+end
+
+local function rewardEmoji(r: any): string
+	return if type(r) == "table" and r.Kind == "Crate" then "📦" else "💵"
+end
+
+local function makeRow(parent: Instance, order: number, onClaim: () -> ()): any
+	local row = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.Card,
+		Size = UDim2.new(1, 0, 0, 92),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Theme.Corner(row, 14)
+	local stroke = Theme.Stroke(row, Theme.Colors.Dark, 3)
+	local icon = Theme.Label({
+		Text = "🎯",
+		TextSize = 34,
+		Position = UDim2.fromOffset(10, 16),
+		Size = UDim2.fromOffset(56, 56),
+		Parent = row,
+	})
+	local title = Theme.Label({
+		Text = "",
+		TextSize = 22,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(76, 8),
+		Size = UDim2.new(1, -250, 0, 28),
+		Parent = row,
+	})
+	local reward = Theme.Label({
+		Text = "",
+		TextSize = 17,
+		Font = Theme.FontBody,
+		TextColor3 = GOLD,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(76, 36),
+		Size = UDim2.new(1, -250, 0, 22),
+		Parent = row,
+	})
+	local track = Theme.new("Frame", {
+		BackgroundColor3 = Theme.Colors.Dark,
+		Position = UDim2.fromOffset(76, 64),
+		Size = UDim2.new(1, -250, 0, 14),
+		Parent = row,
+	})
+	Theme.Corner(track, 7)
+	local fill = Theme.new("Frame", { BackgroundColor3 = Theme.Colors.Cyan, Size = UDim2.fromScale(0, 1), Parent = track })
+	Theme.Corner(fill, 7)
+	local progress = Theme.Label({
+		Text = "",
+		TextSize = 20,
+		TextStrokeTransparency = 0,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(150, 40),
+		Parent = row,
+	})
+	local btn = Theme.Button({
+		Text = "CLAIM!",
+		Color = Theme.Colors.Green,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.fromOffset(150, 48),
+		TextSize = 22,
+		Parent = row,
+		Callback = onClaim,
+	})
+	btn.Visible = false
+	return { Row = row, Stroke = stroke, Icon = icon, Title = title, Reward = reward, Fill = fill, Progress = progress, Btn = btn }
+end
+
+local function setRow(r: any, m: any, fallbackIcon: string)
+	if type(m) ~= "table" then
+		r.Row.Visible = false
+		return
+	end
+	r.Row.Visible = true
+	local target = math.max(tonumber(m.Target) or 1, 1)
+	local prog = math.clamp(tonumber(m.Progress) or 0, 0, target)
+	r.Title.Text = tostring(m.Text or "?")
+	r.Reward.Text = rewardEmoji(m.Reward) .. " Reward: " .. tostring(m.RewardText or "?")
+	r.Fill.Size = UDim2.fromScale(prog / target, 1)
+	local ready = m.Done and not m.Claimed
+	r.Btn.Visible = ready == true
+	r.Progress.Visible = not ready
+	if m.Claimed then
+		r.Icon.Text = "✅"
+		r.Progress.Text = "DONE"
+		r.Progress.TextColor3 = Theme.Colors.Green
+		r.Fill.BackgroundColor3 = Theme.Colors.Green
+		r.Stroke.Color = Theme.Colors.Green
+		r.Row.BackgroundTransparency = 0.45
+	else
+		r.Icon.Text = if ready then "🎁" else fallbackIcon
+		r.Progress.Text = Config.FormatNumber(math.floor(prog)) .. " / " .. Config.FormatNumber(target)
+		r.Progress.TextColor3 = Theme.Colors.SubText
+		r.Fill.BackgroundColor3 = if ready then GOLD else Theme.Colors.Cyan
+		r.Stroke.Color = if ready then GOLD else Theme.Colors.Dark
+		r.Row.BackgroundTransparency = 0
+	end
+end
+
+local function refreshBadge(s: any)
+	local btn = ctx.MenuButtons and ctx.MenuButtons.Missions
+	if not btn then
+		return
+	end
+	local n = count(s)
+	local badge = btn:FindFirstChild("Badge") :: Frame?
+	if badge then
+		badge.Visible = n > 0
+		local t = badge:FindFirstChild("Text") :: TextLabel?
+		if t then
+			t.Text = tostring(n)
+		end
+	end
+	local cap = btn:FindFirstChild("Caption") :: TextLabel?
+	if cap then
+		cap.Text = if n > 0 then "CLAIM!" else "Missions"
+		cap.TextColor3 = if n > 0 then Theme.Colors.Yellow else Theme.Colors.White
+	end
+end
+
+local function refreshTimer()
+	if not dailyHead then
+		return
+	end
+	local now = os.time() + serverOffset
+	local left = DAY - (now % DAY)
+	dailyHead.Text = "📅 DAILY MISSIONS · new ones in " .. Theme.Time(left)
+end
+
+local function refresh()
+	local s = ctx and ctx.Snapshot
+	if type(s) ~= "table" then
+		return
+	end
+	if type(s.ServerTime) == "number" then
+		serverOffset = s.ServerTime - os.time()
+	end
+	refreshBadge(s)
+	local m = s.Missions
+	if type(m) ~= "table" or not dailyHead then
+		return
+	end
+	refreshTimer()
+	local daily = if type(m.Daily) == "table" then m.Daily else {}
+	local allDone = #daily > 0
+	for i, r in dailyRows do
+		setRow(r, daily[i], "🎯")
+		if daily[i] and not daily[i].Done then
+			allDone = false
+		end
+	end
+	if type(m.Bonus) == "table" then
+		local done = 0
+		for _, d in daily do
+			if d.Done then
+				done += 1
+			end
+		end
+		setRow(bonusRow, {
+			Text = "Finish all daily missions",
+			Target = math.max(#daily, 1),
+			Progress = done,
+			Reward = m.Bonus.Reward,
+			RewardText = m.Bonus.RewardText,
+			Done = allDone,
+			Claimed = m.Bonus.Claimed,
+		}, "🎉")
+	else
+		bonusRow.Row.Visible = false
+	end
+	local st = m.Story
+	storyHead.Text = if type(st) == "table" and st.Step then string.format("⭐ STORY MISSION #%d", st.Step) else "⭐ STORY MISSION"
+	setRow(storyRow, st, "⭐")
+end
+
+function Missions.Init(c: any)
+	ctx = c
+	if not Config.Missions then
+		return
+	end
+	panel = Theme.Panel(ctx.Gui, { Title = "📋 MISSIONS", Color = ORANGE, Width = 780, Height = 620 })
+	ctx.RegisterPanel("Missions", panel)
+
+	local scroller = Theme.Scroller(panel.Content)
+	Theme.List(scroller, 10)
+
+	local function header(order: number, text: string, color: Color3): TextLabel
+		return Theme.Label({
+			Text = text,
+			TextSize = 24,
+			TextColor3 = color,
+			TextStrokeTransparency = 0,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(1, 0, 0, 34),
+			LayoutOrder = order,
+			Parent = scroller,
+		})
+	end
+
+	dailyHead = header(0, "📅 DAILY MISSIONS", Theme.Colors.Cyan)
+	for i = 1, Config.Missions.DailyCount do
+		dailyRows[i] = makeRow(scroller, i, function()
+			ctx.Fire("ClaimMission", "Daily", i)
+		end)
+	end
+	bonusRow = makeRow(scroller, 50, function()
+		ctx.Fire("ClaimMission", "DailyBonus")
+	end)
+	storyHead = header(60, "⭐ STORY MISSION", GOLD)
+	storyRow = makeRow(scroller, 61, function()
+		ctx.Fire("ClaimMission", "Story")
+	end)
+
+	table.insert(panel.OnOpen, refresh)
+	ctx.SnapshotChanged:Connect(function()
+		local s = ctx.Snapshot
+		if panel.IsOpen then
+			refresh()
+		elseif type(s) == "table" then
+			refreshBadge(s)
+		end
+	end)
+	local acc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		acc += dt
+		if acc >= 1 then
+			acc = 0
+			if panel.IsOpen then
+				refreshTimer()
+			end
+		end
+	end)
+	refresh()
+end
+
+return Missions

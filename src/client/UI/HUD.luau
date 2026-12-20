@@ -963,6 +963,7 @@ function HUD.Init(c: any)
 	ctx.MenuButtons = {
 		Rewards = moreTile("Rewards", "Rewards", ACCENT_REWARDS, 1, openFromMenu("Rewards")),
 		Weapons = moreTile("Weapons", "Weapons", ACCENT_WEAPONS, 2, openFromMenu("Weapons")),
+		Missions = moreTile("Missions", "Missions", ACCENT_CRATES, 0, openFromMenu("Missions")),
 		Index = moreTile("Index", "Index", ACCENT_INDEX, 3, openFromMenu("Index")),
 		Achievements = moreTile("Achievements", "Trophies", ACCENT_GOLD, 5, openFromMenu("Achievements")),
 		Trade = moreTile("Trade", "Trade", ACCENT_GARAGE, 6, openFromMenu("Trade")),
