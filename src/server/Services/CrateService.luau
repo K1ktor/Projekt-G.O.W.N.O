@@ -1358,6 +1358,10 @@ local function onBuyCrate(player: Player, crateId: any)
 		notify(player, crate.Name .. " is available in the Store (Robux).", Color3.fromRGB(255, 230, 0))
 		return
 	end
+	if crate.RewardOnly then
+		notify(player, crate.Name .. " can't be bought: invite friends to get it!", Color3.fromRGB(60, 200, 255))
+		return
+	end
 	if type(crate.Price) ~= "number" or crate.Price < 0 then
 		return
 	end

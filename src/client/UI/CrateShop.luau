@@ -92,6 +92,9 @@ local function fillOdds(oddsFrame: Frame, crate: any, luck: boolean)
 end
 
 local function priceText(crate: any): string
+	if crate.RewardOnly then
+		return "🤝 INVITE FRIENDS"
+	end
 	if crate.RobuxProduct then
 		local s = ctx and ctx.Snapshot
 		local live = s and type(s.LivePrices) == "table" and type(s.LivePrices.Products) == "table" and s.LivePrices.Products[crate.RobuxProduct] or nil
@@ -105,6 +108,12 @@ local function priceText(crate: any): string
 end
 
 function CrateShop.Buy(crate: any)
+	if crate.RewardOnly then
+		if ctx.Panels.Invite then
+			ctx.OpenPanel("Invite")
+		end
+		return
+	end
 	if crate.RobuxProduct then
 		ctx.Fire("PromptPurchase", "Product", crate.RobuxProduct)
 		return
@@ -135,6 +144,8 @@ local function makeCard(parent: Instance, crate: any)
 	Theme.Gradient(card, Theme.Colors.CardLight, Theme.Colors.Bg, 90)
 	if crate.RobuxProduct then
 		stroke.Color = Theme.Colors.Yellow
+	elseif crate.RewardOnly then
+		stroke.Color = Color3.fromRGB(60, 220, 255)
 	end
 
 	-- crate "box" icon
@@ -285,6 +296,9 @@ local function refresh()
 		if need > 0 and (s and s.Rebirths or 0) < need then
 			entry.buy.Text = string.format("♻️ REBIRTH %d", need)
 			Theme.SetButtonColor(entry.buy, Theme.Colors.Grey)
+		elseif entry.crate.RewardOnly then
+			entry.buy.Text = priceText(entry.crate)
+			Theme.SetButtonColor(entry.buy, Theme.Colors.Blue)
 		elseif entry.crate.RobuxProduct then
 			entry.buy.Text = priceText(entry.crate)
 			Theme.SetButtonColor(entry.buy, Theme.Colors.Robux)
