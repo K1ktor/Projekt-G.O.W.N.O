@@ -47,6 +47,8 @@ Remotes.EventNames = {
 	"TradeRequest", -- serwer -> klient: (fromUserId: number, fromName: string, expiresIn: number) zaproszenie do wymiany
 	"InviteAction", -- (action: "PromptSent"|"Claim", arg: number|string) zaproszenia znajomych: zgłoszenie wysłania zaproszenia / otwarcie skrzynki z nagród (InviteService)
 	"ClaimMission", -- (kind: "Daily"|"DailyBonus"|"Story", index: number?) odbiera nagrodę za ukończoną misję (MissionService)
+	"BlackMarketState", -- serwer -> klient: (state: { Active, EndsAt, NextAt, Position?, Mood, Offers = {{ Slot, Id, Price, Stock, MaxStock, Bought }} }, openShop: boolean?) czarny rynek (BlackMarketService)
+	"BlackMarketBuy", -- klient -> serwer: (slot: number) kup ofertę dealera
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 
