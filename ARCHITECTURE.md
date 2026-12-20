@@ -2,7 +2,7 @@
 
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `BasePlan`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
-- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `CodeService`, `AchievementService`, `TradeService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
+- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `LeaderboardService`, `CodeService`, `InviteService`, `AchievementService`, `MissionService`, `TradeService`, `DevService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
 - `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/` (`UI/Juice.luau` = client-only dopamine layer: "+$X" pops over influencers each income tick, coins flying into the cash counter on collect, HYPE combo, cash milestones, banners for upgrades/level/rebirth/heists, world damage numbers on `HitConfirm`; quality Full/Low/Off saved as `data.Settings.Effects`, exposed as `ctx.Juice` with `Pop/Banner/FlyCoins/CoinRain/Hype/SetQuality`); standalone LocalScripts: `HideOwnStealPrompts.client.luau`, `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `TitleAuras.client.luau` (ground aura per level title for every player, drawn by each client, tier designs in the file, follows FxQuality Full/Low/Off), `ZoneGates.client.luau`.
 - File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
 
@@ -192,6 +192,11 @@ data = {
 - World: `workspace.Leaderboards.<Id>` (Model, `Screen` part with SurfaceGui on Front + Back) on the spawn plaza (`x = ±50`, `z = 95 / 135`), built in `Start`.
 - API: `LeaderboardService.GetTop(boardId) -> { {UserId, Name, Value} }`, `LeaderboardService.GetValue(player, boardId) -> number`.
 
+### InviteService (friend invites -> Squad Crates)
+- Config: `Config.Invites` (rules, rewards, milestones); invite-only crates `squad`, `ultra_squad` have `RewardOnly = true` (not buyable, not in the mall/map; CrateShop button opens the Invite panel).
+- Verified referral only: new player (FirstJoin <= `NewPlayerWindow`, account >= `MinAccountAgeDays`) joins via `GetJoinData().ReferredByPlayerId`, LaunchData `ref=<id>` or FollowUserId, then plays `PlayMinutes`. Inviter elsewhere/offline -> DataStore `InviteInbox_v1` + MessagingService topic `InviteCredit`. Each friend once, `DailyCap`/day. Off-platform shares are never rewarded directly.
+- Data: `data.Invites` (private); client gets `snapshot.Invite`. Rewards go to `Invites.Crates` and are opened from UI/Invite via `InviteAction("Claim", crateId)`.
+
 ### CodeService (redeem codes)
 - Config: `Config.Codes = { [CODE] = { Rewards = { {Kind="Cash", Amount} | {Kind="Crate", CrateId} }, Expires? = unix, Active? = false } }` (keys UPPERCASE).
 - RemoteFunction `RedeemCode(code) -> (ok, message)`: trim + upper, `[%w_-]`, max 32 chars; rate limit 1 s gap / 8 per minute; once per account via `data.RedeemedCodes = { [CODE] = os.time() }` (saved). Grants via `DataService.AddCash` / `CrateService.OpenCrate(player, id, true)`, then `Notify`.
@@ -202,6 +207,11 @@ data = {
 - Config: `Config.Achievements = { CheckEvery, List = { {Id, Name, Desc, Stat, Count?, Min, BadgeId} } }`. `Stat` = dotted path into player data; `Count = true` counts table keys (e.g. `Discovered`). `BadgeId = 0` = in-game only; put the real Roblox badge id there to award it too.
 - Checks online players every `CheckEvery` s; unlocked saved in `data.Achievements = { [id] = os.time() }` (in snapshot). Toast via `Notify` (summary when > 3 at once). Once per session re-awards Roblox badges for earlier unlocks (pcall `UserHasBadgeAsync` / `AwardBadge`).
 - API: `AchievementService.Has(player, id) -> boolean`, `AchievementService.Unlocked: Signal(player, id)`.
+
+### MissionService (daily + story missions with rewards)
+- Config: `Config.Missions` (`DailyCount` 3, `DailyPool`, `DailyBonus`, `Story` chain, `RepeatFrom`, `LoopGrowth`). Stats: `CratesOpened`, `CratesDelivered`, `Steals`, `ArenaWins`, `Earned` (TotalEarned), `BaseUpgrades` (sum of `data.Base` levels), `Discovered`, `PlayMinutes`, `DriveMeters` (last two tracked by the service).
+- Progress = positive stat increments since assignment (`data.Missions.Last`), so it differs from lifetime achievements; drops (rebirth) never remove progress. Rewards fixed at assignment (cash scaled to income, crate = best normal crate within budget). Unclaimed finished daily rewards are auto-paid at the UTC day change.
+- Remote: client `ClaimMission(kind "Daily"|"DailyBonus"|"Story", index?)`. Saved in `data.Missions` (in snapshot). UI: `UI/Missions.luau`, MORE tile "Missions" with claimable badge.
 
 ### TradeService (player-to-player influencer trading)
 - Config: `Config.Trade` (`Enabled`, `MaxItems` 6, `RequestTimeout` 20, `RequestCooldown` 3, `ConfirmSeconds` 3, `IdleTimeout` 180).

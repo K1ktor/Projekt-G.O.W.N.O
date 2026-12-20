@@ -212,6 +212,7 @@ export type Crate = {
 	RobuxProduct: string?,
 	RequiresRebirths: number?, -- skrzynka do kupienia dopiero od N rebirthów
 	NoNormalMutation: boolean?, -- każdy drop ma mutację (min. Gold)
+	RewardOnly: boolean?, -- nie do kupienia / nie na mapie: tylko z nagród (np. za zaproszenia, Config.Invites)
 	OpenTime: number, -- czas otwierania na padzie w bazie (sekundy; 0 = natychmiastowa)
 	Order: number,
 }
@@ -247,6 +248,11 @@ Config.CrateList = {
 		Odds = { Secret = 100 } },
 	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6,
 		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
+	-- Tylko za zaproszenia znajomych (InviteService). Zawsze z mutacją.
+	{ Id = "squad", Name = "Squad Crate", Order = 16, OpenTime = 0, Price = 0, Color = C(60, 200, 255), RewardOnly = true, MutationBoost = 12, NoNormalMutation = true,
+		Odds = { Mythic = 35, Godly = 45, Secret = 20 } },
+	{ Id = "ultra_squad", Name = "ULTRA Squad Crate", Order = 17, OpenTime = 0, Price = 0, Color = C(255, 60, 220), RewardOnly = true, MutationBoost = 25, NoNormalMutation = true,
+		Odds = { Godly = 40, Secret = 60 } },
 } :: { Crate }
 
 Config.Crates = {} :: { [string]: Crate }
@@ -620,6 +626,35 @@ Config.Leaderboards = {
 }
 
 ----------------------------------------------------------------------
+-- Zaproszenia znajomych (InviteService + UI/Invite).
+-- Nagroda tylko za ZWERYFIKOWANE zaproszenie: nowy gracz wchodzi z zaproszenia / linku
+-- (GetJoinData().ReferredByPlayerId, LaunchData "ref=<id>" albo dołączenie do znajomego)
+-- i gra PlayMinutes minut. Nie nagradzamy samego udostępniania na Insta/X/FB (Roblox nie pozwala
+-- tego zweryfikować); link z zaproszenia można wrzucić gdziekolwiek, liczy się wejście nowego gracza.
+-- Anty-alt: konto min. MinAccountAgeDays dni, gracz nowy w grze (FirstJoin <= NewPlayerWindow),
+-- każdy znajomy raz na zawsze, max DailyCap nagradzanych zaproszeń na dobę, PerFriend do MaxPerFriendRewards.
+-- Rewards: { Kind = "Crate", CrateId, Count? } | { Kind = "Cash", Amount }.
+----------------------------------------------------------------------
+Config.Invites = {
+	PlayMinutes = 10, -- ile minut musi zagrać zaproszony, żeby zaliczyć
+	ExpireDays = 7, -- zaproszony musi wbić te minuty w ciągu N dni od pierwszego wejścia
+	MinAccountAgeDays = 3, -- świeże konta (alty) się nie liczą
+	NewPlayerWindow = 15 * 60, -- zaproszony musi być nowy w grze (pierwsze wejście max N s temu)
+	DailyCap = 5, -- max nagradzanych znajomych na 24 h
+	MaxPerFriendRewards = 100, -- limit nagród za pojedynczych znajomych (kamienie milowe dalej działają)
+	PerFriend = { { Kind = "Crate", CrateId = "squad" } },
+	FirstInvite = { { Kind = "Crate", CrateId = "gold" } }, -- jednorazowo za pierwsze wysłane zaproszenie
+	Welcome = { { Kind = "Crate", CrateId = "neon" } }, -- dla zaproszonego, jednorazowo
+	Milestones = {
+		{ Friends = 1, Rewards = { { Kind = "Crate", CrateId = "void" } } },
+		{ Friends = 3, Rewards = { { Kind = "Crate", CrateId = "ultra_squad" } } },
+		{ Friends = 5, Rewards = { { Kind = "Crate", CrateId = "ultra_squad", Count = 2 } } },
+		{ Friends = 10, Rewards = { { Kind = "Crate", CrateId = "ultra_squad", Count = 3 } } },
+		{ Friends = 25, Rewards = { { Kind = "Crate", CrateId = "ultra_squad", Count = 5 } } },
+	},
+}
+
+----------------------------------------------------------------------
 -- Kody do wpisania (CodeService). Klucz = kod WIELKIMI literami. Każdy kod raz na konto.
 -- Rewards: { Kind = "Cash", Amount } | { Kind = "Crate", CrateId }. Expires = os.time() (UTC) albo nil.
 -- Active = false wyłącza kod bez usuwania (gracze dostaną "expired").
@@ -653,6 +688,68 @@ Config.Achievements = {
 		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
 		{ Id = "arena_win", Name = "Arena Champion", Desc = "Win a PvP Arena battle", Stat = "Stats.ArenaWins", Min = 1, BadgeId = 0 },
 	},
+}
+
+----------------------------------------------------------------------
+-- Misje (MissionService + UI/Missions): dzienne (3 losowe na dzień UTC + bonus za komplet)
+-- oraz "Story" (łańcuch po kolei, jedna aktywna naraz, potem pętla trudniejszych).
+-- Postęp liczy się od momentu przydzielenia misji (przyrost statystyki), nie z całego życia
+-- jak achievementy. Ukończonej misji nic nie zabiera: niezebrane dzienne nagrody serwer
+-- wypłaca sam przy zmianie dnia (żadnych ukrytych resetów / sztucznych timerów).
+-- Stat: CratesOpened, CratesDelivered, Steals, ArenaWins, Earned, BaseUpgrades, Discovered,
+--       PlayMinutes, DriveMeters.
+-- Target: liczba albo { Seconds, Min } = max(Min, dochód/s * Seconds) (dla Earned).
+-- Reward: { Kind = "Cash", Seconds, Min } (skaluje się z dochodem) albo
+--         { Kind = "Crate", CrateId } albo { Kind = "Crate", Seconds, Floor } = najlepsza zwykła
+--         skrzynka, której cena <= dochód/s * Seconds (minimum Floor).
+-- MinLevel: misja dzienna losuje się dopiero od tego levelu.
+----------------------------------------------------------------------
+Config.Missions = {
+	Tick = 1, -- s
+	DailyCount = 3,
+	DailyPool = {
+		{ Id = "d_open5", Stat = "CratesOpened", Text = "Open %s crates", Target = 5, Reward = { Kind = "Cash", Seconds = 300, Min = 500 } },
+		{ Id = "d_open15", Stat = "CratesOpened", Text = "Open %s crates", Target = 15, Reward = { Kind = "Crate", Seconds = 600, Floor = "basic" } },
+		{ Id = "d_deliver3", Stat = "CratesDelivered", Text = "Deliver %s crates to your base", Target = 3, Reward = { Kind = "Cash", Seconds = 400, Min = 800 } },
+		{ Id = "d_deliver8", Stat = "CratesDelivered", Text = "Deliver %s crates to your base", Target = 8, Reward = { Kind = "Crate", Seconds = 900, Floor = "silver" } },
+		{ Id = "d_earn", Stat = "Earned", Text = "Earn $%s", Target = { Seconds = 900, Min = 3_000 }, Reward = { Kind = "Cash", Seconds = 300, Min = 600 } },
+		{ Id = "d_earn_big", Stat = "Earned", Text = "Earn $%s", Target = { Seconds = 2_400, Min = 15_000 }, Reward = { Kind = "Crate", Seconds = 900, Floor = "silver" } },
+		{ Id = "d_steal1", Stat = "Steals", Text = "Steal %s influencer", Target = 1, Reward = { Kind = "Cash", Seconds = 500, Min = 1_000 } },
+		{ Id = "d_steal3", Stat = "Steals", Text = "Steal %s influencers", Target = 3, Reward = { Kind = "Crate", Seconds = 1_200, Floor = "silver" }, MinLevel = 5 },
+		{ Id = "d_upgrade3", Stat = "BaseUpgrades", Text = "Buy %s base upgrades", Target = 3, Reward = { Kind = "Cash", Seconds = 400, Min = 800 } },
+		{ Id = "d_drive", Stat = "DriveMeters", Text = "Drive %s m in any vehicle", Target = 800, Reward = { Kind = "Cash", Seconds = 300, Min = 500 } },
+		{ Id = "d_drive_far", Stat = "DriveMeters", Text = "Drive %s m in any vehicle", Target = 2_500, Reward = { Kind = "Crate", Seconds = 600, Floor = "basic" } },
+		{ Id = "d_play15", Stat = "PlayMinutes", Text = "Play for %s minutes", Target = 15, Reward = { Kind = "Cash", Seconds = 300, Min = 500 } },
+		{ Id = "d_new2", Stat = "Discovered", Text = "Discover %s new influencers", Target = 2, Reward = { Kind = "Crate", Seconds = 600, Floor = "basic" } },
+		{ Id = "d_arena", Stat = "ArenaWins", Text = "Win %s PvP Arena battle", Target = 1, Reward = { Kind = "Crate", Seconds = 900, Floor = "silver" }, MinLevel = 5 },
+	},
+	-- za ukończenie wszystkich dziennych misji
+	DailyBonus = { Kind = "Crate", Seconds = 3_600, Floor = "gold" },
+	Story = {
+		{ Stat = "CratesOpened", Text = "Open %s crates", Target = 3, Reward = { Kind = "Cash", Min = 300, Seconds = 60 } },
+		{ Stat = "CratesDelivered", Text = "Deliver %s crates to your base", Target = 2, Reward = { Kind = "Crate", CrateId = "basic" } },
+		{ Stat = "BaseUpgrades", Text = "Buy %s base upgrades", Target = 3, Reward = { Kind = "Cash", Min = 1_000, Seconds = 120 } },
+		{ Stat = "Earned", Text = "Earn $%s", Target = 5_000, Reward = { Kind = "Crate", CrateId = "silver" } },
+		{ Stat = "DriveMeters", Text = "Drive %s m in any vehicle", Target = 500, Reward = { Kind = "Cash", Min = 2_000, Seconds = 180 } },
+		{ Stat = "Discovered", Text = "Discover %s new influencers", Target = 5, Reward = { Kind = "Crate", CrateId = "silver" } },
+		{ Stat = "Steals", Text = "Steal %s influencer from another base", Target = 1, Reward = { Kind = "Cash", Min = 5_000, Seconds = 300 } },
+		{ Stat = "CratesOpened", Text = "Open %s crates", Target = 20, Reward = { Kind = "Crate", CrateId = "gold" } },
+		{ Stat = "BaseUpgrades", Text = "Buy %s base upgrades", Target = 10, Reward = { Kind = "Cash", Min = 15_000, Seconds = 600 } },
+		{ Stat = "Earned", Text = "Earn $%s", Target = 100_000, Reward = { Kind = "Crate", Seconds = 1_200, Floor = "gold" } },
+		{ Stat = "CratesDelivered", Text = "Deliver %s crates to your base", Target = 15, Reward = { Kind = "Cash", Min = 30_000, Seconds = 900 } },
+		{ Stat = "Discovered", Text = "Discover %s new influencers", Target = 10, Reward = { Kind = "Crate", Seconds = 1_800, Floor = "neon" } },
+		{ Stat = "Steals", Text = "Steal %s influencers", Target = 5, Reward = { Kind = "Cash", Min = 60_000, Seconds = 1_200 } },
+		{ Stat = "Earned", Text = "Earn $%s", Target = 1_000_000, Reward = { Kind = "Crate", Seconds = 2_400, Floor = "neon" } },
+		{ Stat = "CratesOpened", Text = "Open %s crates", Target = 75, Reward = { Kind = "Crate", Seconds = 3_600, Floor = "brainrot" } },
+		{ Stat = "BaseUpgrades", Text = "Buy %s base upgrades", Target = 25, Reward = { Kind = "Cash", Min = 250_000, Seconds = 1_800 } },
+		{ Stat = "Earned", Text = "Earn $%s", Target = 25_000_000, Reward = { Kind = "Crate", Seconds = 4_800, Floor = "diamond" } },
+	},
+	-- po ostatniej misji Story wraca do misji nr RepeatFrom; liczbowe cele rosną o LoopGrowth * pętla
+	RepeatFrom = 11,
+	LoopGrowth = 0.5,
+	MetersPerStud = 0.28,
+	MaxStudsPerTick = 250, -- teleport / respawn auta nie liczy się jako jazda
+	ClaimXP = 30, -- XP za odebranie misji (LevelService)
 }
 
 ----------------------------------------------------------------------

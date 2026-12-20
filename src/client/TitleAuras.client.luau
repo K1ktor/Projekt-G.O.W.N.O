@@ -15,6 +15,12 @@
 --       Off  = no auras at all
 --   * FPS under 30 drops one quality step automatically; at most 4 lights at once
 --
+-- Placement: the aura lives on its own invisible anchored part (in the camera, local only) that is
+-- moved every frame to the ground under the player (raycast down, ignoring characters and the
+-- vehicle they sit in) with NO rotation: it stays flat even when the player / scooter tilts or jumps.
+-- Rings sit a hair above the floor so the floor never hides them, but they are not AlwaysOnTop,
+-- so buildings and objects above / in front still cover them normally.
+--
 -- Size grows with EVERY level (not only per title): the outermost ring radius follows
 -- auraRadius(level), from ~1.8 studs at Lv 1 to 7.5x the player's height at MaxLevel
 -- (diameter = 15x player height, ~75 studs). The tier design is scaled to that radius.
@@ -41,6 +47,8 @@ local FULL_COUNT, FULL_DIST = 12, 160
 local LOW_COUNT_FULLQ, LOW_DIST_FULLQ = 24, 220
 local LOW_COUNT_LOWQ, LOW_DIST_LOWQ = 8, 100
 local MAX_LIGHTS = 4
+local GROUND_LIFT = 0.12 -- rings float this far above the floor (no z-fighting with it)
+local RAY_EXTRA = 40 -- how far below the feet we look for ground
 local MIN_RADIUS = 1.8 -- outer ring radius at Lv 1
 local MAX_DIAMETER_HEIGHTS = 15 -- outer ring diameter at MaxLevel, in player heights
 local GROWTH_EXP = 1.15 -- >1 = a bit slower early, faster late (still visible every level)
@@ -254,6 +262,9 @@ type Ring = { Inst: CylinderHandleAdornment, Y: number, Spin: number, Phase: num
 type Aura = {
 	Player: Player,
 	Root: BasePart,
+	Anchor: BasePart, -- invisible, anchored, always upright, on the ground under the player
+	Drop: number, -- root centre -> feet (fallback when no ground is found)
+	Ray: RaycastParams,
 	Idx: number,
 	Level: number,
 	Design: Tier,
@@ -314,7 +325,7 @@ end
 local function addRing(a: Aura, radius: number, width: number, alpha: number, spin: number, angle: number?, phase: number?, pulse: boolean?)
 	local r = Instance.new("CylinderHandleAdornment")
 	r.Name = "TitleAuraRing"
-	r.Adornee = a.Root
+	r.Adornee = a.Anchor
 	r.Radius = radius
 	r.InnerRadius = math.max(0, radius - width)
 	r.Height = 0.06
@@ -323,10 +334,12 @@ local function addRing(a: Aura, radius: number, width: number, alpha: number, sp
 	r.Transparency = alpha
 	r.AlwaysOnTop = false
 	r.ZIndex = 0
-	r.CFrame = CFrame.new(0, a.FootY, 0) * FLAT
+	-- each ring a hair higher than the previous one so overlapping rings do not flicker
+	local ry = a.FootY + #a.Rings * 0.012
+	r.CFrame = CFrame.new(0, ry, 0) * FLAT
 	r.Parent = holder
 	table.insert(a.Instances, r)
-	table.insert(a.Rings, { Inst = r, Y = a.FootY, Spin = spin, Phase = phase or 0, Alpha = alpha, Pulse = pulse == true })
+	table.insert(a.Rings, { Inst = r, Y = ry, Spin = spin, Phase = phase or 0, Alpha = alpha, Pulse = pulse == true })
 	return r
 end
 
@@ -334,7 +347,7 @@ local function addAttachment(a: Aura, name: string, offset: Vector3): Attachment
 	local att = Instance.new("Attachment")
 	att.Name = name
 	att.Position = offset
-	att.Parent = a.Root
+	att.Parent = a.Anchor
 	table.insert(a.Instances, att)
 	return att
 end
@@ -370,9 +383,24 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 	local S = math.max(1, auraRadius(level, charHeight(char)) / designRadius(d))
 	local sq = math.sqrt(S)
 	local rateMul = math.min(S, 2.5)
+	local anchor = Instance.new("Part")
+	anchor.Name = "TitleAuraAnchor"
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.CastShadow = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
+	local drop = footOffset(char, root)
+	anchor.CFrame = CFrame.new(root.Position - Vector3.new(0, drop, 0))
+	anchor.Parent = holder
 	local a: Aura = {
 		Player = p,
 		Root = root,
+		Anchor = anchor,
+		Drop = drop,
+		Ray = RaycastParams.new(),
 		Idx = idx,
 		Level = level,
 		Design = d,
@@ -384,9 +412,13 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		PillarAtts = {},
 		Light = nil,
 		Instances = {},
-		FootY = -footOffset(char, root) + 0.06,
+		FootY = GROUND_LIFT,
 		Mode = -1, -- forces the first setMode to apply
 	}
+	table.insert(a.Instances, anchor)
+	a.Ray.FilterType = Enum.RaycastFilterType.Exclude
+	a.Ray.RespectCanCollide = true
+	a.Ray.IgnoreWater = false
 	local y = a.FootY
 	local cs = seq(color, d.Rainbow)
 
@@ -546,7 +578,7 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		pe.Parent = burst
 		pe:Emit(if qualityLevel() >= 2 then 50 + idx * 8 else 25)
 		local wave = Instance.new("CylinderHandleAdornment")
-		wave.Adornee = root
+		wave.Adornee = anchor
 		wave.Radius = 0.5
 		wave.InnerRadius = 0.2
 		wave.Height = 0.06
@@ -590,11 +622,25 @@ local function refreshModes()
 	local q = qualityLevel()
 	local cam = Workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position or Vector3.zero
+	-- ground raycasts ignore every character, our own anchors and the vehicle each player sits in
+	local ignore: { Instance } = { holder }
+	for _, pl in Players:GetPlayers() do
+		if pl.Character then
+			table.insert(ignore, pl.Character)
+		end
+	end
 	local list = {}
 	for p, a in auras do
 		if not a.Root.Parent or p.Parent ~= Players then
 			continue
 		end
+		local filter = table.clone(ignore)
+		local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		local seat = hum and hum.SeatPart
+		if seat then
+			table.insert(filter, seat:FindFirstAncestorWhichIsA("Model") or seat)
+		end
+		a.Ray.FilterDescendantsInstances = filter
 		table.insert(list, { A = a, D = (a.Root.Position - camPos).Magnitude, Me = p == localPlayer })
 	end
 	table.sort(list, function(x, y)
@@ -633,7 +679,15 @@ end
 ----------------------------------------------------------------------
 local frames, fpsClock, modeClock, colorClock = 0, os.clock(), 0, 0
 
-RunService.Heartbeat:Connect(function(dt)
+local function placeOnGround(a: Aura)
+	local pos = a.Root.Position
+	local hit = Workspace:Raycast(pos, Vector3.new(0, -(a.Drop + RAY_EXTRA), 0), a.Ray)
+	local y = if hit then hit.Position.Y else pos.Y - a.Drop
+	-- position only, identity rotation: never tilts with the character or a vehicle
+	a.Anchor.CFrame = CFrame.new(pos.X, y, pos.Z)
+end
+
+RunService.RenderStepped:Connect(function(dt)
 	frames += 1
 	local now = os.clock()
 	if now - fpsClock >= 2 then
@@ -660,6 +714,9 @@ RunService.Heartbeat:Connect(function(dt)
 	for _, a in auras do
 		if a.Mode == 0 then
 			continue
+		end
+		if a.Root.Parent then
+			placeOnGround(a)
 		end
 		local d = a.Design
 		local pulse = d.Pulse or 0
