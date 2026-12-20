@@ -1,4 +1,4 @@
--- LeaderboardService: globalne rankingi Top N (Config.Leaderboards) na placu spawnu.
+-- LeaderboardService: globalne rankingi Top N (Config.Leaderboards) w kręgu wokół Crate Market (środek Creator Island).
 --   * Zapis: co WriteEvery s (i przy wyjściu gracza) statystyki graczy online -> OrderedDataStore
 --     (jeden store na tablicę, klucz = UserId). Kasa zapisywana logarytmicznie (Log = true).
 --   * Odczyt: co RefreshEvery s GetSortedAsync(false, TopN) dla każdej tablicy.

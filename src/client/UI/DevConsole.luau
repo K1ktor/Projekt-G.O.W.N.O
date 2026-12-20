@@ -273,7 +273,6 @@ function DevConsole.Init(ctx: any)
 	Theme.List(tpRow, 4, true, Enum.HorizontalAlignment.Left)
 	local zones = {
 		{ Label = "Hub", Id = "hub", Color = Color3.fromRGB(48, 145, 78) },
-		{ Label = "Market", Id = "shop", Color = Color3.fromRGB(120, 72, 195) },
 		{ Label = "Arena", Id = "arena", Color = Color3.fromRGB(195, 52, 74) },
 		{ Label = "Desert", Id = "desert", Color = Color3.fromRGB(195, 118, 32) },
 		{ Label = "Frost", Id = "frost", Color = Color3.fromRGB(52, 145, 195) },

@@ -1,7 +1,7 @@
 -- MapService (map / islands / lighting)
 -- Builds the whole SKY-ISLAND world from code at Init. Everything floats above a sea of clouds:
---   * Creator Island (hub, centre): spawn plaza, 8 player plots, ring roads, avenues. Players only.
---   * Crate Market (lvl 1): the CRATE SHOP with display pedestals.
+--   * Creator Island (hub, centre): spawn plaza with the CRATE MARKET (mega store, display pedestals)
+--     ringed by the global leaderboards, 8 player plots, ring roads, avenues.
 --   * PvP Arena (lvl 5): colosseum with two summoning pads for influencer battles.
 --   * Neon Desert (lvl 10): stunt park, mesas, cacti, kickers.
 --   * Frost Peaks (lvl 20): pines, ice lake, ski jump.
@@ -24,7 +24,7 @@
 -- Public API (works with both "." and ":" calls):
 --   MapService.GetPlotModels() -> {Model}          -- Plot1..Plot8 in index order (all on Creator Island)
 --   MapService.GetCrateSpawnPoints() -> {Vector3}  -- ground points (y = 0.3) on islands, never inside plots
---   MapService.GetRandomRoadPoint() -> Vector3     -- random road point on the ungated islands (hub + market)
+--   MapService.GetRandomRoadPoint() -> Vector3     -- random road point on the ungated hub island
 --   MapService.GetPlazaCFrame() -> CFrame          -- safe standing CFrame above the hub SpawnLocation
 --   MapService.GetPlotCFrame(index) -> CFrame?     -- Base CFrame of plot <index>
 --   MapService.GetZones() -> {Zone}                -- {Id, Name, MinLevel, Center, Radius, Color}
@@ -121,15 +121,6 @@ local PLOT_COLORS = {
 	rgb(240, 100, 220),
 }
 
-local BUILDING_COLORS = {
-	rgb(255, 170, 190),
-	rgb(255, 205, 140),
-	rgb(170, 235, 180),
-	rgb(160, 220, 255),
-	rgb(190, 180, 255),
-	rgb(240, 180, 255),
-}
-
 local TREE_COLORS = { rgb(70, 170, 70), rgb(90, 190, 80), rgb(60, 150, 90), rgb(120, 200, 70) }
 
 local TRENDING = {
@@ -175,13 +166,12 @@ export type Zone = {
 }
 
 -- Layout: one long straight "drag strip" along Z=0 runs Cloud - Frost - HUB - Desert - Lava (~5.5k studs).
--- Market sits north of the hub (bridge at X=-AVE_X), Arena south (bridge at X=+AVE_X).
+-- The Crate Market stands in the middle of the hub (north of the boulevard, X = 0); Arena south (bridge at X=+AVE_X).
 -- Every island floats at its own Height (hub = 0, where the plots are); bridges are smooth ramps between
 -- them (cosine profile: flat at both ends, max slope ~11 deg) so cars drive up/down without snagging.
 -- Builders still build every island at Y = 0; buildWorld then lifts each island's parts by its Height.
 local ISLAND_DEFS = {
 	{ Id = "hub", Height = 0, Name = "Creator Island", MinLevel = 0, Center = Vector3.new(0, 0, 0), Half = Vector2.new(HUB_HALF_X, HUB_HALF_Z), Color = rgb(120, 220, 120), Biome = "hub" },
-	{ Id = "shop", Height = 22, Name = "Crate Market", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, 830), Half = Vector2.new(300, 230), Color = rgb(190, 120, 255), Biome = "shop", From = "hub" },
 	{ Id = "arena", Height = -18, Name = "PvP Arena", MinLevel = 5, Center = Vector3.new(AVE_X, 0, -850), Half = Vector2.new(300, 300), Color = rgb(255, 70, 90), Biome = "arena", From = "hub" },
 	{ Id = "desert", Height = -12, Name = "Neon Desert", MinLevel = 10, Center = Vector3.new(1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(255, 170, 60), Biome = "desert", From = "hub" },
 	{ Id = "frost", Height = 16, Name = "Frost Peaks", MinLevel = 20, Center = Vector3.new(-1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(130, 220, 255), Biome = "frost", From = "hub" },
@@ -847,17 +837,6 @@ local function bench(pos: Vector3, faceTo: Vector3)
 	block(pos, 4)
 end
 
-local function crateStack(pos: Vector3)
-	local m = newProp("CrateStack")
-	local c = rgb(170, 120, 70)
-	local b = P(m, Vector3.new(3, 3, 3), CFrame.new(pos + Vector3.new(0, 1.5, 0)), c, { Name = "Box", Material = Enum.Material.WoodPlanks })
-	m.PrimaryPart = b
-	P(m, Vector3.new(3, 3, 3), CFrame.new(pos + Vector3.new(3.1, 1.5, 0.4)) * CFrame.Angles(0, 0.3, 0), c, { Name = "Box", Material = Enum.Material.WoodPlanks })
-	P(m, Vector3.new(2.6, 2.6, 2.6), CFrame.new(pos + Vector3.new(1.4, 4.3, 0.2)) * CFrame.Angles(0, -0.4, 0), c:Lerp(WHITE, 0.15), { Name = "Box", Material = Enum.Material.WoodPlanks })
-	registerBreakable(m, folders.Breakables)
-	block(pos, 4)
-end
-
 -- standalone billboard facing `faceTo`
 local function billboard(pos: Vector3, faceTo: Vector3, w: number, h: number, poleH: number, color: Color3)
 	local cf = CFrame.lookAt(Vector3.new(pos.X, pos.Y, pos.Z), Vector3.new(faceTo.X, pos.Y, faceTo.Z))
@@ -1445,33 +1424,6 @@ end
 ----------------------------------------------------------------------
 -- Buildings (decor)
 ----------------------------------------------------------------------
-local function building(parent: Instance, pos: Vector3, faceTo: Vector3, w: number, d: number, h: number, color: Color3)
-	local model = Instance.new("Model")
-	model.Name = "Building"
-	local base = CFrame.lookAt(Vector3.new(pos.X, 0, pos.Z), Vector3.new(faceTo.X, 0, faceTo.Z))
-	P(model, Vector3.new(w, h, d), base * CFrame.new(0, h / 2, 0), color, { Name = "Body" })
-	local dark = color:Lerp(Color3.new(0, 0, 0), 0.35)
-	P(model, Vector3.new(w + 1.5, 1.2, d + 1.5), base * CFrame.new(0, h + 0.6, 0), dark, decorOpts({ Name = "RoofTrim" }))
-	local strips = if w >= 24 then 3 else 2
-	local stripH = h - 12
-	if stripH > 2 then
-		for i = 1, strips do
-			local x = (i - (strips + 1) / 2) * (w / strips)
-			local sw = w / strips * 0.6
-			for _, z in { -d / 2 - 0.2, d / 2 + 0.2 } do
-				P(model, Vector3.new(sw, stripH, 0.5), base * CFrame.new(x, 9 + stripH / 2, z), GLASS, decorOpts({ Name = "Windows", Material = Enum.Material.Glass, Reflectance = 0.15, Transparency = 0.1 }))
-			end
-		end
-	end
-	P(model, Vector3.new(6, 7, 0.5), base * CFrame.new(0, 3.5, -d / 2 - 0.2), dark, decorOpts({ Name = "Door" }))
-	P(model, Vector3.new(10, 0.6, 3), base * CFrame.new(0, 7.6, -d / 2 - 1.5), PLOT_COLORS[rng:NextInteger(1, #PLOT_COLORS)], decorOpts({ Name = "Awning" }))
-	local bw = math.min(w - 2, 22)
-	local board = P(model, Vector3.new(bw, 7, 0.8), base * CFrame.new(0, h + 1.2 + 4.5, -d / 4), PLOT_COLORS[rng:NextInteger(1, #PLOT_COLORS)], decorOpts({ Name = "RoofBillboard" }))
-	surfaceText(board, Enum.NormalId.Front, nextTrending(), WHITE, nil)
-	model.Parent = parent
-	block(pos, math.max(w, d) / 2 + 3)
-end
-
 local function hqTower(parent: Instance, pos: Vector3, faceTo: Vector3)
 	local model = Instance.new("Model")
 	model.Name = "ViraloHQ"
@@ -1502,7 +1454,7 @@ local function hqTower(parent: Instance, pos: Vector3, faceTo: Vector3)
 	local screen2 = P(model, Vector3.new(30, 18, 1), base * CFrame.new(0, 14 + 70 + 25, -18.8), rgb(15, 15, 25), decorOpts({ Name = "Screen2" }))
 	surfaceText(screen2, Enum.NormalId.Front, "HALL OF FAME", rgb(255, 240, 120), rgb(20, 20, 40), 12)
 	local logo = P(model, Vector3.new(30, 10, 1), base * CFrame.new(0, 7, -32.6), GOLD, { Name = "Logo" })
-	surfaceText(logo, Enum.NormalId.Front, "▶ VIRALO  - 10B views served", rgb(60, 40, 0), GOLD)
+	surfaceText(logo, Enum.NormalId.Front, "VIRALO  - 10B views served", rgb(60, 40, 0), GOLD)
 	model.Parent = parent
 	block(pos, 40)
 end
@@ -1522,34 +1474,31 @@ local function plotCenter(i: number): (Vector3, Vector3)
 	return Vector3.new(x, BASE_Y, z), toRoad
 end
 
+-- Crate Market square in the middle of the hub (north of the boulevard, between the inner plots).
+-- Plot wings + watchtowers reach |X| = 84, the hub loop's inner edge is Z = 237.
+local MARKET_CENTER = Vector3.new(0, 0, 140) -- mega store centre; its entrance faces the boulevard (-Z)
+local MARKET_SQUARE_HX = 84
+local MARKET_SQUARE_Z0, MARKET_SQUARE_Z1 = 24, 234
+local SPAWN_POS = Vector3.new(0, 1, 44)
+
 local function buildPlaza()
 	local f = folders.Plaza
-	-- spawn plaza: 140x150 between the inner plots (X = +-218, wings + towers reach |X| = 84)
-	local PC = Vector3.new(0, 0, 105)
-	P(f, Vector3.new(140, 1, 150), CFrame.new(PC + Vector3.new(0, 0, 0)), rgb(250, 235, 215), { Name = "PlazaFloor", Material = Enum.Material.Pavement })
-	P(f, Vector3.new(146, 0.9, 156), CFrame.new(PC + Vector3.new(0, -0.06, 0)), rgb(255, 120, 170), { Name = "PlazaTrim" })
+	-- market square: one big paved floor from the boulevard sidewalk to the north loop
+	local sqD = MARKET_SQUARE_Z1 - MARKET_SQUARE_Z0
+	local sqC = Vector3.new(0, 0, (MARKET_SQUARE_Z0 + MARKET_SQUARE_Z1) / 2)
+	P(f, Vector3.new(MARKET_SQUARE_HX * 2, 1, sqD), CFrame.new(sqC), rgb(250, 235, 215), { Name = "PlazaFloor", Material = Enum.Material.Pavement })
+	P(f, Vector3.new(MARKET_SQUARE_HX * 2 + 6, 0.9, sqD + 6), CFrame.new(sqC + Vector3.new(0, -0.06, 0)), rgb(255, 120, 170), { Name = "PlazaTrim" })
 	-- front signpost apron (Z = 30..60, south of plots' Z = 63..147 wing band)
 	P(f, Vector3.new(184, 1, 30), CFrame.new(0, 0, 45), rgb(250, 235, 215), { Name = "PlazaFrontApron", Material = Enum.Material.Pavement })
 	P(f, Vector3.new(190, 0.9, 34), CFrame.new(0, -0.06, 45), rgb(255, 120, 170), { Name = "PlazaFrontTrim" })
-	P(f, Vector3.new(70, 1, 70), CFrame.new(PC + Vector3.new(0, 0.06, 15)), rgb(190, 160, 255), { Name = "PlazaInner" })
-	-- monument: pedestal + giant play button screen
-	local M = PC + Vector3.new(0, 0, 30)
-	Cyl(f, M + Vector3.new(0, 2.1, 0), 3, 14, rgb(255, 255, 255), { Name = "MonumentBase" })
-	P(f, Vector3.new(2, 10, 2), CFrame.new(M + Vector3.new(0, 8.6, 0)), LAMP_POLE, { Name = "MonumentPole" })
-	local screen = P(f, Vector3.new(24, 14, 2), CFrame.new(M + Vector3.new(0, 20.6, 0)), rgb(255, 30, 70), { Name = "MonumentScreen" })
-	surfaceText(screen, Enum.NormalId.Front, "▶", WHITE, nil)
-	surfaceText(screen, Enum.NormalId.Back, "▶", WHITE, nil)
-	surfaceText(screen, Enum.NormalId.Left, "LIVE", WHITE, rgb(200, 0, 50))
-	surfaceText(screen, Enum.NormalId.Right, "LIVE", WHITE, rgb(200, 0, 50))
-	bigBillboardText(screen, "CREATOR ISLAND", rgb(255, 230, 90), rgb(120, 0, 80), Vector2.new(40, 8), 13, 600)
-	block(M, 12)
 
-	-- signposts towards the islands (at the plaza's boulevard edge)
+	-- signposts towards the islands (at the plaza's boulevard edge, left and right of the spawn)
+	local slots = { -32, 32, -58, 58, -84, 84 }
 	local k = 0
 	for _, z in zones do
-		if z.Id ~= "hub" then
+		if z.Id ~= "hub" and k < #slots then
 			k += 1
-			local at = Vector3.new(-75 + (k - 1) * 30, 0.6, 38)
+			local at = Vector3.new(slots[k], 0.6, 34)
 			local s = P(f, Vector3.new(24, 3, 0.5), CFrame.new(at + Vector3.new(0, 7, 0)), rgb(25, 25, 35), { Name = "Signpost" })
 			local dir = flat(z.Center)
 			local arrow = if math.abs(dir.X) > math.abs(dir.Z) then (if dir.X > 0 then "→" else "←") else (if dir.Z > 0 then "↓" else "↑")
@@ -1560,29 +1509,25 @@ local function buildPlaza()
 		end
 	end
 
-	-- spawn (faces the boulevard)
+	-- spawn: right in front of the Crate Market, facing its entrance
 	for _, child in Workspace:GetChildren() do
 		if child:IsA("SpawnLocation") then
 			child:Destroy()
 		end
 	end
-	local sp = Vector3.new(0, 1, 70)
+	local sp = SPAWN_POS
 	local spawn = newPart("SpawnLocation", f, Vector3.new(12, 1, 12), CFrame.new(sp), rgb(120, 230, 255), { Name = "PlazaSpawn" }) :: any
 	spawn.Neutral = true
 	spawn.Duration = 3
 	spawn.AllowTeamChangeOnTouch = false
-	plazaCFrame = CFrame.lookAt(sp + Vector3.new(0, 4, 0), Vector3.new(0, sp.Y + 4, 0))
+	plazaCFrame = CFrame.lookAt(sp + Vector3.new(0, 4, 0), Vector3.new(MARKET_CENTER.X, sp.Y + 4, MARKET_CENTER.Z))
 	block(sp, 10)
-	block(PC, 0) -- (plaza area itself is excluded from crate points by isInsideRect below)
+	block(MARKET_CENTER, 95) -- no random crates / props on the market square
 
-	-- benches, trees, lamps around the plaza (inner plots with wings start at |X| = 84)
-	for _, x in { -60, -32, 32, 60 } do
-		tree(Vector3.new(x, 0.5, 170), 1.2)
-		bench(Vector3.new(x, 0.5, 158), Vector3.new(x, 0.5, 100))
-	end
-	for _, x in { -66, 66 } do
-		for _, zz in { 50, 105, 160 } do
-			lamp(Vector3.new(x, 0.5, zz), Vector3.new(-x, 0, 0), zz == 105)
+	-- lamps on the square's corners
+	for _, x in { -76, 76 } do
+		for _, zz in { 40, 226 } do
+			lamp(Vector3.new(x, 0.5, zz), Vector3.new(-x, 0, 0), false)
 		end
 	end
 
@@ -1702,8 +1647,7 @@ local function buildHub(z: Zone)
 		table.insert(dashSkip, { P = Vector3.new(x, 0, LOOP_HZ), R = LOOP_W })
 		table.insert(dashSkip, { P = Vector3.new(x, 0, -LOOP_HZ), R = LOOP_W })
 	end
-	-- short connectors from the loop to the market (north, x=-AVE_X) and arena (south, x=+AVE_X) bridges
-	road(Vector3.new(-AVE_X, 0, LOOP_HZ), Vector3.new(-AVE_X, 0, HZ), CROSS_W, "Avenue", true)
+	-- short connector from the loop to the arena bridge (south, x=+AVE_X)
 	road(Vector3.new(AVE_X, 0, -LOOP_HZ), Vector3.new(AVE_X, 0, -HZ), CROSS_W, "Avenue", true)
 	for _, x in { -LOOP_HX, LOOP_HX } do
 		table.insert(dashSkip, { P = Vector3.new(x, 0, 0), R = BOULEVARD_W })
@@ -1788,17 +1732,6 @@ local function stuntRing(parent: Instance, pos: Vector3, dir: Vector3, radius: n
 	m.Parent = parent
 end
 
-local function shippingContainer(parent: Instance, cf: CFrame, bodyCol: Color3, neonCol: Color3, tagText: string)
-	local m = Instance.new("Model")
-	m.Name = "ShippingContainer"
-	local body = P(m, Vector3.new(10, 9, 24), cf * CFrame.new(0, 4.5, 0), bodyCol, { Name = "Body", Material = Enum.Material.CorrugatedMetal })
-	P(m, Vector3.new(10.3, 0.5, 24.3), cf * CFrame.new(0, 8.85, 0), neonCol, decorOpts({ Name = "TrimTop", Material = Enum.Material.Neon }))
-	P(m, Vector3.new(10.3, 0.35, 24.3), cf * CFrame.new(0, 0.4, 0), neonCol, decorOpts({ Name = "TrimBot", Material = Enum.Material.Neon }))
-	surfaceText(body, Enum.NormalId.Left, tagText, WHITE, nil, 14)
-	surfaceText(body, Enum.NormalId.Right, tagText, WHITE, nil, 14)
-	m.Parent = parent
-end
-
 local function cargoVan(parent: Instance, cf: CFrame, bodyCol: Color3, neonCol: Color3)
 	local m = Instance.new("Model")
 	m.Name = "CargoVan"
@@ -1872,25 +1805,21 @@ local function spawnDisplayCrateModel(parent: Instance, crate: any, topPos: Vect
 end
 
 ----------------------------------------------------------------------
--- Crate Market island (arrivals from the south, +Z of its frame faces the hub)
+-- Crate Market: the Crate Mega Store in the middle of Creator Island (after buildPlaza).
+-- Entrance faces the boulevard (-Z world); the global leaderboards (Config.Leaderboards) stand on
+-- the neon ring around it.
 ----------------------------------------------------------------------
-local function buildShop(z: Zone)
+local function buildMarket()
 	local f = folders.Shop
-	local F = z.Frame * CFrame.new(0, 0.5, -40) -- shop centre; +Z faces the arriving bridge
+	-- shop centre, standing on the plaza floor (top Y = 0.5); local +Z = the entrance side (world -Z)
+	local F = CFrame.lookAt(MARKET_CENTER + Vector3.new(0, 1, 0), MARKET_CENTER + Vector3.new(0, 1, 1))
 	local function at(x: number, y: number, zz: number): CFrame
 		return F * CFrame.new(x, y, zz)
 	end
-	-- main road from the bridge straight to the shop forecourt
-	local arrive = Vector3.new(-AVE_X, 0, z.Center.Z - z.HalfZ)
-	local shopFront = (F * CFrame.new(0, 0, 62)).Position
-	road(arrive, Vector3.new(arrive.X, 0, shopFront.Z), CROSS_W, "MarketLoop", true)
-	loopRoadRect(z.Center, z.HalfX - 50, z.HalfZ - 50, 110, 30, ROAD, "MarketLoop", true)
-	table.insert(dashSkip, { P = Vector3.new(-AVE_X, 0, z.Center.Z - (z.HalfZ - 50)), R = CROSS_W })
 
 	-- Forecourt plaza in front of the Mega-Mall
 	P(f, Vector3.new(126, 0.6, 46), at(0, -0.4, 58), rgb(34, 38, 54), { Name = "Forecourt", Material = Enum.Material.Slate })
 	P(f, Vector3.new(128, 0.25, 48), at(0, -0.5, 58), CYBER_PURPLE, decorOpts({ Name = "ForecourtTrim", Material = Enum.Material.Neon }))
-	block(at(0, 0, 58).Position, 64)
 
 	-- Grand Cyber Crate Mega-Mall (~112 x 28 x 78 studs)
 	local mall = Instance.new("Model")
@@ -2034,12 +1963,26 @@ local function buildShop(z: Zone)
 	local tl = bigBillboardText(zone, "📦 CRATE MEGA STORE", CYBER_CYAN, rgb(90, 0, 150), Vector2.new(34, 8), 32, 800)
 	tl.Parent.Name = "ShopBillboard"
 
-	-- Neon Plaza Arches spanning the approach road
-	neonArch(f, at(0, 0, 102), CROSS_W + 6, 18, CYBER_CYAN, CYBER_PURPLE, "📦 CRATE MARKET")
-	neonArch(f, at(0, 0, 74), CROSS_W + 6, 16, CYBER_PURPLE, CYBER_PINK, nil)
+	-- Neon arch over the walk from the spawn to the entrance
+	neonArch(f, at(0, 0, 80), CROSS_W + 6, 18, CYBER_CYAN, CYBER_PURPLE, "📦 CRATE MARKET")
 
-	-- Giant Floating Hologram Crate Monument on the west plaza
-	local holoPos = at(-86, 0, 44).Position
+	-- Hall of Fame ring: neon ellipse on the floor around the store; the leaderboards stand on it
+	local RA, RB, N = 80, 88.6, 64
+	for i = 0, N - 1 do
+		local a0 = (i / N) * math.pi * 2
+		local a1 = ((i + 1) / N) * math.pi * 2
+		local p0 = MARKET_CENTER + Vector3.new(RA * math.cos(a0), 0, RB * math.sin(a0))
+		local p1 = MARKET_CENTER + Vector3.new(RA * math.cos(a1), 0, RB * math.sin(a1))
+		local mid = (p0 + p1) / 2
+		local len = (p1 - p0).Magnitude + 0.4
+		local col = if i % 2 == 0 then CYBER_CYAN else CYBER_PURPLE
+		local lm = F:PointToObjectSpace(Vector3.new(mid.X, F.Position.Y, mid.Z))
+		local y = if math.abs(lm.X) < 64 and math.abs(lm.Z - 58) < 24 then 0.96 else 0.56 -- on the forecourt / on the square
+		P(f, Vector3.new(1.4, 0.12, len), CFrame.lookAt(mid + Vector3.new(0, y, 0), p1 + Vector3.new(0, y, 0)), col, decorOpts({ Name = "HallOfFameRing", Material = Enum.Material.Neon }))
+	end
+
+	-- Giant Floating Hologram Crate Monument behind the store
+	local holoPos = at(0, 0, -74).Position
 	Cyl(f, holoPos + Vector3.new(0, 1.2, 0), 2.4, 24, CYBER_DARK, { Name = "HoloBase", Material = Enum.Material.Metal })
 	Cyl(f, holoPos + Vector3.new(0, 2.5, 0), 0.35, 24.5, CYBER_CYAN, decorOpts({ Name = "HoloBaseRing", Material = Enum.Material.Neon }))
 	local holoCrate = P(f, Vector3.new(10, 10, 10), CFrame.new(holoPos + Vector3.new(0, 14, 0)) * CFrame.Angles(math.rad(25), math.rad(40), math.rad(15)), CYBER_CYAN, decorOpts({ Name = "HoloCrate", Material = Enum.Material.ForceField, Transparency = 0.15 }))
@@ -2055,67 +1998,7 @@ local function buildShop(z: Zone)
 	holoSpark.Parent = holoCrate
 	block(holoPos, 15)
 
-	-- Cyber Delivery Dock & Gantry Crane + Shipping Containers + Parked Cargo Vans (east side)
-	local dockCF = at(120, 0, -18)
-	P(f, Vector3.new(48, 2.4, 62), dockCF * CFrame.new(0, 1.2, 0), CYBER_CHROME, { Name = "DeliveryDock", Material = Enum.Material.DiamondPlate })
-	P(f, Vector3.new(48.4, 0.3, 62.4), dockCF * CFrame.new(0, 2.45, 0), GOLD, decorOpts({ Name = "DockTrim", Material = Enum.Material.Neon }))
-	-- Gantry Crane straddling the dock
-	for _, sx in { -18, 18 } do
-		for _, sz in { -18, 18 } do
-			P(f, Vector3.new(2.2, 32, 2.2), dockCF * CFrame.new(sx, 18, sz), rgb(245, 175, 30), { Name = "CraneLeg", Material = Enum.Material.Metal })
-		end
-		P(f, Vector3.new(2.4, 2.4, 42), dockCF * CFrame.new(sx, 34.5, 0), rgb(245, 175, 30), { Name = "CraneRail", Material = Enum.Material.Metal })
-	end
-	P(f, Vector3.new(40, 2.6, 4), dockCF * CFrame.new(0, 36.5, -4), CYBER_DARK, { Name = "CraneBridge", Material = Enum.Material.Metal })
-	P(f, Vector3.new(0.4, 14, 0.4), dockCF * CFrame.new(0, 29, -4), CYBER_CYAN, decorOpts({ Name = "CraneCable", Material = Enum.Material.Neon }))
-	P(f, Vector3.new(7, 7, 7), dockCF * CFrame.new(0, 19, -4), CYBER_PURPLE, { Name = "CraneCargo", Material = Enum.Material.SmoothPlastic })
-	shippingContainer(f, dockCF * CFrame.new(-10, 2.4, 14) * CFrame.Angles(0, 0.12, 0), rgb(34, 75, 120), CYBER_CYAN, "CRATE CARGO")
-	shippingContainer(f, dockCF * CFrame.new(8, 2.4, 16) * CFrame.Angles(0, -0.08, 0), rgb(110, 34, 95), CYBER_PINK, "VIP DROPS")
-	shippingContainer(f, dockCF * CFrame.new(0, 11.4, 15) * CFrame.Angles(0, 0.04, 0), rgb(45, 50, 68), GOLD, "VIRALO LOGISTICS")
-	cargoVan(f, dockCF * CFrame.new(-12, 0, -40) * CFrame.Angles(0, math.rad(25), 0), WHITE, CYBER_CYAN)
-	cargoVan(f, dockCF * CFrame.new(10, 0, -42) * CFrame.Angles(0, math.rad(-15), 0), rgb(35, 38, 52), CYBER_PINK)
-	block(dockCF.Position, 38)
-	block((dockCF * CFrame.new(0, 0, -38)).Position, 20)
-
-	-- Cyber Lounge Booths flanking the forecourt
-	for _, entry in {
-		{ x = -86, z = 10, rot = math.rad(35) },
-		{ x = 84, z = 42, rot = math.rad(-35) },
-	} do
-		local bcf = at(entry.x, 0, entry.z) * CFrame.Angles(0, entry.rot, 0)
-		P(f, Vector3.new(18, 0.6, 16), bcf * CFrame.new(0, 0.3, 0), CYBER_DARK, { Name = "LoungeDeck", Material = Enum.Material.Slate })
-		P(f, Vector3.new(14, 2.2, 2.8), bcf * CFrame.new(0, 1.7, -5), rgb(44, 52, 74), { Name = "LoungeSofa", Material = Enum.Material.Fabric })
-		P(f, Vector3.new(8, 2.0, 4.5), bcf * CFrame.new(0, 1.5, 0.5), CYBER_CHROME, { Name = "LoungeTable", Material = Enum.Material.Metal })
-		P(f, Vector3.new(8.2, 0.2, 4.7), bcf * CFrame.new(0, 2.55, 0.5), CYBER_CYAN, decorOpts({ Name = "LoungeTableGlow", Material = Enum.Material.Neon }))
-		P(f, Vector3.new(16, 0.6, 14), bcf * CFrame.new(0, 9.5, 0), CYBER_DARK, { Name = "LoungeCanopy", Material = Enum.Material.Metal })
-		P(f, Vector3.new(16.4, 0.25, 14.4), bcf * CFrame.new(0, 9.85, 0), CYBER_PINK, decorOpts({ Name = "LoungeCanopyGlow", Material = Enum.Material.Neon }))
-		for _, px in { -7, 7 } do
-			P(f, Vector3.new(0.8, 9, 0.8), bcf * CFrame.new(px, 4.8, -6), CYBER_CHROME, { Name = "LoungePost", Material = Enum.Material.Metal })
-		end
-		block(bcf.Position, 14)
-	end
-
-	-- Market buildings around, crate stacks, trees, lamps
-	for i = 1, 14 do
-		local p = randPoint(z, 26)
-		if not isBlocked(p, 15) then
-			building(f, p, z.Center, 22, 16, rng:NextInteger(18, 34), BUILDING_COLORS[rng:NextInteger(1, #BUILDING_COLORS)])
-		end
-		if i % 2 == 0 then
-			local q = randPoint(z, 20)
-			if not isBlocked(q, 5) then
-				crateStack(q)
-			end
-		end
-	end
-	for _ = 1, 30 do
-		local p = randPoint(z, 14)
-		if not isBlocked(p, 6) then
-			tree(p)
-		end
-	end
-	roadLamps(arrive, Vector3.new(arrive.X, 0, shopFront.Z - 14), CROSS_W, 60, rgb(220, 170, 255), { Vector3.new(-AVE_X, 0, z.Center.Z - (z.HalfZ - 50)) })
-	islets(z, 8)
+	block(F.Position, 95)
 end
 
 ----------------------------------------------------------------------
@@ -2768,14 +2651,18 @@ local function buildCloudKingdom(z: Zone)
 	block(T.Position, 42)
 	hqTower(f, c + Vector3.new(-140, 0, -150), c + Vector3.new(-140, 0, 0))
 
-	-- Giant Golden Play-Button Monument (north-west)
+	-- Giant Golden Trophy Monument (north-west)
 	local gpPos = c + Vector3.new(-215, 0, 145)
-	Cyl(f, gpPos + Vector3.new(0, 1.5, 0), 3, 28, rgb(255, 250, 240), { Name = "PlayMonBase", Material = Enum.Material.Marble })
-	Cyl(f, gpPos + Vector3.new(0, 3.2, 0), 0.5, 29, GOLD, decorOpts({ Name = "PlayMonRing", Material = Enum.Material.Neon }))
-	local plaque = P(f, Vector3.new(24, 18, 3.5), CFrame.lookAt(gpPos + Vector3.new(0, 16, 0), c), GOLD, { Name = "GoldenPlayPlaque", Material = Enum.Material.Foil })
-	surfaceText(plaque, Enum.NormalId.Front, "▶ 100M", WHITE, rgb(210, 155, 20), 14)
-	surfaceText(plaque, Enum.NormalId.Back, "▶ 100M", WHITE, rgb(210, 155, 20), 14)
-	bigBillboardText(plaque, "🏆 GOLDEN CREATOR", GOLD, rgb(95, 60, 0), Vector2.new(24, 4.5), 14, 300)
+	Cyl(f, gpPos + Vector3.new(0, 1.5, 0), 3, 28, rgb(255, 250, 240), { Name = "TrophyMonBase", Material = Enum.Material.Marble })
+	Cyl(f, gpPos + Vector3.new(0, 3.2, 0), 0.5, 29, GOLD, decorOpts({ Name = "TrophyMonRing", Material = Enum.Material.Neon }))
+	Cyl(f, gpPos + Vector3.new(0, 5.5, 0), 4, 12, GOLD, { Name = "TrophyFoot", Material = Enum.Material.Foil })
+	Cyl(f, gpPos + Vector3.new(0, 11.5, 0), 8, 3, GOLD, { Name = "TrophyStem", Material = Enum.Material.Foil })
+	local cup = Ball(f, gpPos + Vector3.new(0, 21, 0), 16, GOLD, { Name = "TrophyCup", Material = Enum.Material.Foil })
+	Cyl(f, gpPos + Vector3.new(0, 28, 0), 1.2, 15, rgb(255, 235, 150), decorOpts({ Name = "TrophyRim", Material = Enum.Material.Neon }))
+	for _, sx in { -1, 1 } do
+		P(f, Vector3.new(3, 9, 1.6), CFrame.new(gpPos + Vector3.new(sx * 9, 21, 0)), GOLD, { Name = "TrophyHandle", Material = Enum.Material.Foil })
+	end
+	bigBillboardText(cup, "🏆 GOLDEN CREATOR", GOLD, rgb(95, 60, 0), Vector2.new(24, 4.5), 14, 300)
 	block(gpPos, 20)
 
 	-- Golden Cyber-Marble Sky Pavilions (east side)
@@ -3083,7 +2970,7 @@ local function publishZones(map: Instance)
 end
 
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
-local BRIDGE_LANE: { [string]: number } = { shop = -AVE_X, arena = AVE_X, desert = 0, frost = 0, lava = 0, cloud = 0 }
+local BRIDGE_LANE: { [string]: number } = { arena = AVE_X, desert = 0, frost = 0, lava = 0, cloud = 0 }
 
 local function buildWorld()
 	local old = Workspace:FindFirstChild("Map")
@@ -3143,7 +3030,7 @@ local function buildWorld()
 
 	runSection("buildHub", buildHub, zoneById.hub)
 	runSection("buildPlaza", buildPlaza)
-	runSection("buildShop", buildShop, zoneById.shop)
+	runSection("buildMarket", buildMarket)
 	runSection("buildArena", buildArena, zoneById.arena)
 	runSection("buildDesert", buildDesert, zoneById.desert)
 	runSection("buildFrost", buildFrost, zoneById.frost)
@@ -3204,9 +3091,9 @@ local function buildWorld()
 		end
 	end
 
-	-- random road point pool: ungated roads only (hub + market + hub<->market bridge)
+	-- random road point pool: ungated roads only (the hub)
 	for _, seg in roadSegments do
-		if seg.W > 0 and (seg.Kind == "Ring" or seg.Kind == "Avenue" or seg.Kind == "MarketLoop" or (seg.Kind == "Bridge" and seg.To == "shop")) then
+		if seg.W > 0 and (seg.Kind == "Ring" or seg.Kind == "Avenue") then
 			local len = (seg.B - seg.A).Magnitude
 			randomRoadTotal += len
 			table.insert(randomRoadSegs, { Seg = seg, Cum = randomRoadTotal })

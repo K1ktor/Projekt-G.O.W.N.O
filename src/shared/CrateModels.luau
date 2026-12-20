@@ -28,7 +28,7 @@ export type Style = {
 	Planks: boolean?,
 	Rivets: boolean?,
 	Gem: Color3?, -- klejnot w środku szklanej skrzynki
-	Topper: string?, -- "Gem" | "Crown" | "Button"
+	Topper: string?, -- "Gem" | "Crown"
 	Rings: number?,
 	Particles: Color3?,
 	Tier: number, -- 1..4: siła animacji
@@ -55,11 +55,11 @@ local STYLES: { [string]: Style } = {
 	bedrock = { Body = Enum.Material.Basalt, BodyColor = C(55, 55, 60), Trim = C(30, 30, 34), TrimMat = Enum.Material.Slate, Neon = C(150, 90, 255), Emblem = "⛏", Tier = 3 },
 	diamond = { Body = Enum.Material.Glass, BodyColor = C(170, 235, 255), Trim = C(235, 245, 255), TrimMat = Enum.Material.Metal, Neon = C(120, 230, 255), Emblem = "💎", Glass = true, Gem = C(120, 230, 255), Topper = "Gem", Particles = C(170, 240, 255), Tier = 3 },
 	galaxy = { Body = Enum.Material.Foil, BodyColor = C(45, 20, 110), Trim = C(25, 10, 60), TrimMat = Enum.Material.Metal, Neon = C(170, 110, 255), Emblem = "🌌", Rings = 1, Topper = "Gem", Particles = C(200, 160, 255), Tier = 3 },
-	influencer = { Body = Enum.Material.SmoothPlastic, Trim = C(255, 215, 0), TrimMat = Enum.Material.Metal, Neon = C(255, 255, 255), Emblem = "▶", EmblemColor = C(255, 255, 255), Topper = "Button", Particles = C(255, 80, 80), Tier = 3 },
+	influencer = { Body = Enum.Material.SmoothPlastic, Trim = C(255, 215, 0), TrimMat = Enum.Material.Metal, Neon = C(255, 255, 255), Emblem = "📱", EmblemColor = C(255, 255, 255), Topper = "Gem", Particles = C(255, 80, 80), Tier = 3 },
 	void = { Body = Enum.Material.Glass, BodyColor = C(12, 0, 25), Trim = C(5, 0, 10), TrimMat = Enum.Material.Metal, Neon = C(160, 60, 255), Emblem = "◉", EmblemColor = C(200, 120, 255), Rings = 2, Topper = "Gem", Particles = C(120, 40, 220), Tier = 4 },
 	celebrity = { Body = Enum.Material.Foil, BodyColor = C(255, 205, 40), Trim = C(255, 255, 255), TrimMat = Enum.Material.Metal, Neon = C(255, 240, 150), Emblem = "⭐", Topper = "Crown", Rings = 1, Particles = C(255, 230, 120), Tier = 4 },
 	algorithm = { Body = Enum.Material.SmoothPlastic, BodyColor = C(10, 30, 35), Trim = C(0, 120, 110), TrimMat = Enum.Material.Metal, Neon = C(0, 255, 200), Emblem = "⚙", EmblemColor = C(0, 255, 200), Rings = 2, Topper = "Gem", Particles = C(0, 255, 200), Tier = 4 },
-	golden_button = { Body = Enum.Material.Foil, BodyColor = C(255, 215, 60), Trim = C(255, 245, 200), TrimMat = Enum.Material.Metal, Neon = C(255, 250, 200), Emblem = "▶", EmblemColor = C(255, 255, 255), Topper = "Button", Rings = 2, Particles = C(255, 240, 140), Tier = 4 },
+	golden_button = { Body = Enum.Material.Foil, BodyColor = C(255, 215, 60), Trim = C(255, 245, 200), TrimMat = Enum.Material.Metal, Neon = C(255, 250, 200), Emblem = "🏆", EmblemColor = C(255, 255, 255), Topper = "Crown", Rings = 2, Particles = C(255, 240, 140), Tier = 4 },
 	viral = { Body = Enum.Material.SmoothPlastic, Trim = C(255, 120, 0), TrimMat = Enum.Material.Metal, Neon = C(255, 200, 0), Emblem = "🔥", Topper = "Gem", Rings = 1, Particles = C(255, 200, 0), Tier = 4 },
 }
 

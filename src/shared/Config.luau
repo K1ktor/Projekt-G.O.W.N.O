@@ -243,7 +243,7 @@ Config.CrateList = {
 		Odds = { Godly = 55, Secret = 45 } },
 	{ Id = "algorithm", Name = "Algorithm Crate", Order = 13, OpenTime = 780, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
 		Odds = { Godly = 30, Secret = 70 } },
-	{ Id = "golden_button", Name = "Golden Play Button Crate", Order = 14, OpenTime = 900, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
+	{ Id = "golden_button", Name = "Golden Trophy Crate", Order = 14, OpenTime = 900, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
 		Odds = { Secret = 100 } },
 	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6,
 		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
@@ -285,7 +285,6 @@ Config.CrateUpgrade = {
 -- Pule skrzynek pojawiających się na wyspach w zależności od biomu (MapService zone.Id)
 Config.BiomeCrates = {
 	hub = { cardboard = 52, basic = 30, silver = 14, gold = 4 },
-	shop = { basic = 35, silver = 38, gold = 20, neon = 7 },
 	arena = { silver = 35, gold = 38, neon = 20, brainrot = 7 },
 	desert = { gold = 30, neon = 35, brainrot = 20, diamond = 15 },
 	frost = { neon = 20, bedrock = 30, diamond = 35, galaxy = 15 },
@@ -576,10 +575,12 @@ Config.Leaderboards = {
 	LiveEvery = 10, -- s: odświeżenie tablic wartościami graczy online (bez DataStore)
 	StorePrefix = "LB_v1_",
 	Boards = {
-		{ Id = "Earned", Title = "💰 TOP EARNERS", Stat = "TotalEarned", Log = true, Prefix = "$", Color = Color3.fromRGB(90, 255, 140), Pos = Vector3.new(-50, 0, 95), Face = Vector3.new(0, 0, 95) },
-		{ Id = "Rebirths", Title = "♻️ MOST REBIRTHS", Stat = "Rebirths", Color = Color3.fromRGB(255, 200, 60), Pos = Vector3.new(50, 0, 95), Face = Vector3.new(0, 0, 95) },
-		{ Id = "Steals", Title = "🦹 TOP THIEVES", Stat = "Stats.Steals", Color = Color3.fromRGB(255, 80, 110), Pos = Vector3.new(-50, 0, 135), Face = Vector3.new(0, 0, 135) },
-		{ Id = "Crates", Title = "📦 CRATES OPENED", Stat = "Stats.CratesOpened", Color = Color3.fromRGB(120, 200, 255), Pos = Vector3.new(50, 0, 135), Face = Vector3.new(0, 0, 135) },
+		-- ring around the Crate Market in the hub centre (MapService MARKET_CENTER = 0,0,140; neon ellipse 80 x 88.6).
+		-- Boards stand on the ring's diagonals and face outward (both sides show the table).
+		{ Id = "Earned", Title = "💰 TOP EARNERS", Stat = "TotalEarned", Log = true, Prefix = "$", Color = Color3.fromRGB(90, 255, 140), Pos = Vector3.new(-56.6, 0.5, 77.4), Face = Vector3.new(-113.2, 0.5, 14.8) },
+		{ Id = "Rebirths", Title = "♻️ MOST REBIRTHS", Stat = "Rebirths", Color = Color3.fromRGB(255, 200, 60), Pos = Vector3.new(56.6, 0.5, 77.4), Face = Vector3.new(113.2, 0.5, 14.8) },
+		{ Id = "Steals", Title = "🦹 TOP THIEVES", Stat = "Stats.Steals", Color = Color3.fromRGB(255, 80, 110), Pos = Vector3.new(-56.6, 0.5, 202.6), Face = Vector3.new(-113.2, 0.5, 265.2) },
+		{ Id = "Crates", Title = "📦 CRATES OPENED", Stat = "Stats.CratesOpened", Color = Color3.fromRGB(120, 200, 255), Pos = Vector3.new(56.6, 0.5, 202.6), Face = Vector3.new(113.2, 0.5, 265.2) },
 	},
 }
 
