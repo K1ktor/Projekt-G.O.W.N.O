@@ -785,9 +785,16 @@ Config.BlackMarket = {
 	MoodMax = 1.35,
 	PerPlayerLimit = 1, -- ile sztuk jednej oferty może kupić jeden gracz na wizytę
 	PromptDistance = 14,
-	-- Gdzie dealer może stanąć. Pusta lista = losowy punkt drogi na otwartych wyspach
-	-- (MapService.GetRandomRoadPoint). Można wpisać stałe Vector3 (np. środek Crate Market).
-	SpawnPoints = {} :: { Vector3 },
+	-- Gdzie dealer może stanąć (losowo jeden punkt na wizytę). Pusta lista = losowy punkt drogi
+	-- na otwartych wyspach (MapService.GetRandomRoadPoint).
+	-- Teraz: boczne alejki Crate Market (MapService MARKET_CENTER = 0,0,140, ściany sklepu x = ±56,
+	-- ring Hall of Fame x = ±80). Daleko od wejścia (z ~60-100) i od tablic (±56.6, 77.4 / 202.6).
+	SpawnPoints = {
+		Vector3.new(-68, 0.5, 125),
+		Vector3.new(-68, 0.5, 160),
+		Vector3.new(68, 0.5, 125),
+		Vector3.new(68, 0.5, 160),
+	} :: { Vector3 },
 	-- Sloty oferty: każdy slot losuje influencera z pasma dochodu [MinIncome, MaxIncome].
 	-- Chance < 1 = slot pojawia się tylko czasem. Stock = ile sztuk na cały serwer.
 	Bands = {
