@@ -189,6 +189,15 @@ local function handleTeleportZone(player: Player, _data: any, arg1: any)
 	notify(player, "🛠️ [DEV] Teleported to " .. tostring(targetZone.Name))
 end
 
+local function handleMaxBase(player: Player)
+	local ok, done = callService("PlotService", "DevMaxBase", player)
+	if ok and done then
+		notify(player, "🛠️ [DEV] Base fully upgraded (all upgrades + expansions)!")
+	else
+		notify(player, "🛠️ [DEV] Max base failed (no plot?)", Color3.fromRGB(255, 90, 90))
+	end
+end
+
 local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	SetLevel = handleSetLevel,
 	AddCash = handleAddCash,
@@ -198,6 +207,7 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	AddRebirth = handleAddRebirth,
 	GiveCrate = handleGiveCrate,
 	TeleportZone = handleTeleportZone,
+	MaxBase = handleMaxBase,
 }
 
 local function onDevCommand(player: Player, cmd: any, arg1: any, arg2: any)

@@ -1931,6 +1931,38 @@ function PlotService.UpgradeBase(...: any)
 	end
 end
 
+-- DEV ONLY (DevService gates it): every base upgrade + expansion to max, free, rebuilt at once.
+function PlotService.DevMaxBase(...: any): boolean
+	local player = norm(...)
+	local state = isPlayer(player) and states[player]
+	local data = state and getData(player)
+	if not state or not data then
+		return false
+	end
+	if type(data.Base) ~= "table" then
+		data.Base = {}
+	end
+	if type(data.Buildings) ~= "table" then
+		data.Buildings = {}
+	end
+	for _, u in BasePlan.Upgrades do
+		data.Base[u.Id] = u.Max
+		data.Buildings[u.Id] = true
+	end
+	clearOwned(state)
+	buildAllOwned(state)
+	local info = state.Info
+	pcall(function()
+		local cf = info.Frame
+		burst(cf * CFrame.new(0, 20, 0), COL_GOLD)
+	end)
+	PlotService.SlotsChanged:Fire(player)
+	PlotService.UnboxPadsChanged:Fire(player)
+	applySpeedAndJump(player)
+	push(player)
+	return true
+end
+
 -- Extra crate stash space and crate open-time reduction from the Crate Center.
 function PlotService.GetStashBonus(...: any): number
 	local player = norm(...)
