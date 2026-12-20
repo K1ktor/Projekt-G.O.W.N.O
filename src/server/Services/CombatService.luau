@@ -529,6 +529,10 @@ function CombatService.Knock(...: any): boolean
 	if not char or not hum or not root then
 		return false
 	end
+	-- frozen in a Domain Clash (DomainClashService): untouchable until it ends
+	if char:GetAttribute("InDomainClash") then
+		return false
+	end
 	local now = os.clock()
 	local _, carrying = svc("StealService", "IsCarrying", target)
 	carrying = carrying == true
