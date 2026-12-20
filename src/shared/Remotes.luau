@@ -19,6 +19,7 @@ Remotes.EventNames = {
 	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
 	"ArenaState", -- (state: {Phase, Team, Battle?, Result?}) stan areny PvP influencerów (ArenaService)
 	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
+	"AuraFarmTick", -- (fame: number, mult: number, tired: boolean) serwer -> klient: wypłata Fame za aura farming (AuraFarmService)
 	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
 	-- klient -> serwer
 	"BuyCrate", -- (crateId: string)

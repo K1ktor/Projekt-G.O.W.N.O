@@ -646,6 +646,25 @@ Config.Levels = {
 	AnnounceFrom = 20,
 }
 
+----------------------------------------------------------------------
+-- Aura farming (AuraFarmService + AuraFarm.client): stań w miejscu -> cząsteczki wokół gracza
+-- i pasywny Fame (postęp levelu, LevelService.AddXP). Im wyższy level, tym więcej Fame na tick.
+-- Fame na tick = (Base + PerLevel * level) * mnożnik; mnożnik rośnie z 1 do RampMax przez RampSeconds
+-- stania. Po TiredAfter s ciągłego farmienia mnożnik spada do TiredMult (anty-AFK na całą noc),
+-- wystarczy się ruszyć i stanąć znowu.
+----------------------------------------------------------------------
+Config.AuraFarm = {
+	StillSeconds = 3, -- tyle trzeba stać, żeby zacząć farmić
+	Tolerance = 0.6, -- studs: ruch mniejszy niż tyle (na próbkę 0.25 s) = stoisz
+	Tick = 2, -- s między wypłatami Fame
+	Base = 1,
+	PerLevel = 0.08, -- Lv 1 ~1, Lv 25 ~3, Lv 50 ~5, Lv 99 ~9 Fame/tick (przed mnożnikiem)
+	RampSeconds = 45,
+	RampMax = 2,
+	TiredAfter = 15 * 60,
+	TiredMult = 0.5,
+}
+
 function Config.XPToNext(level: number): number
 	local c = Config.Levels.Curve
 	return math.floor(c.Base + c.Mult * level ^ c.Exp)
