@@ -31,6 +31,7 @@ local ZoneLock = require(UI:WaitForChild("ZoneLock"))
 local Arena = require(UI:WaitForChild("Arena"))
 local DevConsole = require(UI:WaitForChild("DevConsole"))
 local Juice = require(UI:WaitForChild("Juice"))
+local Invite = require(UI:WaitForChild("Invite"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -160,6 +161,7 @@ local modules = {
 	{ "Arena", Arena },
 	{ "DevConsole", DevConsole },
 	{ "Juice", Juice },
+	{ "Invite", Invite },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)

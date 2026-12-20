@@ -18,6 +18,7 @@ local CREATE_IMAGE: { [string]: string } = {
 	Store = "ShoppingBag",
 	Rebirth = "Rebirth",
 	Rewards = "Gift",
+	Invite = "Friends",
 	Index = "Book",
 	Achievements = "Trophy",
 	Trade = "Trade",

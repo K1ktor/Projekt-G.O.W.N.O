@@ -212,6 +212,7 @@ export type Crate = {
 	RobuxProduct: string?,
 	RequiresRebirths: number?, -- skrzynka do kupienia dopiero od N rebirthów
 	NoNormalMutation: boolean?, -- każdy drop ma mutację (min. Gold)
+	RewardOnly: boolean?, -- nie do kupienia / nie na mapie: tylko z nagród (np. za zaproszenia, Config.Invites)
 	OpenTime: number, -- czas otwierania na padzie w bazie (sekundy; 0 = natychmiastowa)
 	Order: number,
 }
@@ -247,6 +248,11 @@ Config.CrateList = {
 		Odds = { Secret = 100 } },
 	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6,
 		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
+	-- Tylko za zaproszenia znajomych (InviteService). Zawsze z mutacją.
+	{ Id = "squad", Name = "Squad Crate", Order = 16, OpenTime = 0, Price = 0, Color = C(60, 200, 255), RewardOnly = true, MutationBoost = 12, NoNormalMutation = true,
+		Odds = { Mythic = 35, Godly = 45, Secret = 20 } },
+	{ Id = "ultra_squad", Name = "ULTRA Squad Crate", Order = 17, OpenTime = 0, Price = 0, Color = C(255, 60, 220), RewardOnly = true, MutationBoost = 25, NoNormalMutation = true,
+		Odds = { Godly = 40, Secret = 60 } },
 } :: { Crate }
 
 Config.Crates = {} :: { [string]: Crate }
@@ -580,6 +586,35 @@ Config.Leaderboards = {
 		{ Id = "Rebirths", Title = "♻️ MOST REBIRTHS", Stat = "Rebirths", Color = Color3.fromRGB(255, 200, 60), Pos = Vector3.new(50, 0, 95), Face = Vector3.new(0, 0, 95) },
 		{ Id = "Steals", Title = "🦹 TOP THIEVES", Stat = "Stats.Steals", Color = Color3.fromRGB(255, 80, 110), Pos = Vector3.new(-50, 0, 135), Face = Vector3.new(0, 0, 135) },
 		{ Id = "Crates", Title = "📦 CRATES OPENED", Stat = "Stats.CratesOpened", Color = Color3.fromRGB(120, 200, 255), Pos = Vector3.new(50, 0, 135), Face = Vector3.new(0, 0, 135) },
+	},
+}
+
+----------------------------------------------------------------------
+-- Zaproszenia znajomych (InviteService + UI/Invite).
+-- Nagroda tylko za ZWERYFIKOWANE zaproszenie: nowy gracz wchodzi z zaproszenia / linku
+-- (GetJoinData().ReferredByPlayerId, LaunchData "ref=<id>" albo dołączenie do znajomego)
+-- i gra PlayMinutes minut. Nie nagradzamy samego udostępniania na Insta/X/FB (Roblox nie pozwala
+-- tego zweryfikować); link z zaproszenia można wrzucić gdziekolwiek, liczy się wejście nowego gracza.
+-- Anty-alt: konto min. MinAccountAgeDays dni, gracz nowy w grze (FirstJoin <= NewPlayerWindow),
+-- każdy znajomy raz na zawsze, max DailyCap nagradzanych zaproszeń na dobę, PerFriend do MaxPerFriendRewards.
+-- Rewards: { Kind = "Crate", CrateId, Count? } | { Kind = "Cash", Amount }.
+----------------------------------------------------------------------
+Config.Invites = {
+	PlayMinutes = 10, -- ile minut musi zagrać zaproszony, żeby zaliczyć
+	ExpireDays = 7, -- zaproszony musi wbić te minuty w ciągu N dni od pierwszego wejścia
+	MinAccountAgeDays = 3, -- świeże konta (alty) się nie liczą
+	NewPlayerWindow = 15 * 60, -- zaproszony musi być nowy w grze (pierwsze wejście max N s temu)
+	DailyCap = 5, -- max nagradzanych znajomych na 24 h
+	MaxPerFriendRewards = 100, -- limit nagród za pojedynczych znajomych (kamienie milowe dalej działają)
+	PerFriend = { { Kind = "Crate", CrateId = "squad" } },
+	FirstInvite = { { Kind = "Crate", CrateId = "gold" } }, -- jednorazowo za pierwsze wysłane zaproszenie
+	Welcome = { { Kind = "Crate", CrateId = "neon" } }, -- dla zaproszonego, jednorazowo
+	Milestones = {
+		{ Friends = 1, Rewards = { { Kind = "Crate", CrateId = "void" } } },
+		{ Friends = 3, Rewards = { { Kind = "Crate", CrateId = "ultra_squad" } } },
+		{ Friends = 5, Rewards = { { Kind = "Crate", CrateId = "ultra_squad", Count = 2 } } },
+		{ Friends = 10, Rewards = { { Kind = "Crate", CrateId = "ultra_squad", Count = 3 } } },
+		{ Friends = 25, Rewards = { { Kind = "Crate", CrateId = "ultra_squad", Count = 5 } } },
 	},
 }
 
