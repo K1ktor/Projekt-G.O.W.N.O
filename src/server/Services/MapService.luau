@@ -2065,7 +2065,7 @@ local function setupArenaScreenGui(screenPart: BasePart)
 	sub.BackgroundTransparency = 1
 	sub.Font = Enum.Font.FredokaOne
 	sub.TextScaled = true
-	sub.Text = "STEP ON THE STAGE TO BATTLE  •  WIN CASH & XP"
+	sub.Text = "STEP ON THE STAGE TO BATTLE  •  WIN CASH & FAME"
 	sub.TextColor3 = rgb(30, 195, 255)
 	sub.TextStrokeTransparency = 0.5
 	sub.Parent = bg

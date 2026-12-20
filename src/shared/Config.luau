@@ -613,7 +613,7 @@ Config.Rewards = {
 Config.Levels = {
 	MaxLevel = 100,
 	Curve = { Base = 35, Mult = 15, Exp = 1.5 },
-	XP = {
+	XP = { -- player-facing name: FAME (save field data.XP kept for compatibility)
 		OnlinePer10s = 1, -- za samo granie
 		NewInfluencerByRarity = { Common = 5, Uncommon = 10, Rare = 20, Epic = 40, Legendary = 80, Mythic = 160, Godly = 320, Secret = 640 },
 		BuildingPerLog = 10, -- budynek: 10 * log10(cena)^2 (Room 1 = 47, ulepszenia bazy dostają XP z ceny ulepszenia)
