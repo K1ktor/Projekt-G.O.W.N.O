@@ -93,7 +93,7 @@ local function recordsOf(player: Player, uids: { string }): { any }
 	for _, uid in uids do
 		local rec = data and type(data.Influencers) == "table" and data.Influencers[uid]
 		if type(rec) == "table" then
-			table.insert(out, { Uid = uid, Id = rec.Id, Mutation = rec.Mutation or "Normal" })
+			table.insert(out, { Uid = uid, Id = rec.Id, Mutation = rec.Mutation or "Normal", Copies = Config.SanitizeCopies(rec.Copies) })
 		end
 	end
 	return out

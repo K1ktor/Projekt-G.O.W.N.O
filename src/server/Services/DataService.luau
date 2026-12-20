@@ -307,19 +307,55 @@ local function reconcile(data: any): any
 	for _, m in Config.Mutations do
 		validMutations[m.Name] = true
 	end
-	local cleaned = {}
+	-- Duplikaty (ten sam Id + Mutation) łączą się w jeden rekord z Copies (gwiazdki, Config.Stars).
+	-- Stare zapisy z kilkoma kopiami tego samego influencera są tu scalane; kopie ponad
+	-- MaxCopies zamieniają się na kasę (wartość sprzedaży jednej kopii).
+	local entries = {}
 	for uid, rec in data.Influencers do
 		if type(rec) == "table" and type(rec.Id) == "string" and Config.Influencers[rec.Id] then
-			local key = tostring(rec.Uid or uid)
-			cleaned[key] = {
-				Uid = key,
+			table.insert(entries, {
+				Uid = tostring(rec.Uid or uid),
 				Id = rec.Id,
 				Mutation = (type(rec.Mutation) == "string" and validMutations[rec.Mutation]) and rec.Mutation or "Normal",
 				Favorite = if rec.Favorite == true then true else nil,
-			}
+				Copies = Config.SanitizeCopies(rec.Copies),
+			})
+		end
+	end
+	-- kolejność: ulubione najpierw, potem stabilnie po Uid -> ten rekord zostaje "głównym"
+	table.sort(entries, function(a, b)
+		if (a.Favorite == true) ~= (b.Favorite == true) then
+			return a.Favorite == true
+		end
+		return a.Uid < b.Uid
+	end)
+	local mutMult = {}
+	for _, m in Config.Mutations do
+		mutMult[m.Name] = m.Mult
+	end
+	local cleaned = {}
+	local byKey = {}
+	local overflowCash = 0
+	for _, e in entries do
+		local mergeKey = e.Id .. "|" .. e.Mutation
+		local target = byKey[mergeKey]
+		if target then
+			local total = target.Copies + e.Copies
+			local over = math.max(0, total - Config.Stars.MaxCopies)
+			target.Copies = total - over
+			if over > 0 then
+				local one = math.max(10, math.floor(Config.Influencers[e.Id].Income * (mutMult[e.Mutation] or 1) * 60))
+				overflowCash += one * over
+			end
+		elseif not cleaned[e.Uid] then
+			cleaned[e.Uid] = e
+			byKey[mergeKey] = e
 		end
 	end
 	data.Influencers = cleaned
+	if overflowCash > 0 then
+		data.Cash = math.floor((tonumber(data.Cash) or 0) + overflowCash)
+	end
 
 	-- Indeks: tylko istniejący influencerzy/mutacje; wszystko, co gracz ma, jest odkryte (stare zapisy).
 	local discovered = {}

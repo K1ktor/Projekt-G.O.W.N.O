@@ -44,7 +44,7 @@ local visitToken = 0
 ----------------------------------------------------------------------
 -- Helpers
 ----------------------------------------------------------------------
-local function tryCall(svcName: string, fnName: string, ...: any): (boolean, any)
+local function tryCall(svcName: string, fnName: string, ...: any): (boolean, ...any)
 	local svc = Registry[svcName]
 	if type(svc) ~= "table" or type(svc[fnName]) ~= "function" then
 		return false, nil
@@ -452,7 +452,7 @@ local function onBuy(player: Player, slot: any)
 		sendState(player, false)
 		return
 	end
-	local okAdd, record = tryCall("InfluencerService", "AddInfluencer", player, offer.Id, "Normal")
+	local okAdd, record, dupe = tryCall("InfluencerService", "AddInfluencer", player, offer.Id, "Normal", { Quiet = true })
 	if not okAdd or type(record) ~= "table" then
 		tryCall("DataService", "AddCash", player, offer.Price)
 		busy[player] = nil
@@ -465,7 +465,14 @@ local function onBuy(player: Player, slot: any)
 	bought[player.UserId] = mine
 	busy[player] = nil
 
-	notify(player, string.format("🕶️ Deal! %s joined your crew for %s.", inf.Name, "$" .. Config.FormatNumber(offer.Price)), COL_OK, 5)
+	if type(dupe) == "table" and dupe.Duplicate then
+		local extra = if dupe.OverflowCash > 0
+			then string.format("already MAX ★, +$%s", Config.FormatNumber(dupe.OverflowCash))
+			else string.format("DUPLICATE! now %s", Config.StarText(dupe.Stars))
+		notify(player, string.format("🕶️ Deal! %s for %s (%s)", inf.Name, "$" .. Config.FormatNumber(offer.Price), extra), COL_OK, 5)
+	else
+		notify(player, string.format("🕶️ Deal! %s joined your crew for %s.", inf.Name, "$" .. Config.FormatNumber(offer.Price)), COL_OK, 5)
+	end
 	if offer.Band >= 3 then
 		announce(string.format("🕶️ %s bought %s from the Black Market!", player.DisplayName, inf.Name), GOLD)
 	end

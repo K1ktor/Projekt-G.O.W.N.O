@@ -78,7 +78,11 @@ end
 local function displayName(record: any): string
 	local name = getInfo(record)
 	if record.Mutation and record.Mutation ~= "Normal" then
-		return record.Mutation .. " " .. name
+		name = record.Mutation .. " " .. name
+	end
+	local stars = Config.StarsFromCopies(record.Copies)
+	if stars > 1 then
+		name ..= " " .. stars .. "★"
 	end
 	return name
 end
@@ -298,7 +302,8 @@ local function putIntoData(data: any, record: any)
 	if type(uid) ~= "string" or data.Influencers[uid] then
 		uid = game:GetService("HttpService"):GenerateGUID(false)
 	end
-	data.Influencers[uid] = { Uid = uid, Id = record.Id, Mutation = record.Mutation or "Normal" }
+	-- Copies zostają; ewentualny duplikat scali DataService przy następnym wczytaniu (reconcile)
+	data.Influencers[uid] = { Uid = uid, Id = record.Id, Mutation = record.Mutation or "Normal", Copies = record.Copies }
 end
 
 -- Zwrot do bazy właściciela. Właściciel offline nie powinien się zdarzyć (patrz onOwnerRemoving).
@@ -409,7 +414,7 @@ local function spawnPickup(item: Item, position: Vector3, killer: Player, index:
 	pickups[uid] = p
 
 	local ok, err = pcall(function()
-		local _, model = svcCall("InfluencerService", "BuildInfluencerModel", item.Record.Id, item.Record.Mutation, { includeSet = false })
+		local _, model = svcCall("InfluencerService", "BuildInfluencerModel", item.Record.Id, item.Record.Mutation, { includeSet = false, Copies = item.Record.Copies })
 		if typeof(model) ~= "Instance" or not model:IsA("Model") then
 			return
 		end

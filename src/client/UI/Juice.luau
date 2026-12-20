@@ -706,7 +706,7 @@ local function influencerTick()
 			local inf = Config.Influencers[m:GetAttribute("InfluencerId") or ""]
 			if inf then
 				local mut = MUT[m:GetAttribute("Mutation") or "Normal"] or MUT.Normal
-				local inc = (tonumber(inf.Income) or 0) * (if mut then mut.Mult else 1)
+				local inc = (tonumber(inf.Income) or 0) * (if mut then mut.Mult else 1) * Config.StarMult(m:GetAttribute("Copies"))
 				local pos = m:GetPivot().Position
 				local dist = (pos - camPos).Magnitude
 				baseSum += inc

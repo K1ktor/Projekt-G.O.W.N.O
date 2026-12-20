@@ -196,7 +196,7 @@ function Theme.RecordIncome(record: any): number
 	if not inf then
 		return 0
 	end
-	return inf.Income * (Theme.Mutation(record.Mutation).Mult or 1)
+	return inf.Income * (Theme.Mutation(record.Mutation).Mult or 1) * Config.StarMult(record.Copies)
 end
 
 function Theme.Now(): number

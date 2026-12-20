@@ -16,7 +16,13 @@ local tabButtons: { [string]: TextButton } = {}
 local dirty = true
 
 local function sellValue(record: any): number
-	return math.max(10, math.floor(Theme.RecordIncome(record) * 60))
+	-- same as server: value of one copy x copies (merged duplicates)
+	local inf = Config.Influencers[record.Id]
+	if not inf then
+		return 10
+	end
+	local one = math.max(10, math.floor(inf.Income * (Theme.Mutation(record.Mutation).Mult or 1) * 60))
+	return one * Config.SanitizeCopies(record.Copies)
 end
 
 -- Sorted records + placed flag
@@ -124,11 +130,19 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 		Size = UDim2.new(0.45, -86, 0, 20),
 		Parent = row,
 	})
+	-- duplicate stars: "★★☆☆☆  1/2 dupes to 3★"
+	local stars, have, need = Config.StarProgress(rec.Copies)
+	local starLine = Config.StarText(stars)
+	if need > 0 then
+		starLine ..= string.format("   %d/%d dupes to %d★  (x%s)", have, need, stars + 1, tostring(Config.Stars.Mult[stars]))
+	else
+		starLine ..= "   MAX  (x" .. tostring(Config.Stars.Mult[stars]) .. ")"
+	end
 	Theme.Label({
-		Text = inf and ('"' .. inf.Quote .. '"') or "",
+		Text = starLine,
 		TextSize = 14,
-		Font = Theme.FontBody,
-		TextColor3 = Theme.Colors.SubText,
+		Font = Theme.FontBold,
+		TextColor3 = Config.Stars.Color,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Position = UDim2.fromOffset(86, 62),

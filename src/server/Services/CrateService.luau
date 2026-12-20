@@ -565,9 +565,10 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 	data.Stats.CratesOpened = (data.Stats.CratesOpened or 0) + 1
 
 	local is = svc("InfluencerService")
-	local ok, record = false, nil
+	local ok, record, dupe = false, nil, nil
 	if is and is.AddInfluencer then
-		ok, record = pcall(is.AddInfluencer, player, infId, mutation)
+		-- Quiet: duplikat (+1★) pokazuje scena otwierania, nie powiadomienie
+		ok, record, dupe = pcall(is.AddInfluencer, player, infId, mutation, { Quiet = true })
 	end
 	if not ok or not record then
 		warn("[CrateService] AddInfluencer failed:", record)
@@ -601,7 +602,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 			folder.Name = "CrateReveals"
 			folder.Parent = ReplicatedStorage
 		end
-		local m = isv.BuildInfluencerModel(infId, record.Mutation or mutation)
+		local m = isv.BuildInfluencerModel(infId, record.Mutation or mutation, { Copies = record.Copies })
 		for _, d in m:GetDescendants() do
 			if d:IsA("ProximityPrompt") or d:IsA("Script") then
 				d:Destroy()
@@ -621,6 +622,8 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		CrateId = finalCrateId,
 		Upgrades = upgrades,
 		Luck = luck, -- luck used for this roll (client "1 in N")
+		Dupe = if type(dupe) == "table" and dupe.Duplicate then dupe else nil, -- duplicate merged: +1★ info
+		Copies = if type(dupe) == "table" then dupe.Copies else 1,
 	}, reelIds, padPos)
 
 	if not skipPush then
@@ -2557,7 +2560,7 @@ function CrateService.AutoOpenReady(a: any, b: any): { any }
 				continue
 			end
 			local wasDiscovered = type(data.Discovered) == "table" and data.Discovered[infId] == true
-			local ok, record = pcall(is.AddInfluencer, player, infId, mutation)
+			local ok, record, dupe = pcall(is.AddInfluencer, player, infId, mutation)
 			if not ok or not record then
 				warn("[CrateService] auto-open AddInfluencer failed:", record)
 				continue
@@ -2573,6 +2576,7 @@ function CrateService.AutoOpenReady(a: any, b: any): { any }
 				Mutation = record.Mutation or mutation or "Normal",
 				CrateId = entry.CrateId,
 				IsNew = not wasDiscovered,
+				Dupe = if type(dupe) == "table" and dupe.Duplicate then dupe else nil,
 			})
 			local inf = Config.Influencers[infId]
 			local rarity = inf and Config.Rarities[inf.Rarity]

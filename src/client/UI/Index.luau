@@ -75,7 +75,28 @@ local function makeCard(inf: any, order: number): any
 		Size = UDim2.new(1, 0, 0, 18),
 		Parent = card,
 	})
-	return { card = card, av = av, unknown = unknown, name = name, stroke = stroke, muts = muts }
+	-- best duplicate stars you own of this influencer (any mutation)
+	local stars = Theme.Label({
+		Text = "",
+		TextSize = 14,
+		TextColor3 = Config.Stars.Color,
+		TextStrokeTransparency = 0,
+		Position = UDim2.fromOffset(0, 2),
+		Size = UDim2.new(1, 0, 0, 16),
+		ZIndex = 5,
+		Parent = card,
+	})
+	return { card = card, av = av, unknown = unknown, name = name, stroke = stroke, muts = muts, stars = stars }
+end
+
+local function bestStars(s: any): { [string]: number }
+	local out = {}
+	for _, r in (s.Influencers or {}) do
+		if type(r) == "table" and r.Id then
+			out[r.Id] = math.max(out[r.Id] or 0, Config.StarsFromCopies(r.Copies))
+		end
+	end
+	return out
 end
 
 local MUT_DOT = { Gold = "🟡", Diamond = "🔷", Galaxy = "🟣", Rainbow = "🌈" }
@@ -86,6 +107,7 @@ local function refresh()
 		return
 	end
 	local found, foundMuts = discovered(s)
+	local owned = bestStars(s)
 	local total, have = #Config.InfluencerList, 0
 	for _, inf in Config.InfluencerList do
 		local c = cards[inf.Id]
@@ -105,6 +127,7 @@ local function refresh()
 				end
 			end
 			c.muts.Text = dots
+			c.stars.Text = if owned[inf.Id] then Config.StarText(owned[inf.Id]) else ""
 		end
 	end
 	local bonus = tonumber(s.IndexBonus) or 0
@@ -202,7 +225,12 @@ function Index.Init(c: any)
 			table.insert(keys, id)
 		end
 		table.sort(keys)
-		local key = table.concat(keys, ",") .. tostring(s.IndexBonus)
+		local starKeys = {}
+		for id, n in bestStars(s) do
+			table.insert(starKeys, id .. n)
+		end
+		table.sort(starKeys)
+		local key = table.concat(keys, ",") .. tostring(s.IndexBonus) .. table.concat(starKeys, ",")
 		if key ~= lastKey then
 			lastKey = key
 			if panel.IsOpen then
