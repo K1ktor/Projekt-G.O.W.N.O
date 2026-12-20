@@ -251,8 +251,8 @@ local function steps(): { [string]: Step }
 		collect_cash = { Text = "Step on the green pad to collect your cash", Target = collector, Label = "💰 COLLECT" },
 		buy_studio = { Text = "Step into the glowing Starter Studio circle in your base", Target = buyButton("studio_basic"), Label = "🎥 BUILD STUDIO" },
 		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Dock", "Crates" } },
-		buy_gate_lock = { Text = "Step into the Main Gate circle, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("gate"), Label = "🚪 GATE", Button = { "RightButtons", "Lock" } },
-		ride_scooter = { Text = "Spawn your scooter and ride it" .. Theme.KeyHint("F"), Button = { "RightButtons", "Car" } },
+		buy_gate_lock = { Text = "Step into the Main Gate circle, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("gate"), Label = "🚪 GATE", Button = { "ActionBar", "Inner", "Lock" } },
+		ride_scooter = { Text = "Spawn your scooter and ride it" .. Theme.KeyHint("F"), Button = { "ActionBar", "Inner", "Car" } },
 		buy_ringlight = { Text = "Step into the Neon Sign circle for more income", Target = buyButton("sign"), Label = "🪧 NEON SIGN" },
 	}
 end

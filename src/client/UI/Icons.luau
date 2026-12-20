@@ -27,6 +27,13 @@ local CREATE_IMAGE: { [string]: string } = {
 	Unlock = "Unlock",
 	Cash = "Cash",
 	Settings = "Settings",
+	-- cartoon HUD extras
+	Luck = "Clover",
+	Pending = "CashStack",
+	Star = "Star",
+	Clock = "Clock",
+	Lightning = "Lightning",
+	Shield = "Shield",
 }
 
 -- Emoji -> pack image name (variation selector U+FE0F is ignored).
