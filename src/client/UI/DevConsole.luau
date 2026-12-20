@@ -287,7 +287,7 @@ function DevConsole.Init(ctx: any)
 	end
 
 	-- 4. Tools Section
-	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 94)
+	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 128)
 	local toolsRow1 = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -318,6 +318,17 @@ function DevConsole.Init(ctx: any)
 	makeChip(toolsRow2, "Open Diamond Crate", Color3.fromRGB(48, 155, 210), 225, 2, function()
 		ctx.Fire("DevCommand", "GiveCrate", "diamond")
 		panel:Close()
+	end)
+
+	local toolsRow3 = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 84),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = toolsCard,
+	})
+	Theme.List(toolsRow3, 6, true, Enum.HorizontalAlignment.Left)
+	makeChip(toolsRow3, "MAX BASE (all upgrades)", Theme.Colors.Green, 456, 1, function()
+		ctx.Fire("DevCommand", "MaxBase")
 	end)
 
 	local function refreshStatus()
