@@ -49,7 +49,7 @@ local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:Generate
 -- Fields that only live for the session and are never written to the DataStore.
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
-local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true } -- pity threshold stays server-only
+local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, Invites = true } -- Invites -> snapshot.Invite (InviteService) -- pity threshold stays server-only
 local VALID_BASE_CRATE_KEYS = {
 	["1"] = true,
 	["2"] = true,
@@ -241,6 +241,7 @@ local function defaultData(): any
 		JoinTime = now,
 		FirstJoin = now,
 		ShieldUntil = 0,
+		LuckPotionUntil = 0, -- os.time() when the x2 Luck Potion ends (LuckService)
 		Receipts = {}, -- [PurchaseId] = os.time() granted; idempotency for ProcessReceipt
 	}
 end
@@ -269,7 +270,7 @@ local function reconcile(data: any): any
 	fill(data, defaults)
 
 	-- Numbers must be sane.
-	for _, field in { "Cash", "TotalEarned", "Pending", "Rebirths", "ShieldUntil", "LastOnline", "FirstJoin" } do
+	for _, field in { "Cash", "TotalEarned", "Pending", "Rebirths", "ShieldUntil", "LuckPotionUntil", "LastOnline", "FirstJoin" } do
 		if not isFiniteNumber(data[field]) or data[field] < 0 then
 			data[field] = defaults[field]
 		end
@@ -983,6 +984,9 @@ function DataService.BuildSnapshot(player: Player): any
 	end)
 	snap.FriendBonus = (okF and isFiniteNumber(bonus)) and bonus or 0
 	snap.FriendsOnline = (okF and type(friendsOnline) == "number") and friendsOnline or 0
+
+	ok, v = safeGet("InviteService", "GetSnapshot", player)
+	snap.Invite = (ok and type(v) == "table") and v or nil
 
 	snap.ServerTime = os.time()
 	return snap

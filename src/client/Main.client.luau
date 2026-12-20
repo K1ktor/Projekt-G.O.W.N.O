@@ -24,6 +24,7 @@ local Objective = require(UI:WaitForChild("Objective"))
 local Rewards = require(UI:WaitForChild("Rewards"))
 local Index = require(UI:WaitForChild("Index"))
 local Achievements = require(UI:WaitForChild("Achievements"))
+local Missions = require(UI:WaitForChild("Missions"))
 local Trade = require(UI:WaitForChild("Trade"))
 local Settings = require(UI:WaitForChild("Settings"))
 local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
@@ -31,6 +32,8 @@ local ZoneLock = require(UI:WaitForChild("ZoneLock"))
 local Arena = require(UI:WaitForChild("Arena"))
 local DevConsole = require(UI:WaitForChild("DevConsole"))
 local Juice = require(UI:WaitForChild("Juice"))
+local Invite = require(UI:WaitForChild("Invite"))
+local BlackMarket = require(UI:WaitForChild("BlackMarket"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -153,6 +156,7 @@ local modules = {
 	{ "Rewards", Rewards },
 	{ "Index", Index },
 	{ "Achievements", Achievements },
+	{ "Missions", Missions },
 	{ "Trade", Trade },
 	{ "Settings", Settings },
 	{ "OfflineEarnings", OfflineEarnings },
@@ -160,6 +164,8 @@ local modules = {
 	{ "Arena", Arena },
 	{ "DevConsole", DevConsole },
 	{ "Juice", Juice },
+	{ "Invite", Invite },
+	{ "BlackMarket", BlackMarket },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)

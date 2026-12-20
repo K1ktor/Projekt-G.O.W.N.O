@@ -78,6 +78,8 @@ BasePlan.Stations = {
 	PJ = { X = -20, Z = 15.5 },
 	-- crate drone hub (east corner deck, model X 76..84, Z -66..-58)
 	DR = { X = 80, Z = -50 },
+	-- Lucky Clover shrine (right of the HQ fountain, model X 11..17, Z -8..-2)
+	LK = { X = 14, Z = 2 },
 }
 
 ----------------------------------------------------------------------
@@ -89,6 +91,7 @@ BasePlan.Stations = {
 --   Speed/Jump WalkSpeed / JumpPower      UnboxPads extra unboxing pads (base 4, max 6)
 --   Stash      extra crate stash space    UnboxSpeed open-time reduction (0.05 = -5%)
 --   TurretRange / TurretDamage / TurretRate (turret needs Watchtowers)
+--   Luck       crate luck bonus (0.25 = +0.25x on top of the base x1, see Config.Luck / LuckService)
 -- Needs: { [level] = { [otherId] = level } } (level 0 = every level) - structural order.
 export type Upgrade = {
 	Id: string,
@@ -116,6 +119,7 @@ export type Upgrade = {
 	TurretRange: any?,
 	TurretDamage: any?,
 	TurretRate: any?,
+	Luck: any?,
 }
 
 BasePlan.Categories = {
@@ -196,6 +200,10 @@ BasePlan.Upgrades = {
 	-- endgame: drones fly around the map, pick up crates and bring them to your stash (CrateDroneService)
 	{ Id = "cratedrones", Name = "Crate Drones", Cat = "Crates", Emoji = "🚁", Max = 5, Station = "DR", Kind = "Drones", Rank = 190, Gap = 10,
 		Needs = { [0] = { expand = 4 } }, Desc = "Drones collect crates for you, better islands each level." },
+
+	-- crate luck (Wiktor 2026-12-20): better influencers from every crate
+	{ Id = "luck", Name = "Lucky Clover", Cat = "Crates", Emoji = "🍀", Max = 5, Station = "LK", Kind = "Luck", Rank = 18, Gap = 30,
+		Desc = "Raises your crate luck: rarer influencers.", Luck = { 0.1, 0.25, 0.4, 0.55, 0.75 } },
 
 	-- player power-ups (Wiktor 2026-12-19): faster running, higher jumps
 	{ Id = "sprint", Name = "Sprint Track", Cat = "Power", Emoji = "👟", Max = 5, Station = "PS", Kind = "Speed", Rank = 26, Gap = 30,
@@ -473,7 +481,7 @@ function BasePlan.StatAt(u: Upgrade, stat: string, level: number): number
 	return tonumber(v[math.min(level, #v)]) or 0
 end
 
-local STATS = { "Slots", "Income", "Lock", "Offline", "Speed", "Jump", "UnboxPads", "Stash", "UnboxSpeed", "TurretRange", "TurretDamage", "TurretRate" }
+local STATS = { "Slots", "Income", "Lock", "Offline", "Speed", "Jump", "UnboxPads", "Stash", "UnboxSpeed", "TurretRange", "TurretDamage", "TurretRate", "Luck" }
 
 export type Totals = {
 	Slots: number,
@@ -488,6 +496,7 @@ export type Totals = {
 	TurretRange: number,
 	TurretDamage: number,
 	TurretRate: number,
+	Luck: number,
 	Turret: boolean,
 	Expansion: number,
 }
@@ -547,6 +556,12 @@ end
 BasePlan.AutoOpenLevel = 4
 function BasePlan.HasAutoOpen(data: any): boolean
 	return BasePlan.Level(data, "machine") >= BasePlan.AutoOpenLevel
+end
+
+-- luck bonus from the Lucky Clover (0 .. 0.75), added to the base x1
+function BasePlan.LuckBonus(data: any): number
+	local u = BasePlan.ById.luck
+	return if u then BasePlan.StatAt(u, "Luck", BasePlan.Level(data, "luck")) else 0
 end
 
 -- short perk text of buying `level` (what this level adds)
@@ -615,6 +630,10 @@ function BasePlan.Describe(id: string, level: number): string
 	d = delta("TurretDamage")
 	if d > 0 then
 		table.insert(parts, string.format("+%d turret dmg", d))
+	end
+	d = delta("Luck")
+	if d > 0 then
+		table.insert(parts, string.format("+%gx luck", math.floor(d * 100 + 0.5) / 100))
 	end
 	if level == 1 then
 		if u.Kind == "Garage" then

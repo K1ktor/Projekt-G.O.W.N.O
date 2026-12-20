@@ -61,6 +61,8 @@ local STYLES: { [string]: Style } = {
 	algorithm = { Body = Enum.Material.SmoothPlastic, BodyColor = C(10, 30, 35), Trim = C(0, 120, 110), TrimMat = Enum.Material.Metal, Neon = C(0, 255, 200), Emblem = "⚙", EmblemColor = C(0, 255, 200), Rings = 2, Topper = "Gem", Particles = C(0, 255, 200), Tier = 4 },
 	golden_button = { Body = Enum.Material.Foil, BodyColor = C(255, 215, 60), Trim = C(255, 245, 200), TrimMat = Enum.Material.Metal, Neon = C(255, 250, 200), Emblem = "🏆", EmblemColor = C(255, 255, 255), Topper = "Crown", Rings = 2, Particles = C(255, 240, 140), Tier = 4 },
 	viral = { Body = Enum.Material.SmoothPlastic, Trim = C(255, 120, 0), TrimMat = Enum.Material.Metal, Neon = C(255, 200, 0), Emblem = "🔥", Topper = "Gem", Rings = 1, Particles = C(255, 200, 0), Tier = 4 },
+	squad = { Body = Enum.Material.Glass, BodyColor = C(30, 120, 200), Trim = C(230, 250, 255), TrimMat = Enum.Material.Metal, Neon = C(60, 220, 255), Emblem = "🤝", Glass = true, Gem = C(60, 220, 255), Topper = "Gem", Rings = 2, Particles = C(120, 230, 255), Tier = 4 },
+	ultra_squad = { Body = Enum.Material.Foil, BodyColor = C(200, 30, 190), Trim = C(255, 230, 120), TrimMat = Enum.Material.Metal, Neon = C(255, 90, 240), Emblem = "👑", EmblemColor = C(255, 240, 150), Topper = "Crown", Rings = 2, Particles = C(255, 120, 240), Tier = 4 },
 }
 
 local function brightness(c: Color3): number

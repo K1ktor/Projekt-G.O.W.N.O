@@ -384,6 +384,15 @@ local function applyProduct(player: Player, key: string)
 		local eventService = Registry.EventService
 		assert(eventService and eventService.StartServerBoost, "EventService missing")
 		eventService.StartServerBoost(product.Seconds or 600, player.Name)
+	elseif product.Kind == "LuckPotion" then
+		local luckService = Registry.LuckService
+		assert(luckService and luckService.AddPotion, "LuckService missing")
+		local untilT = luckService.AddPotion(player, product.Seconds or 900)
+		notify(player, string.format("🍀 x%d Luck Potion active for %d min!", (Config.Luck and Config.Luck.PotionMult) or 2, math.floor((untilT - now) / 60 + 0.5)), COLOR_OK, 5)
+	elseif product.Kind == "ServerLuck" then
+		local luckService = Registry.LuckService
+		assert(luckService and luckService.StartLuckEvent, "LuckService missing")
+		luckService.StartLuckEvent(product.Seconds or 600, player.Name)
 	else
 		error("unknown product kind " .. tostring(product.Kind))
 	end

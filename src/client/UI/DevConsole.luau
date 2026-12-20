@@ -326,8 +326,12 @@ function DevConsole.Init(ctx: any)
 		Parent = toolsCard,
 	})
 	Theme.List(toolsRow3, 6, true, Enum.HorizontalAlignment.Left)
-	makeChip(toolsRow3, "MAX BASE (all upgrades)", Theme.Colors.Green, 456, 1, function()
+	makeChip(toolsRow3, "MAX BASE (all upgrades)", Theme.Colors.Green, 225, 1, function()
 		ctx.Fire("DevCommand", "MaxBase")
+	end)
+	makeChip(toolsRow3, "Spawn Black Market Dealer", Theme.Colors.Purple, 225, 2, function()
+		ctx.Fire("DevCommand", "BlackMarket")
+		panel:Close()
 	end)
 
 	local function refreshStatus()

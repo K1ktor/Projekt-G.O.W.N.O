@@ -1911,7 +1911,12 @@ local function buildMarket()
 	block(F.Position, 64)
 
 	-- Display ALL 15 crates in Config.CrateList with REAL 3D CrateModels atop glowing pedestals
-	local sorted = table.clone(Config.CrateList)
+	local sorted = {}
+	for _, c in Config.CrateList do
+		if not c.RewardOnly then -- invite-only crates are not sold in the mall
+			table.insert(sorted, c)
+		end
+	end
 	table.sort(sorted, function(x, y)
 		return x.Order < y.Order
 	end)

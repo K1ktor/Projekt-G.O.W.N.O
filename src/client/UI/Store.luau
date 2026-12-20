@@ -12,7 +12,7 @@ local passButtons: { [string]: TextButton } = {}
 local productButtons: { [string]: TextButton } = {}
 
 local PASS_ORDER = { "VIP", "DoubleCash", "Luck", "ExtraSlots", "AutoCollect", "RocketCar", "BanHammer" }
-local PRODUCT_ORDER = { "ViralCrate", "CashSmall", "CashLarge", "Shield", "SkipLock", "ViralHour" }
+local PRODUCT_ORDER = { "ViralCrate", "LuckPotion", "CashSmall", "CashLarge", "Shield", "SkipLock", "ViralHour", "ServerLuck" }
 
 local EMOJI = {
 	VIP = "👑",
@@ -28,6 +28,8 @@ local EMOJI = {
 	Shield = "🛡️",
 	SkipLock = "⏩",
 	ViralHour = "🔥",
+	LuckPotion = "🧪",
+	ServerLuck = "🍀",
 }
 local COLORS = {
 	Theme.Colors.Yellow,
@@ -81,6 +83,10 @@ local function productDescription(key: string, p: any): string
 		return "Reset your base lock cooldown right now."
 	elseif p.Kind == "ServerBoost" then
 		return string.format("x2 cash for EVERYONE in the server for %d minutes!", math.floor((p.Seconds or 0) / 60))
+	elseif p.Kind == "LuckPotion" then
+		return string.format("x%d luck for %d minutes: rarer influencers from every crate! Stacks with everything.", (Config.Luck and Config.Luck.PotionMult) or 2, math.floor((p.Seconds or 0) / 60))
+	elseif p.Kind == "ServerLuck" then
+		return string.format("x%d luck for EVERYONE in the server for %d minutes!", (Config.Luck and Config.Luck.EventMult) or 2, math.floor((p.Seconds or 0) / 60))
 	end
 	return key
 end
