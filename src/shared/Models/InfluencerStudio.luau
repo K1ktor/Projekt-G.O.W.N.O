@@ -119,10 +119,10 @@ function G.build(P)
 	local tY = H + 1.85
 	local torsoW = kw(P.name,{"gym","bro","buff","lift","fit"}) and 2.3 or 1.95
 	add("Torso","Block",{torsoW,2.0,1.0},{0,tY+1.0,cz}, shirt, "SmoothPlastic")
-	-- shirt logo (fictional): play-button triangle-ish badge
+	-- shirt logo (fictional): diamond badge
 	local lz = cz - 0.52
 	add("LogoBadge","Block",{0.75,0.55,0.06},{0,tY+0.8,lz}, accent, "SmoothPlastic")
-	add("LogoPlay","Wedge",{0.06,0.3,0.32},{0.03,tY+0.8,lz-0.05}, tier>=3 and rc or "#FF3040", tier>=4 and "Neon" or "SmoothPlastic", "body", {0,-90,-90})
+	add("LogoGem","Block",{0.26,0.26,0.06},{0,tY+0.8,lz-0.05}, tier>=3 and rc or WHITE, tier>=4 and "Neon" or "SmoothPlastic", "body", {0,0,45})
 	-- left arm (down)
 	local ax = torsoW/2 + 0.36
 	add("ArmL","Block",{0.7,1.85,0.75},{-ax,tY+1.05,cz}, shirt, "SmoothPlastic")

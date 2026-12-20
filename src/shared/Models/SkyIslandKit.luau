@@ -140,7 +140,7 @@ local function billboard(add, x, z, ry, B)
 	add{ n="BillPole", s="Cylinder", size={8, 1, 1}, p={x, 4, z}, r={0,0,90}, c=METAL_L, m="Metal" }
 	add{ n="BillScreen", size={12, 6, 0.6}, p={x, 11, z}, r={0, ry, 0}, c="#120E24", m="SmoothPlastic" }
 	add{ n="BillFrame", size={12.6, 6.6, 0.4}, p={x, 11, z}, r={0, ry, 0}, c=B.neon, m="Neon" }
-	-- "play button" triangle-ish glyph and like-heart blocks (generic, no logos)
+	-- generic diamond glyph (no logos)
 	local rr = math.rad(ry)
 	local fx, fz = -math.sin(rr) * 0.5, -math.cos(rr) * 0.5
 	add{ n="BillGlyph", size={3.2, 3.2, 0.3}, p={rd(x + fx), 11, rd(z + fz)}, r={0, ry, 45}, c=B.neon2, m="Neon" }
