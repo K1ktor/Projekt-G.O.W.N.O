@@ -1639,7 +1639,8 @@ local function runSession(firstEntry: Entry)
 			-- real odds
 			local chance = CrateOpening.Chance(finalCrate, result.Id or "", result.Mutation)
 			if chance > 0 then
-				oddsLabel.Text = string.upper(CrateOpening.OddsText(chance))
+				-- odds of THIS influencer (with this mutation) from the crate it came out of
+				oddsLabel.Text = string.upper(CrateOpening.OddsText(chance) .. " in " .. (finalCrate.Name or "this crate"))
 				oddsLabel.Visible = true
 				local sc = oddsLabel:FindFirstChildOfClass("UIScale")
 				if sc then
@@ -2095,10 +2096,12 @@ function CrateOpening.Init(c: any)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.55),
 		Size = UDim2.new(1, -20, 0, 56),
+		TextScaled = true,
 		Visible = false,
 		ZIndex = 53,
 		Parent = wordLayer,
 	})
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 44, MinTextSize = 12, Parent = oddsLabel })
 	Theme.new("UIScale", { Parent = oddsLabel })
 
 	-- result card (slides up at the bottom)
