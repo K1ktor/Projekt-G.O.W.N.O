@@ -20,7 +20,7 @@ Access other services ONLY at runtime via `Registry.DataService` etc. (never at 
 Syntax check every changed file: `luau-compile --binary FILE > /dev/null` (`luau-analyze` lacks Roblox types, ignore its type errors). Write ONLY your own files.
 
 ## Shared
-- `Config` — see `src/shared/Config.luau` (`Game`, `Rarities`, `RarityList`, `Mutations`, `InfluencerList`/`Influencers`, `CrateList`/`Crates`, `BiomeCrates`, `IndexSets`, `IndexMutationBonus`, `BuildingList`/`Buildings`, `VehicleList`/`Vehicles`, `WeaponList`/`Weapons`, `GamePasses`, `Products`, `PassIncomeMult`, `LuckPassMult`, `Rewards`, `Levels`, `XPToNext`, `TitleFor`, `FormatNumber`).
+- `Config` — see `src/shared/Config.luau` (`Game`, `Rarities`, `RarityList`, `Mutations`, `InfluencerList`/`Influencers` (each has a home `Crate`), `CrateList`/`Crates`, `CratePool(crateId, rarity)`, `IsHomeCrate(crateId)`, `BiomeCrates`, `IndexSets`, `IndexMutationBonus`, `BuildingList`/`Buildings`, `VehicleList`/`Vehicles`, `WeaponList`/`Weapons`, `GamePasses`, `Products`, `PassIncomeMult`, `LuckPassMult`, `Rewards`, `Levels`, `XPToNext`, `TitleFor`, `FormatNumber`).
 - `Remotes` — `Remotes.Event(name)` / `Remotes.Function(name)`; all EventNames and FunctionNames (`GetSnapshot`, `RedeemCode`) are documented in `src/shared/Remotes.luau`.
 - `Signal.new()` with `:Connect/:Fire/:Once/:Wait`.
 - `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models/*` — see sections below.
@@ -285,7 +285,7 @@ data = {
   - `Garage`: 3D `ViewportFrame` turntable showroom carousel for all 8 vehicles (`ModelLibrary.HatchbackSpec`, `RocketSpec`, `GetawayCabSpec`, `GetawayTrailerSpec` + procedural fallbacks), speed/power/`CrateSlots` trunk bars, perks badges (`NITRO` / `DRIFT` / `CARGO`), `LivePrices` for `RocketCar`, buy/spawn.
   - `Weapons`: weapons list, `LivePrices` for `BanHammer`, Tool `Activated` firing (`WeaponFire`), crosshair hit marker (`HitConfirm` + `HitMarker` SFX).
   - `Store`: GamePasses & Developer Products with `LivePrices` and `PromptPurchase`.
-  - `Index`: 67-influencer collection book, rarity/tag/`All` set progress chips (`Config.IndexSets`), mutation badges, `IndexBonus`.
+  - `Index`: 200-influencer collection book, one page per home crate (`Config.IndexSets`, Kind `Crate`) with silhouettes and a permanent page bonus, mutation badges, `IndexBonus`.
   - `Settings`: Music/SFX mute & volume sliders, persists via `SaveSettings` (coalesced) and stays synced with `Music.client.luau`'s top-right widget (`SoundService.Music` attributes).
   - `Rewards`, `Objective` (tutorial & post-tutorial ready-pad/cargo/building/hauler waypoints), `OfflineEarnings`, `Notifications` (with thief `Waypoint`), `ZoneLock`, `Arena` (Lobby/Team/Queue/Battle/Result + ELO & Top-10 Leaderboard; `openBtn` positioned dynamically below `TopBar` via `GuiService:GetGuiInset()`), `DevConsole` (Studio/Creator only, `[~]` toggle + fallback chip), `Effects`.
 - Standalone client scripts:

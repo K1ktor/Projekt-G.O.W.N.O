@@ -1,5 +1,6 @@
--- Index: book of every influencer. Discovered ones in color, the rest as "???" silhouettes with
--- their rarity. Counter "23/67", set bonuses (Config.IndexSets) and mutation badges.
+-- Index: book of every influencer, one page per home crate (Config.IndexSets, Kind "Crate").
+-- Discovered ones in color, the rest as dark silhouettes with their rarity and the crate they drop from.
+-- A full page = permanent income bonus. Cards of the open page only are built (200 influencers in total).
 -- Server (Ochne Pixel): snapshot.Discovered, DiscoveredMutations, IndexBonuses, IndexBonus.
 -- Before that data exists, owned influencers count as discovered.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,9 +13,15 @@ local Index = {}
 local ctx: any
 local panel: any
 local summary: TextLabel
-local setsRow: Frame
+local scroller: ScrollingFrame
+local tabsRow: Frame
+local pageBox: Frame
+local pageTitle: TextLabel
+local pageInfo: TextLabel
 local gridFrame: Frame
-local cards: { [string]: any } = {}
+local page: string? = nil -- crate id of the open page
+local pages: { { Set: any, Crate: any, Members: { any } } } = {}
+local tabs: { [string]: TextButton } = {}
 local lastKey = ""
 
 local function discovered(s: any): ({ [string]: boolean }, { [string]: { [string]: boolean } })
@@ -34,24 +41,35 @@ local function discovered(s: any): ({ [string]: boolean }, { [string]: { [string
 	return d, m
 end
 
-local function makeCard(inf: any, order: number): any
+local function percent(bonus: any): string
+	return string.format("+%d%%", math.floor((tonumber(bonus) or 0) * 100 + 0.5))
+end
+
+local function makeCard(inf: any, order: number, known: boolean, crateName: string, dots: string, stars: number?)
 	local card = Theme.new("Frame", {
 		Name = inf.Id,
 		BackgroundColor3 = Theme.Colors.Card,
+		BackgroundTransparency = if known then 0 else 0.5,
 		LayoutOrder = order,
 		Parent = gridFrame,
 	})
 	Theme.Corner(card, 14)
-	local stroke = Theme.Stroke(card, Theme.RarityBg(inf.Rarity), 3)
-	local avHolder = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 96), Parent = card })
-	local av = Theme.Avatar(avHolder, inf.Id, UDim2.fromOffset(64, 78))
+	Theme.Stroke(card, Theme.RarityBg(inf.Rarity), 3)
+	local av = Theme.Avatar(card, inf.Id, UDim2.fromOffset(64, 78))
 	av.AnchorPoint = Vector2.new(0.5, 0)
-	av.Position = UDim2.new(0.5, 0, 0, 10)
-	local unknown = Theme.Label({ Text = "❓", TextSize = 54, TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = avHolder })
-	local name = Theme.Label({
-		Text = inf.Name,
+	av.Position = UDim2.new(0.5, 0, 0, 14)
+	if not known then
+		for _, d in av:GetDescendants() do
+			if d:IsA("TextLabel") or d:IsA("ImageLabel") then
+				d.Visible = false
+			elseif d:IsA("Frame") then
+				d.BackgroundColor3 = Theme.Colors.Dark
+			end
+		end
+	end
+	Theme.Label({
+		Text = if known then inf.Name else "???",
 		TextSize = 15,
-		TextWrapped = true,
 		TextStrokeTransparency = 0,
 		Position = UDim2.fromOffset(4, 96),
 		Size = UDim2.new(1, -8, 0, 34),
@@ -67,26 +85,29 @@ local function makeCard(inf: any, order: number): any
 		Size = UDim2.new(1, 0, 0, 16),
 		Parent = card,
 	})
-	local muts = Theme.Label({
-		Text = "",
-		TextSize = 14,
+	-- mutation badges, or where to get a missing one
+	Theme.Label({
+		Text = if known then dots else crateName,
+		TextSize = if known then 14 else 12,
+		Font = if known then Theme.Font else Theme.FontBody,
 		TextStrokeTransparency = 1,
-		Position = UDim2.fromOffset(0, 148),
-		Size = UDim2.new(1, 0, 0, 18),
+		Position = UDim2.fromOffset(2, 148),
+		Size = UDim2.new(1, -4, 0, 18),
 		Parent = card,
 	})
 	-- best duplicate stars you own of this influencer (any mutation)
-	local stars = Theme.Label({
-		Text = "",
-		TextSize = 14,
-		TextColor3 = Config.Stars.Color,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(0, 2),
-		Size = UDim2.new(1, 0, 0, 16),
-		ZIndex = 5,
-		Parent = card,
-	})
-	return { card = card, av = av, unknown = unknown, name = name, stroke = stroke, muts = muts, stars = stars }
+	if stars then
+		Theme.Label({
+			Text = Config.StarText(stars),
+			TextSize = 14,
+			TextColor3 = Config.Stars.Color,
+			TextStrokeTransparency = 0,
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(1, 0, 0, 16),
+			ZIndex = 5,
+			Parent = card,
+		})
+	end
 end
 
 local function bestStars(s: any): { [string]: number }
@@ -101,6 +122,16 @@ end
 
 local MUT_DOT = { Gold = "🟡", Diamond = "🔷", Galaxy = "🟣", Rainbow = "🌈" }
 
+local function countFound(members: { any }, found: { [string]: boolean }): number
+	local n = 0
+	for _, inf in members do
+		if found[inf.Id] then
+			n += 1
+		end
+	end
+	return n
+end
+
 local function refresh()
 	local s = ctx.Snapshot
 	if not s then
@@ -108,80 +139,69 @@ local function refresh()
 	end
 	local found, foundMuts = discovered(s)
 	local owned = bestStars(s)
-	local total, have = #Config.InfluencerList, 0
-	for _, inf in Config.InfluencerList do
-		local c = cards[inf.Id]
-		if c then
-			local known = found[inf.Id] == true
-			if known then
-				have += 1
-			end
-			c.av.Visible = known
-			c.unknown.Visible = not known
-			c.name.Text = if known then inf.Name else "???"
-			c.card.BackgroundTransparency = if known then 0 else 0.5
-			local dots = ""
-			for _, m in Config.Mutations do
-				if m.Name ~= "Normal" and foundMuts[inf.Id] and foundMuts[inf.Id][m.Name] then
-					dots ..= (MUT_DOT[m.Name] or "✨")
-				end
-			end
-			c.muts.Text = dots
-			c.stars.Text = if owned[inf.Id] then Config.StarText(owned[inf.Id]) else ""
-		end
-	end
-	local bonus = tonumber(s.IndexBonus) or 0
-	summary.Text = string.format("📖 Discovered %d/%d%s", have, total, if bonus > 0 then string.format("   •   Index bonus: +%d%% income", math.floor(bonus * 100 + 0.5)) else "")
 
-	-- set progress chips
-	for _, ch in setsRow:GetChildren() do
-		if ch:IsA("Frame") then
-			ch:Destroy()
+	local allBonus = 0
+	for _, set in Config.IndexSets do
+		if set.Kind == "All" then
+			allBonus = set.Bonus
 		end
 	end
-	setsRow.Visible = type(Config.IndexSets) == "table"
-	if type(Config.IndexSets) == "table" then
-		local done = if type(s.IndexBonuses) == "table" then s.IndexBonuses else {}
-		for i, set in Config.IndexSets do
-			local need, got = 0, 0
-			for _, inf in Config.InfluencerList do
-				local member = if set.Kind == "All"
-					then true
-					elseif set.Kind == "Rarity" then inf.Rarity == set.Value
-					else (inf.Tags and table.find(inf.Tags, set.Value) ~= nil)
-				if member then
-					need += 1
-					if found[inf.Id] then
-						got += 1
+	summary.Text = string.format(
+		"📖 Discovered %d/%d   •   Index bonus: %s income   •   All pages full: %s",
+		countFound(Config.InfluencerList, found), #Config.InfluencerList, percent(s.IndexBonus), percent(allBonus)
+	)
+
+	-- first opening: start on the first page that is not full yet
+	if not page then
+		page = pages[1].Crate.Id
+		for _, p in pages do
+			if countFound(p.Members, found) < #p.Members then
+				page = p.Crate.Id
+				break
+			end
+		end
+	end
+
+	gridFrame:ClearAllChildren()
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(118, 170),
+		CellPadding = UDim2.fromOffset(8, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Parent = gridFrame,
+	})
+	for _, p in pages do
+		local crate = p.Crate
+		local need, got = #p.Members, countFound(p.Members, found)
+		local complete = got >= need
+		local open = crate.Id == page
+		local tab = tabs[crate.Id]
+		tab.Text = string.format("%s\n%s%d/%d", (crate.Name:gsub(" Crate$", "")), if complete then "✅ " else "", got, need)
+		local stroke = tab:FindFirstChild("Stroke")
+		if stroke and stroke:IsA("UIStroke") then
+			stroke.Color = if open then Theme.Colors.White else Theme.Colors.Dark
+		end
+		if open then
+			pageTitle.Text = string.format("%s  %d/%d", crate.Name, got, need)
+			pageTitle.TextColor3 = Theme.Lighten(crate.Color, 0.4)
+			local source = if (crate.RequiresRebirths or 0) > 0
+				then string.format("%s, needs %d rebirths", Theme.Money(crate.Price), crate.RequiresRebirths)
+				else Theme.Money(crate.Price)
+			pageInfo.Text = string.format(
+				"%s   •   Drops from %s (%s)   •   %s",
+				crate.Theme or "", crate.Name, source,
+				if complete then percent(p.Set.Bonus) .. " income forever: ACTIVE" else "Full page: " .. percent(p.Set.Bonus) .. " income forever"
+			)
+			pageInfo.TextColor3 = if complete then Theme.Colors.Green else Theme.Colors.Cash
+			for i, inf in p.Members do
+				local dots = ""
+				for _, m in Config.Mutations do
+					if m.Name ~= "Normal" and foundMuts[inf.Id] and foundMuts[inf.Id][m.Name] then
+						dots ..= (MUT_DOT[m.Name] or "✨")
 					end
 				end
+				makeCard(inf, i, found[inf.Id] == true, crate.Name, dots, owned[inf.Id])
 			end
-			local complete = done[set.Key] == true or (need > 0 and got >= need)
-			local chip = Theme.new("Frame", {
-				BackgroundColor3 = if complete then Theme.Colors.Green else Theme.Colors.Card,
-				Size = UDim2.fromOffset(200, 46),
-				LayoutOrder = i,
-				Parent = setsRow,
-			})
-			Theme.Corner(chip, 12)
-			Theme.Stroke(chip, Theme.Colors.Dark, 2)
-			Theme.Label({
-				Text = string.format("%s%s %d/%d", if complete then "✅ " else "", tostring(set.Name or set.Key), got, need),
-				TextSize = 15,
-				TextStrokeTransparency = 0.2,
-				Size = UDim2.new(1, -8, 0, 24),
-				Position = UDim2.fromOffset(4, 2),
-				Parent = chip,
-			})
-			Theme.Label({
-				Text = string.format("+%d%% income", math.floor((tonumber(set.Bonus) or 0) * 100 + 0.5)),
-				TextSize = 13,
-				Font = Theme.FontBody,
-				TextColor3 = if complete then Theme.Colors.White else Theme.Colors.Cash,
-				Size = UDim2.new(1, 0, 0, 16),
-				Position = UDim2.fromOffset(0, 26),
-				Parent = chip,
-			})
 		end
 	end
 end
@@ -191,30 +211,48 @@ function Index.Init(c: any)
 	panel = Theme.Panel(ctx.Gui, { Title = "📖 INDEX", Color = Theme.Colors.Purple, Width = 960, Height = 640 })
 	ctx.RegisterPanel("Index", panel)
 
-	local scroller = Theme.Scroller(panel.Content)
-	Theme.List(scroller, 10)
-	summary = Theme.Label({ Text = "", TextSize = 24, TextStrokeTransparency = 0, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 32), LayoutOrder = 1, Parent = scroller })
-	setsRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Parent = scroller })
-	Theme.new("UIGridLayout", { CellSize = UDim2.fromOffset(200, 46), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = setsRow })
-	gridFrame = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3, Parent = scroller })
-	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(118, 170),
-		CellPadding = UDim2.fromOffset(8, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		Parent = gridFrame,
-	})
-	local list = table.clone(Config.InfluencerList)
-	table.sort(list, function(a, b)
-		local ra, rb = Theme.RarityOrder(a.Rarity), Theme.RarityOrder(b.Rarity)
-		if ra ~= rb then
-			return ra < rb
+	for _, set in Config.IndexSets do
+		if set.Kind == "Crate" then
+			local members = {}
+			for _, inf in Config.InfluencerList do
+				if inf.Crate == set.Value then
+					table.insert(members, inf)
+				end
+			end
+			table.sort(members, function(a, b)
+				local ra, rb = Theme.RarityOrder(a.Rarity), Theme.RarityOrder(b.Rarity)
+				if ra ~= rb then
+					return ra < rb
+				end
+				return a.Income < b.Income
+			end)
+			table.insert(pages, { Set = set, Crate = Config.Crates[set.Value], Members = members })
 		end
-		return a.Income < b.Income
-	end)
-	for i, inf in list do
-		cards[inf.Id] = makeCard(inf, i)
 	end
+
+	scroller = Theme.Scroller(panel.Content)
+	Theme.List(scroller, 10)
+	summary = Theme.Label({ Text = "", TextSize = 20, TextStrokeTransparency = 0, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 1, Parent = scroller })
+	tabsRow = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Parent = scroller })
+	Theme.new("UIGridLayout", { CellSize = UDim2.fromOffset(120, 46), CellPadding = UDim2.fromOffset(7, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = tabsRow })
+	for i, p in pages do
+		tabs[p.Crate.Id] = Theme.Button({
+			Name = p.Crate.Id,
+			Text = p.Crate.Name,
+			TextSize = 14,
+			Color = Theme.Darken(p.Crate.Color, 0.35),
+			LayoutOrder = i,
+			Parent = tabsRow,
+			Callback = function()
+				page = p.Crate.Id
+				refresh()
+			end,
+		})
+	end
+	pageBox = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 54), LayoutOrder = 3, Parent = scroller })
+	pageTitle = Theme.Label({ Text = "", TextSize = 26, TextStrokeTransparency = 0, Size = UDim2.new(1, 0, 0, 30), Parent = pageBox })
+	pageInfo = Theme.Label({ Text = "", TextSize = 15, Font = Theme.FontBody, Position = UDim2.fromOffset(0, 32), Size = UDim2.new(1, 0, 0, 20), Parent = pageBox })
+	gridFrame = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 4, Parent = scroller })
 
 	table.insert(panel.OnOpen, refresh)
 	ctx.SnapshotChanged:Connect(function(s)

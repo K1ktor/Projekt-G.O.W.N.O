@@ -528,7 +528,7 @@ local function averageCrateIncome(crate: any): number
 	end
 	local oSum, iSum = 0, 0
 	for rarity, odds in crate.Odds do
-		local pool = byRarity[rarity] or {}
+		local pool = Config.CratePool(crate.Id, rarity)
 		local sum = 0
 		for _, inf in pool do
 			sum += inf.Income

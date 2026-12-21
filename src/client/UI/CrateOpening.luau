@@ -167,15 +167,6 @@ local function rarityColor(r: any): Color3
 	return (r and r.Color) or Color3.fromRGB(190, 190, 190)
 end
 
-local function hasTag(inf: any, tags: { string }): boolean
-	for _, t in tags do
-		if inf.Tags and table.find(inf.Tags, t) then
-			return true
-		end
-	end
-	return false
-end
-
 -- luck = the multiplier the server rolled with (result.Luck); falls back to the player's current Luck
 function CrateOpening.Chance(crate: any, influencerId: string, mutation: string?, luck: number?): number
 	local inf = Config.Influencers[influencerId]
@@ -200,21 +191,11 @@ function CrateOpening.Chance(crate: any, influencerId: string, mutation: string?
 	if total <= 0 or mine <= 0 then
 		return 0
 	end
-	local pool, tagged = 0, 0
-	for _, other in Config.InfluencerList do
-		if other.Rarity == inf.Rarity then
-			pool += 1
-			if crate.Tags and #crate.Tags > 0 and hasTag(other, crate.Tags) then
-				tagged += 1
-			end
-		end
+	local pool = Config.CratePool(crate.Id, inf.Rarity)
+	if not table.find(pool, inf) then
+		return 0
 	end
-	local pickChance
-	if tagged > 0 then
-		pickChance = if hasTag(inf, crate.Tags) then 1 / tagged else 0
-	else
-		pickChance = 1 / math.max(pool, 1)
-	end
+	local pickChance = 1 / #pool
 	local mutTotal, mutMine = 0, 0
 	for _, m in Config.Mutations do
 		if crate.NoNormalMutation and m.Name == "Normal" then
