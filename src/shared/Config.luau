@@ -135,7 +135,9 @@ end
 
 ----------------------------------------------------------------------
 -- Influencerzy
--- Tags: "brainrot", "block", "space", "parody" - używane przez skrzynki tematyczne.
+-- Crate: domowa skrzynka. Każda postać ma dokładnie jedną, a każda skrzynka musi mieć kogoś w każdej
+--        rzadkości ze swoich Odds (pilnuje tego tests/influencer_pools_test.luau).
+-- Tags: "brainrot", "block", "space", "parody" - tylko ozdoby modelu.
 -- Postacie "parody" to fikcyjne parodie, NIE prawdziwe osoby. Jeśli moderacja
 -- Robloxa się przyczepi, wystarczy zmienić Name tutaj.
 ----------------------------------------------------------------------
@@ -149,95 +151,252 @@ export type Influencer = {
 	Hat: string?, -- "Cap" | "Crown" | "Headset" | "Halo" | "Horns" | "Beanie" | "TopHat" | nil
 	Quote: string,
 	Tags: { string },
+	Crate: string, -- domowa skrzynka (Config.Crates[...].Id): tylko z niej wypada postać (poza skrzynkami Robux/za nagrody)
+	Generic: boolean?, -- wspólny wygląd modelu, bez własnych cech
 }
 
 local function C(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
+local GENERIC_COLOR = C(90, 130, 190)
+
+local function N(crate: string, id: string, name: string, rarity: string, income: number, quote: string): Influencer
+	return { Id = id, Name = name, Crate = crate, Rarity = rarity, Income = income, Color = GENERIC_COLOR, Quote = quote, Tags = {}, Generic = true }
+end
+
 local list: { Influencer } = {
 	-- COMMON
-	{ Id = "noob_vlogger", Name = "Noob Vlogger", Rarity = "Common", Income = 1, Color = C(255, 230, 0), Hat = nil, Quote = "Smash that like button!", Tags = {} },
-	{ Id = "mukbang_marty", Name = "Mukbang Marty", Rarity = "Common", Income = 2, Color = C(255, 140, 60), Hat = "Cap", Quote = "*mlask mlask*", Tags = {} },
-	{ Id = "sad_streamer", Name = "Sad Streamer", Rarity = "Common", Income = 2, Color = C(90, 90, 140), Hat = "Beanie", Quote = "0 viewers again...", Tags = {} },
-	{ Id = "unboxing_ula", Name = "Unboxing Ula", Rarity = "Common", Income = 3, Color = C(255, 150, 200), Hat = nil, Quote = "What's in the box?!", Tags = {} },
-	{ Id = "reaction_ricky", Name = "Reaction Ricky", Rarity = "Common", Income = 3, Color = C(200, 60, 60), Hat = "Headset", Quote = "NO WAY BRO", Tags = {} },
-	{ Id = "lag_lord_leo", Name = "Lag Lord Leo", Rarity = "Common", Income = 4, Color = C(60, 60, 60), Hat = "Headset", Quote = "It was lag I swear", Tags = {} },
-	{ Id = "default_dan", Name = "Default Dance Dan", Rarity = "Common", Income = 4, Color = C(80, 160, 255), Hat = nil, Quote = "*does the default*", Tags = {} },
-	{ Id = "blocky_mateusz", Name = "Blocky Mateusz", Rarity = "Common", Income = 5, Color = C(90, 170, 60), Hat = nil, Quote = "Day 1 of punching trees", Tags = { "block" } },
-	{ Id = "npc_norbert", Name = "NPC Norbert", Rarity = "Common", Income = 5, Color = C(150, 150, 150), Hat = nil, Quote = "Ice cream so good", Tags = { "brainrot" } },
+	{ Id = "noob_vlogger", Name = "Noob Vlogger", Crate = "cardboard", Rarity = "Common", Income = 1, Color = C(255, 230, 0), Hat = nil, Quote = "Smash that like button!", Tags = {} },
+	{ Id = "mukbang_marty", Name = "Mukbang Marty", Crate = "basic", Rarity = "Common", Income = 2, Color = C(255, 140, 60), Hat = "Cap", Quote = "*mlask mlask*", Tags = {} },
+	{ Id = "sad_streamer", Name = "Sad Streamer", Crate = "cardboard", Rarity = "Common", Income = 2, Color = C(90, 90, 140), Hat = "Beanie", Quote = "0 viewers again...", Tags = {} },
+	{ Id = "unboxing_ula", Name = "Unboxing Ula", Crate = "cardboard", Rarity = "Common", Income = 3, Color = C(255, 150, 200), Hat = nil, Quote = "What's in the box?!", Tags = {} },
+	{ Id = "reaction_ricky", Name = "Reaction Ricky", Crate = "cardboard", Rarity = "Common", Income = 3, Color = C(200, 60, 60), Hat = "Headset", Quote = "NO WAY BRO", Tags = {} },
+	{ Id = "lag_lord_leo", Name = "Lag Lord Leo", Crate = "cardboard", Rarity = "Common", Income = 4, Color = C(60, 60, 60), Hat = "Headset", Quote = "It was lag I swear", Tags = {} },
+	{ Id = "default_dan", Name = "Default Dance Dan", Crate = "cardboard", Rarity = "Common", Income = 4, Color = C(80, 160, 255), Hat = nil, Quote = "*does the default*", Tags = {} },
+	{ Id = "blocky_mateusz", Name = "Blocky Mateusz", Crate = "cardboard", Rarity = "Common", Income = 5, Color = C(90, 170, 60), Hat = nil, Quote = "Day 1 of punching trees", Tags = { "block" } },
+	{ Id = "npc_norbert", Name = "NPC Norbert", Crate = "brainrot", Rarity = "Common", Income = 5, Color = C(150, 150, 150), Hat = nil, Quote = "Ice cream so good", Tags = { "brainrot" } },
 
 	-- UNCOMMON
-	{ Id = "gym_bro_brody", Name = "Gym Bro Brody", Rarity = "Uncommon", Income = 7, Color = C(30, 30, 30), Hat = "Cap", Quote = "Do you even lift?", Tags = {} },
-	{ Id = "prank_pete", Name = "Prank Patrol Pete", Rarity = "Uncommon", Income = 8, Color = C(255, 90, 0), Hat = "Cap", Quote = "IT'S JUST A PRANK", Tags = {} },
-	{ Id = "makeup_maja", Name = "Makeup Maja", Rarity = "Uncommon", Income = 9, Color = C(255, 100, 170), Hat = nil, Quote = "Get ready with me", Tags = {} },
-	{ Id = "speedrun_szymon", Name = "Speedrun Szymon", Rarity = "Uncommon", Income = 10, Color = C(0, 200, 120), Hat = "Headset", Quote = "Any% world record", Tags = {} },
-	{ Id = "lofi_leon", Name = "Lofi Leon", Rarity = "Uncommon", Income = 11, Color = C(140, 110, 200), Hat = "Headset", Quote = "beats to study to", Tags = {} },
-	{ Id = "dad_joke_darek", Name = "Dad Joke Darek", Rarity = "Uncommon", Income = 12, Color = C(110, 140, 90), Hat = "Cap", Quote = "Hi hungry, I'm dad", Tags = {} },
-	{ Id = "creeper_kid", Name = "Creeper Kid", Rarity = "Uncommon", Income = 13, Color = C(60, 200, 60), Hat = nil, Quote = "Sssss... boom", Tags = { "block" } },
-	{ Id = "fortnut_frankie", Name = "Fortnut Frankie", Rarity = "Uncommon", Income = 14, Color = C(60, 120, 255), Hat = "Beanie", Quote = "Where we dropping?", Tags = {} },
+	{ Id = "gym_bro_brody", Name = "Gym Bro Brody", Crate = "gold", Rarity = "Uncommon", Income = 7, Color = C(30, 30, 30), Hat = "Cap", Quote = "Do you even lift?", Tags = {} },
+	{ Id = "prank_pete", Name = "Prank Patrol Pete", Crate = "basic", Rarity = "Uncommon", Income = 8, Color = C(255, 90, 0), Hat = "Cap", Quote = "IT'S JUST A PRANK", Tags = {} },
+	{ Id = "makeup_maja", Name = "Makeup Maja", Crate = "basic", Rarity = "Uncommon", Income = 9, Color = C(255, 100, 170), Hat = nil, Quote = "Get ready with me", Tags = {} },
+	{ Id = "speedrun_szymon", Name = "Speedrun Szymon", Crate = "silver", Rarity = "Uncommon", Income = 10, Color = C(0, 200, 120), Hat = "Headset", Quote = "Any% world record", Tags = {} },
+	{ Id = "lofi_leon", Name = "Lofi Leon", Crate = "neon", Rarity = "Uncommon", Income = 11, Color = C(140, 110, 200), Hat = "Headset", Quote = "beats to study to", Tags = {} },
+	{ Id = "dad_joke_darek", Name = "Dad Joke Darek", Crate = "cardboard", Rarity = "Uncommon", Income = 12, Color = C(110, 140, 90), Hat = "Cap", Quote = "Hi hungry, I'm dad", Tags = {} },
+	{ Id = "creeper_kid", Name = "Creeper Kid", Crate = "bedrock", Rarity = "Uncommon", Income = 13, Color = C(60, 200, 60), Hat = nil, Quote = "Sssss... boom", Tags = { "block" } },
+	{ Id = "fortnut_frankie", Name = "Fortnut Frankie", Crate = "silver", Rarity = "Uncommon", Income = 14, Color = C(60, 120, 255), Hat = "Beanie", Quote = "Where we dropping?", Tags = {} },
 
 	-- RARE
-	{ Id = "rizz_lord", Name = "Rizz Lord", Rarity = "Rare", Income = 18, Color = C(200, 0, 120), Hat = "Crown", Quote = "Unspoken rizz", Tags = { "brainrot" } },
-	{ Id = "skibidi_dancer", Name = "Skibidi Dancer", Rarity = "Rare", Income = 20, Color = C(240, 240, 240), Hat = nil, Quote = "Dop dop yes yes", Tags = { "brainrot" } },
-	{ Id = "mewing_master", Name = "Mewing Master", Rarity = "Rare", Income = 22, Color = C(40, 40, 80), Hat = nil, Quote = "*jawline intensifies*", Tags = { "brainrot" } },
-	{ Id = "ohio_kid", Name = "Ohio Kid", Rarity = "Rare", Income = 24, Color = C(180, 30, 30), Hat = "Cap", Quote = "Only in Ohio", Tags = { "brainrot" } },
-	{ Id = "aura_farmer", Name = "Aura Farmer", Rarity = "Rare", Income = 26, Color = C(255, 240, 150), Hat = "Halo", Quote = "+1000 aura", Tags = { "brainrot" } },
-	{ Id = "bedrock_builder", Name = "Bedrock Builder", Rarity = "Rare", Income = 28, Color = C(70, 70, 70), Hat = nil, Quote = "Unbreakable build", Tags = { "block" } },
-	{ Id = "astro_ola", Name = "Astro Ola", Rarity = "Rare", Income = 30, Color = C(220, 220, 255), Hat = "Halo", Quote = "Streaming from orbit", Tags = { "space" } },
-	{ Id = "tech_tomek", Name = "Tech Tomek", Rarity = "Rare", Income = 32, Color = C(40, 40, 40), Hat = nil, Quote = "Unboxing the new phone", Tags = {} },
-	{ Id = "fryz", Name = "Fryz", Rarity = "Rare", Income = 35, Color = C(255, 210, 0), Hat = "Cap", Quote = "Ekipa assemble!", Tags = { "parody" } },
+	{ Id = "rizz_lord", Name = "Rizz Lord", Crate = "brainrot", Rarity = "Rare", Income = 18, Color = C(200, 0, 120), Hat = "Crown", Quote = "Unspoken rizz", Tags = { "brainrot" } },
+	{ Id = "skibidi_dancer", Name = "Skibidi Dancer", Crate = "brainrot", Rarity = "Rare", Income = 20, Color = C(240, 240, 240), Hat = nil, Quote = "Dop dop yes yes", Tags = { "brainrot" } },
+	{ Id = "mewing_master", Name = "Mewing Master", Crate = "brainrot", Rarity = "Rare", Income = 22, Color = C(40, 40, 80), Hat = nil, Quote = "*jawline intensifies*", Tags = { "brainrot" } },
+	{ Id = "ohio_kid", Name = "Ohio Kid", Crate = "brainrot", Rarity = "Rare", Income = 24, Color = C(180, 30, 30), Hat = "Cap", Quote = "Only in Ohio", Tags = { "brainrot" } },
+	{ Id = "aura_farmer", Name = "Aura Farmer", Crate = "brainrot", Rarity = "Rare", Income = 26, Color = C(255, 240, 150), Hat = "Halo", Quote = "+1000 aura", Tags = { "brainrot" } },
+	{ Id = "bedrock_builder", Name = "Bedrock Builder", Crate = "bedrock", Rarity = "Rare", Income = 28, Color = C(70, 70, 70), Hat = nil, Quote = "Unbreakable build", Tags = { "block" } },
+	{ Id = "astro_ola", Name = "Astro Ola", Crate = "neon", Rarity = "Rare", Income = 30, Color = C(220, 220, 255), Hat = "Halo", Quote = "Streaming from orbit", Tags = { "space" } },
+	{ Id = "tech_tomek", Name = "Tech Tomek", Crate = "basic", Rarity = "Rare", Income = 32, Color = C(40, 40, 40), Hat = nil, Quote = "Unboxing the new phone", Tags = {} },
+	{ Id = "fryz", Name = "Fryz", Crate = "gold", Rarity = "Rare", Income = 35, Color = C(255, 210, 0), Hat = "Cap", Quote = "Ekipa assemble!", Tags = { "parody" } },
 
 	-- EPIC
-	{ Id = "crypto_chad", Name = "Crypto Chad", Rarity = "Epic", Income = 55, Color = C(255, 170, 0), Hat = "TopHat", Quote = "To the moon!", Tags = {} },
-	{ Id = "asmr_whisperer", Name = "ASMR Whisperer", Rarity = "Epic", Income = 60, Color = C(200, 180, 255), Hat = "Headset", Quote = "*tap tap tap*", Tags = {} },
-	{ Id = "fanum_taxman", Name = "Fanum Taxman", Rarity = "Epic", Income = 65, Color = C(0, 120, 60), Hat = "Cap", Quote = "Taxing your fries", Tags = { "brainrot", "parody" } },
-	{ Id = "adin_toss", Name = "Adin Toss", Rarity = "Epic", Income = 70, Color = C(30, 30, 30), Hat = "Cap", Quote = "Chat is this real?", Tags = { "parody" } },
-	{ Id = "jinxy", Name = "Jinxy", Rarity = "Epic", Income = 75, Color = C(250, 250, 250), Hat = "Headset", Quote = "*screams in tactical*", Tags = { "parody" } },
-	{ Id = "case_uh", Name = "CaseUh", Rarity = "Epic", Income = 80, Color = C(120, 80, 50), Hat = "Headset", Quote = "Where's the snacks?", Tags = { "parody" } },
-	{ Id = "duke_menace", Name = "Duke Menace", Rarity = "Epic", Income = 85, Color = C(40, 40, 60), Hat = "Beanie", Quote = "Dog, that's crazy", Tags = { "parody" } },
-	{ Id = "pokimain", Name = "Pokimain", Rarity = "Epic", Income = 90, Color = C(255, 170, 200), Hat = "Headset", Quote = "Hi chat!", Tags = { "parody" } },
-	{ Id = "blovek", Name = "Blovek", Rarity = "Epic", Income = 95, Color = C(255, 80, 80), Hat = "Beanie", Quote = "Siemanko!", Tags = { "parody", "block" } },
-	{ Id = "rezzi", Name = "Rezzi", Rarity = "Epic", Income = 100, Color = C(80, 200, 255), Hat = "Headset", Quote = "No to gramy!", Tags = { "parody" } },
-	{ Id = "comet_kasia", Name = "Comet Kasia", Rarity = "Epic", Income = 110, Color = C(60, 40, 140), Hat = "Halo", Quote = "Live from Saturn", Tags = { "space" } },
+	{ Id = "crypto_chad", Name = "Crypto Chad", Crate = "diamond", Rarity = "Epic", Income = 55, Color = C(255, 170, 0), Hat = "TopHat", Quote = "To the moon!", Tags = {} },
+	{ Id = "asmr_whisperer", Name = "ASMR Whisperer", Crate = "diamond", Rarity = "Epic", Income = 60, Color = C(200, 180, 255), Hat = "Headset", Quote = "*tap tap tap*", Tags = {} },
+	{ Id = "fanum_taxman", Name = "Fanum Taxman", Crate = "brainrot", Rarity = "Epic", Income = 65, Color = C(0, 120, 60), Hat = "Cap", Quote = "Taxing your fries", Tags = { "brainrot", "parody" } },
+	{ Id = "adin_toss", Name = "Adin Toss", Crate = "silver", Rarity = "Epic", Income = 70, Color = C(30, 30, 30), Hat = "Cap", Quote = "Chat is this real?", Tags = { "parody" } },
+	{ Id = "jinxy", Name = "Jinxy", Crate = "silver", Rarity = "Epic", Income = 75, Color = C(250, 250, 250), Hat = "Headset", Quote = "*screams in tactical*", Tags = { "parody" } },
+	{ Id = "case_uh", Name = "CaseUh", Crate = "silver", Rarity = "Epic", Income = 80, Color = C(120, 80, 50), Hat = "Headset", Quote = "Where's the snacks?", Tags = { "parody" } },
+	{ Id = "duke_menace", Name = "Duke Menace", Crate = "silver", Rarity = "Epic", Income = 85, Color = C(40, 40, 60), Hat = "Beanie", Quote = "Dog, that's crazy", Tags = { "parody" } },
+	{ Id = "pokimain", Name = "Pokimain", Crate = "diamond", Rarity = "Epic", Income = 90, Color = C(255, 170, 200), Hat = "Headset", Quote = "Hi chat!", Tags = { "parody" } },
+	{ Id = "blovek", Name = "Blovek", Crate = "bedrock", Rarity = "Epic", Income = 95, Color = C(255, 80, 80), Hat = "Beanie", Quote = "Siemanko!", Tags = { "parody", "block" } },
+	{ Id = "rezzi", Name = "Rezzi", Crate = "neon", Rarity = "Epic", Income = 100, Color = C(80, 200, 255), Hat = "Headset", Quote = "No to gramy!", Tags = { "parody" } },
+	{ Id = "comet_kasia", Name = "Comet Kasia", Crate = "galaxy", Rarity = "Epic", Income = 110, Color = C(60, 40, 140), Hat = "Halo", Quote = "Live from Saturn", Tags = { "space" } },
 
 	-- LEGENDARY
-	{ Id = "sigma_guru", Name = "Sigma Grindset Guru", Rarity = "Legendary", Income = 180, Color = C(20, 20, 20), Hat = "TopHat", Quote = "Wake up at 3AM", Tags = { "brainrot" } },
-	{ Id = "drip_duchess", Name = "Drip Duchess", Rarity = "Legendary", Income = 200, Color = C(120, 220, 255), Hat = "Crown", Quote = "Drip too hard", Tags = {} },
-	{ Id = "kai_cenot", Name = "Kai Cenot", Rarity = "Legendary", Income = 230, Color = C(220, 30, 30), Skin = C(105, 70, 50), Hat = "Beanie", Quote = "W CHAT!", Tags = { "parody" } },
-	{ Id = "ishowspeedo", Name = "IShowSpeedo", Rarity = "Legendary", Income = 260, Color = C(255, 255, 255), Skin = C(105, 70, 50), Hat = nil, Quote = "SEWEYYY!", Tags = { "parody" } },
-	{ Id = "ninjo", Name = "Ninjo", Rarity = "Legendary", Income = 290, Color = C(255, 230, 0), Hat = "Headset", Quote = "Let's get it!", Tags = { "parody" } },
-	{ Id = "markiplyer", Name = "Markiplyer", Rarity = "Legendary", Income = 320, Color = C(200, 0, 0), Hat = nil, Quote = "Hello everybody!", Tags = { "parody" } },
-	{ Id = "ksy", Name = "KSY", Rarity = "Legendary", Income = 350, Color = C(40, 40, 40), Hat = "Cap", Quote = "Thick of it!", Tags = { "parody" } },
-	{ Id = "logan_pawl", Name = "Logan Pawl", Rarity = "Legendary", Income = 380, Color = C(0, 160, 255), Hat = nil, Quote = "Maverick!", Tags = { "parody" } },
-	{ Id = "nebula_nate", Name = "Nebula Nate", Rarity = "Legendary", Income = 400, Color = C(90, 0, 160), Hat = "Halo", Quote = "Aura from another galaxy", Tags = { "space" } },
-	{ Id = "redstone_wizard", Name = "Redstone Wizard", Rarity = "Legendary", Income = 420, Color = C(200, 20, 20), Hat = "TopHat", Quote = "It's a 1-tick pulse", Tags = { "block" } },
+	{ Id = "sigma_guru", Name = "Sigma Grindset Guru", Crate = "brainrot", Rarity = "Legendary", Income = 180, Color = C(20, 20, 20), Hat = "TopHat", Quote = "Wake up at 3AM", Tags = { "brainrot" } },
+	{ Id = "drip_duchess", Name = "Drip Duchess", Crate = "diamond", Rarity = "Legendary", Income = 200, Color = C(120, 220, 255), Hat = "Crown", Quote = "Drip too hard", Tags = {} },
+	{ Id = "kai_cenot", Name = "Kai Cenot", Crate = "influencer", Rarity = "Legendary", Income = 230, Color = C(220, 30, 30), Skin = C(105, 70, 50), Hat = "Beanie", Quote = "W CHAT!", Tags = { "parody" } },
+	{ Id = "ishowspeedo", Name = "IShowSpeedo", Crate = "influencer", Rarity = "Legendary", Income = 260, Color = C(255, 255, 255), Skin = C(105, 70, 50), Hat = nil, Quote = "SEWEYYY!", Tags = { "parody" } },
+	{ Id = "ninjo", Name = "Ninjo", Crate = "silver", Rarity = "Legendary", Income = 290, Color = C(255, 230, 0), Hat = "Headset", Quote = "Let's get it!", Tags = { "parody" } },
+	{ Id = "markiplyer", Name = "Markiplyer", Crate = "influencer", Rarity = "Legendary", Income = 320, Color = C(200, 0, 0), Hat = nil, Quote = "Hello everybody!", Tags = { "parody" } },
+	{ Id = "ksy", Name = "KSY", Crate = "influencer", Rarity = "Legendary", Income = 350, Color = C(40, 40, 40), Hat = "Cap", Quote = "Thick of it!", Tags = { "parody" } },
+	{ Id = "logan_pawl", Name = "Logan Pawl", Crate = "influencer", Rarity = "Legendary", Income = 380, Color = C(0, 160, 255), Hat = nil, Quote = "Maverick!", Tags = { "parody" } },
+	{ Id = "nebula_nate", Name = "Nebula Nate", Crate = "galaxy", Rarity = "Legendary", Income = 400, Color = C(90, 0, 160), Hat = "Halo", Quote = "Aura from another galaxy", Tags = { "space" } },
+	{ Id = "redstone_wizard", Name = "Redstone Wizard", Crate = "bedrock", Rarity = "Legendary", Income = 420, Color = C(200, 20, 20), Hat = "TopHat", Quote = "It's a 1-tick pulse", Tags = { "block" } },
 
 	-- MYTHIC
-	{ Id = "xqz_jucer", Name = "xQz Jucer", Rarity = "Mythic", Income = 1400, Color = C(255, 255, 255), Hat = "Headset", Quote = "JUICE! NEXT!", Tags = { "parody" } },
-	{ Id = "pewdiepew", Name = "PewDiePew", Rarity = "Mythic", Income = 1600, Color = C(0, 0, 0), Hat = "Headset", Quote = "Brofist!", Tags = { "parody" } },
-	{ Id = "dreem", Name = "Dreem", Rarity = "Mythic", Income = 1800, Color = C(100, 255, 100), Hat = nil, Quote = "Manhunt time", Tags = { "parody", "block" } },
-	{ Id = "ohio_overlord", Name = "Ohio Overlord", Rarity = "Mythic", Income = 1000, Color = C(120, 0, 0), Hat = "Horns", Quote = "Ohio is my kingdom", Tags = { "brainrot" } },
-	{ Id = "aura_emperor", Name = "Aura Emperor", Rarity = "Mythic", Income = 1150, Color = C(255, 215, 0), Hat = "Crown", Quote = "Infinite aura", Tags = { "brainrot" } },
-	{ Id = "black_hole_bartek", Name = "Black Hole Bartek", Rarity = "Mythic", Income = 1300, Color = C(10, 10, 30), Hat = "Halo", Quote = "I absorb views", Tags = { "space" } },
+	{ Id = "xqz_jucer", Name = "xQz Jucer", Crate = "influencer", Rarity = "Mythic", Income = 1400, Color = C(255, 255, 255), Hat = "Headset", Quote = "JUICE! NEXT!", Tags = { "parody" } },
+	{ Id = "pewdiepew", Name = "PewDiePew", Crate = "influencer", Rarity = "Mythic", Income = 1600, Color = C(0, 0, 0), Hat = "Headset", Quote = "Brofist!", Tags = { "parody" } },
+	{ Id = "dreem", Name = "Dreem", Crate = "bedrock", Rarity = "Mythic", Income = 1800, Color = C(100, 255, 100), Hat = nil, Quote = "Manhunt time", Tags = { "parody", "block" } },
+	{ Id = "ohio_overlord", Name = "Ohio Overlord", Crate = "brainrot", Rarity = "Mythic", Income = 1000, Color = C(120, 0, 0), Hat = "Horns", Quote = "Ohio is my kingdom", Tags = { "brainrot" } },
+	{ Id = "aura_emperor", Name = "Aura Emperor", Crate = "brainrot", Rarity = "Mythic", Income = 1150, Color = C(255, 215, 0), Hat = "Crown", Quote = "Infinite aura", Tags = { "brainrot" } },
+	{ Id = "black_hole_bartek", Name = "Black Hole Bartek", Crate = "galaxy", Rarity = "Mythic", Income = 1300, Color = C(10, 10, 30), Hat = "Halo", Quote = "I absorb views", Tags = { "space" } },
 
 	-- GODLY
-	{ Id = "mrfeast", Name = "MrFeast", Rarity = "Godly", Income = 4500, Color = C(80, 170, 255), Hat = nil, Quote = "Last to leave wins $1,000,000", Tags = { "parody" } },
-	{ Id = "prime_twins", Name = "Prime Hydra Twins", Rarity = "Godly", Income = 5000, Color = C(255, 60, 160), Hat = "Cap", Quote = "Stay hydrated!", Tags = { "parody" } },
-	{ Id = "the_algorithm", Name = "The Algorithm", Rarity = "Godly", Income = 3800, Color = C(0, 255, 200), Hat = "Halo", Quote = "I decide what goes viral", Tags = { "space" } },
-	{ Id = "herobrine_jr", Name = "Herobrain Jr.", Rarity = "Godly", Income = 4200, Color = C(60, 120, 200), Hat = nil, Quote = "...", Tags = { "block" } },
-	{ Id = "ludwick", Name = "Ludwick", Rarity = "Godly", Income = 5500, Color = C(230, 230, 230), Hat = "Cap", Quote = "Mogul moves only", Tags = { "parody" } },
-	{ Id = "flamingoo", Name = "Flamingoo", Rarity = "Godly", Income = 6000, Color = C(255, 120, 170), Hat = "Beanie", Quote = "Bruh. Moment.", Tags = { "parody", "block" } },
-	{ Id = "kreekkraft", Name = "Kreekkraft", Rarity = "Godly", Income = 6500, Color = C(0, 170, 255), Hat = "Headset", Quote = "Roblox news just dropped!", Tags = { "parody" } },
+	{ Id = "mrfeast", Name = "MrFeast", Crate = "algorithm", Rarity = "Godly", Income = 4500, Color = C(80, 170, 255), Hat = nil, Quote = "Last to leave wins $1,000,000", Tags = { "parody" } },
+	{ Id = "prime_twins", Name = "Prime Hydra Twins", Crate = "influencer", Rarity = "Godly", Income = 5000, Color = C(255, 60, 160), Hat = "Cap", Quote = "Stay hydrated!", Tags = { "parody" } },
+	{ Id = "the_algorithm", Name = "The Algorithm", Crate = "algorithm", Rarity = "Godly", Income = 3800, Color = C(0, 255, 200), Hat = "Halo", Quote = "I decide what goes viral", Tags = { "space" } },
+	{ Id = "herobrine_jr", Name = "Herobrain Jr.", Crate = "bedrock", Rarity = "Godly", Income = 4200, Color = C(60, 120, 200), Hat = nil, Quote = "...", Tags = { "block" } },
+	{ Id = "ludwick", Name = "Ludwick", Crate = "influencer", Rarity = "Godly", Income = 5500, Color = C(230, 230, 230), Hat = "Cap", Quote = "Mogul moves only", Tags = { "parody" } },
+	{ Id = "flamingoo", Name = "Flamingoo", Crate = "bedrock", Rarity = "Godly", Income = 6000, Color = C(255, 120, 170), Hat = "Beanie", Quote = "Bruh. Moment.", Tags = { "parody", "block" } },
+	{ Id = "kreekkraft", Name = "Kreekkraft", Crate = "algorithm", Rarity = "Godly", Income = 6500, Color = C(0, 170, 255), Hat = "Headset", Quote = "Roblox news just dropped!", Tags = { "parody" } },
 
 	-- SECRET
-	{ Id = "brainrot_prime", Name = "Brainrot Prime", Rarity = "Secret", Income = 9000, Color = C(255, 0, 255), Hat = "Crown", Quote = "Skibidi sigma rizz Ohio", Tags = { "brainrot" } },
-	{ Id = "bedrock_god", Name = "Bedrock God", Rarity = "Secret", Income = 11000, Color = C(30, 30, 30), Hat = "Crown", Quote = "You cannot break me", Tags = { "block" } },
-	{ Id = "galaxy_creator", Name = "Galaxy Creator", Rarity = "Secret", Income = 13000, Color = C(20, 0, 60), Hat = "Halo", Quote = "Let there be content", Tags = { "space" } },
-	{ Id = "admin_abuser", Name = "Admin Abuser", Rarity = "Secret", Income = 20000, Color = C(255, 0, 0), Hat = "Horns", Quote = ";kick all", Tags = {} },
-	{ Id = "shroudy", Name = "Shroudy", Rarity = "Secret", Income = 16000, Color = C(30, 30, 30), Hat = "Headset", Quote = "One tap.", Tags = { "parody" } },
-	{ Id = "sykuna", Name = "Sykuna", Rarity = "Secret", Income = 18000, Color = C(150, 120, 255), Hat = nil, Quote = "Oh no... chat...", Tags = { "parody" } },
-	{ Id = "ksiondzulo", Name = "Ksiondzulo", Rarity = "Secret", Income = 25000, Color = C(255, 200, 120), Hat = "Crown", Quote = "Smacznego!", Tags = { "parody" } },
+	{ Id = "brainrot_prime", Name = "Brainrot Prime", Crate = "brainrot", Rarity = "Secret", Income = 9000, Color = C(255, 0, 255), Hat = "Crown", Quote = "Skibidi sigma rizz Ohio", Tags = { "brainrot" } },
+	{ Id = "bedrock_god", Name = "Bedrock God", Crate = "bedrock", Rarity = "Secret", Income = 11000, Color = C(30, 30, 30), Hat = "Crown", Quote = "You cannot break me", Tags = { "block" } },
+	{ Id = "galaxy_creator", Name = "Galaxy Creator", Crate = "galaxy", Rarity = "Secret", Income = 13000, Color = C(20, 0, 60), Hat = "Halo", Quote = "Let there be content", Tags = { "space" } },
+	{ Id = "admin_abuser", Name = "Admin Abuser", Crate = "void", Rarity = "Secret", Income = 20000, Color = C(255, 0, 0), Hat = "Horns", Quote = ";kick all", Tags = {} },
+	{ Id = "shroudy", Name = "Shroudy", Crate = "influencer", Rarity = "Secret", Income = 16000, Color = C(30, 30, 30), Hat = "Headset", Quote = "One tap.", Tags = { "parody" } },
+	{ Id = "sykuna", Name = "Sykuna", Crate = "influencer", Rarity = "Secret", Income = 18000, Color = C(150, 120, 255), Hat = nil, Quote = "Oh no... chat...", Tags = { "parody" } },
+	{ Id = "ksiondzulo", Name = "Ksiondzulo", Crate = "golden_button", Rarity = "Secret", Income = 25000, Color = C(255, 200, 120), Hat = "Crown", Quote = "Smacznego!", Tags = { "parody" } },
+
+	-- Postacie bez własnego modelu (N): wspólny, identyczny wygląd (GENERIC_COLOR, bez czapki).
+	-- cardboard
+	N("cardboard", "brittany_broskee", "Brittany Broskee", "Common", 4, "Wait, I kinda like it"),
+	N("cardboard", "danny_gonzoo", "Danny Gonzoo", "Common", 5, "Truly the greatest"),
+	N("cardboard", "cody_koh", "Cody Koh", "Uncommon", 7, "That's cringe"),
+	N("cardboard", "liza_koshee", "Liza Koshee", "Uncommon", 8, "Little brown jacket!"),
+	N("cardboard", "troom_troomz", "Troom Troomz", "Uncommon", 9, "Sneak candy into class"),
+	N("cardboard", "5_minute_krafts", "5 Minute Krafts", "Uncommon", 10, "Glue gun fixes everything"),
+	N("cardboard", "howtobasik", "HowToBasik", "Rare", 20, "*egg noises*"),
+	N("cardboard", "life_of_boriss", "Life of Boriss", "Rare", 22, "Stay cheeky!"),
+	N("cardboard", "ryan_trayhan", "Ryan Trayhan", "Rare", 25, "One penny challenge"),
+	-- basic
+	N("basic", "haul_hannah", "Haul Hannah", "Common", 2, "Everything was on sale"),
+	N("basic", "kurtis_connerr", "Kurtis Connerr", "Common", 3, "Welcome to my town"),
+	N("basic", "drew_goodin", "Drew Goodin", "Common", 4, "Road work ahead?"),
+	N("basic", "topper_gild", "Topper Gild", "Uncommon", 12, "I built a secret room"),
+	N("basic", "zach_kling", "Zach Kling", "Uncommon", 13, "It's not editing"),
+	N("basic", "airrackk", "Airrackk", "Uncommon", 14, "One million by Friday"),
+	N("basic", "casey_neistet", "Casey Neistet", "Rare", 26, "Do more!"),
+	N("basic", "emma_chamberlin", "Emma Chamberlin", "Rare", 29, "Coffee first"),
+	N("basic", "dude_perfekt", "Dude Perfekt", "Epic", 62, "Trick shot!"),
+	N("basic", "khaby_lime", "Khaby Lime", "Epic", 70, "*shrugs silently*"),
+	-- silver
+	N("silver", "afk_andy", "AFK Andy", "Common", 2, "brb 5 min"),
+	N("silver", "northernlyon", "Northernlyon", "Common", 3, "One more run"),
+	N("silver", "jerma586", "Jerma586", "Common", 4, "I'm not a dollhouse"),
+	N("silver", "vinny_sauce", "Vinny Sauce", "Common", 5, "Speedrun of what?"),
+	N("silver", "skarrah", "Skarrah", "Uncommon", 9, "Chess is easy"),
+	N("silver", "moist_critikool", "Moist Critikool", "Uncommon", 12, "That's about it"),
+	N("silver", "summit2g", "Summit2G", "Rare", 27, "Checking the corner"),
+	N("silver", "lirikk", "Lirikk", "Rare", 24, "Another indie game"),
+	N("silver", "timthetatmin", "TimTheTatmin", "Rare", 30, "We finally won one!"),
+	N("silver", "tfuu", "Tfuu", "Legendary", 240, "Quick and easy"),
+	-- gold
+	N("gold", "salad_sara", "Salad Sara", "Common", 3, "Extra kale please"),
+	N("gold", "binging_with_babbage", "Binging With Babbage", "Common", 4, "Tiny whisk time"),
+	N("gold", "jeff_nippert", "Jeff Nippert", "Common", 5, "Science says lift"),
+	N("gold", "mark_weens", "Mark Weens", "Uncommon", 11, "Oh wow. Wow!"),
+	N("gold", "sonny_side_upp", "Sonny Side Upp", "Uncommon", 12, "One more bite!"),
+	N("gold", "tony_hawkk", "Tony Hawkk", "Uncommon", 13, "People ask if I'm me"),
+	N("gold", "nick_digiovannee", "Nick DiGiovannee", "Rare", 24, "World's largest nugget"),
+	N("gold", "joshua_weissmen", "Joshua Weissmen", "Rare", 26, "But better"),
+	N("gold", "guga_fuuds", "Guga Fuuds", "Rare", 28, "Watch until the end"),
+	N("gold", "c_bumm", "C-Bumm", "Rare", 30, "Classic physique"),
+	N("gold", "bayashy", "Bayashy", "Epic", 65, "*crunch*"),
+	N("gold", "sam_sulekk", "Sam Sulekk", "Epic", 78, "Big day today"),
+	N("gold", "gordon_ramzey", "Gordon Ramzey", "Epic", 90, "IT'S RAW!"),
+	N("gold", "larry_wheelz", "Larry Wheelz", "Legendary", 230, "New personal record"),
+	N("gold", "eddie_hal", "Eddie Hal", "Legendary", 260, "Pick up the fridge"),
+	N("gold", "magnus_midbow", "Magnus Midbow", "Mythic", 1200, "I climbed your house"),
+	-- neon
+	N("neon", "dj_drop_dana", "DJ Drop Dana", "Uncommon", 10, "Wait for the drop"),
+	N("neon", "davie405", "Davie405", "Uncommon", 12, "Slap like now"),
+	N("neon", "threeset_violin", "ThreeSet Violin", "Uncommon", 13, "Go practice!"),
+	N("neon", "addison_rayy", "Addison Rayy", "Rare", 28, "5, 6, 7, 8!"),
+	N("neon", "charli_damelioh", "Charli D'Amelioh", "Rare", 33, "One more take"),
+	N("neon", "marshmelloh", "Marshmelloh", "Rare", 35, "..."),
+	N("neon", "boyinabandana", "Boyinabandana", "Epic", 72, "Bars per second"),
+	N("neon", "thefat_ratt", "TheFat Ratt", "Epic", 85, "Royalty free drop"),
+	N("neon", "bella_porch", "Bella Porch", "Epic", 95, "*head bob*"),
+	N("neon", "alan_walkerr", "Alan Walkerr", "Legendary", 300, "I'm slightly faded"),
+	N("neon", "lil_nas_z", "Lil Nas Z", "Legendary", 340, "Yeehaw!"),
+	N("neon", "skrilleks", "Skrilleks", "Mythic", 1400, "*dubstep noises*"),
+	-- brainrot
+	N("brainrot", "doomscroll_dave", "Doomscroll Dave", "Common", 4, "Just one more video"),
+	N("brainrot", "brain_rot_brian", "Brain Rot Brian", "Uncommon", 9, "What was I saying?"),
+	N("brainrot", "six_seven_steve", "Six Seven Steve", "Uncommon", 11, "Six... SEVEN!"),
+	N("brainrot", "just_a_chill_guy", "Just A Chill Guy", "Epic", 72, "I'm just chill like that"),
+	N("brainrot", "low_taper_larry", "Low Taper Larry", "Epic", 88, "Still massive"),
+	N("brainrot", "looksmax_lukas", "Looksmax Lukas", "Legendary", 300, "Chew more gum"),
+	N("brainrot", "skibidi_supreme", "Skibidi Supreme", "Godly", 4000, "Bow to the flush"),
+	-- bedrock
+	N("bedrock", "badboyhalow", "BadBoyHalow", "Uncommon", 9, "Language!"),
+	N("bedrock", "stampy_kat", "Stampy Kat", "Rare", 26, "Hello everybody, cake time"),
+	N("bedrock", "captain_sparkels", "Captain Sparkels", "Rare", 30, "Revenge!"),
+	N("bedrock", "dantdn", "DanTDN", "Rare", 34, "The lab is open"),
+	N("bedrock", "george_not_here", "George Not Here", "Epic", 85, "I overslept"),
+	N("bedrock", "sapnapped", "Sapnapped", "Epic", 90, "I'm coming for you"),
+	N("bedrock", "tommyoutit", "TommyOutIt", "Legendary", 360, "Protect the discs!"),
+	N("bedrock", "greean", "Greean", "Mythic", 1500, "Prank on the server"),
+	-- diamond
+	N("diamond", "nikkie_tutorialz", "Nikkie Tutorialz", "Rare", 26, "The power of blending"),
+	N("diamond", "mikayla_nogera", "Mikayla Nogera", "Rare", 29, "You guys!"),
+	N("diamond", "huda_beautee", "Huda Beautee", "Epic", 95, "Lashes on!"),
+	N("diamond", "chiara_ferragnee", "Chiara Ferragnee", "Epic", 105, "Front row again"),
+	N("diamond", "wisdom_kayy", "Wisdom Kayy", "Legendary", 280, "Fit check"),
+	N("diamond", "supercar_blondee", "Supercar Blondee", "Legendary", 310, "Check out these doors"),
+	N("diamond", "kylie_jenna", "Kylie Jenna", "Legendary", 390, "Rise and shiiine"),
+	N("diamond", "mo_vlogz", "Mo Vlogz", "Mythic", 1250, "My lion needs a car"),
+	N("diamond", "kim_kardashiam", "Kim Kardashiam", "Mythic", 1600, "It's iconic"),
+	N("diamond", "paris_hiltonn", "Paris Hiltonn", "Godly", 4300, "That's hot"),
+	-- galaxy
+	N("galaxy", "smartereverynite", "SmarterEveryNite", "Epic", 85, "Let's slow that down"),
+	N("galaxy", "vsawce", "Vsawce", "Epic", 95, "Or is it?"),
+	N("galaxy", "mark_rowber", "Mark Rowber", "Epic", 100, "Glitter bomb armed"),
+	N("galaxy", "linus_drop_tips", "Linus Drop Tips", "Legendary", 330, "*drops it*"),
+	N("galaxy", "veritasyum", "Veritasyum", "Legendary", 360, "Most people get it wrong"),
+	N("galaxy", "kurzgesaggt", "Kurzgesaggt", "Legendary", 380, "Everything ends. Cute birds!"),
+	N("galaxy", "neil_degrasse_bison", "Neil deGrasse Bison", "Mythic", 1450, "Actually..."),
+	N("galaxy", "mkbhdd", "MKBHDD", "Mythic", 1600, "What's up guys"),
+	N("galaxy", "nilerad", "NileRad", "Godly", 4200, "I made it from gloves"),
+	N("galaxy", "michael_reevz", "Michael Reevz", "Godly", 4800, "It shocks you!"),
+	-- influencer
+	N("influencer", "valkyray", "Valkyray", "Mythic", 1350, "Trust me, I'm crew"),
+	N("influencer", "disguised_toasty", "Disguised Toasty", "Mythic", 1450, "200 IQ play"),
+	N("influencer", "jacksepticeyy", "Jacksepticeyy", "Mythic", 1500, "Top of the morning!"),
+	N("influencer", "auronplayy", "AuronPlayy", "Godly", 5200, "Very good evening"),
+	N("influencer", "ibai_llanoss", "Ibai Llanoss", "Godly", 5800, "What a night, chat!"),
+	-- void
+	N("void", "nexpow", "Nexpow", "Mythic", 1250, "Top 5 scary videos"),
+	N("void", "mr_nightmarez", "Mr Nightmarez", "Mythic", 1350, "Lock your door"),
+	N("void", "dawkoh", "Dawkoh", "Mythic", 1450, "It's in the vents"),
+	N("void", "corpse_housemate", "Corpse Housemate", "Mythic", 1500, "*very deep voice*"),
+	N("void", "matpatt", "MatPatt", "Mythic", 1700, "But that's just a theory!"),
+	N("void", "some_ordinary_gomer", "Some Ordinary Gomer", "Godly", 4600, "Don't click that link"),
+	N("void", "jaiden_animatez", "Jaiden Animatez", "Godly", 4800, "*bird screams*"),
+	N("void", "theodd3sout", "TheOdd3sOut", "Godly", 5000, "Sooubway stories"),
+	N("void", "coryxkenshint", "CoryxKenshin't", "Godly", 5200, "Samurai, let's go"),
+	N("void", "backrooms_bob", "Backrooms Bob", "Secret", 15000, "Wrong door again"),
+	N("void", "unknown_caller", "Unknown Caller", "Secret", 17000, "Pick up."),
+	-- celebrity
+	N("celebrity", "dj_khaledd", "DJ Khaledd", "Godly", 4900, "Another one!"),
+	N("celebrity", "kevin_hartt", "Kevin Hartt", "Godly", 5100, "I'm not short!"),
+	N("celebrity", "jake_pawl", "Jake Pawl", "Godly", 5200, "Ring the bell"),
+	N("celebrity", "tyson_furree", "Tyson Furree", "Godly", 5500, "*sings after the fight*"),
+	N("celebrity", "snoop_doge", "Snoop Doge", "Godly", 5800, "Much chill, nephew"),
+	N("celebrity", "the_rokk", "The Rokk", "Godly", 6000, "Can you smell it?"),
+	N("celebrity", "zendayya", "Zendayya", "Godly", 6200, "Red carpet ready"),
+	N("celebrity", "ryan_raynolds", "Ryan Raynolds", "Secret", 19000, "Fourth wall? What wall?"),
+	N("celebrity", "taylor_swiftie", "Taylor Swiftie", "Secret", 22000, "It's a new era"),
+	N("celebrity", "leo_messy", "Leo Messy", "Secret", 23000, "What are you looking at?"),
+	N("celebrity", "cristiano_ronaldoh", "Cristiano Ronaldoh", "Secret", 24000, "SIUUU!"),
+	-- algorithm
+	N("algorithm", "preston_playzz", "Preston Playzz", "Godly", 5600, "Fire everywhere!"),
+	N("algorithm", "unspeakabull", "Unspeakabull", "Godly", 5900, "Filled it with slime"),
+	N("algorithm", "shadowban_shadow", "Shadowban Shadow", "Secret", 15000, "You never saw me"),
+	N("algorithm", "trending_titan", "Trending Titan", "Secret", 19000, "#1 on everything"),
+	N("algorithm", "brent_riviera", "Brent Riviera", "Secret", 20000, "Hide and seek, giant edition"),
+	N("algorithm", "dhar_mannn", "Dhar Mannn", "Secret", 21000, "So you see..."),
+	N("algorithm", "stokes_quadruplets", "Stokes Quadruplets", "Secret", 22000, "Which one am I?"),
+	-- golden_button
+	N("golden_button", "smoshh", "Smoshh", "Secret", 18000, "Shut up!"),
+	N("golden_button", "lilly_sing", "Lilly Sing", "Secret", 19000, "One love!"),
+	N("golden_button", "ryan_higah", "Ryan Higah", "Secret", 20000, "Teehee!"),
+	N("golden_button", "rhett_lynk", "Rhett & Lynk", "Secret", 22000, "Let's talk about that"),
+	N("golden_button", "whindersson_nunezz", "Whindersson Nunezz", "Secret", 23000, "Hey, people!"),
+	N("golden_button", "hola_soy_germain", "Hola Soy Germain", "Secret", 24000, "Hello, I am Germain"),
+	N("golden_button", "tee_series", "Tee Series", "Secret", 26000, "Subscribe war veteran"),
 }
 
 Config.InfluencerList = list
@@ -249,8 +408,9 @@ end
 ----------------------------------------------------------------------
 -- Skrzynki
 -- Odds: wagi rzadkości (nie muszą sumować się do 100).
--- Tags: jeśli ustawione, losuje tylko influencerów z tym tagiem (gdy rzadkość
---       nie ma nikogo z tagiem, bierze dowolnego z tej rzadkości).
+-- Pula: influencerzy z Crate == Id skrzynki (Config.CratePool). Skrzynki bez własnych postaci (Robux,
+--       nagrody) losują z całej listy, więc Indeks da się domknąć bez płacenia.
+-- Theme: podpis motywu w sklepie i Indeksie. Tags: tylko wygląd modelu skrzynki.
 -- MutationBoost: mnoży wagi mutacji innych niż Normal.
 -- MapSpawnWeight: >0 = może pojawić się na mapie za darmo.
 -- RobuxProduct: klucz z Config.Products - skrzynka tylko za Robux.
@@ -263,6 +423,7 @@ export type Crate = {
 	Price: number,
 	Color: Color3,
 	Odds: { [string]: number },
+	Theme: string?,
 	Tags: { string }?,
 	MutationBoost: number?,
 	MapSpawnWeight: number?,
@@ -275,35 +436,35 @@ export type Crate = {
 }
 
 Config.CrateList = {
-	{ Id = "cardboard", Name = "Cardboard Crate", Order = 1, OpenTime = 0, Price = 50, Color = C(170, 130, 80), MapSpawnWeight = 60,
+	{ Id = "cardboard", Name = "Cardboard Crate", Theme = "Bedroom Beginners", Order = 1, OpenTime = 0, Price = 50, Color = C(170, 130, 80), MapSpawnWeight = 60,
 		Odds = { Common = 85, Uncommon = 14, Rare = 1 } },
-	{ Id = "basic", Name = "Basic Crate", Order = 2, OpenTime = 0, Price = 250, Color = C(200, 200, 200), MapSpawnWeight = 25,
+	{ Id = "basic", Name = "Basic Crate", Theme = "Vlogs & Pranks", Order = 2, OpenTime = 0, Price = 250, Color = C(200, 200, 200), MapSpawnWeight = 25,
 		Odds = { Common = 65, Uncommon = 27, Rare = 7, Epic = 1 } },
-	{ Id = "silver", Name = "Silver Crate", Order = 3, OpenTime = 15, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
+	{ Id = "silver", Name = "Silver Crate", Theme = "Streamers", Order = 3, OpenTime = 15, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
 		Odds = { Common = 35, Uncommon = 38, Rare = 20, Epic = 6, Legendary = 1 } },
-	{ Id = "gold", Name = "Gold Crate", Order = 4, OpenTime = 60, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
+	{ Id = "gold", Name = "Gold Crate", Theme = "Gym & Food", Order = 4, OpenTime = 60, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
 		Odds = { Common = 10, Uncommon = 25, Rare = 37, Epic = 21, Legendary = 6, Mythic = 1 } },
-	{ Id = "neon", Name = "Neon Crate", Order = 5, OpenTime = 120, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
+	{ Id = "neon", Name = "Neon Crate", Theme = "Music & Dance", Order = 5, OpenTime = 120, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
 		Odds = { Uncommon = 15, Rare = 40, Epic = 32, Legendary = 11, Mythic = 2 }, MutationBoost = 2 },
-	{ Id = "brainrot", Name = "Brainrot Crate", Order = 6, OpenTime = 180, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
-		Odds = { Common = 5, Rare = 45, Epic = 25, Legendary = 18, Mythic = 6, Secret = 1 } },
-	{ Id = "bedrock", Name = "Bedrock Crate", Order = 7, OpenTime = 240, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
+	{ Id = "brainrot", Name = "Brainrot Crate", Theme = "Pure Brainrot", Order = 6, OpenTime = 180, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
+		Odds = { Common = 2, Uncommon = 4, Rare = 44, Epic = 25, Legendary = 18, Mythic = 5.5, Godly = 1, Secret = 0.5 } },
+	{ Id = "bedrock", Name = "Bedrock Crate", Theme = "Block Builders", Order = 7, OpenTime = 240, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
 		Odds = { Uncommon = 10, Rare = 30, Epic = 30, Legendary = 20, Mythic = 7, Godly = 2.5, Secret = 0.5 } },
-	{ Id = "diamond", Name = "Diamond Crate", Order = 8, OpenTime = 300, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
+	{ Id = "diamond", Name = "Diamond Crate", Theme = "Luxury & Beauty", Order = 8, OpenTime = 300, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
 		Odds = { Rare = 8, Epic = 32, Legendary = 35, Mythic = 18, Godly = 7 } },
-	{ Id = "galaxy", Name = "Galaxy Crate", Order = 9, OpenTime = 420, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
+	{ Id = "galaxy", Name = "Galaxy Crate", Theme = "Space & Science", Order = 9, OpenTime = 420, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
 		Odds = { Epic = 30, Legendary = 38, Mythic = 22, Godly = 8, Secret = 2 } },
-	{ Id = "influencer", Name = "Influencer Crate", Order = 10, OpenTime = 540, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
+	{ Id = "influencer", Name = "Influencer Crate", Theme = "Famous Faces", Order = 10, OpenTime = 540, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
 		Odds = { Legendary = 30, Mythic = 42, Godly = 23, Secret = 5 } },
-	{ Id = "void", Name = "Void Crate", Order = 11, OpenTime = 600, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
+	{ Id = "void", Name = "Void Crate", Theme = "Horror & Mystery", Order = 11, OpenTime = 600, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
 		Odds = { Mythic = 30, Godly = 50, Secret = 20 } },
-	{ Id = "celebrity", Name = "Celebrity Crate", Order = 12, OpenTime = 720, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
+	{ Id = "celebrity", Name = "Celebrity Crate", Theme = "Superstars", Order = 12, OpenTime = 720, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
 		Odds = { Godly = 55, Secret = 45 } },
-	{ Id = "algorithm", Name = "Algorithm Crate", Order = 13, OpenTime = 780, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
+	{ Id = "algorithm", Name = "Algorithm Crate", Theme = "Viral Machines", Order = 13, OpenTime = 780, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
 		Odds = { Godly = 30, Secret = 70 } },
-	{ Id = "golden_button", Name = "Golden Trophy Crate", Order = 14, OpenTime = 900, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
+	{ Id = "golden_button", Name = "Golden Trophy Crate", Theme = "Legends", Order = 14, OpenTime = 900, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
 		Odds = { Secret = 100 } },
-	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6,
+	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6, NoNormalMutation = true,
 		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
 	-- Droższe skrzynki za Robux. Zawsze z mutacją.
 	{ Id = "turbo", Name = "Turbo Crate", Order = 18, OpenTime = 0, Price = 0, Color = C(255, 90, 20), RobuxProduct = "TurboCrate", NoNormalMutation = true,
@@ -320,6 +481,26 @@ Config.CrateList = {
 Config.Crates = {} :: { [string]: Crate }
 for _, crate in Config.CrateList do
 	Config.Crates[crate.Id] = crate
+end
+
+-- Pule dropów: [crateId][rarity] = lista influencerów, "" = wszyscy (dla skrzynek bez własnych postaci)
+local pools: { [string]: { [string]: { Influencer } } } = { [""] = {} }
+for _, inf in list do
+	pools[inf.Crate] = pools[inf.Crate] or {}
+	for _, pool in { pools[inf.Crate], pools[""] } do
+		pool[inf.Rarity] = pool[inf.Rarity] or {}
+		table.insert(pool[inf.Rarity], inf)
+	end
+end
+
+-- Kto może wypaść ze skrzynki w danej rzadkości. Nie modyfikuj zwróconej tabeli.
+function Config.CratePool(crateId: string, rarity: string): { Influencer }
+	return (pools[crateId] or pools[""])[rarity] or {}
+end
+
+-- Czy skrzynka ma własne postacie (= własną stronę w Indeksie)
+function Config.IsHomeCrate(crateId: string): boolean
+	return crateId ~= "" and pools[crateId] ~= nil
 end
 
 -- Hammer crate opening (UI/CrateOpening + CrateService): the player hits the crate Hits times.
@@ -364,28 +545,25 @@ Config.BiomeCrates = {
 -- Indeks kolekcji
 -- Odkrycie influencera (dowolna mutacja) zostaje na zawsze: przetrwa sprzedaż,
 -- kradzież i rebirth. Skompletowany zestaw = stały bonus do dochodu.
--- Kind "Rarity": wszyscy z tą rzadkością, "Tag": wszyscy z tym tagiem,
--- "All": cała lista. Bonus 0.05 = +5% dochodu.
+-- Strona = skrzynka: Kind "Crate" to komplet postaci z jednej skrzynki, "All" cała lista.
+-- Bonus 0.05 = +5% dochodu.
 -- MutationBonus: za każdą mutację (poza Normal) zdobytą na dowolnym influencerze
 -- licząc unikalne pary influencer+mutacja.
 ----------------------------------------------------------------------
 export type IndexSet = { Key: string, Name: string, Kind: string, Value: string?, Bonus: number }
 
-Config.IndexSets = {
-	{ Key = "Common", Name = "All Common", Kind = "Rarity", Value = "Common", Bonus = 0.05 },
-	{ Key = "Uncommon", Name = "All Uncommon", Kind = "Rarity", Value = "Uncommon", Bonus = 0.05 },
-	{ Key = "Rare", Name = "All Rare", Kind = "Rarity", Value = "Rare", Bonus = 0.1 },
-	{ Key = "Epic", Name = "All Epic", Kind = "Rarity", Value = "Epic", Bonus = 0.1 },
-	{ Key = "Legendary", Name = "All Legendary", Kind = "Rarity", Value = "Legendary", Bonus = 0.15 },
-	{ Key = "Mythic", Name = "All Mythic", Kind = "Rarity", Value = "Mythic", Bonus = 0.2 },
-	{ Key = "Godly", Name = "All Godly", Kind = "Rarity", Value = "Godly", Bonus = 0.25 },
-	{ Key = "Secret", Name = "All Secret", Kind = "Rarity", Value = "Secret", Bonus = 0.5 },
-	{ Key = "brainrot", Name = "Brainrot Squad", Kind = "Tag", Value = "brainrot", Bonus = 0.1 },
-	{ Key = "block", Name = "Block Builders", Kind = "Tag", Value = "block", Bonus = 0.1 },
-	{ Key = "space", Name = "Space Crew", Kind = "Tag", Value = "space", Bonus = 0.1 },
-	{ Key = "parody", Name = "Famous Faces", Kind = "Tag", Value = "parody", Bonus = 0.15 },
-	{ Key = "All", Name = "Complete Index", Kind = "All", Bonus = 1 },
-} :: { IndexSet }
+local PAGE_BONUS = {
+	cardboard = 0.03, basic = 0.04, silver = 0.05, gold = 0.07, neon = 0.08, brainrot = 0.1, bedrock = 0.1,
+	diamond = 0.12, galaxy = 0.15, influencer = 0.15, void = 0.2, celebrity = 0.2, algorithm = 0.25, golden_button = 0.3,
+}
+
+Config.IndexSets = {} :: { IndexSet }
+for _, crate in Config.CrateList do
+	if Config.IsHomeCrate(crate.Id) then
+		table.insert(Config.IndexSets, { Key = "crate_" .. crate.Id, Name = crate.Name, Kind = "Crate", Value = crate.Id, Bonus = PAGE_BONUS[crate.Id] or 0.05 })
+	end
+end
+table.insert(Config.IndexSets, { Key = "All", Name = "Complete Index", Kind = "All", Bonus = 1 })
 
 Config.IndexMutationBonus = 0.002 -- +0.2% dochodu za każdą unikalną parę influencer+mutacja (poza Normal)
 
@@ -548,6 +726,9 @@ Config.Products = {
 	ServerLuck = { Id = 0, Name = "Server Lucky Hour (x2 luck for everyone)", Price = 149, Kind = "ServerLuck", Seconds = 600 },
 	-- Wieża Fame (TowerService). HideInStore = kupowane tylko w UI wieży, nie w sklepie.
 	TowerContinue = { Id = 0, Name = "Fame Tower: Continue", Price = 29, Kind = "TowerContinue", HideInStore = true },
+	-- Viral Run (ViralRunService): boosty na kilka biegów, kupowane przy bramce / w okienku z ofertą
+	ViralSpeed = { Id = 0, Name = "Viral Run: +12% Speed (3 runs)", Price = 39, Kind = "ViralBoost", Boost = "Speed", Runs = 3, HideInStore = true },
+	ViralSlots = { Id = 0, Name = "Viral Run: +2 Loot Slots (3 runs)", Price = 49, Kind = "ViralBoost", Boost = "Slots", Runs = 3, HideInStore = true },
 	TowerBoost = { Id = 0, Name = "Fame Tower: Power Boost (3 runs)", Price = 49, Kind = "TowerBoost", Runs = 3, HideInStore = true },
 }
 
@@ -702,9 +883,9 @@ Config.HomeTeleport = {
 
 ----------------------------------------------------------------------
 -- Viral Run (ViralRunService + ViralRunPlan + ViralRun.client): osobna wyspa z trasą 10 etapów.
--- Wybiegasz za linię startu -> po HeadStart sekundach rusza fala hejterów. Fala zatrzymuje się na
--- strefie SAFE na końcu etapu. Tam wybierasz: portal EXIT (łup jest twój, donieś go do bazy)
--- albo następny etap (lepszy łup, ale jak hejterzy cię złapią, tracisz łup i wracasz na start).
+-- Przy bramce płacisz za wejście -> po HeadStart sekundach rusza fala hejterów. Fala zatrzymuje się na
+-- strefie SAFE na końcu etapu. Tam wybierasz: portal EXIT (cały łup leci prosto do bazy) albo następny
+-- etap (lepszy łup, ale jak hejterzy cię złapią, tracisz łup z tego biegu i wracasz na start).
 -- Prędkość na trasie = SpeedBase + SpeedPerLevel * level + SpeedFromBase * bonus prędkości z bazy
 -- (nigdy mniej niż zwykły chód gracza). Level etapu = Fame level potrzebny, żeby wejść dalej.
 -- WaveSpeed (studs/s) jest dobrany tak, że gracz na levelu etapu zdąża z niewielkim zapasem:
@@ -723,30 +904,42 @@ Config.ViralRun = {
 	RagdollSeconds = 2.6,
 	LootRespawn = 30, -- s: łup na etapie wraca (wspólny dla serwera)
 	LootRespawnLast = 60, -- s: na ostatnim etapie
-	FamePerStage = 4, -- Fame za przejście etapu N = FamePerStage * N
+	WaveKeepUp = 0.72, -- fala biegnie min. tyle * prędkość gracza (szybki gracz też ma emocje na 1. etapie)
+	StunSeconds = 0.8, -- po trafieniu przeszkodą: odrzut i chwila zwolnienia
+	HitSafeSeconds = 1.7, -- tyle po trafieniu nic nie trafi drugi raz
+	Slots = 4, -- ile rzeczy naraz można zabrać na jeden bieg
+	-- Opłata za wejście = max(FeePerLevel * Fame level, FeeIncomeSeconds * dochód/s), zaokrąglona
+	FeePerLevel = 1_000, -- Lv 1 = $1k, Lv 10 = $10k, Lv 50 = $50k
+	FeeIncomeSeconds = 45,
+	-- Boosty za Robux (Config.Products, Kind = "ViralBoost"), zużywane po jednym na bieg
+	BoostSpeed = 0.12, -- +12% prędkości
+	BoostSlots = 2, -- +2 miejsca na łup
+	-- Okienko z ofertą: przy bramce albo po udanym biegu, nigdy w trakcie biegu ani zaraz po złapaniu
+	Offer = { EveryRuns = 3, MinSeconds = 240, Products = { "ViralSpeed", "ViralSlots", "ViralCrate" } },
+	FamePerStage = 12, -- Fame za przejście etapu N = FamePerStage * N
 	FirstClearFame = 40, -- jednorazowo za pierwszy raz: + FirstClearFame * N
-	FinishFame = 150, -- za dobiegnięcie do końca etapu 10
+	FinishFame = 400, -- za dobiegnięcie do końca etapu 10
 	HubPortal = Vector3.new(-42, 0.5, 50), -- obok spawnu, przy Crate Market
 	Stages = {
-		{ Name = "Comment Section", Level = 1, WaveSpeed = 18, HeadStart = 1.8, Color = C(90, 200, 255),
-			Crates = { cardboard = 70, basic = 30 }, Rarities = { Common = 75, Uncommon = 25 } },
-		{ Name = "Cringe Canal", Level = 3, WaveSpeed = 19, HeadStart = 1.8, Color = C(120, 230, 110),
-			Crates = { basic = 75, silver = 25 }, Rarities = { Common = 30, Uncommon = 70 } },
-		{ Name = "Clickbait Alley", Level = 6, WaveSpeed = 20, HeadStart = 1.7, Color = C(255, 215, 60),
-			Crates = { basic = 40, silver = 60 }, Rarities = { Uncommon = 75, Rare = 25 } },
-		{ Name = "Drama Street", Level = 10, WaveSpeed = 22, HeadStart = 1.7, Color = C(255, 140, 60),
+		{ Name = "Comment Section", Tip = "Dodge the hate comments rolling at you!", Level = 1, WaveSpeed = 17.5, HeadStart = 2.5, Color = C(90, 200, 255),
+			Crates = { basic = 65, silver = 35 }, Rarities = { Common = 45, Uncommon = 55 } },
+		{ Name = "Cringe Canal", Tip = "Jump the glitch pool on the platforms!", Level = 3, WaveSpeed = 18.5, HeadStart = 2.5, Color = C(120, 230, 110),
+			Crates = { basic = 40, silver = 60 }, Rarities = { Uncommon = 80, Rare = 20 } },
+		{ Name = "Clickbait Alley", Tip = "Shaking doors are CLICKBAIT. Take a calm one!", Level = 6, WaveSpeed = 19.5, HeadStart = 2.5, Color = C(255, 215, 60),
+			Crates = { silver = 85, gold = 15 }, Rarities = { Uncommon = 45, Rare = 55 } },
+		{ Name = "Drama Street", Tip = "The floor pushes you around. Find the good lane!", Level = 10, WaveSpeed = 20.5, HeadStart = 2.5, Color = C(255, 140, 60),
 			Crates = { silver = 65, gold = 35 }, Rarities = { Uncommon = 30, Rare = 70 } },
-		{ Name = "Ratio Road", Level = 15, WaveSpeed = 24, HeadStart = 1.6, Color = C(255, 90, 120),
+		{ Name = "Ratio Road", Tip = "JUMP over the spinning bars!", Level = 15, WaveSpeed = 22.5, HeadStart = 2.5, Color = C(255, 90, 120),
 			Crates = { gold = 75, neon = 25 }, Rarities = { Rare = 85, Epic = 15 } },
-		{ Name = "Cancel Canyon", Level = 20, WaveSpeed = 25, HeadStart = 1.6, Color = C(255, 60, 60),
+		{ Name = "Cancel Canyon", Tip = "When a DISLIKE shakes, it is about to slam!", Level = 20, WaveSpeed = 24.5, HeadStart = 2.5, Color = C(255, 60, 60),
 			Crates = { gold = 35, neon = 50, brainrot = 15 }, Rarities = { Rare = 45, Epic = 55 } },
-		{ Name = "Shadowban Tunnel", Level = 27, WaveSpeed = 28, HeadStart = 1.5, Color = C(150, 90, 255),
+		{ Name = "Shadowban Tunnel", Tip = "Wait for the COPYRIGHT lasers to switch off!", Level = 27, WaveSpeed = 26, HeadStart = 2.5, Color = C(150, 90, 255),
 			Crates = { neon = 30, brainrot = 50, bedrock = 20 }, Rarities = { Epic = 92, Legendary = 8 } },
-		{ Name = "Clout Highway", Level = 35, WaveSpeed = 31, HeadStart = 1.5, Color = C(60, 140, 255),
+		{ Name = "Clout Highway", Tip = "Hammers, balls and belts. Keep moving!", Level = 35, WaveSpeed = 29.5, HeadStart = 2.5, Color = C(60, 140, 255),
 			Crates = { brainrot = 35, bedrock = 45, diamond = 20 }, Rarities = { Epic = 55, Legendary = 45 } },
-		{ Name = "Main Character Mile", Level = 43, WaveSpeed = 32, HeadStart = 1.4, Color = C(255, 90, 220),
+		{ Name = "Main Character Mile", Tip = "Everything at once, main character!", Level = 43, WaveSpeed = 31, HeadStart = 2.5, Color = C(255, 90, 220),
 			Crates = { bedrock = 40, diamond = 45, galaxy = 15 }, Rarities = { Legendary = 92, Mythic = 8 } },
-		{ Name = "The Algorithm", Level = 50, WaveSpeed = 36, HeadStart = 1.4, Color = C(0, 255, 200),
+		{ Name = "The Algorithm", Tip = "Beat the algorithm. No mercy!", Level = 50, WaveSpeed = 34, HeadStart = 2.5, Color = C(0, 255, 200),
 			Crates = { diamond = 40, galaxy = 40, influencer = 17, void = 3 }, Rarities = { Legendary = 50, Mythic = 46, Godly = 4 } },
 	},
 }

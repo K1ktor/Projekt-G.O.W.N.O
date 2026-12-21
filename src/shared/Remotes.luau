@@ -21,7 +21,8 @@ Remotes.EventNames = {
 	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
 	"AuraFarmTick", -- (fame: number, mult: number, tired: boolean) serwer -> klient: wypłata Fame za aura farming (AuraFarmService)
 	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
-	"ViralRunState", -- (state: { Kind: "Start"|"Stage"|"Safe"|"Loot"|"Caught"|"Secured"|"Cancel", ... }) wydarzenia Viral Run dla biegnącego gracza (ViralRunService)
+	"ViralRunState", -- (state: { Kind: "Gate"|"GateClose"|"Start"|"Stage"|"Safe"|"Loot"|"Caught"|"Secured"|"Cancel"|"Boost", ... }) wydarzenia Viral Run dla biegnącego gracza (ViralRunService)
+	"ViralRunAction", -- klient -> serwer: (action: "Enter") zapłać za wejście i zacznij Viral Run (ViralRunService)
 	-- klient -> serwer
 	"BuyCrate", -- (crateId: string)
 	"CollectCash", -- ()

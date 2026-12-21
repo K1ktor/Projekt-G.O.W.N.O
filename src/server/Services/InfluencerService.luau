@@ -246,8 +246,7 @@ local function setMembers(set: any): { any }
 	local out = {}
 	for _, inf in Config.InfluencerList do
 		if set.Kind == "All"
-			or (set.Kind == "Rarity" and inf.Rarity == set.Value)
-			or (set.Kind == "Tag" and table.find(inf.Tags, set.Value) ~= nil)
+			or (set.Kind == "Crate" and inf.Crate == set.Value)
 		then
 			table.insert(out, inf)
 		end
@@ -361,7 +360,7 @@ local function discover(player: Player, data: any, id: string, mutation: string)
 			if after[set.Key] and not before[set.Key] then
 				notify(
 					player,
-					string.format("Index set complete: %s! +%d%% income forever", set.Name, math.floor(set.Bonus * 100 + 0.5)),
+					string.format("Index page complete: %s! +%d%% income forever", set.Name, math.floor(set.Bonus * 100 + 0.5)),
 					Color3.fromRGB(255, 215, 0)
 				)
 			end

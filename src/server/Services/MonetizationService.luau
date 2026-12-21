@@ -402,6 +402,10 @@ local function applyProduct(player: Player, key: string)
 		local tower = Registry.TowerService
 		assert(tower and tower.GrantBoost, "TowerService missing")
 		tower.GrantBoost(player, product.Runs or 1)
+	elseif product.Kind == "ViralBoost" then
+		local viral = Registry.ViralRunService
+		assert(viral and viral.GrantBoost, "ViralRunService missing")
+		viral.GrantBoost(player, product.Boost, product.Runs or 1)
 	else
 		error("unknown product kind " .. tostring(product.Kind))
 	end

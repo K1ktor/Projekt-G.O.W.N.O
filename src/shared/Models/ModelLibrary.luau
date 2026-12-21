@@ -49,7 +49,7 @@ function ModelLibrary.InfluencerSpec(...)
 	local id = args(...)
 	local inf = Config.Influencers[id] or Config.InfluencerList[1]
 	return InfluencerStudio.build({
-		id = inf.Id,
+		id = if inf.Generic then "generic" else inf.Id, -- id picks the look
 		name = inf.Name,
 		rarity = inf.Rarity,
 		color = hex(inf.Color),

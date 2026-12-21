@@ -5,7 +5,7 @@
 -- respawn on purpose: resetting the character already brings you home, so the button gives no extra edge
 -- to an owner chasing a thief.
 --
--- Loot has to travel by itself, so with loot (stolen influencer, map crates, Viral Run prize) or behind
+-- Loot has to travel by itself, so with loot (stolen influencer, map crates) or behind
 -- the wheel there is no teleport: the server answers GoHome("Guide", basePos) and the client draws a path to the base.
 --
 -- Player attributes (workspace:GetServerTimeNow() timestamps, nil = none): HomeCastEnds, HomeReadyAt.
@@ -87,9 +87,6 @@ local function mustTravel(player: Player, hum: Humanoid): string?
 	-- a parked trunk counts too: respawning the car at home would bring its crates along
 	if call("CrateService", "IsCarryingOnFoot", player) == true or #(call("VehicleService", "GetCrateTrunk", player) or {}) > 0 then
 		return "You can't teleport with crates! Follow the path to your base."
-	end
-	if call("ViralRunService", "IsCarryingHome", player) == true then
-		return "You can't teleport with your Viral Run prize! Follow the path to your base."
 	end
 	if hum.SeatPart then
 		return "Follow the path to your base, or get out of the car to teleport."

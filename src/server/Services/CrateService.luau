@@ -98,7 +98,6 @@ local defaultRimColors: { [BasePart]: Color3 } = setmetatable({}, { __mode = "k"
 
 local cratesFolder: Folder
 local touchOverlapParams: OverlapParams? = nil
-local byRarity: { [string]: { any } } = {}
 
 ----------------------------------------------------------------------
 -- Helpers
@@ -186,15 +185,6 @@ local function weightedPick<T>(entries: { { value: T, weight: number } }): T?
 		end
 	end
 	return entries[#entries].value
-end
-
-local function hasTag(inf: any, tags: { string }): boolean
-	for _, t in tags do
-		if table.find(inf.Tags, t) then
-			return true
-		end
-	end
-	return false
 end
 
 local function lighten(c: Color3, a: number): Color3
@@ -389,40 +379,20 @@ local function rollRarity(crate: any, luck: number): string
 	return weightedPick(entries) or "Common"
 end
 
-local function pickFromPool(pool: { any }, tags: { string }?): any?
-	if #pool == 0 then
-		return nil
-	end
-	if tags and #tags > 0 then
-		local tagged = {}
-		for _, inf in pool do
-			if hasTag(inf, tags) then
-				table.insert(tagged, inf)
-			end
-		end
-		if #tagged > 0 then
-			return tagged[rng:NextInteger(1, #tagged)]
-		end
-	end
-	return pool[rng:NextInteger(1, #pool)]
-end
-
-local function pickInfluencer(rarityName: string, tags: { string }?): any
-	local found = pickFromPool(byRarity[rarityName] or {}, tags)
-	if found then
-		return found
-	end
+-- Only the crate's own characters (Config.CratePool); if a rarity is empty, the nearest one below, then above.
+local function pickInfluencer(rarityName: string, crateId: string): any
 	local order = Config.Rarities[rarityName] and Config.Rarities[rarityName].Order or 1
+	local tries = { order }
 	for i = order - 1, 1, -1 do
-		found = pickFromPool(byRarity[Config.RarityList[i]] or {}, tags)
-		if found then
-			return found
-		end
+		table.insert(tries, i)
 	end
 	for i = order + 1, #Config.RarityList do
-		found = pickFromPool(byRarity[Config.RarityList[i]] or {}, tags)
-		if found then
-			return found
+		table.insert(tries, i)
+	end
+	for _, i in tries do
+		local pool = Config.CratePool(crateId, Config.RarityList[i])
+		if #pool > 0 then
+			return pool[rng:NextInteger(1, #pool)]
 		end
 	end
 	return Config.InfluencerList[1]
@@ -527,7 +497,7 @@ local function roll(crateId: string, player: Player?, luckOverride: number?): (s
 	end
 	local luck = if type(luckOverride) == "number" then luckOverride else getLuck(player)
 	local rarity = rollRarity(crate, luck)
-	local inf = pickInfluencer(rarity, crate.Tags)
+	local inf = pickInfluencer(rarity, crateId)
 	return inf.Id, rollMutation(crate)
 end
 
@@ -2661,31 +2631,10 @@ function CrateService.IsCarryingOnFoot(a: any, b: any): boolean
 	return player ~= nil and carriedCrates[player] ~= nil
 end
 
--- put a crate into the player's hands, exactly like a map crate picked up on foot (Viral Run loot);
--- false if their hands are full
-function CrateService.GiveCarried(a: any, b: any, c: any): boolean
-	local player, crateId = a, b
-	if a == CrateService then
-		player, crateId = b, c
-	end
-	if not playerArg(player) or type(crateId) ~= "string" or not Config.Crates[crateId] or carriedCrates[player] then
-		return false
-	end
-	carriedCrates[player] = { Uid = newUid(), CrateId = crateId, Visual = attachCarriedVisual(player, crateId) }
-	syncCarryAttributes(player)
-	tryCall("DataService", "Push", player)
-	return true
-end
-
 ----------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------
 function CrateService:Init()
-	for _, inf in Config.InfluencerList do
-		byRarity[inf.Rarity] = byRarity[inf.Rarity] or {}
-		table.insert(byRarity[inf.Rarity], inf)
-	end
-
 	cratesFolder = workspace:FindFirstChild("MapCrates") :: Folder
 	if not cratesFolder then
 		cratesFolder = Instance.new("Folder")
