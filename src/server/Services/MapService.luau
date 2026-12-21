@@ -1537,18 +1537,14 @@ local function buildPlaza()
 		end
 	end
 
-	-- park south of the boulevard (140 wide to keep inner plot wings clear)
+	-- park south of the boulevard (140 wide to keep inner plot wings clear).
+	-- The Fame Tower (TowerService, Config.Tower.Position) stands in the middle: keep it and its walkway clear.
 	local PK = Vector3.new(0, 0, -105)
 	P(f, Vector3.new(140, 0.6, 140), CFrame.new(PK + Vector3.new(0, 0.05, 0)), rgb(95, 185, 90), { Name = "Park", Material = Enum.Material.Grass })
-	for _ = 1, 12 do
-		local p = PK + Vector3.new(rng:NextNumber(-60, 60), 0.4, rng:NextNumber(-60, 60))
-		if not isBlocked(p, 6) and not isInsidePlot(p, 6) then
-			tree(p)
-		end
-	end
-	billboard(PK + Vector3.new(0, 0.4, -40), Vector3.new(0, 0, 0), 30, 12, 12, PLOT_COLORS[1])
-	for _, x in { -48, 0, 48 } do
-		bench(Vector3.new(x, 0.4, -50), Vector3.new(x, 0.4, 0))
+	block(PK, 60)
+	block(Vector3.new(0, 0, -40), 18)
+	for _, x in { -48, 48 } do
+		bench(Vector3.new(x, 0.4, -42), Vector3.new(x, 0.4, 0))
 	end
 end
 
@@ -2990,6 +2986,30 @@ local function publishZones(map: Instance)
 	end
 end
 
+-- loads src/server/IslandDecor/<name> and the hooks it needs; a broken module only costs its own props
+local function islandDecor(name: string, z: Zone): (any, any)
+	local ok, mod = pcall(function()
+		return (require :: any)(script.Parent.Parent.IslandDecor[name])
+	end)
+	if not ok then
+		warn("[MapService] " .. name .. " unavailable: " .. tostring(mod))
+		local function nothing() end
+		return { Reserve = nothing, Build = nothing }, nil
+	end
+	return mod, {
+		Zone = z,
+		Parent = folder("IslandDecor", folders.Biomes),
+		Block = block,
+		IsBlocked = isBlocked,
+		Breakable = function(model: Model)
+			registerBreakable(model, folders.Breakables)
+		end,
+		LavaPool = function(p: Vector3, r: number)
+			table.insert(lavaPools, { P = flat(p), R = r })
+		end,
+	}
+end
+
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
 local BRIDGE_LANE: { [string]: number } = { arena = AVE_X, desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X }
 
@@ -3053,10 +3073,24 @@ local function buildWorld()
 	runSection("buildPlaza", buildPlaza)
 	runSection("buildMarket", buildMarket)
 	runSection("buildArena", buildArena, zoneById.arena)
+	local desertDecor, desertCtx = islandDecor("NeonDesertDecor", zoneById.desert)
+	local frostDecor, frostCtx = islandDecor("FrostPeaksDecor", zoneById.frost)
+	runSection("reserveDesertDecor", desertDecor.Reserve, desertCtx)
 	runSection("buildDesert", buildDesert, zoneById.desert)
+	runSection("buildDesertDecor", desertDecor.Build, desertCtx)
+	runSection("reserveFrostDecor", frostDecor.Reserve, frostCtx)
 	runSection("buildFrost", buildFrost, zoneById.frost)
+	runSection("buildFrostDecor", frostDecor.Build, frostCtx)
+	-- Lava Rift + Cloud Kingdom decorations (src/server/IslandDecor): landmark spots are reserved first,
+	-- the models go in after the island's own content, before liftIslands
+	local lavaDecor, lavaCtx = islandDecor("LavaRiftDecor", zoneById.lava)
+	local cloudDecor, cloudCtx = islandDecor("CloudKingdomDecor", zoneById.cloud)
+	runSection("reserveLavaDecor", lavaDecor.Reserve, lavaCtx)
 	runSection("buildLava", buildLava, zoneById.lava)
+	runSection("buildLavaDecor", lavaDecor.Build, lavaCtx)
+	runSection("reserveCloudDecor", cloudDecor.Reserve, cloudCtx)
 	runSection("buildCloudKingdom", buildCloudKingdom, zoneById.cloud)
+	runSection("buildCloudDecor", cloudDecor.Build, cloudCtx)
 
 	runSection("buildViralRoad", buildViralRoad, zoneById.viral)
 
