@@ -691,6 +691,16 @@ Config.AuraFarm = {
 }
 
 ----------------------------------------------------------------------
+-- Przycisk BASE (HomeService): teleport do własnej bazy, gdy gracz się zgubi.
+-- CastSeconds = tyle co respawn, żeby przycisk nie był szybszy niż reset postaci (gonienie złodzieja).
+----------------------------------------------------------------------
+Config.HomeTeleport = {
+	CastSeconds = 5, -- tyle trzeba stać bez ruchu
+	MoveTolerance = 4, -- studs: większy ruch przerywa
+	Cooldown = 15,
+}
+
+----------------------------------------------------------------------
 -- Viral Run (ViralRunService + ViralRunPlan + ViralRun.client): osobna wyspa z trasą 10 etapów.
 -- Wybiegasz za linię startu -> po HeadStart sekundach rusza fala hejterów. Fala zatrzymuje się na
 -- strefie SAFE na końcu etapu. Tam wybierasz: portal EXIT (łup jest twój, donieś go do bazy)

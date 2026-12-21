@@ -3,7 +3,7 @@
 --  * left: currency stack (Cash, Pending + COLLECT, Luck) with green "+" buttons, then a 3-wide menu grid
 --    (Crates, Inventory, Garage, Missions, Rewards, Menu) with red "!" badges; Menu (key M) opens the rest
 --  * right: icon column (Store, Rebirth, Trade, Weapons) kept above the touch jump button
---  * bottom centre: big action buttons (Lock base, Car) + the flashing CLAIM beacon when a reward is ready
+--  * bottom centre: big action buttons (Lock base, Car, Base) + the flashing CLAIM beacon when a reward is ready
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -595,7 +595,7 @@ function HUD.Init(c: any)
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, HUD.TOP_Y),
-		Size = UDim2.fromOffset(HUD.TOP_W, 112),
+		Size = UDim2.fromOffset(HUD.TOP_W, 134),
 		Parent = gui,
 	})
 	ctx.HudTop = top
@@ -688,12 +688,13 @@ function HUD.Init(c: any)
 		Parent = capsule,
 	}, 1.5)
 
-	-- Objective slot (under the bar), filled by Objective.luau
+	-- Objective slot (tutorial / next goal), filled by Objective.luau. Sits BELOW the status pills;
+	-- Objective.luau moves it up to the pills' row while no pill is showing.
 	ctx.ObjectiveSlot = Theme.new("Frame", {
 		Name = "ObjectiveSlot",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 50),
-		Size = UDim2.new(1, 0, 0, 24),
+		Position = UDim2.fromOffset(0, 90),
+		Size = UDim2.new(1, 0, 0, 40),
 		Parent = top,
 	})
 
@@ -701,7 +702,7 @@ function HUD.Init(c: any)
 	local statusRow = Theme.new("Frame", {
 		Name = "StatusRow",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 78),
+		Position = UDim2.fromOffset(0, 50),
 		Size = UDim2.new(1, 0, 0, 34),
 		Parent = top,
 	})
@@ -978,9 +979,9 @@ function HUD.Init(c: any)
 		end
 	end)
 
-	------------------------------------------------------------------ bottom centre: big action buttons (Lock base, Car)
+	------------------------------------------------------------------ bottom centre: big action buttons (Lock base, Car, Base)
 	local ACT_GAP = 16
-	local ACT_BAR_W = 2 * ACT_W + ACT_GAP
+	local ACT_BAR_W = 3 * ACT_W + 2 * ACT_GAP
 	local actionBar = Theme.new("Frame", {
 		Name = "ActionBar",
 		BackgroundTransparency = 1,
@@ -1023,6 +1024,11 @@ function HUD.Init(c: any)
 
 	carBtn = iconButton(actionInner, "Car", "Car", "F", 2, function()
 		ctx.SpawnLastVehicle()
+	end, ACT_W, ACT_H, ACT_ICON)
+
+	-- caption and behaviour live in UI/HomeButton
+	ctx.HomeButton = iconButton(actionInner, "Home", "Base", "B", 3, function()
+		ctx.GoHome()
 	end, ACT_W, ACT_H, ACT_ICON)
 
 	------------------------------------------------------------------ claim flash: every menu icon with a red badge pulses

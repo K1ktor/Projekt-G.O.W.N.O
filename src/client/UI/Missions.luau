@@ -1,7 +1,8 @@
 -- Missions panel (MORE -> Missions): 3 daily missions + all-done bonus, and the current Story mission.
 -- Data: snapshot.Missions (MissionService): Daily = { {Text, Target, Progress, RewardText, Reward, Done, Claimed} },
 -- Bonus = {RewardText, Claimed}, Story = {Text, Target, Progress, RewardText, Done, Claimed, Step}, DailyDay.
--- Claim: ClaimMission("Daily", i) / ("DailyBonus") / ("Story"). Badge on the Missions tile = claimable count.
+-- Pending = { {Text, Reward, RewardText, Source} } rewards claimed by hand (tutorial steps, yesterday's missions).
+-- Claim: ClaimMission("Daily", i) / ("DailyBonus") / ("Story") / ("Pending", i). Badge on the Missions tile = claimable count.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -21,6 +22,9 @@ local dailyRows: { any } = {}
 local bonusRow: any
 local storyHead: TextLabel
 local storyRow: any
+local pendingHead: TextLabel
+local pendingRows: { any } = {}
+local scroller: ScrollingFrame
 local serverOffset = 0
 
 local function count(s: any): number
@@ -28,7 +32,7 @@ local function count(s: any): number
 	if type(m) ~= "table" then
 		return 0
 	end
-	local n = 0
+	local n = if type(m.Pending) == "table" then #m.Pending else 0
 	local allDone = type(m.Daily) == "table" and #m.Daily > 0
 	if type(m.Daily) == "table" then
 		for _, d in m.Daily do
@@ -196,6 +200,22 @@ local function refresh()
 		return
 	end
 	refreshTimer()
+	-- rewards waiting to be claimed by hand (tutorial steps, yesterday's missions)
+	local pending = if type(m.Pending) == "table" then m.Pending else {}
+	pendingHead.Visible = #pending > 0
+	for i = #pendingRows + 1, #pending do
+		pendingRows[i] = makeRow(scroller, -100 + i, function()
+			ctx.Fire("ClaimMission", "Pending", i)
+		end)
+	end
+	for i, r in pendingRows do
+		local p = pending[i]
+		if p then
+			setRow(r, { Text = p.Text, Target = 1, Progress = 1, Reward = p.Reward, RewardText = p.RewardText, Done = true, Claimed = false }, "🎁")
+		else
+			r.Row.Visible = false
+		end
+	end
 	local daily = if type(m.Daily) == "table" then m.Daily else {}
 	local allDone = #daily > 0
 	for i, r in dailyRows do
@@ -236,7 +256,7 @@ function Missions.Init(c: any)
 	panel = Theme.Panel(ctx.Gui, { Title = "📋 MISSIONS", Color = ORANGE, Width = 780, Height = 620 })
 	ctx.RegisterPanel("Missions", panel)
 
-	local scroller = Theme.Scroller(panel.Content)
+	scroller = Theme.Scroller(panel.Content)
 	Theme.List(scroller, 10)
 
 	local function header(order: number, text: string, color: Color3): TextLabel
@@ -252,6 +272,8 @@ function Missions.Init(c: any)
 		})
 	end
 
+	pendingHead = header(-100, "🎁 REWARDS TO CLAIM", Theme.Colors.Green)
+	pendingHead.Visible = false
 	dailyHead = header(0, "📅 DAILY MISSIONS", Theme.Colors.Cyan)
 	for i = 1, Config.Missions.DailyCount do
 		dailyRows[i] = makeRow(scroller, i, function()
