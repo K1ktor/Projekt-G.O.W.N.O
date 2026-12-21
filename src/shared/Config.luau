@@ -539,6 +539,9 @@ Config.Products = {
 	ViralHour = { Id = 0, Name = "Server Viral Hour (x2 for everyone)", Price = 199, Kind = "ServerBoost", Seconds = 600 },
 	LuckPotion = { Id = 0, Name = "x2 Luck Potion (15 min)", Price = 49, Kind = "LuckPotion", Seconds = 900 },
 	ServerLuck = { Id = 0, Name = "Server Lucky Hour (x2 luck for everyone)", Price = 149, Kind = "ServerLuck", Seconds = 600 },
+	-- Wieża Fame (TowerService). HideInStore = kupowane tylko w UI wieży, nie w sklepie.
+	TowerContinue = { Id = 0, Name = "Fame Tower: Continue", Price = 29, Kind = "TowerContinue", HideInStore = true },
+	TowerBoost = { Id = 0, Name = "Fame Tower: Power Boost (3 runs)", Price = 49, Kind = "TowerBoost", Runs = 3, HideInStore = true },
 }
 
 Config.PassIncomeMult = { VIP = 1.5, DoubleCash = 2 }
@@ -681,6 +684,57 @@ Config.AuraFarm = {
 }
 
 ----------------------------------------------------------------------
+-- Viral Run (ViralRunService + ViralRunPlan + ViralRun.client): osobna wyspa z trasą 10 etapów.
+-- Wybiegasz za linię startu -> po HeadStart sekundach rusza fala hejterów. Fala zatrzymuje się na
+-- strefie SAFE na końcu etapu. Tam wybierasz: portal EXIT (łup jest twój, donieś go do bazy)
+-- albo następny etap (lepszy łup, ale jak hejterzy cię złapią, tracisz łup i wracasz na start).
+-- Prędkość na trasie = SpeedBase + SpeedPerLevel * level + SpeedFromBase * bonus prędkości z bazy
+-- (nigdy mniej niż zwykły chód gracza). Level etapu = Fame level potrzebny, żeby wejść dalej.
+-- WaveSpeed (studs/s) jest dobrany tak, że gracz na levelu etapu zdąża z niewielkim zapasem:
+-- tests/viral_run_test.luau liczy ten zapas, odpal go po zmianie liczb.
+-- Crates = wagi skrzynek na etapie, Rarities = wagi rzadkości influencera na etapie.
+-- Układ przeszkód jest w src/shared/ViralRunPlan.luau.
+----------------------------------------------------------------------
+Config.ViralRun = {
+	SpeedBase = 22,
+	SpeedPerLevel = 0.4, -- Lv 1 ~22, Lv 25 ~32, Lv 50 ~42, Lv 100 ~62
+	SpeedFromBase = 0.5,
+	SpeedMax = 72,
+	MudMult = 0.55, -- kałuże "cringe"
+	BoostMult = 1.45, -- żółte pola boost
+	BoostSeconds = 1.1,
+	RagdollSeconds = 2.6,
+	LootRespawn = 30, -- s: łup na etapie wraca (wspólny dla serwera)
+	LootRespawnLast = 60, -- s: na ostatnim etapie
+	FamePerStage = 4, -- Fame za przejście etapu N = FamePerStage * N
+	FirstClearFame = 40, -- jednorazowo za pierwszy raz: + FirstClearFame * N
+	FinishFame = 150, -- za dobiegnięcie do końca etapu 10
+	HubPortal = Vector3.new(-42, 0.5, 50), -- obok spawnu, przy Crate Market
+	Stages = {
+		{ Name = "Comment Section", Level = 1, WaveSpeed = 18, HeadStart = 1.8, Color = C(90, 200, 255),
+			Crates = { cardboard = 70, basic = 30 }, Rarities = { Common = 75, Uncommon = 25 } },
+		{ Name = "Cringe Canal", Level = 3, WaveSpeed = 19, HeadStart = 1.8, Color = C(120, 230, 110),
+			Crates = { basic = 75, silver = 25 }, Rarities = { Common = 30, Uncommon = 70 } },
+		{ Name = "Clickbait Alley", Level = 6, WaveSpeed = 20, HeadStart = 1.7, Color = C(255, 215, 60),
+			Crates = { basic = 40, silver = 60 }, Rarities = { Uncommon = 75, Rare = 25 } },
+		{ Name = "Drama Street", Level = 10, WaveSpeed = 22, HeadStart = 1.7, Color = C(255, 140, 60),
+			Crates = { silver = 65, gold = 35 }, Rarities = { Uncommon = 30, Rare = 70 } },
+		{ Name = "Ratio Road", Level = 15, WaveSpeed = 24, HeadStart = 1.6, Color = C(255, 90, 120),
+			Crates = { gold = 75, neon = 25 }, Rarities = { Rare = 85, Epic = 15 } },
+		{ Name = "Cancel Canyon", Level = 20, WaveSpeed = 25, HeadStart = 1.6, Color = C(255, 60, 60),
+			Crates = { gold = 35, neon = 50, brainrot = 15 }, Rarities = { Rare = 45, Epic = 55 } },
+		{ Name = "Shadowban Tunnel", Level = 27, WaveSpeed = 28, HeadStart = 1.5, Color = C(150, 90, 255),
+			Crates = { neon = 30, brainrot = 50, bedrock = 20 }, Rarities = { Epic = 92, Legendary = 8 } },
+		{ Name = "Clout Highway", Level = 35, WaveSpeed = 31, HeadStart = 1.5, Color = C(60, 140, 255),
+			Crates = { brainrot = 35, bedrock = 45, diamond = 20 }, Rarities = { Epic = 55, Legendary = 45 } },
+		{ Name = "Main Character Mile", Level = 43, WaveSpeed = 32, HeadStart = 1.4, Color = C(255, 90, 220),
+			Crates = { bedrock = 40, diamond = 45, galaxy = 15 }, Rarities = { Legendary = 92, Mythic = 8 } },
+		{ Name = "The Algorithm", Level = 50, WaveSpeed = 36, HeadStart = 1.4, Color = C(0, 255, 200),
+			Crates = { diamond = 40, galaxy = 40, influencer = 17, void = 3 }, Rarities = { Legendary = 50, Mythic = 46, Godly = 4 } },
+	},
+}
+
+----------------------------------------------------------------------
 -- Domain Clash (DomainClashService + DomainClash.client): Q / przycisk DOMAIN rozwija kopułę aury
 -- (kolor tytułu, promień rośnie z levelem). Dwie otwarte domeny, które się stykają = automatyczny
 -- clash; można też wyzwać gracza w swojej domenie (musi zaakceptować). Clash = przeciąganie liny
@@ -752,6 +806,8 @@ Config.Leaderboards = {
 		{ Id = "Rebirths", Title = "♻️ MOST REBIRTHS", Stat = "Rebirths", Color = Color3.fromRGB(255, 200, 60), Pos = Vector3.new(56.6, 0.5, 77.4), Face = Vector3.new(113.2, 0.5, 14.8) },
 		{ Id = "Steals", Title = "🦹 TOP THIEVES", Stat = "Stats.Steals", Color = Color3.fromRGB(255, 80, 110), Pos = Vector3.new(-56.6, 0.5, 202.6), Face = Vector3.new(-113.2, 0.5, 265.2) },
 		{ Id = "Crates", Title = "📦 CRATES OPENED", Stat = "Stats.CratesOpened", Color = Color3.fromRGB(120, 200, 255), Pos = Vector3.new(56.6, 0.5, 202.6), Face = Vector3.new(113.2, 0.5, 265.2) },
+		-- next to the Fame Tower (park south of the boulevard)
+		{ Id = "Tower", Title = "🗼 TOWER CLIMBERS", Stat = "Stats.TowerBest", Color = Color3.fromRGB(255, 120, 220), Pos = Vector3.new(-44, 0.5, -72), Face = Vector3.new(-30, 0.5, 0) },
 	},
 }
 
@@ -816,6 +872,8 @@ Config.Achievements = {
 		{ Id = "rebirth_10", Name = "Eternal Streamer", Desc = "Rebirth 10 times", Stat = "Rebirths", Min = 10, BadgeId = 0 },
 		{ Id = "level_10", Name = "Rising Star", Desc = "Reach level 10", Stat = "Level", Min = 10, BadgeId = 0 },
 		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
+		{ Id = "tower_10", Name = "Tower Climber", Desc = "Clear floor 10 of the Fame Tower", Stat = "Stats.TowerBest", Min = 10, BadgeId = 0 },
+		{ Id = "tower_50", Name = "Top of the Feed", Desc = "Clear floor 50 of the Fame Tower", Stat = "Stats.TowerBest", Min = 50, BadgeId = 0 },
 		{ Id = "arena_win", Name = "Arena Champion", Desc = "Win a PvP Arena battle", Stat = "Stats.ArenaWins", Min = 1, BadgeId = 0 },
 	},
 }
@@ -946,6 +1004,74 @@ function Config.BlackMarketPrice(influencerId: string, mood: number?): number
 	end
 	local mag = 10 ^ (math.floor(math.log10(raw)) - 1)
 	return math.floor(raw / mag + 0.5) * mag
+end
+
+----------------------------------------------------------------------
+-- Wieża Fame (TowerService + Shared/TowerStats + UI/Tower + UI/TowerScene): auto-battler.
+-- Gracz wystawia JEDNEGO influencera, ten sam bije losowych rywali, piętro po piętrze, a wieża rośnie.
+-- HP przechodzi z piętra na piętro (po wygranej wraca HealAfterWin). Statystyki bazowe = ArenaStats
+-- (rzadkość + mutacja), mnożone przez gwiazdki, Fame (level gracza), trening za kasę i boost.
+-- Przegrana nic nie zabiera: nagrody za piętra są już wypłacone, darmowy restart od checkpointu.
+----------------------------------------------------------------------
+Config.Tower = {
+	Position = Vector3.new(0, 0, -105), -- środek wieży (park na hubie, naprzeciwko spawnu)
+	StartRange = 90, -- tak blisko wieży trzeba stać, żeby zacząć
+	CheckpointEvery = 5, -- co tyle pięter checkpoint (darmowy start stamtąd)
+	BossEvery = 5, -- co tyle pięter boss
+	-- mnożniki siły gracza (HP i Atk)
+	FamePerLevel = 0.02, -- +2% HP i Atk za każdy level (Fame)
+	PerStar = 0.15, -- +15% za każdą gwiazdkę powyżej 1
+	TypeStrong = 1.25, -- trójkąt typów łagodniejszy niż na arenie (nie ma jak zmienić postaci)
+	TypeWeak = 0.8,
+	-- rywale
+	Foe = { HP = 68, Atk = 11, Growth = 1.042, Spread = 0.1, BossHP = 1.45, BossAtk = 1.15 },
+	HealAfterWin = 0.35, -- ułamek max HP odzyskiwany po wygranym piętrze
+	SpecialEvery = 4, -- co który atak to cios specjalny
+	SpecialMult = 1.8,
+	CritChance = 0.08,
+	CritMult = 1.6,
+	MaxFightSeconds = 24,
+	-- tempo (s); walka jest dzielona przez prędkość x1 / x2, wjazd i KO nie
+	IntroSeconds = 2.4,
+	OutroSeconds = 1.3,
+	-- trening za kasę, na stałe: koszt = Cost * CostGrowth^level
+	Upgrades = {
+		{ Key = "HP", Name = "Max HP", Emoji = "❤️", Per = 0.04, Max = 25, Cost = 500, CostGrowth = 2.1 },
+		{ Key = "Atk", Name = "Damage", Emoji = "⚔️", Per = 0.04, Max = 25, Cost = 500, CostGrowth = 2.1 },
+		{ Key = "Crit", Name = "Crit chance", Emoji = "💥", Per = 0.01, Max = 20, Cost = 800, CostGrowth = 2.3 },
+		{ Key = "Heal", Name = "Heal per floor", Emoji = "💚", Per = 0.01, Max = 20, Cost = 800, CostGrowth = 2.3 },
+	},
+	-- Robux
+	MaxContinues = 3, -- limit na jedno podejście, żeby nikt nie palił Robuxów bez końca
+	ContinuePower = 0.25, -- każdy Continue: pełne HP + tyle siły do końca podejścia; piętro porażki na pewno wygrane
+	BoostPower = 0.3, -- TowerBoost: +30% HP i Atk przez cały run
+	-- nagrody za piętro: First = pierwsze przejście w życiu, Repeat = kolejne
+	-- kasa = max(Min * piętro, dochód/s * Seconds); Fame = Fame + FamePerFloor * piętro
+	Reward = {
+		First = { Seconds = 30, Min = 100, Fame = 15, FamePerFloor = 2 },
+		Repeat = { Seconds = 2, Min = 5, Fame = 3, FamePerFloor = 0 },
+	},
+	-- skrzynki za pierwsze przejście piętra (trafiają do bazy)
+	Crates = {
+		[5] = "basic", [10] = "silver", [20] = "gold", [30] = "neon", [40] = "brainrot", [50] = "diamond",
+		[60] = "diamond", [70] = "galaxy", [80] = "galaxy", [90] = "influencer", [100] = "void",
+	} :: { [number]: string },
+	AnnounceEvery = 25, -- co tyle pięter (pierwsze przejście) ogłoszenie na serwer
+}
+
+function Config.TowerUpgradeCost(key: string, level: number): number?
+	for _, u in Config.Tower.Upgrades do
+		if u.Key == key then
+			return if level >= u.Max then nil else math.floor(u.Cost * u.CostGrowth ^ level)
+		end
+	end
+	return nil
+end
+
+-- piętro darmowego startu przy danym rekordzie (checkpoint = zawsze zaraz po przejściu bossa)
+function Config.TowerCheckpoint(best: number): number
+	local every = Config.Tower.CheckpointEvery
+	return math.floor(math.max(0, best) / every) * every + 1
 end
 
 ----------------------------------------------------------------------

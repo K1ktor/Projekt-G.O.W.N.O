@@ -34,6 +34,7 @@ local DevConsole = require(UI:WaitForChild("DevConsole"))
 local Juice = require(UI:WaitForChild("Juice"))
 local Invite = require(UI:WaitForChild("Invite"))
 local BlackMarket = require(UI:WaitForChild("BlackMarket"))
+local Tower = require(UI:WaitForChild("Tower"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -166,6 +167,7 @@ local modules = {
 	{ "Juice", Juice },
 	{ "Invite", Invite },
 	{ "BlackMarket", BlackMarket },
+	{ "Tower", Tower },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)

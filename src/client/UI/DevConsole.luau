@@ -278,9 +278,10 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Frost", Id = "frost", Color = Color3.fromRGB(52, 145, 195) },
 		{ Label = "Lava", Id = "lava", Color = Color3.fromRGB(195, 65, 28) },
 		{ Label = "Cloud", Id = "cloud", Color = Color3.fromRGB(185, 150, 38) },
+		{ Label = "Viral", Id = "viral", Color = Color3.fromRGB(200, 60, 160) },
 	}
 	for i, z in zones do
-		makeChip(tpRow, z.Label, z.Color, 62, i, function()
+		makeChip(tpRow, z.Label, z.Color, 54, i, function()
 			ctx.Fire("DevCommand", "TeleportZone", z.Id)
 		end)
 	end
