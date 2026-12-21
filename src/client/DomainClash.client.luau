@@ -21,6 +21,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local okSounds, Sounds = pcall(require, Shared:WaitForChild("Sounds"))
+local DomainBots = require(Shared:WaitForChild("DomainBots")) -- showroom test bots act like players here
 
 local D = Config.DomainClash
 local localPlayer = Players.LocalPlayer
@@ -121,7 +122,7 @@ local function groundUnder(root: BasePart): Vector3
 	if t - rayRefresh > 1 then
 		rayRefresh = t
 		local list: { Instance } = { fxFolder }
-		for _, p in Players:GetPlayers() do
+		for _, p in DomainBots.Fighters() do
 			if p.Character then
 				table.insert(list, p.Character)
 			end
@@ -438,8 +439,8 @@ local function beamTo(root: BasePart, wallAtt: Attachment, color: Color3): (Atta
 end
 
 local function buildClashFx(state: any): ClashFx
-	local pa = Players:GetPlayerByUserId(state.A.UserId)
-	local pb = Players:GetPlayerByUserId(state.B.UserId)
+	local pa = DomainBots.ById(state.A.UserId)
+	local pb = DomainBots.ById(state.B.UserId)
 	local colorA, colorB = colorOf(pa), colorOf(pb)
 	local wall = fxPart({
 		Name = "ClashWall",
@@ -502,8 +503,8 @@ local function updateClashFx(dt: number)
 	if not clash then
 		return
 	end
-	local pa = Players:GetPlayerByUserId(clash.A.UserId)
-	local pb = Players:GetPlayerByUserId(clash.B.UserId)
+	local pa = DomainBots.ById(clash.A.UserId)
+	local pb = DomainBots.ById(clash.B.UserId)
 	local ra, rb = rootOf(pa), rootOf(pb)
 	if not ra or not rb then
 		return
@@ -942,8 +943,8 @@ end
 
 local function onEnd(state: any)
 	local mine, _ = amIn(state)
-	local pa = Players:GetPlayerByUserId(state.A.UserId)
-	local pb = Players:GetPlayerByUserId(state.B.UserId)
+	local pa = DomainBots.ById(state.A.UserId)
+	local pb = DomainBots.ById(state.B.UserId)
 	local where = (cfx and cfx.Core.Position) or (rootOf(pa) and (rootOf(pa) :: BasePart).Position)
 	if where then
 		local color = if state.Winner == state.A.UserId then colorOf(pa) elseif state.Winner == state.B.UserId then colorOf(pb) else WHITE
@@ -1012,8 +1013,8 @@ Remotes.Event("DomainClashState").OnClientEvent:Connect(function(state)
 		end
 		if not mine then
 			local me = rootOf(localPlayer)
-			local ra = rootOf(Players:GetPlayerByUserId(state.A.UserId))
-			local rc = rootOf(Players:GetPlayerByUserId(clash.A.UserId))
+			local ra = rootOf(DomainBots.ById(state.A.UserId))
+			local rc = rootOf(DomainBots.ById(clash.A.UserId))
 			if me and ra and rc and (ra.Position - me.Position).Magnitude > (rc.Position - me.Position).Magnitude then
 				return
 			end
@@ -1021,7 +1022,7 @@ Remotes.Event("DomainClashState").OnClientEvent:Connect(function(state)
 	end
 	clash = state
 	if isNew then
-		local pa = Players:GetPlayerByUserId(state.A.UserId)
+		local pa = DomainBots.ById(state.A.UserId)
 		local ra = rootOf(pa)
 		if ra then
 			sfxAt("BattleStart", ra.Position, { Volume = 0.8 })
@@ -1037,7 +1038,7 @@ Remotes.Event("DomainClashState").OnClientEvent:Connect(function(state)
 			oppName.Text = tostring(opp.Name)
 			myName.Text = "YOU"
 			barFill.BackgroundColor3 = colorOf(localPlayer)
-			local oppPlayer = Players:GetPlayerByUserId(opp.UserId)
+			local oppPlayer = DomainBots.ById(opp.UserId)
 			barBack.BackgroundColor3 = colorOf(oppPlayer):Lerp(RED, 0.35)
 			vsText.Text = "DOMAIN CLASH  vs  " .. tostring(opp.Name)
 			clashHud.Visible = true
@@ -1083,7 +1084,7 @@ local function findChallengeTarget(): Player?
 	end
 	local range = (tonumber(localPlayer:GetAttribute("DomainRadius")) or 15) + D.ChallengeRangeBonus
 	local best, bestD = nil, math.huge
-	for _, p in Players:GetPlayers() do
+	for _, p in DomainBots.Fighters() do
 		if p ~= localPlayer and p:GetAttribute("InDomainClash") ~= true and p:GetAttribute("DomainOpen") ~= true then
 			local r = rootOf(p)
 			local char = p.Character
@@ -1102,7 +1103,7 @@ end
 local scanAt = 0
 RunService.RenderStepped:Connect(function(dt)
 	-- domes
-	for _, p in Players:GetPlayers() do
+	for _, p in DomainBots.Fighters() do
 		local d = domes[p]
 		local want = wantsDome(p)
 		if want and (not d or d.Closing) then

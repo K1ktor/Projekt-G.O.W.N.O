@@ -20,12 +20,19 @@
 -- Public API (both "." and ":" calls work):
 --   DomainClashService.IsInClash(player) -> boolean
 --   DomainClashService.IsDomainOpen(player) -> boolean
+--
+-- Test bots (Shared.DomainBots, spawned in the showroom): fighters can also be bot proxies (IsBot).
+-- Bots open their domain / challenge you ("aggressive") or just accept your challenge ("passive") and tap
+-- at their BotTps. Clashes against a bot pay rewards only in Studio (no farming on live servers).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local DomainBots = require(ReplicatedStorage.Shared.DomainBots)
+local isBot = DomainBots.IsBot
 
 local DomainClashService = {}
 
@@ -78,6 +85,9 @@ local function call(svcName: string, fnName: string, ...: any): (boolean, any)
 end
 
 local function notify(player: Player, text: string, color: Color3?, duration: number?)
+	if isBot(player) then
+		return
+	end
 	pcall(function()
 		Remotes.Event("Notify"):FireClient(player, text, color, duration)
 	end)
@@ -93,6 +103,9 @@ local function st(player: Player): PState
 end
 
 local function levelOf(player: Player): number
+	if isBot(player) then
+		return math.clamp(tonumber(player:GetAttribute("Level")) or 1, 1, Config.Levels.MaxLevel)
+	end
 	local ok, lv = call("LevelService", "GetLevel", player)
 	if ok and type(lv) == "number" then
 		return lv
@@ -130,6 +143,9 @@ local function eligible(player: Player): (boolean, string?, BasePart?)
 	end
 	if player:GetAttribute("CarryingInfluencer") ~= nil then
 		return false, "Not while carrying a stolen influencer!", nil
+	end
+	if isBot(player) then
+		return true, nil, root
 	end
 	local ok, inBattle = call("ArenaService", "IsInBattle", player)
 	if ok and inBattle == true then
@@ -238,6 +254,9 @@ local function pairKey(a: Player, b: Player): string
 end
 
 local function payFame(player: Player, amount: number)
+	if isBot(player) then
+		return
+	end
 	if amount > 0 and player.Parent == Players then
 		call("LevelService", "AddXP", player, amount, "domainclash")
 	end
@@ -268,12 +287,20 @@ local function finish(c: Clash, winner: Player?, reason: string?)
 	local key = pairKey(a, b)
 	local t = now()
 	local rewards: { [string]: { Fame: number, Cash: number } }? = nil
+	local vsBot = isBot(a) or isBot(b)
 	local paid = (pairPaidAt[key] or -math.huge) + D.PairRewardCooldown <= t
-	if paid then
+	if vsBot and not RunService:IsStudio() then
+		for _, p in { a, b } do
+			notify(p, "Test bot clash: no rewards.", Color3.fromRGB(200, 190, 235))
+		end
+	elseif paid or vsBot then -- vs bot in Studio: always pay, to test the reward banner
+		if not vsBot then
+			pairPaidAt[key] = t
+		end
 		pairPaidAt[key] = t
 		rewards = {}
 		local function give(p: Player, fame: number, cash: number)
-			if p.Parent ~= Players then
+			if p.Parent ~= Players or isBot(p) then
 				return
 			end
 			payFame(p, fame)
@@ -403,11 +430,13 @@ local function onToggle(player: Player)
 	setOpen(player, t + D.OpenSeconds)
 end
 
+local onRespondRef: (Player, any, any) -> ()
+
 local function onChallenge(player: Player, targetUserId: any)
 	if type(targetUserId) ~= "number" or targetUserId ~= targetUserId then
 		return
 	end
-	local target = Players:GetPlayerByUserId(targetUserId)
+	local target = DomainBots.ById(targetUserId)
 	if not target or target == player then
 		return
 	end
@@ -435,9 +464,19 @@ local function onChallenge(player: Player, targetUserId: any)
 	end
 	s.ChallengedAt[targetUserId] = t
 	ts.PendingFrom[player.UserId] = t + D.ChallengeExpire
-	pcall(function()
-		Remotes.Event("DomainChallenge"):FireClient(target, player.UserId, player.DisplayName, D.ChallengeExpire)
-	end)
+	if isBot(target) then
+		-- bots always accept, after a short "thinking" pause
+		task.delay(0.8 + math.random() * 0.7, function()
+			local okR, errR = pcall(onRespondRef, target, player.UserId, true)
+			if not okR then
+				warn("[DomainClashService] bot accept failed: " .. tostring(errR))
+			end
+		end)
+	else
+		pcall(function()
+			Remotes.Event("DomainChallenge"):FireClient(target, player.UserId, player.DisplayName, D.ChallengeExpire)
+		end)
+	end
 	notify(player, "Challenge sent to " .. target.DisplayName .. "!", Color3.fromRGB(255, 214, 40), 2)
 end
 
@@ -448,7 +487,7 @@ local function onRespond(player: Player, fromUserId: any, accept: any)
 	local s = st(player)
 	local exp = s.PendingFrom[fromUserId]
 	s.PendingFrom[fromUserId] = nil
-	local from = Players:GetPlayerByUserId(fromUserId)
+	local from = DomainBots.ById(fromUserId)
 	if not from or not exp or now() > exp then
 		return
 	end
@@ -477,6 +516,7 @@ local function onRespond(player: Player, fromUserId: any, accept: any)
 	end
 	startClash(from, player)
 end
+onRespondRef = onRespond
 
 local function onTap(player: Player)
 	local s = states[player]
@@ -506,7 +546,7 @@ end
 local function scanDomains()
 	local t = now()
 	local open: { { P: Player, Root: BasePart, R: number } } = {}
-	for _, p in Players:GetPlayers() do
+	for _, p in DomainBots.Fighters() do
 		local s = states[p]
 		if s and s.OpenUntil and not s.Clash then
 			local ok, _, root = eligible(p)
@@ -529,6 +569,73 @@ local function scanDomains()
 					break
 				end
 			end
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Test bots: domain + challenge decisions (every scan) and taps (every tick)
+----------------------------------------------------------------------
+local BOT_WAKE_RANGE = 45 -- an aggressive bot opens its domain when a player is this close
+local botTapCredit: { [any]: number } = {}
+
+local function nearestPlayer(root: BasePart, range: number): (Player?, number)
+	local best, bestD = nil, range
+	for _, p in Players:GetPlayers() do
+		local char = p.Character
+		local r = char and char:FindFirstChild("HumanoidRootPart")
+		if r and r:IsA("BasePart") then
+			local d = (r.Position - root.Position).Magnitude
+			if d <= bestD then
+				best, bestD = p, d
+			end
+		end
+	end
+	return best, bestD
+end
+
+local function thinkBots()
+	local t = now()
+	for _, bot in DomainBots.All() do
+		local s = st(bot)
+		if not s.Clash and string.lower(tostring(bot:GetAttribute("BotMode") or "")) == "aggressive" then
+			local ok, _, root = eligible(bot)
+			if ok and root then
+				local target, dist = nearestPlayer(root, BOT_WAKE_RANGE)
+				if not s.OpenUntil then
+					if target and t >= s.ReadyAt then
+						setOpen(bot, t + D.OpenSeconds)
+					end
+				elseif target and dist <= radiusOf(bot) and not st(target).Clash and target:GetAttribute("DomainOpen") ~= true then
+					-- player walked into my domain with theirs closed: send a challenge (onChallenge rate-limits)
+					onChallenge(bot, target.UserId)
+				end
+			end
+		end
+	end
+	-- forget states of removed bots
+	for p in states do
+		if isBot(p) and p.Parent == nil then
+			states[p] = nil
+			botTapCredit[p] = nil
+		end
+	end
+end
+
+local function tapBots(dt: number)
+	for _, bot in DomainBots.All() do
+		local s = states[bot]
+		local c = s and s.Clash
+		if c and c.Phase == "Fight" and not c.Ended then
+			local tps = math.clamp(tonumber(bot:GetAttribute("BotTps")) or 6, 0, D.TapsPerSecondCap)
+			local credit = (botTapCredit[bot] or 0) + tps * dt * (0.6 + math.random() * 0.8) -- jittery, human-ish
+			while credit >= 1 do
+				credit -= 1
+				onTap(bot)
+			end
+			botTapCredit[bot] = credit
+		else
+			botTapCredit[bot] = 0
 		end
 	end
 end
@@ -604,6 +711,10 @@ function DomainClashService:Start()
 	while true do
 		task.wait(TICK)
 		local t = now()
+		local okBots, errBots = pcall(tapBots, TICK)
+		if not okBots then
+			warn("[DomainClashService] bot taps failed: " .. tostring(errBots))
+		end
 		for _, c in clashes do
 			local ok, err = pcall(stepClash, c, t)
 			if not ok then
@@ -616,6 +727,10 @@ function DomainClashService:Start()
 			local ok, err = pcall(scanDomains)
 			if not ok then
 				warn("[DomainClashService] scan failed: " .. tostring(err))
+			end
+			local okT, errT = pcall(thinkBots)
+			if not okT then
+				warn("[DomainClashService] bot think failed: " .. tostring(errT))
 			end
 		end
 	end
