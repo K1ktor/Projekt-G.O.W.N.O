@@ -686,7 +686,6 @@ local function onState(state: any)
 		showLost(state)
 	else
 		exitBattle()
-		Scene.SetIdle(meta.Best)
 		if state.Summary and state.Summary.Floors > 0 then
 			ctx.Toast(string.format("🗼 Climb over: %d floors, +%s, +%s FAME", state.Summary.Floors, Theme.Money(state.Summary.Cash), Config.FormatNumber(state.Summary.Fame)), C.Pink, 5)
 		end
@@ -710,9 +709,6 @@ function Tower.Init(c: any)
 
 	local lastKey = ""
 	ctx.SnapshotChanged:Connect(function(s: any)
-		if not Scene.IsPlaying() and type(s.Stats) == "table" and type(s.Stats.TowerBest) == "number" then
-			Scene.SetIdle(s.Stats.TowerBest)
-		end
 		if lost.Shade.Visible then
 			refreshTraining()
 		elseif panel.IsOpen then

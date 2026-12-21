@@ -1,7 +1,7 @@
 --!strict
 -- BasePlan (v2, 2026-12-19): the player's base is built with classic tycoon BUY CIRCLES on the floor.
 --
---   * 60 upgrades (Wiktor's list) + Base Expansion, most with several levels = 240 purchases.
+--   * 60 upgrades (Wiktor's list) + Fame Tower + Base Expansion, most with several levels = 241 purchases.
 --   * Everything is neon / futuristic from the start (no material tiers anymore).
 --   * Each level is its own circle. Circles stand on fixed STATIONS; the model they build always
 --     appears next to / behind the circle (never on it, never under the player).
@@ -80,6 +80,8 @@ BasePlan.Stations = {
 	DR = { X = 80, Z = -50 },
 	-- Lucky Clover shrine (right of the HQ fountain, model X 11..17, Z -8..-2)
 	LK = { X = 14, Z = 2 },
+	-- Fame Tower (left of the main path, model centre (-16, 4.5), radius 7; the door faces the gate)
+	FT = { X = -15, Z = -6 },
 }
 
 ----------------------------------------------------------------------
@@ -294,6 +296,10 @@ BasePlan.Upgrades = {
 		Needs = { [1] = { roofvip = 1 } }, Desc = "Giant screen with your popularity.", Income = 0.015 },
 	{ Id = "secret", Name = "Secret Bunker", Cat = "Extras", Emoji = "🕳️", Max = 1, Station = "CW", Kind = "Income", Rank = 200, Gap = 1,
 		Needs = { [0] = { expand = 4 } }, Desc = "Hidden room under your base.", Income = 0.02 },
+
+	-- FAME TOWER (TowerService: auto-battler; stands in the front yard, grows with the owner's record)
+	{ Id = "fametower", Name = "Fame Tower", Cat = "VIP", Emoji = "🗼", Max = 1, Station = "FT", Kind = "Tower", Rank = 28.5, Gap = 1,
+		Desc = "Your own tower: send an influencer up, floor by floor.", Income = 0.02 },
 
 	-- Base expansion: each level adds floor in another direction
 	{ Id = "expand", Name = "Base Expansion", Cat = "Expansion", Emoji = "🗺️", Max = 4, Station = "TA", Kind = "Expansion", Rank = 20, Gap = 1,
@@ -640,6 +646,8 @@ function BasePlan.Describe(id: string, level: number): string
 			table.insert(parts, 1, "Unlocks cars")
 		elseif u.Kind == "Armory" then
 			table.insert(parts, 1, "Unlocks weapons")
+		elseif u.Kind == "Tower" then
+			table.insert(parts, 1, "Auto-battles for crates")
 		elseif u.Kind == "Fence" then
 			table.insert(parts, 1, "Blocks thieves")
 		end

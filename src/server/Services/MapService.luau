@@ -1545,7 +1545,7 @@ local function buildPlaza()
 	end
 
 	-- park south of the boulevard (140 wide to keep inner plot wings clear).
-	-- The Fame Tower (TowerService, Config.Tower.Position) stands in the middle: keep it and its walkway clear.
+	-- Its trees and fountain come from IslandDecor/HubDecor, the tower leaderboard from Config.Leaderboards.
 	local PK = Vector3.new(0, 0, -105)
 	P(f, Vector3.new(140, 0.6, 140), CFrame.new(PK + Vector3.new(0, 0.05, 0)), rgb(95, 185, 90), { Name = "Park", Material = Enum.Material.Grass })
 	block(PK, 60)

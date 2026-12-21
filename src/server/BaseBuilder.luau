@@ -1822,6 +1822,51 @@ L.jumppad = function(c, lvl)
 	end
 end
 
+-- Fame Tower (TowerService): the round lobby in the front yard, centre (-16, 4.5), steps radius 7,
+-- door towards the gate. The floors above the roof are drawn by every client (UI/TowerScene) from
+-- the model's "RoofCF" attribute; TowerService writes the owner's record on the "TowerSign" box.
+L.fametower = function(c0, _lvl)
+	local c = sub(c0, -16, 4.5, FACE_PZ)
+	local roof = 12
+	c.Model:SetAttribute("RoofCF", at(c, 0, roof, 0))
+	cyl(c, "TowerStep", 0, 0, 0, 14, 0.5, K.Body2)
+	ghost(cyl(c, "TowerStepGlow", 0, 0.1, 0, 14.4, 0.25, K.Pink, NEON))
+	cyl(c, "TowerStep", 0, 0.5, 0, 12.4, 0.4, K.Body)
+	ghost(cyl(c, "TowerStepGlow", 0, 0.55, 0, 12.7, 0.2, K.Cyan, NEON))
+	cyl(c, "TowerLobby", 0, 0.9, 0, 10.4, 6.6, K.Body, METALM)
+	ghost(cyl(c, "TowerBand", 0, 6.9, 0, 10.8, 0.35, K.Pink, NEON))
+	for i = 0, 7 do
+		local a = math.rad(i * 45 + 22.5)
+		local cf = at(c, 0, 4.2, 0) * CFrame.Angles(0, a, 0)
+		part(c, "TowerColumn", Vector3.new(1, 6.6, 1), cf * cn(0, 0, 5.3), K.Metal, METALM)
+		ghost(part(c, "TowerColumnGlow", Vector3.new(0.3, 5.6, 0.2), cf * cn(0, 0, 5.85), if i % 2 == 0 then K.Cyan else K.Pink, NEON))
+	end
+	-- door with the prompt
+	bx(c, "TowerDoorFrame", -2.7, 0.9, 4.7, 2.7, 6.2, 5.7, K.Metal, METALM)
+	local door = nb(c, -2.1, 0.9, 5.7, 2.1, 5.6, 5.9, K.Pink)
+	door.Name = "TowerDoor"
+	door.Transparency = 0.25
+	lamp(door, K.Pink, 12, 1)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "TowerPrompt"
+	prompt.ObjectText = "Fame Tower"
+	prompt.ActionText = "Send an influencer"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = door
+	-- screens on all four sides: owner + record, readable from outside the base
+	cyl(c, "TowerNeck", 0, 7.5, 0, 9, 0.4, K.Metal, METALM)
+	local screen = bx(c, "TowerSign", -5.4, 7.9, -5.4, 5.4, 11.3, 5.4, K.Dark)
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right } do
+		surfaceText(screen, face, "FAME TOWER", K.White)
+	end
+	for _, y in { 7.75, 11.2 } do
+		nb(c, -5.6, y, -5.6, 5.6, y + 0.25, 5.6, if y < 9 then K.Cyan else K.Pink)
+	end
+	cyl(c, "TowerRoof", 0, 11.4, 0, 12, roof - 11.4, K.Metal, METALM)
+end
+
 -- Lucky Clover shrine (right of the fountain, centre (14, -5), footprint X 11..17, Z -8..-2)
 -- a neon four-leaf clover hologram that grows with every level of crate luck
 local function clover(c: Ctx, x: number, y: number, z: number, size: number, color: Color3)
