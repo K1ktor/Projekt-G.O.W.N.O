@@ -3,7 +3,7 @@
 --  * left: currency stack (Cash, Pending + COLLECT, Luck) with green "+" buttons, then a 3-wide menu grid
 --    (Crates, Inventory, Garage, Missions, Rewards, Menu) with red "!" badges; Menu (key M) opens the rest
 --  * right: icon column (Store, Rebirth, Trade, Weapons) kept above the touch jump button
---  * bottom centre: big action buttons (Lock base, Car) + the flashing CLAIM beacon when a reward is ready
+--  * bottom centre: big action buttons (Lock base, Car, Base) + the flashing CLAIM beacon when a reward is ready
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -979,9 +979,9 @@ function HUD.Init(c: any)
 		end
 	end)
 
-	------------------------------------------------------------------ bottom centre: big action buttons (Lock base, Car)
+	------------------------------------------------------------------ bottom centre: big action buttons (Lock base, Car, Base)
 	local ACT_GAP = 16
-	local ACT_BAR_W = 2 * ACT_W + ACT_GAP
+	local ACT_BAR_W = 3 * ACT_W + 2 * ACT_GAP
 	local actionBar = Theme.new("Frame", {
 		Name = "ActionBar",
 		BackgroundTransparency = 1,
@@ -1024,6 +1024,11 @@ function HUD.Init(c: any)
 
 	carBtn = iconButton(actionInner, "Car", "Car", "F", 2, function()
 		ctx.SpawnLastVehicle()
+	end, ACT_W, ACT_H, ACT_ICON)
+
+	-- caption and behaviour live in UI/HomeButton
+	ctx.HomeButton = iconButton(actionInner, "Home", "Base", "B", 3, function()
+		ctx.GoHome()
 	end, ACT_W, ACT_H, ACT_ICON)
 
 	------------------------------------------------------------------ claim flash: every menu icon with a red badge pulses

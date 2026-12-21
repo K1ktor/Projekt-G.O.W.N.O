@@ -1713,6 +1713,13 @@ function PlotService.GetPlot(...: any): Model?
 	return s and s.Info.Plot or nil
 end
 
+-- where the player spawns in their own plot; nil without a plot
+function PlotService.GetSpawnCFrame(...: any): CFrame?
+	local player = norm(...)
+	local s = isPlayer(player) and states[player]
+	return s and spawnCFrame(s.Info) or nil
+end
+
 function PlotService.GetPlotOwner(...: any): Player?
 	local plot = norm(...)
 	local info = typeof(plot) == "Instance" and infoByPlot[plot]
