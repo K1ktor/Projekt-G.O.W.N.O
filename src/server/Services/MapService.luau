@@ -7,6 +7,7 @@
 --   * Frost Peaks (lvl 20): pines, ice lake, ski jump.
 --   * Lava Rift (lvl 35): volcano, lava pools (hurt on foot).
 --   * Cloud Kingdom (lvl 50): golden temple + VIRALO HQ tower.
+--   * Viral Run (north of the hub): run track with loot and a hater wave, built by ViralRunService.
 -- Islands are linked by wide drivable bridges. Gated islands have a level gate at the bridge end.
 -- All walkable island tops sit at world Y = 0 (roads at 0.3), so other services can keep assuming a
 -- flat ground at Y ~ 0. Falling into the void rescues players back to the spawn plaza.
@@ -48,6 +49,7 @@ local Debris = game:GetService("Debris")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
+local ViralRunPlan = require(ReplicatedStorage.Shared.ViralRunPlan)
 local okCrateLib, CrateModels = pcall(function()
 	return require(ReplicatedStorage.Shared.CrateModels)
 end)
@@ -177,6 +179,9 @@ local ISLAND_DEFS = {
 	{ Id = "frost", Height = 16, Name = "Frost Peaks", MinLevel = 20, Center = Vector3.new(-1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(130, 220, 255), Biome = "frost", From = "hub" },
 	{ Id = "lava", Height = -38, Name = "Lava Rift", MinLevel = 35, Center = Vector3.new(2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 80, 20), Biome = "lava", From = "desert" },
 	{ Id = "cloud", Height = 44, Name = "Cloud Kingdom", MinLevel = 50, Center = Vector3.new(-2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 225, 120), Biome = "cloud", From = "frost" },
+	-- Viral Run: long island north of the hub. MapService builds the island, bridge and parking road;
+	-- the track itself (start line at ViralRunPlan.LobbyDepth from the south edge) is ViralRunService's.
+	{ Id = "viral", Height = 24, Name = "Viral Run", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, HUB_HALF_Z + 200 + ViralRunPlan.IslandLength / 2), Half = Vector2.new(130, ViralRunPlan.IslandLength / 2), Color = rgb(255, 80, 200), Biome = "viral", From = "hub" },
 }
 ----------------------------------------------------------------------
 -- State
@@ -922,6 +927,7 @@ local BIOME_TOP: { [string]: { Color: Color3, Material: Enum.Material, Rim: Colo
 	frost = { Color = rgb(240, 248, 255), Material = Enum.Material.Snow, Rim = rgb(130, 220, 255) },
 	lava = { Color = rgb(55, 45, 45), Material = Enum.Material.Basalt, Rim = rgb(255, 90, 20) },
 	cloud = { Color = rgb(250, 250, 255), Material = Enum.Material.SmoothPlastic, Rim = GOLD },
+	viral = { Color = rgb(38, 30, 62), Material = Enum.Material.Slate, Rim = rgb(255, 80, 200) },
 }
 
 -- Samples a rounded-rectangle outline (axis aligned, around `c`) every ~`step` studs.
@@ -1645,6 +1651,9 @@ local function buildHub(z: Zone)
 	end
 	-- short connector from the loop to the arena bridge (south, x=+AVE_X)
 	road(Vector3.new(AVE_X, 0, -LOOP_HZ), Vector3.new(AVE_X, 0, -HZ), CROSS_W, "Avenue", true)
+	-- and from the loop to the Viral Run bridge (north, x=-AVE_X)
+	road(Vector3.new(-AVE_X, 0, LOOP_HZ), Vector3.new(-AVE_X, 0, HZ), CROSS_W, "Avenue", true)
+	block(Config.ViralRun.HubPortal, 14)
 	for _, x in { -LOOP_HX, LOOP_HX } do
 		table.insert(dashSkip, { P = Vector3.new(x, 0, 0), R = BOULEVARD_W })
 	end
@@ -2760,6 +2769,13 @@ local function buildCloudKingdom(z: Zone)
 	})
 	islets(z, 8)
 end
+-- Viral Run island: only the drive-in road; everything else is built by ViralRunService
+local function buildViralRoad(z: Zone)
+	local south = z.Center - Vector3.new(0, 0, z.HalfZ)
+	road(south, south + Vector3.new(0, 0, 95), CROSS_W, "ViralRoad", true)
+	islets(z, 8)
+end
+
 ----------------------------------------------------------------------
 -- Lighting / sky
 ----------------------------------------------------------------------
@@ -2995,7 +3011,7 @@ local function islandDecor(name: string, z: Zone): (any, any)
 end
 
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
-local BRIDGE_LANE: { [string]: number } = { arena = AVE_X, desert = 0, frost = 0, lava = 0, cloud = 0 }
+local BRIDGE_LANE: { [string]: number } = { arena = AVE_X, desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X }
 
 local function buildWorld()
 	local old = Workspace:FindFirstChild("Map")
@@ -3076,6 +3092,8 @@ local function buildWorld()
 	runSection("buildCloudKingdom", buildCloudKingdom, zoneById.cloud)
 	runSection("buildCloudDecor", cloudDecor.Build, cloudCtx)
 
+	runSection("buildViralRoad", buildViralRoad, zoneById.viral)
+
 	-- decorations of the hub and the arena (models + layout live in src/server/IslandDecor)
 	runSection("decorHubArena", function()
 		local decor = script.Parent.Parent.IslandDecor
@@ -3130,6 +3148,9 @@ local function buildWorld()
 	end
 	-- ... plus open ground on every island
 	for _, z in zones do
+		if z.Biome == "viral" then
+			continue -- free map crates only on its road, never on the run track
+		end
 		local want = math.floor(z.HalfX * z.HalfZ / 3500)
 		local tries, got = 0, 0
 		while got < want and tries < want * 12 do

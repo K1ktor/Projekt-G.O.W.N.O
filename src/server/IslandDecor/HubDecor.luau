@@ -117,6 +117,8 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(H.SkatePark, -146, N, 0, 19)
 	pl:Reserve(-168, N, 18)
 	pl:Reserve(-124, N, 18)
+	ctx.Block(Vector3.new(-168, 0, N), 22) -- the park is longer than its circle: no crates on the ramps
+	ctx.Block(Vector3.new(-124, 0, N), 22)
 	pl:Put(H.FerrisWheel, 0, 307, 0, 21, { Pad = { 56, "#FFE9B8" } })
 	pl:Put(truck("TACO TREND", ORANGE, RED), 46, 300, 0, 12)
 	pl:Put(H.ArcadeCabinet, 128, N, 0, 14, { Pad = { 42, "#DCCBFF" } })

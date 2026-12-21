@@ -195,6 +195,14 @@ data = {
 - API: `AddXP(player, amount, reason?)`, `GetLevel(player) -> number`, `GetTitle(player) -> string`, `SnapshotFields(player)`, `LevelChanged: Signal(player, newLevel, oldLevel)`.
 - Level up: scaled cash, free crate every 5 levels, sparkle burst, toast, server announce from Lv 20.
 
+### ViralRunService (Viral Run: outrun the haters, carry loot home)
+- Place: separate island `viral` (gate level 1), reached by the road and bridge at X = -390 or by the portal at the Crate Market (`Config.ViralRun.HubPortal`) and back. `MapService` builds only the island and the road; `ViralRunService` builds the lobby and the 10 stages into `workspace.Map.ViralRun`. Track geometry and wave timing are pure functions in `Shared/ViralRunPlan.luau`, used by server, client and test (x = sideways, s = distance from the start line).
+- Run: crossing the start line starts it, 10 Hz server check (wave, level doors, speed budget against teleporting, no cars). Caught = ragdoll, loot lost, back to the lobby. Safe zone after each stage has an exit portal that keeps the loot; one loot item at a time, touching a better one swaps it.
+- Loot is shared and respawns. A secured crate goes into the hands like a bought one; a secured influencer sits on the head and is added on reaching the player's own plot (added on leaving the game too).
+- Save field `data.ViralRun = { Best, Runs, Caught, Secured }`. Player attributes: `InViralRun`, `ViralRunSpeed`, `ViralRunNormal`, `ViralBest`. `ReplicatedStorage.ViralRunState` holds attribute `Origin` and one Configuration per runner (`UserId`, `Stage`, `T0`). Tags: `ViralDoor`, `ViralMover`. Server -> client event `ViralRunState({ Kind, ... })`: Start, Stage, Loot, Safe, Caught, Secured, Cancel.
+- API: `IsRunning(player) -> boolean`. During a run `CombatService.Knock` returns false, `VehicleService` refuses to spawn and Domain Clash is unavailable. Uses `CrateService.IsCarryingOnFoot(player)` and `CrateService.GiveCarried`.
+- Tuning: `Config.ViralRun`. After changing speeds, levels or layout run `lune run tests/viral_run_test`. Client: `ViralRun.client.luau` (hater crowd, moving blocks, doors, walk speed, HUD).
+
 ### TowerService (Fame Tower: one-influencer auto-battler)
 - Place: park south of the boulevard (`Config.Tower.Position`, circle of 60 studs + walkway blocked in `MapService.buildPlaza`). Server builds only the entrance (`workspace.FameTower`, `TowerPrompt`); the floors above are local parts of every client (`UI/TowerScene`), as high as that player's record.
 - Rules in `Shared/TowerStats` (deterministic per floor + seed), numbers in `Config.Tower`. Stats = `ArenaStats.Get` x stars x Fame level (+2%/lv) x training x boost/continues. HP carries over, `HealAfterWin` after each win, boss and checkpoint every 5 floors. The server simulates a fight, sends the hit list in `TowerState`, pays the floor when the playback time is over.
