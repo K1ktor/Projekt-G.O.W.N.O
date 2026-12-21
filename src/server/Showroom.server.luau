@@ -2,6 +2,7 @@
 -- Car showroom (dev only, not wired into the shop): builds every generator in ReplicatedStorage.Shared.Models.Cars
 -- on one platform, side by side, each with a name label. Wiktor inspects them and decides which stay.
 -- Get there: type showroom (or /showroom) in chat, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
+-- In front of the cars: Domain Clash test arena with two bots to clash solo (see the bottom of this file).
 -- Turn off by setting ENABLED = false.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -146,7 +147,7 @@ local function floorSign(parent, cf, width, text, number)
 	t.Font = Enum.Font.GothamBlack
 	t.TextScaled = true
 	t.TextColor3 = Color3.new(1, 1, 1)
-	t.Text = string.format("#%d  %s", number, text)
+	t.Text = if number then string.format("#%d  %s", number, text) else text
 	t.Rotation = 180 -- readable for someone standing in front of the cars (on the -Z side)
 	t.Parent = sg
 end
@@ -236,3 +237,84 @@ end
 root.Parent = workspace
 print(string.format("[Showroom] %d cars on the platform at %s. Chat /showroom to go there.", #entries, tostring(SHOWROOM_ORIGIN)))
 
+
+-- Domain Clash test bots: a small open pad in front of the car platform with two NPC opponents
+-- (Shared.DomainBots + DomainClashService). Tweak them live in Studio via the model attributes:
+-- Level, BotTps (taps per second, server caps it), BotMode ("passive" = waits for your CHALLENGE,
+-- "aggressive" = opens its domain when you come close and challenges you / clashes with your domain).
+local CollectionService = game:GetService("CollectionService")
+local BOTS = {
+	{ id = -101, name = "Chill Bot", level = 5, tps = 4, mode = "passive", offset = Vector3.new(-26, 0, 4), shirt = Color3.fromRGB(90, 200, 255) },
+	{ id = -102, name = "Sweaty Bot", level = 60, tps = 9, mode = "aggressive", offset = Vector3.new(26, 0, -8), shirt = Color3.fromRGB(255, 70, 120) },
+}
+local arenaW, arenaD = 96, 72
+local frontEdge = SHOWROOM_ORIGIN.Z - platD / 2
+local arenaCenter = Vector3.new(SHOWROOM_ORIGIN.X, SHOWROOM_ORIGIN.Y, frontEdge - arenaD / 2)
+local botArena = Instance.new("Model")
+botArena.Name = "DomainClashTestArena"
+newPart(botArena, "Floor", Vector3.new(arenaW, 3, arenaD), CFrame.new(arenaCenter - Vector3.new(0, 1.5, 0)), Color3.fromRGB(38, 30, 58), Enum.Material.Concrete)
+newPart(botArena, "Rim", Vector3.new(arenaW + 2, 2.6, arenaD + 2), CFrame.new(arenaCenter - Vector3.new(0, 1.9, 0)), Color3.fromRGB(170, 90, 255), Enum.Material.Neon).CanCollide = false
+floorSign(botArena, CFrame.new(arenaCenter + Vector3.new(0, 0.1, arenaD / 2 - 4)) * CFrame.Angles(0, math.pi, 0), 40, "DOMAIN CLASH TEST BOTS", nil)
+botArena.Parent = workspace
+
+local function buildBot(def)
+	local okDesc, model = pcall(function()
+		local desc = Instance.new("HumanoidDescription")
+		desc.HeadColor = Color3.fromRGB(235, 200, 160)
+		desc.LeftArmColor, desc.RightArmColor = desc.HeadColor, desc.HeadColor
+		desc.TorsoColor = def.shirt
+		desc.LeftLegColor, desc.RightLegColor = Color3.fromRGB(40, 40, 50), Color3.fromRGB(40, 40, 50)
+		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	end)
+	if not okDesc or not model then
+		warn("[Showroom] bot rig failed: " .. tostring(model))
+		return nil
+	end
+	model.Name = def.name
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp then
+		model:Destroy()
+		return nil
+	end
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
+	hum.NameDisplayDistance = 120
+	hum.DisplayName = string.format("%s  ·  Lv %d  ·  %s", def.name, def.level, def.mode)
+	hum.WalkSpeed = 0
+	hum.JumpPower = 0
+	hum.BreakJointsOnDeath = false
+	model:SetAttribute("BotUserId", def.id)
+	model:SetAttribute("Level", def.level)
+	model:SetAttribute("BotTps", def.tps)
+	model:SetAttribute("BotMode", def.mode)
+	model:SetAttribute("DomainOpen", false)
+	model:SetAttribute("InDomainClash", false)
+	local pos = arenaCenter + def.offset + Vector3.new(0, hum.HipHeight + hrp.Size.Y / 2 + 0.2, 0)
+	model:PivotTo(CFrame.lookAt(pos, Vector3.new(spawnPos.X, pos.Y, spawnPos.Z)))
+	model.Parent = botArena
+	pcall(function()
+		hrp:SetNetworkOwner(nil) -- server owns physics, so the clash freeze is clean
+	end)
+	CollectionService:AddTag(model, "DomainClashBot")
+	return model
+end
+
+-- keep them alive: rebuild a bot that fell off, died or was deleted
+task.spawn(function()
+	local live = {}
+	while true do
+		for i, def in ipairs(BOTS) do
+			local m = live[i]
+			local hum = m and m.Parent and m:FindFirstChildOfClass("Humanoid")
+			local hrp = m and m:FindFirstChild("HumanoidRootPart")
+			local bad = not hum or hum.Health <= 0 or not hrp or hrp.Position.Y < SHOWROOM_ORIGIN.Y - 30
+			if bad and not (m and m.Parent and m:GetAttribute("InDomainClash") == true) then
+				if m then
+					m:Destroy()
+				end
+				live[i] = buildBot(def)
+			end
+		end
+		task.wait(3)
+	end
+end)
