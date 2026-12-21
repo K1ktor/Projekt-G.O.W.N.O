@@ -1232,6 +1232,40 @@ function InfluencerService.RemoveInfluencer(...: any): Record?
 	return { Uid = record.Uid, Id = record.Id, Mutation = record.Mutation, Copies = Config.SanitizeCopies(record.Copies) }
 end
 
+-- Zabiera kopie z wielu rekordów naraz (trade-up): picks = { [uid] = ile kopii }. Wszystko albo nic.
+-- Rekord bez kopii znika. Bez yieldów.
+function InfluencerService.TakeCopies(...: any): boolean
+	local player, picks = strip(...)
+	local data = getData(player)
+	if not data or type(data.Influencers) ~= "table" or type(picks) ~= "table" then
+		return false
+	end
+	for uid, n in picks do
+		local rec = data.Influencers[uid]
+		if type(rec) ~= "table" or type(n) ~= "number" or n < 1 or n % 1 ~= 0 or n > Config.SanitizeCopies(rec.Copies) then
+			return false
+		end
+	end
+	local map = plotModels[player]
+	for uid, n in picks do
+		local rec = data.Influencers[uid]
+		local left = Config.SanitizeCopies(rec.Copies) - n
+		if left > 0 then
+			rec.Copies = left
+		else
+			data.Influencers[uid] = nil
+			-- natychmiast usuń model (żeby prompt kradzieży nie zadziałał)
+			if map and map[uid] then
+				cancelTweens(map[uid])
+				map[uid].Model:Destroy()
+				map[uid] = nil
+			end
+		end
+	end
+	afterChange(player)
+	return true
+end
+
 ----------------------------------------------------------------------
 -- Zbieranie
 ----------------------------------------------------------------------
