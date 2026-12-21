@@ -1,29 +1,39 @@
 --!strict
 -- ViralRunPlan: pure geometry + timing of the Viral Run track, shared by the server
--- (ViralRunService builds and referees it) and the client (ViralRun.client draws the hater wave,
--- moves the sliding blocks, applies mud/boost). No Instances here, so it can run in plain Luau
+-- (ViralRunService builds and referees it) and the client (ViralRun.client draws the hater wave and
+-- the moving hazards and detects hits). No Instances here, so it can run in plain Luau
 -- (tests/viral_run_test.luau).
 --
 -- Track coordinates: x = sideways (-HalfWidth..HalfWidth), s = distance from the start line.
 -- Stage i = [StageStart(i), StageStart(i) + StageLen), then its safe zone (SafeLen long).
+--
+-- Every stage is a chain of obstacle rows (MIX, repeated until the stage is full) with an empty gap
+-- of about one second of running between them. All positions are deterministic: the hazards are
+-- functions of the server time, so every player sees the same hammer at the same angle.
 local Config = require(script.Parent.Config)
 
 local Plan = {}
 
-Plan.HalfWidth = 32
-Plan.StageLen = 160
-Plan.SafeLen = 30
-Plan.LobbyDepth = 180 -- south edge of the island -> start line
+Plan.HalfWidth = 80
+Plan.StageLen = 690
+Plan.SafeLen = 70
+Plan.LobbyDepth = 180 -- south edge of the island -> start gate
 Plan.EndMargin = 80 -- behind the last safe zone (finale stage)
+Plan.IslandHalfWidth = 190
 Plan.Count = #Config.ViralRun.Stages
 Plan.Pitch = Plan.StageLen + Plan.SafeLen
 Plan.Length = Plan.Pitch * Plan.Count
 Plan.IslandLength = Plan.LobbyDepth + Plan.Length + Plan.EndMargin
-Plan.ExitX = -22 -- EXIT portal in every safe zone
-Plan.WaveBack = 4 -- the wave starts this far behind the stage start
+Plan.ExitX = -45 -- EXIT portal in every safe zone
+Plan.WaveBack = 6 -- the wave starts this far behind the stage start
 
-export type Box = { Kind: string, X: number, S: number, W: number, H: number, L: number, Amp: number?, Period: number?, Phase: number? }
-export type Pad = { X: number, S: number, W: number, L: number }
+export type Box = { Kind: string, X: number, S: number, W: number, H: number, L: number }
+export type Pad = { X: number, S: number, W: number, L: number, V: Vector3? }
+export type Hazard = {
+	Kind: string, X: number, S: number, W: number, H: number, L: number,
+	Period: number, Phase: number, Index: number, Count: number, Open: number,
+}
+export type LootSpot = { X: number, S: number, Kind: string }
 
 function Plan.StageStart(i: number): number
 	return (i - 1) * Plan.Pitch
@@ -40,123 +50,381 @@ function Plan.RunSpeed(level: number, baseBonus: number?): number
 	return math.min(c.SpeedMax, c.SpeedBase + c.SpeedPerLevel * level + c.SpeedFromBase * (baseBonus or 0))
 end
 
+-- the wave also keeps up with fast runners, so early stages are never a free walk
+function Plan.WaveSpeed(i: number, runSpeed: number): number
+	return math.max(Config.ViralRun.Stages[i].WaveSpeed, runSpeed * Config.ViralRun.WaveKeepUp)
+end
+
 -- Front of the hater wave of stage i. t0 = server time when the runner entered the stage.
 -- nil while the head start is still running (nobody can be caught yet).
-function Plan.WaveAt(i: number, t0: number, now: number): number?
+function Plan.WaveAt(i: number, t0: number, now: number, speed: number?): number?
 	local st = Config.ViralRun.Stages[i]
 	local t = now - t0 - st.HeadStart
 	if t < 0 then
 		return nil
 	end
 	local s0 = Plan.StageStart(i)
-	return math.min(s0 - Plan.WaveBack + st.WaveSpeed * t, s0 + Plan.StageLen - 1)
+	return math.min(s0 - Plan.WaveBack + (speed or st.WaveSpeed) * t, s0 + Plan.StageLen - 1)
 end
 
 ----------------------------------------------------------------------
--- Obstacles: four rows per stage at ROWS, mud / boost pads and loot between them.
+-- Obstacle rows
 ----------------------------------------------------------------------
-local ROWS = { 32, 64, 96, 128 }
-
--- "hurdle" = low wall, jump over it | {gates} = tall wall with gaps (centres, gap width)
--- "pillars" = posts | {mover} = sliding blocks (count, seconds per cycle)
-local LAYOUT: { any } = {
-	{ Rows = { "hurdle", { Gaps = { -14, 14 }, Gap = 18 }, "hurdle", "pillars" }, Boost = { { 80, 0 } } },
-	{ Rows = { { Gaps = { 0 }, Gap = 20 }, "hurdle", "pillars", { Gaps = { -18, 18 }, Gap = 16 } }, Mud = { { 48, 10, 28, 14 }, { 80, -14, 30, 14 }, { 112, -10, 30, 12 } } },
-	{ Rows = { { Movers = 2, Period = 3.6 }, { Gaps = { -20 }, Gap = 16 }, { Movers = 2, Period = 3.4 }, { Gaps = { 20 }, Gap = 16 } }, Boost = { { 80, -20 } } },
-	{ Rows = { "pillars", { Movers = 2, Period = 3.2 }, "hurdle", { Gaps = { 0 }, Gap = 14 } }, Mud = { { 80, 14, 34, 14 } }, Boost = { { 48, 16 } } },
-	{ Rows = { { Gaps = { -20, 20 }, Gap = 14 }, "hurdle", { Movers = 3, Period = 3.4 }, { Gaps = { 0 }, Gap = 14 } }, Mud = { { 80, 0, 40, 12 } }, Boost = { { 48, 20 } } },
-	{ Rows = { { Gaps = { 20 }, Gap = 14 }, { Movers = 2, Period = 3 }, { Gaps = { -20 }, Gap = 14 }, "hurdle" }, Mud = { { 112, -10, 34, 14 } }, Boost = { { 48, 20 } } },
-	{ Rows = { { Movers = 3, Period = 3.2 }, "pillars", { Movers = 3, Period = 3 }, { Gaps = { 22 }, Gap = 13 } }, Mud = { { 48, 12, 32, 12 } }, Boost = { { 80, -8 } } },
-	{ Rows = { "hurdle", { Gaps = { -22 }, Gap = 13 }, { Movers = 3, Period = 2.8 }, { Gaps = { 22 }, Gap = 13 } }, Mud = { { 112, -8, 36, 12 } }, Boost = { { 80, -10 } } },
-	{ Rows = { { Gaps = { 22 }, Gap = 13 }, { Movers = 3, Period = 2.8 }, { Gaps = { -8 }, Gap = 14 }, { Movers = 3, Period = 2.6 } }, Mud = { { 48, 12, 34, 12 }, { 80, 14, 32, 12 } }, Boost = { { 112, -20 } } },
-	{ Rows = { { Movers = 3, Period = 2.6 }, { Gaps = { -22 }, Gap = 12 }, { Movers = 3, Period = 2.4 }, { Gaps = { 0 }, Gap = 12 } }, Mud = { { 48, 12, 32, 12 }, { 112, -10, 32, 12 } }, Boost = { { 80, -14 } } },
+-- solid:   hurdle (jump), gate (wall with gaps), pillars, stones (jump over a "404" pool on platforms)
+-- hazards: ban (sliding blocks), rollers (hate comments rolling at you), hammers (swinging BAN HAMMERS),
+--          spinners (sweeping bars, jump them), crushers (slamming DISLIKES), lasers (COPYRIGHT STRIKE),
+--          doors (CLICKBAIT: the shaking ones are fake)
+-- ground:  belts (the algorithm pushes you back or sideways)
+local MIX: { { string } } = {
+	{ "hurdle", "rollers", "gate", "hammers", "ban" },
+	{ "stones", "gate", "rollers", "hurdle", "hammers", "pillars" },
+	{ "doors", "ban", "stones", "doors", "rollers", "gate" },
+	{ "hammers", "belts", "gate", "hammers", "stones", "doors" },
+	{ "spinners", "gate", "rollers", "spinners", "ban", "hurdle" },
+	{ "crushers", "stones", "hammers", "crushers", "gate", "spinners" },
+	{ "lasers", "pillars", "doors", "lasers", "crushers", "rollers" },
+	{ "belts", "rollers", "spinners", "hammers", "belts", "lasers", "gate" },
+	{ "doors", "hammers", "lasers", "stones", "crushers", "spinners", "ban" },
+	{ "lasers", "crushers", "rollers", "doors", "spinners", "hammers", "stones", "belts" },
 }
-
-local function buildBoxes(i: number): { Box }
-	local out: { Box } = {}
-	local s0 = Plan.StageStart(i)
-	local hw = Plan.HalfWidth
-	for k, row in LAYOUT[i].Rows do
-		local s = s0 + ROWS[k]
-		if row == "hurdle" then
-			table.insert(out, { Kind = "Hurdle", X = 0, S = s, W = hw * 2, H = 3, L = 1.6 })
-		elseif row == "pillars" then
-			for x = -26, 26, 13 do
-				table.insert(out, { Kind = "Pillar", X = x, S = s, W = 5, H = 13, L = 5 })
-			end
-		elseif row.Movers then
-			local n = row.Movers
-			local w = if n == 2 then 14 else 12
-			local gap = if n == 2 then 32 else 21
-			for m = 1, n do
-				table.insert(out, {
-					Kind = "Mover", X = (m - (n + 1) / 2) * gap, S = s, W = w, H = 9, L = 4,
-					Amp = if n == 2 then 9 else 5, Period = row.Period, Phase = k * 1.7 + (if n == 2 then 0 else m * 0.6),
-				})
-			end
-		else
-			-- wall pieces between the gaps
-			local from = -hw
-			local gaps = table.clone(row.Gaps)
-			table.sort(gaps)
-			for _, g in gaps do
-				local a = g - row.Gap / 2
-				if a - from > 0.5 then
-					table.insert(out, { Kind = "Wall", X = (from + a) / 2, S = s, W = a - from, H = 13, L = 2 })
-				end
-				from = g + row.Gap / 2
-			end
-			if hw - from > 0.5 then
-				table.insert(out, { Kind = "Wall", X = (from + hw) / 2, S = s, W = hw - from, H = 13, L = 2 })
-			end
-		end
-	end
-	return out
-end
-
-local function pads(list: { any }?, i: number, w: number?, l: number?): { Pad }
-	local out: { Pad } = {}
-	for _, p in list or {} do
-		table.insert(out, { S = Plan.StageStart(i) + p[1], X = p[2], W = p[3] or w, L = p[4] or l })
-	end
-	return out
-end
 
 Plan.Boxes = {} :: { { Box } }
+Plan.Hazards = {} :: { { Hazard } }
+Plan.Zaps = {} :: { { Pad } } -- glitch floor, hurts unless you are in the air / on a platform
+Plan.Belts = {} :: { { Pad } }
 Plan.Mud = {} :: { { Pad } }
 Plan.Boost = {} :: { { Pad } }
+Plan.Loot = {} :: { { LootSpot } }
+
+local HAMMER_PIVOT, HAMMER_ARM, HAMMER_SWING = 25, 20, 1.05
+Plan.HammerPivot, Plan.HammerArm = HAMMER_PIVOT, HAMMER_ARM
+
+local function buildStage(i: number)
+	local boxes: { Box }, hazards: { Hazard } = {}, {}
+	local zaps: { Pad }, belts: { Pad }, mud: { Pad }, boost: { Pad } = {}, {}, {}, {}
+	local loot: { LootSpot } = {}
+	local hw = Plan.HalfWidth
+	local s0 = Plan.StageStart(i)
+	local k = (i - 1) / math.max(1, Plan.Count - 1) -- 0 = first stage, 1 = last
+	local speed = Plan.RunSpeed(Config.ViralRun.Stages[i].Level, 0)
+
+	-- own generator: the layout must be identical on server, client and in the test
+	local seed = 7919 * i + 13
+	local function rnd(a: number, b: number): number
+		seed = (seed * 48271) % 2147483647
+		return a + (b - a) * (seed / 2147483647)
+	end
+	local function lerp(a: number, b: number): number
+		return a + (b - a) * k
+	end
+	local function hazard(kind: string, x: number, s: number, w: number, h: number, l: number, period: number, phase: number, index: number?, count: number?, open: number?)
+		table.insert(hazards, { Kind = kind, X = x, S = s, W = w, H = h, L = l, Period = period, Phase = phase, Index = index or 1, Count = count or 1, Open = open or 0 })
+	end
+
+	-- each builder gets the row's first s and returns how deep the row is
+	local rows: { [string]: (number) -> number } = {}
+	function rows.hurdle(s)
+		table.insert(boxes, { Kind = "Hurdle", X = 0, S = s + 1, W = hw * 2, H = 3.2, L = 2 })
+		return 2
+	end
+	function rows.gate(s)
+		local n = if k < 0.35 then 3 else 2
+		local gap = lerp(15, 11)
+		local from = -hw
+		for g = 1, n do
+			local cell = hw * 2 / n
+			local centre = -hw + cell * (g - 0.5) + rnd(-1, 1) * (cell / 2 - gap / 2 - 3)
+			local a = centre - gap / 2
+			table.insert(boxes, { Kind = "Wall", X = (from + a) / 2, S = s + 1, W = a - from, H = 13, L = 2 })
+			from = centre + gap / 2
+		end
+		table.insert(boxes, { Kind = "Wall", X = (from + hw) / 2, S = s + 1, W = hw - from, H = 13, L = 2 })
+		return 2
+	end
+	function rows.pillars(s)
+		for r = 0, 2 do
+			for x = -hw + 10 + (r % 2) * 9, hw - 6, 18 do
+				table.insert(boxes, { Kind = "Pillar", X = x, S = s + 3 + r * 14, W = 6, H = 13, L = 6 })
+			end
+		end
+		return 34
+	end
+	function rows.stones(s)
+		local n = 3
+		local gap, len = speed * 0.32, 11 -- a jump at the stage's speed covers ~0.51 s of running
+		local depth = n * len + (n + 1) * gap
+		table.insert(zaps, { X = 0, S = s + depth / 2, W = hw * 2, L = depth })
+		for r = 1, n do
+			local count = if k < 0.5 then 5 else 4
+			local cell = hw * 2 / count
+			for c = 1, count do
+				table.insert(boxes, {
+					Kind = "Stone", X = -hw + cell * (c - 0.5) + rnd(-7, 7), S = s + r * gap + (r - 0.5) * len,
+					W = lerp(17, 14), H = 1.4, L = len,
+				})
+			end
+		end
+		return depth
+	end
+	function rows.ban(s)
+		for r = 0, 1 do
+			local phase = rnd(0, 6)
+			for m = 1, 4 do
+				hazard("Mover", -hw + 40 * (m - 0.5), s + 3 + r * 20, 20, 9, 5, lerp(3.6, 2.5) * (if r == 0 then 1 else 1.15), phase + r * math.pi)
+			end
+		end
+		return 26
+	end
+	function rows.rollers(s)
+		local len = 100
+		local period = len / lerp(34, 58)
+		for m = 1, 6 do
+			hazard("Roller", -hw + 26.6 * (m - 0.5), s + len / 2, 14, 14, len, period, rnd(0, 1))
+		end
+		return len
+	end
+	function rows.hammers(s)
+		for r = 0, 1 do
+			for m = 1, 5 do
+				hazard("Hammer", -hw + 32 * (m - 0.5), s + 5 + r * 24, 13, 9, 8, lerp(3.4, 2.3), m * 1.9 + r * 2.4 + rnd(0, 1))
+			end
+		end
+		return 34
+	end
+	function rows.spinners(s)
+		for m = 1, 4 do
+			hazard("Spinner", -hw + 40 * (m - 0.5), s + 19.5, 39, 2.4, 1.8, lerp(5, 3) * (if m % 2 == 0 then 1 else -1), rnd(0, 6))
+			table.insert(boxes, { Kind = "Post", X = -hw + 40 * (m - 0.5), S = s + 19.5, W = 4, H = 7, L = 4 })
+		end
+		return 39
+	end
+	function rows.crushers(s)
+		for r = 0, 2 do
+			for m = 1, 8 do
+				hazard("Crusher", -hw + 20 * (m - 0.5), s + 8 + r * 17, 18, 5, 15, lerp(3.4, 2.5), ((m + r) % 2) * 0.5 + rnd(-0.08, 0.08))
+			end
+		end
+		return 50
+	end
+	function rows.lasers(s)
+		for r = 0, 2 do
+			for m = 1, 4 do
+				hazard("Laser", -hw + 40 * (m - 0.5), s + 1 + r * 16, 40, 11, 1.4, lerp(2.6, 2), ((m + r) % 2) * 0.5 + rnd(-0.06, 0.06))
+			end
+		end
+		return 34
+	end
+	function rows.doors(s)
+		local n = 8
+		local phase = math.floor(rnd(1, 9999))
+		for m = 1, n do
+			hazard("Door", -hw + 20 * (m - 0.5), s + 1.5, 20, 14, 2, 11, phase, m, n, if k < 0.5 then 3 else 2)
+		end
+		return 3
+	end
+	function rows.belts(s)
+		local v = lerp(9, 15)
+		local good = math.floor(rnd(1, 4.99))
+		for m = 1, 4 do
+			local dir = if m == good then Vector3.new(0, 0, v) elseif m % 2 == 0 then Vector3.new(v * 1.3, 0, -v * 0.5) else Vector3.new(-v * 1.3, 0, -v * 0.5)
+			table.insert(belts, { X = -hw + 40 * (m - 0.5), S = s + 25, W = 39, L = 50, V = dir })
+		end
+		return 50
+	end
+
+	local s = s0 + 34
+	local gap = speed * lerp(1.15, 0.95)
+	local last = s0 + Plan.StageLen - 24
+	local n = 0
+	local gaps: { number } = { s0 + 18 } -- gaps[j] = free space in front of row j
+	local kinds: { string } = {}
+	while true do
+		local mix = MIX[i]
+		local kind = mix[n % #mix + 1]
+		-- dry run of the depth: the row must fit in front of the safe zone
+		local marks = { #boxes, #hazards, #zaps, #belts }
+		local depth = rows[kind](s)
+		if s + depth > last then
+			for j, list in { boxes, hazards, zaps, belts } :: { any } do
+				while #list > marks[j] do
+					table.remove(list)
+				end
+			end
+			break
+		end
+		n += 1
+		kinds[n] = kind
+		s += depth
+		-- the free space after the row
+		local mid = s + gap / 2
+		if s + gap <= last then
+			if n % 4 == 1 then
+				table.insert(mud, { X = rnd(-35, 35), S = mid, W = 70, L = gap * 0.55 })
+			elseif n % 4 == 3 then
+				table.insert(boost, { X = rnd(-60, 60), S = mid, W = 14, L = 10 })
+			end
+		end
+		table.insert(gaps, mid)
+		s += gap
+	end
+
+	-- loot stands in the gaps, close to a side wall, so grabbing it costs time
+	local used: { [number]: boolean } = {}
+	for j, spec in { { 0.22, "Crate" }, { 0.45, "Crate" }, { 0.68, "Influencer" }, { 0.95, "Crate" } } :: { any } do
+		-- never right next to a row of doors: the open door may be on the far side of the track
+		local want = math.clamp(math.floor(#gaps * spec[1] + 0.5), 2, #gaps)
+		local at = want
+		for _, d in { 0, 1, -1, 2 } do
+			local a = want + d
+			if a >= 2 and a <= #gaps and not used[a] and kinds[a] ~= "doors" and kinds[a - 1] ~= "doors" then
+				at = a
+				break
+			end
+		end
+		used[at] = true
+		local g = gaps[at]
+		table.insert(loot, { X = (if (i + j) % 2 == 0 then 1 else -1) * rnd(38, 62), S = math.min(g, last + 12), Kind = spec[2] })
+	end
+	Plan.Boxes[i], Plan.Hazards[i], Plan.Zaps[i], Plan.Belts[i] = boxes, hazards, zaps, belts
+	Plan.Mud[i], Plan.Boost[i], Plan.Loot[i] = mud, boost, loot
+end
 for i = 1, Plan.Count do
-	Plan.Boxes[i] = buildBoxes(i)
-	Plan.Mud[i] = pads(LAYOUT[i].Mud, i)
-	Plan.Boost[i] = pads(LAYOUT[i].Boost, i, 12, 9)
+	buildStage(i)
 end
 
--- loot spots per stage (off the fast line, so grabbing costs time)
-Plan.LootSpots = {
-	{ X = -24, S = 48, Kind = "Crate" },
-	{ X = 24, S = 112, Kind = "Crate" },
-	{ X = -18, S = 146, Kind = "Influencer" },
-}
+----------------------------------------------------------------------
+-- Hazard motion (now = server time) and hit tests
+----------------------------------------------------------------------
+local TAU = math.pi * 2
 
-function Plan.MoverX(b: Box, now: number): number
-	return b.X + (b.Amp or 0) * math.sin((now % ((b.Period or 1) * 1000)) / (b.Period or 1) * math.pi * 2 + (b.Phase or 0))
+local function wave(h: Hazard, now: number): number
+	return math.sin((now % h.Period) / h.Period * TAU + h.Phase)
 end
 
-local function hits(list: { Pad }, x: number, s: number): boolean
-	for _, p in list do
-		if math.abs(x - p.X) <= p.W / 2 and math.abs(s - p.S) <= p.L / 2 then
+function Plan.MoverX(h: Hazard, now: number): number
+	return h.X + 10 * wave(h, now)
+end
+
+-- angle from hanging straight down
+function Plan.HammerAngle(h: Hazard, now: number): number
+	return HAMMER_SWING * wave(h, now)
+end
+
+function Plan.SpinnerAngle(h: Hazard, now: number): number
+	local p = math.abs(h.Period)
+	return (now % p) / p * TAU * math.sign(h.Period) + h.Phase
+end
+
+-- s of the ball; it rolls from the far end towards the runner
+function Plan.RollerS(h: Hazard, now: number): number
+	return h.S + h.L / 2 - ((now / h.Period + h.Phase) % 1) * h.L
+end
+
+-- height of the crusher's underside, and whether it is about to slam
+function Plan.CrusherY(h: Hazard, now: number): (number, boolean)
+	local u = (now / h.Period + h.Phase) % 1
+	local top = 17
+	if u < 0.45 then
+		return top, false
+	elseif u < 0.62 then
+		return top, true
+	elseif u < 0.67 then
+		return top * (1 - (u - 0.62) / 0.05), false
+	elseif u < 0.8 then
+		return 0, false
+	end
+	return top * (u - 0.8) / 0.2, false
+end
+
+-- 0 = off, 1 = warming up (harmless), 2 = on
+function Plan.LaserState(h: Hazard, now: number): number
+	local u = (now / h.Period + h.Phase) % 1
+	return if u < 0.4 then 0 elseif u < 0.55 then 1 else 2
+end
+
+-- which doors of a row are real changes every Period seconds
+function Plan.DoorOpen(h: Hazard, now: number): boolean
+	local slot = math.floor(now / h.Period)
+	local x = ((slot % 100003) * 7919 + h.Phase * 104729 + 17) % 2147483647
+	x = (x * 48271) % 2147483647
+	local first = x % h.Count
+	local step = 1 + (x // 97) % 2 * 2 -- odd, so it visits different doors
+	for o = 0, h.Open - 1 do
+		if (first + o * step) % h.Count == h.Index - 1 then
 			return true
 		end
 	end
 	return false
 end
 
+-- does the hazard touch a runner at (x, s) whose feet are `feet` studs above the track?
+function Plan.Hit(h: Hazard, x: number, s: number, feet: number, now: number): boolean
+	local ds = math.abs(s - h.S)
+	local kind = h.Kind
+	if kind == "Roller" then
+		if ds > h.L / 2 + 8 or math.abs(x - h.X) > h.W / 2 + 1 then
+			return false
+		end
+		local r = h.W / 2
+		return Vector3.new(x - h.X, feet + 2.5 - r, s - Plan.RollerS(h, now)).Magnitude < r + 0.6
+	elseif kind == "Spinner" then
+		if ds > h.W / 2 or feet > h.H then
+			return false
+		end
+		local dx, dz = x - h.X, s - h.S
+		if dx * dx + dz * dz > (h.W / 2) ^ 2 then
+			return false
+		end
+		local a = Plan.SpinnerAngle(h, now)
+		return math.abs(dx * math.sin(a) - dz * math.cos(a)) < h.L / 2 + 0.7
+	end
+	if ds > h.L / 2 + 0.8 then
+		return false
+	end
+	if kind == "Mover" then
+		return feet < h.H and math.abs(x - Plan.MoverX(h, now)) < h.W / 2 + 0.8
+	elseif kind == "Hammer" then
+		local a = Plan.HammerAngle(h, now)
+		local hx, hy = h.X + math.sin(a) * HAMMER_ARM, HAMMER_PIVOT - math.cos(a) * HAMMER_ARM
+		return math.abs(x - hx) < h.W / 2 + 0.6 and hy - h.H / 2 < feet + 4.6 and hy + h.H / 2 > feet
+	end
+	if math.abs(x - h.X) > h.W / 2 + (if kind == "Crusher" then 0.6 else 0) then
+		return false
+	end
+	if kind == "Crusher" then
+		local y = Plan.CrusherY(h, now)
+		return y < feet + 4.6 and y + h.H > feet
+	elseif kind == "Laser" then
+		return feet < h.H and Plan.LaserState(h, now) == 2
+	elseif kind == "Door" then
+		return feet < h.H and not Plan.DoorOpen(h, now)
+	end
+	return false
+end
+
+local function hits(list: { Pad }, x: number, s: number): Pad?
+	for _, p in list do
+		if math.abs(x - p.X) <= p.W / 2 and math.abs(s - p.S) <= p.L / 2 then
+			return p
+		end
+	end
+	return nil
+end
+
 function Plan.OnMud(x: number, s: number): boolean
-	return hits(Plan.Mud[(Plan.Locate(s))], x, s)
+	return hits(Plan.Mud[(Plan.Locate(s))], x, s) ~= nil
 end
 
 function Plan.OnBoost(x: number, s: number): boolean
-	return hits(Plan.Boost[(Plan.Locate(s))], x, s)
+	return hits(Plan.Boost[(Plan.Locate(s))], x, s) ~= nil
+end
+
+function Plan.OnBelt(x: number, s: number): Pad?
+	return hits(Plan.Belts[(Plan.Locate(s))], x, s)
+end
+
+function Plan.OnZap(x: number, s: number): boolean
+	return hits(Plan.Zaps[(Plan.Locate(s))], x, s) ~= nil
 end
 
 return Plan

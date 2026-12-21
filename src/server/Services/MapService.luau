@@ -181,7 +181,7 @@ local ISLAND_DEFS = {
 	{ Id = "cloud", Height = 44, Name = "Cloud Kingdom", MinLevel = 50, Center = Vector3.new(-2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 225, 120), Biome = "cloud", From = "frost" },
 	-- Viral Run: long island north of the hub. MapService builds the island, bridge and parking road;
 	-- the track itself (start line at ViralRunPlan.LobbyDepth from the south edge) is ViralRunService's.
-	{ Id = "viral", Height = 24, Name = "Viral Run", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, HUB_HALF_Z + 200 + ViralRunPlan.IslandLength / 2), Half = Vector2.new(130, ViralRunPlan.IslandLength / 2), Color = rgb(255, 80, 200), Biome = "viral", From = "hub" },
+	{ Id = "viral", Height = 24, Name = "Viral Run", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, HUB_HALF_Z + 200 + ViralRunPlan.IslandLength / 2), Half = Vector2.new(ViralRunPlan.IslandHalfWidth, ViralRunPlan.IslandLength / 2), Color = rgb(255, 80, 200), Biome = "viral", From = "hub" },
 }
 ----------------------------------------------------------------------
 -- State
@@ -1013,8 +1013,15 @@ local function islandBody(z: Zone, openings: { Vector3 })
 			t.Material = mat
 			return t
 		end
-		P(f, Vector3.new(shx * 2 - sr * 2, h, shz * 2), CFrame.new(c + Vector3.new(0, y, 0)), color, op())
-		P(f, Vector3.new(shx * 2, h, shz * 2 - sr * 2), CFrame.new(c + Vector3.new(0, y + 0.01, 0)), color, op())
+		-- a part can't be longer than 2048 studs: long islands (Viral Run) are cut into pieces along Z
+		local function slab(w: number, dy: number, len: number)
+			local n = math.ceil(len / 2000)
+			for k = 1, n do
+				P(f, Vector3.new(w, h, len / n), CFrame.new(c + Vector3.new(0, y + dy, len * ((k - 0.5) / n - 0.5))), color, op())
+			end
+		end
+		slab(shx * 2 - sr * 2, 0, shz * 2)
+		slab(shx * 2, 0.01, shz * 2 - sr * 2)
 		for _, sx in { -1, 1 } do
 			for _, sz in { -1, 1 } do
 				Cyl(f, c + Vector3.new(sx * (shx - sr), y + 0.005, sz * (shz - sr)), h, sr * 2, color, op())
@@ -2860,6 +2867,12 @@ local function buildCloudSea()
 	local f = folders.Clouds
 	for gx = -2, 2 do
 		for gz = -2, 2 do
+			P(f, Vector3.new(2048, 4, 2048), CFrame.new(gx * 2040, -170, gz * 2040), rgb(245, 248, 255), decorOpts({ Name = "CloudSea", Transparency = 0.1, CastShadow = false }))
+		end
+	end
+	-- ... and on under the long Viral Run island in the north
+	for gx = -2, 1 do
+		for gz = 3, 5 do
 			P(f, Vector3.new(2048, 4, 2048), CFrame.new(gx * 2040, -170, gz * 2040), rgb(245, 248, 255), decorOpts({ Name = "CloudSea", Transparency = 0.1, CastShadow = false }))
 		end
 	end

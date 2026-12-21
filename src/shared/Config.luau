@@ -548,6 +548,9 @@ Config.Products = {
 	ServerLuck = { Id = 0, Name = "Server Lucky Hour (x2 luck for everyone)", Price = 149, Kind = "ServerLuck", Seconds = 600 },
 	-- Wieża Fame (TowerService). HideInStore = kupowane tylko w UI wieży, nie w sklepie.
 	TowerContinue = { Id = 0, Name = "Fame Tower: Continue", Price = 29, Kind = "TowerContinue", HideInStore = true },
+	-- Viral Run (ViralRunService): boosty na kilka biegów, kupowane przy bramce / w okienku z ofertą
+	ViralSpeed = { Id = 0, Name = "Viral Run: +12% Speed (3 runs)", Price = 39, Kind = "ViralBoost", Boost = "Speed", Runs = 3, HideInStore = true },
+	ViralSlots = { Id = 0, Name = "Viral Run: +2 Loot Slots (3 runs)", Price = 49, Kind = "ViralBoost", Boost = "Slots", Runs = 3, HideInStore = true },
 	TowerBoost = { Id = 0, Name = "Fame Tower: Power Boost (3 runs)", Price = 49, Kind = "TowerBoost", Runs = 3, HideInStore = true },
 }
 
@@ -702,9 +705,9 @@ Config.HomeTeleport = {
 
 ----------------------------------------------------------------------
 -- Viral Run (ViralRunService + ViralRunPlan + ViralRun.client): osobna wyspa z trasą 10 etapów.
--- Wybiegasz za linię startu -> po HeadStart sekundach rusza fala hejterów. Fala zatrzymuje się na
--- strefie SAFE na końcu etapu. Tam wybierasz: portal EXIT (łup jest twój, donieś go do bazy)
--- albo następny etap (lepszy łup, ale jak hejterzy cię złapią, tracisz łup i wracasz na start).
+-- Przy bramce płacisz za wejście -> po HeadStart sekundach rusza fala hejterów. Fala zatrzymuje się na
+-- strefie SAFE na końcu etapu. Tam wybierasz: portal EXIT (cały łup leci prosto do bazy) albo następny
+-- etap (lepszy łup, ale jak hejterzy cię złapią, tracisz łup z tego biegu i wracasz na start).
 -- Prędkość na trasie = SpeedBase + SpeedPerLevel * level + SpeedFromBase * bonus prędkości z bazy
 -- (nigdy mniej niż zwykły chód gracza). Level etapu = Fame level potrzebny, żeby wejść dalej.
 -- WaveSpeed (studs/s) jest dobrany tak, że gracz na levelu etapu zdąża z niewielkim zapasem:
@@ -723,30 +726,42 @@ Config.ViralRun = {
 	RagdollSeconds = 2.6,
 	LootRespawn = 30, -- s: łup na etapie wraca (wspólny dla serwera)
 	LootRespawnLast = 60, -- s: na ostatnim etapie
-	FamePerStage = 4, -- Fame za przejście etapu N = FamePerStage * N
+	WaveKeepUp = 0.72, -- fala biegnie min. tyle * prędkość gracza (szybki gracz też ma emocje na 1. etapie)
+	StunSeconds = 0.8, -- po trafieniu przeszkodą: odrzut i chwila zwolnienia
+	HitSafeSeconds = 1.7, -- tyle po trafieniu nic nie trafi drugi raz
+	Slots = 4, -- ile rzeczy naraz można zabrać na jeden bieg
+	-- Opłata za wejście = max(FeePerLevel * Fame level, FeeIncomeSeconds * dochód/s), zaokrąglona
+	FeePerLevel = 1_000, -- Lv 1 = $1k, Lv 10 = $10k, Lv 50 = $50k
+	FeeIncomeSeconds = 45,
+	-- Boosty za Robux (Config.Products, Kind = "ViralBoost"), zużywane po jednym na bieg
+	BoostSpeed = 0.12, -- +12% prędkości
+	BoostSlots = 2, -- +2 miejsca na łup
+	-- Okienko z ofertą: przy bramce albo po udanym biegu, nigdy w trakcie biegu ani zaraz po złapaniu
+	Offer = { EveryRuns = 3, MinSeconds = 240, Products = { "ViralSpeed", "ViralSlots", "ViralCrate" } },
+	FamePerStage = 12, -- Fame za przejście etapu N = FamePerStage * N
 	FirstClearFame = 40, -- jednorazowo za pierwszy raz: + FirstClearFame * N
-	FinishFame = 150, -- za dobiegnięcie do końca etapu 10
+	FinishFame = 400, -- za dobiegnięcie do końca etapu 10
 	HubPortal = Vector3.new(-42, 0.5, 50), -- obok spawnu, przy Crate Market
 	Stages = {
-		{ Name = "Comment Section", Level = 1, WaveSpeed = 18, HeadStart = 1.8, Color = C(90, 200, 255),
-			Crates = { cardboard = 70, basic = 30 }, Rarities = { Common = 75, Uncommon = 25 } },
-		{ Name = "Cringe Canal", Level = 3, WaveSpeed = 19, HeadStart = 1.8, Color = C(120, 230, 110),
-			Crates = { basic = 75, silver = 25 }, Rarities = { Common = 30, Uncommon = 70 } },
-		{ Name = "Clickbait Alley", Level = 6, WaveSpeed = 20, HeadStart = 1.7, Color = C(255, 215, 60),
-			Crates = { basic = 40, silver = 60 }, Rarities = { Uncommon = 75, Rare = 25 } },
-		{ Name = "Drama Street", Level = 10, WaveSpeed = 22, HeadStart = 1.7, Color = C(255, 140, 60),
+		{ Name = "Comment Section", Tip = "Dodge the hate comments rolling at you!", Level = 1, WaveSpeed = 17.5, HeadStart = 2.5, Color = C(90, 200, 255),
+			Crates = { basic = 65, silver = 35 }, Rarities = { Common = 45, Uncommon = 55 } },
+		{ Name = "Cringe Canal", Tip = "Jump the glitch pool on the platforms!", Level = 3, WaveSpeed = 18.5, HeadStart = 2.5, Color = C(120, 230, 110),
+			Crates = { basic = 40, silver = 60 }, Rarities = { Uncommon = 80, Rare = 20 } },
+		{ Name = "Clickbait Alley", Tip = "Shaking doors are CLICKBAIT. Take a calm one!", Level = 6, WaveSpeed = 19.5, HeadStart = 2.5, Color = C(255, 215, 60),
+			Crates = { silver = 85, gold = 15 }, Rarities = { Uncommon = 45, Rare = 55 } },
+		{ Name = "Drama Street", Tip = "The floor pushes you around. Find the good lane!", Level = 10, WaveSpeed = 20.5, HeadStart = 2.5, Color = C(255, 140, 60),
 			Crates = { silver = 65, gold = 35 }, Rarities = { Uncommon = 30, Rare = 70 } },
-		{ Name = "Ratio Road", Level = 15, WaveSpeed = 24, HeadStart = 1.6, Color = C(255, 90, 120),
+		{ Name = "Ratio Road", Tip = "JUMP over the spinning bars!", Level = 15, WaveSpeed = 22.5, HeadStart = 2.5, Color = C(255, 90, 120),
 			Crates = { gold = 75, neon = 25 }, Rarities = { Rare = 85, Epic = 15 } },
-		{ Name = "Cancel Canyon", Level = 20, WaveSpeed = 25, HeadStart = 1.6, Color = C(255, 60, 60),
+		{ Name = "Cancel Canyon", Tip = "When a DISLIKE shakes, it is about to slam!", Level = 20, WaveSpeed = 24.5, HeadStart = 2.5, Color = C(255, 60, 60),
 			Crates = { gold = 35, neon = 50, brainrot = 15 }, Rarities = { Rare = 45, Epic = 55 } },
-		{ Name = "Shadowban Tunnel", Level = 27, WaveSpeed = 28, HeadStart = 1.5, Color = C(150, 90, 255),
+		{ Name = "Shadowban Tunnel", Tip = "Wait for the COPYRIGHT lasers to switch off!", Level = 27, WaveSpeed = 26, HeadStart = 2.5, Color = C(150, 90, 255),
 			Crates = { neon = 30, brainrot = 50, bedrock = 20 }, Rarities = { Epic = 92, Legendary = 8 } },
-		{ Name = "Clout Highway", Level = 35, WaveSpeed = 31, HeadStart = 1.5, Color = C(60, 140, 255),
+		{ Name = "Clout Highway", Tip = "Hammers, balls and belts. Keep moving!", Level = 35, WaveSpeed = 29.5, HeadStart = 2.5, Color = C(60, 140, 255),
 			Crates = { brainrot = 35, bedrock = 45, diamond = 20 }, Rarities = { Epic = 55, Legendary = 45 } },
-		{ Name = "Main Character Mile", Level = 43, WaveSpeed = 32, HeadStart = 1.4, Color = C(255, 90, 220),
+		{ Name = "Main Character Mile", Tip = "Everything at once, main character!", Level = 43, WaveSpeed = 31, HeadStart = 2.5, Color = C(255, 90, 220),
 			Crates = { bedrock = 40, diamond = 45, galaxy = 15 }, Rarities = { Legendary = 92, Mythic = 8 } },
-		{ Name = "The Algorithm", Level = 50, WaveSpeed = 36, HeadStart = 1.4, Color = C(0, 255, 200),
+		{ Name = "The Algorithm", Tip = "Beat the algorithm. No mercy!", Level = 50, WaveSpeed = 34, HeadStart = 2.5, Color = C(0, 255, 200),
 			Crates = { diamond = 40, galaxy = 40, influencer = 17, void = 3 }, Rarities = { Legendary = 50, Mythic = 46, Godly = 4 } },
 	},
 }
