@@ -92,6 +92,38 @@ local ledGradients: { UIGradient } = {}
 local ledRays: Frame? = nil
 local movingHeads: { { Target: Attachment, Beam: Beam, Phase: number, Side: number } } = {}
 local bulbs: { BasePart } = {}
+-- Scene tiers 1..5 (shabby garage -> mega show). Decor lives in group folders that are parented to the
+-- room only when the current tier is inside [Min, Max]; everything is built once at Init.
+type SceneGroup = { Folder: Folder, Min: number, Max: number }
+local sceneGroups: { [string]: SceneGroup } = {}
+local sceneRoom: Model? = nil
+local shell: { [string]: BasePart } = {}
+local tierLightMult = 1
+local currentSceneTier = 0
+local GROUP_RANGE: { [string]: { number } } = {
+	gT1 = { 1, 1 }, -- garage junk
+	gT2 = { 2, 2 }, -- small curtain studio
+	gPed = { 2, 5 },
+	gShaft = { 2, 5 },
+	gHalo = { 3, 5 },
+	gFloorNeon = { 3, 5 },
+	gLed = { 3, 5 },
+	gSpeak = { 3, 5 },
+	gShow = { 4, 5 },
+	gT5 = { 5, 5 }, -- gold mega show extras
+}
+local function G(key: string): Folder
+	local g = sceneGroups[key]
+	if g then
+		return g.Folder
+	end
+	local f = Instance.new("Folder")
+	f.Name = key
+	f.Parent = sceneRoom
+	local range = GROUP_RANGE[key] or { 1, 5 }
+	sceneGroups[key] = { Folder = f, Min = range[1], Max = range[2] }
+	return f
+end
 local stars: { BasePart } = {}
 
 -- UI (created in Init)
@@ -365,6 +397,259 @@ local function roomLight(l: Light): Light
 	return l
 end
 
+
+-- Crate -> scene tier (1 = shabby garage ... 5 = gold mega show). Upgrades raise the scene with the crate.
+local SCENE_TIER: { [string]: number } = {
+	cardboard = 1,
+	basic = 1,
+	silver = 2,
+	gold = 2,
+	neon = 3,
+	brainrot = 3,
+	bedrock = 3,
+	diamond = 3,
+	galaxy = 4,
+	influencer = 4,
+	void = 4,
+	celebrity = 4,
+	squad = 4,
+	algorithm = 5,
+	golden_button = 5,
+	ultra_squad = 5,
+	viral = 5,
+	turbo = 5,
+	turbo_op = 5,
+}
+local function sceneTierFor(crateId: string): number
+	local t = SCENE_TIER[crateId]
+	if t then
+		return t
+	end
+	local c = Config.Crates[crateId]
+	if not c then
+		return 3
+	end
+	if c.RobuxProduct then
+		return 5
+	end
+	local price = tonumber(c.Price) or 0
+	if price <= 500 then
+		return 1
+	elseif price <= 20_000 then
+		return 2
+	elseif price <= 1_000_000 then
+		return 3
+	elseif price <= 60_000_000 then
+		return 4
+	end
+	return 5
+end
+
+-- tier-specific animated bits
+local t1Lights: { { Light: PointLight, Base: number, Seed: number } } = {}
+local t1Flicker: { BasePart } = {}
+local t5Lasers: { { Target: Attachment, Seed: number } } = {}
+local t5Fireworks: { ParticleEmitter } = {}
+local lastFirework = 0
+
+local function trySetMaterial(p: BasePart, matName: string, fallback: Enum.Material)
+	local ok = pcall(function()
+		p.Material = (Enum.Material :: any)[matName]
+	end)
+	if not ok then
+		p.Material = fallback
+	end
+end
+
+-- Tier 1: a dusty garage. Pallet instead of a stage, cardboard piles, one bare flickering bulb.
+local function buildTier1(room: Model)
+	local f = G("gT1")
+	local wood = Color3.fromRGB(150, 110, 70)
+	for i = -1, 1 do
+		makePart(f, "PalletSlat", Enum.PartType.Block, Vector3.new(9, 0.18, 1.7), at(0, PEDESTAL_TOP - 0.09, i * 2.6), wood, Enum.Material.WoodPlanks)
+		makePart(f, "PalletBlock", Enum.PartType.Block, Vector3.new(1.2, PEDESTAL_TOP - 0.18, 1.2), at(i * 3.6, (PEDESTAL_TOP - 0.18) / 2, 0), wood:Lerp(Color3.new(0, 0, 0), 0.2), Enum.Material.Wood)
+	end
+	makePart(f, "PalletRunner", Enum.PartType.Block, Vector3.new(9, 0.18, 1), at(0, PEDESTAL_TOP - 0.27, -3.6), wood, Enum.Material.WoodPlanks)
+	-- cardboard piles
+	local cb = Color3.fromRGB(176, 136, 86)
+	local rnd = Random.new(7)
+	for _, sx in { -1, 1 } do
+		local y = 0
+		for k = 1, 5 do
+			local sz = 2 + rnd:NextNumber() * 2
+			local x = sx * (9 + rnd:NextNumber() * 7)
+			local z = 6 + rnd:NextNumber() * 12
+			if k == 3 then
+				y = 0
+			end
+			local box = makePart(f, "Box", Enum.PartType.Block, Vector3.new(sz, sz * 0.8, sz), at(x, y + sz * 0.4, z) * CFrame.Angles(0, math.rad(rnd:NextInteger(-30, 30)), 0), cb, Enum.Material.SmoothPlastic)
+			trySetMaterial(box, "Cardboard", Enum.Material.SmoothPlastic)
+			makePart(f, "Tape", Enum.PartType.Block, Vector3.new(sz * 0.25, 0.05, sz + 0.02), box.CFrame * CFrame.new(0, sz * 0.4 + 0.02, 0), Color3.fromRGB(205, 180, 120), Enum.Material.SmoothPlastic)
+			y += sz * 0.8
+		end
+	end
+	-- old tyres
+	for k = 0, 2 do
+		makePart(f, "Tyre", Enum.PartType.Cylinder, Vector3.new(1.1, 3.4, 3.4), at(-17, 0.55 + k * 1.1, 4) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(28, 28, 30), Enum.Material.Rubber)
+	end
+	-- oil puddle
+	makePart(f, "Puddle", Enum.PartType.Cylinder, Vector3.new(0.04, 7, 5), at(7, 0.02, -5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(14, 14, 18), Enum.Material.Glass, 0.2)
+	-- bare bulb on a cable
+	makePart(f, "Cable", Enum.PartType.Block, Vector3.new(0.08, 30, 0.08), at(0, 31, -1), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
+	local bulb = makePart(f, "BareBulb", Enum.PartType.Ball, Vector3.new(0.9, 1.1, 0.9), at(0, 15.6, -1), Color3.fromRGB(255, 220, 150), Enum.Material.Neon)
+	local bl = Instance.new("PointLight")
+	bl.Color = Color3.fromRGB(255, 200, 130)
+	bl.Range = 34
+	bl.Brightness = 2.6
+	bl.Shadows = true
+	bl.Parent = bulb
+	table.insert(t1Lights, { Light = bl, Base = bl.Brightness, Seed = 1 })
+	table.insert(t1Flicker, bulb)
+	-- broken fluorescent tube
+	local tube = makePart(f, "Tube", Enum.PartType.Block, Vector3.new(8, 0.35, 0.35), at(-12, 30, 10), Color3.fromRGB(220, 255, 240), Enum.Material.Neon)
+	local tl = Instance.new("PointLight")
+	tl.Color = Color3.fromRGB(200, 255, 230)
+	tl.Range = 24
+	tl.Brightness = 1.2
+	tl.Parent = tube
+	table.insert(t1Lights, { Light = tl, Base = tl.Brightness, Seed = 9 })
+	table.insert(t1Flicker, tube)
+	-- faded painted sign on the back wall
+	local sign = makePart(f, "Sign", Enum.PartType.Block, Vector3.new(22, 5, 0.05), at(0, 22, 23.45), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic, 1)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.PixelsPerStud = 20
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.Parent = sign
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = "CRATES 4 CHEAP"
+	lbl.Font = Enum.Font.Arcade
+	lbl.TextScaled = true
+	lbl.TextColor3 = Color3.fromRGB(170, 60, 50)
+	lbl.TextTransparency = 0.35
+	lbl.Rotation = -3
+	lbl.Parent = sg
+end
+
+-- Tier 2: small studio: red curtain, ring light, fairy lights, rug.
+local function buildTier2(room: Model)
+	local f = G("gT2")
+	local red = Color3.fromRGB(150, 20, 40)
+	for i = -10, 10 do
+		local fold = makePart(f, "Curtain", Enum.PartType.Cylinder, Vector3.new(34, 2.6, 2.6), at(i * 2.1, 17, 22 - (i % 2) * 0.7) * CFrame.Angles(0, 0, math.rad(90)), if i % 2 == 0 then red else red:Lerp(Color3.new(0, 0, 0), 0.25), Enum.Material.Fabric)
+		local _ = fold
+	end
+	accentPart(makePart(f, "Valance", Enum.PartType.Block, Vector3.new(46, 1.6, 1), at(0, 33.5, 20.8), COL_GOLD, Enum.Material.Metal))
+	makePart(f, "Rug", Enum.PartType.Cylinder, Vector3.new(0.06, 15, 15), at(0, 0.03, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 25, 40), Enum.Material.Fabric)
+	-- ring light on a stand
+	for _, sx in { -1, 1 } do
+		local x = sx * 9.5
+		makePart(f, "Stand", Enum.PartType.Block, Vector3.new(0.25, 8, 0.25), at(x, 4, 4), Color3.fromRGB(30, 30, 36), Enum.Material.Metal)
+		local ringCF = CFrame.lookAt(at(x, 8.5, 4).Position, at(0, 3, -6).Position) * CFrame.Angles(0, math.rad(90), 0)
+		makePart(f, "RingLight", Enum.PartType.Cylinder, Vector3.new(0.2, 3.4, 3.4), ringCF, Color3.new(1, 1, 1), Enum.Material.Neon)
+		local inner = makePart(f, "RingInner", Enum.PartType.Cylinder, Vector3.new(0.25, 2.6, 2.6), ringCF, Color3.fromRGB(25, 25, 30), Enum.Material.SmoothPlastic)
+		local rl = Instance.new("SpotLight")
+		rl.Face = Enum.NormalId.Right
+		rl.Range = 22
+		rl.Brightness = 1.5
+		rl.Angle = 70
+		rl.Parent = inner
+	end
+	-- fairy lights
+	for i = 0, 22 do
+		local u = i / 22
+		local x = -22 + u * 44
+		local y = 28 - math.sin(u * math.pi) * 4
+		local b = makePart(f, "Fairy", Enum.PartType.Ball, Vector3.new(0.45, 0.45, 0.45), at(x, y, 20.5), if i % 3 == 0 then COL_GOLD elseif i % 3 == 1 then Color3.fromRGB(255, 120, 160) else Color3.fromRGB(140, 220, 255), Enum.Material.Neon)
+		table.insert(stars, b)
+		b:SetAttribute("Phase", i * 0.7)
+	end
+end
+
+-- Tier 5: gold mega show: crown, gold steps, sparkler fountains, laser fan, fireworks.
+local function buildTier5(room: Model)
+	local f = G("gT5")
+	local gold = Color3.fromRGB(255, 200, 60)
+	makePart(f, "GoldStep", Enum.PartType.Cylinder, Vector3.new(0.3, 14, 14), at(0, 0.15, 0) * CFrame.Angles(0, 0, math.rad(90)), gold, Enum.Material.Foil)
+	makePart(f, "GoldTrim", Enum.PartType.Cylinder, Vector3.new(0.08, 22, 22), at(0, 0.04, 0) * CFrame.Angles(0, 0, math.rad(90)), gold, Enum.Material.Neon, 0.3)
+	-- crown above the halo
+	makePart(f, "CrownBand", Enum.PartType.Block, Vector3.new(12, 2, 0.6), at(0, 26, 22.6), gold, Enum.Material.Neon)
+	for i = -2, 2 do
+		local spike = makePart(f, "CrownSpike", Enum.PartType.Block, Vector3.new(1.6, 4 - math.abs(i) * 0.5, 0.6), at(i * 2.6, 28.6 - math.abs(i) * 0.25, 22.6) * CFrame.Angles(0, 0, math.rad(45)), gold, Enum.Material.Neon)
+		local _ = spike
+		makePart(f, "CrownGem", Enum.PartType.Ball, Vector3.new(0.9, 0.9, 0.9), at(i * 2.6, 26, 22.2), if i == 0 then Color3.fromRGB(255, 40, 80) else Color3.fromRGB(60, 200, 255), Enum.Material.Neon)
+	end
+	-- sparkler fountains
+	for _, sx in { -1, 1 } do
+		local base = makePart(f, "Fountain", Enum.PartType.Cylinder, Vector3.new(1, 1.4, 1.4), at(sx * 7.5, 0.5, -1.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(30, 30, 36), Enum.Material.Metal)
+		local att = Instance.new("Attachment")
+		att.Position = Vector3.new(0.5, 0, 0) -- top of the rotated cylinder
+		att.Parent = base
+		local pe = Instance.new("ParticleEmitter")
+		pe.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(255, 190, 60))
+		pe.LightEmission = 1
+		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.14), NumberSequenceKeypoint.new(1, 0.02) })
+		pe.Squash = NumberSequence.new(1.6)
+		pe.Lifetime = NumberRange.new(0.6, 1.1)
+		pe.Rate = 70
+		pe.Speed = NumberRange.new(12, 20)
+		pe.SpreadAngle = Vector2.new(12, 12)
+		pe.EmissionDirection = Enum.NormalId.Top
+		pe.Acceleration = Vector3.new(0, -26, 0)
+		pe.Parent = att
+	end
+	-- laser fan from behind the halo
+	local origin = makePart(f, "LaserOrigin", Enum.PartType.Ball, Vector3.new(0.8, 0.8, 0.8), at(0, 9, 22.4), Color3.fromRGB(255, 60, 80), Enum.Material.Neon)
+	local floor = shell.Floor
+	local cols = { Color3.fromRGB(255, 40, 60), Color3.fromRGB(60, 255, 120), Color3.fromRGB(60, 200, 255), Color3.fromRGB(255, 220, 60) }
+	for i = 1, 8 do
+		local a0 = Instance.new("Attachment")
+		a0.Parent = origin
+		local target = Instance.new("Attachment")
+		target.Parent = floor or origin
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = a0
+		beam.Attachment1 = target
+		beam.FaceCamera = true
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.Width0 = 0.12
+		beam.Width1 = 0.35
+		beam.Segments = 1
+		beam.Color = ColorSequence.new(cols[(i - 1) % #cols + 1])
+		beam.Transparency = NumberSequence.new(0.25)
+		beam.Parent = origin
+		table.insert(t5Lasers, { Target = target, Seed = i * 0.8 })
+	end
+	-- fireworks under the ceiling
+	for _, sx in { -1, 1 } do
+		local fw = makePart(f, "Firework", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at(sx * 16, 32, 12), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
+		local pe = Instance.new("ParticleEmitter")
+		pe.Color = ColorSequence.new(if sx < 0 then Color3.fromRGB(255, 90, 200) else Color3.fromRGB(80, 220, 255), Color3.new(1, 1, 1))
+		pe.LightEmission = 1
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+		pe.Lifetime = NumberRange.new(0.8, 1.4)
+		pe.Speed = NumberRange.new(10, 16)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Acceleration = Vector3.new(0, -8, 0)
+		pe.Drag = 2
+		pe.Rate = 0
+		pe.Parent = fw
+		table.insert(t5Fireworks, pe)
+	end
+end
+
+local SHELL_LOOK: { [number]: { Wall: Color3, WallMat: string, Floor: Color3, FloorMat: string, Refl: number, Light: number } } = {
+	[1] = { Wall = Color3.fromRGB(96, 74, 64), WallMat = "Brick", Floor = Color3.fromRGB(92, 90, 86), FloorMat = "Concrete", Refl = 0, Light = 0.5 },
+	[2] = { Wall = Color3.fromRGB(46, 28, 34), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(110, 74, 46), FloorMat = "WoodPlanks", Refl = 0, Light = 0.8 },
+	[3] = { Wall = COL_WALL, WallMat = "SmoothPlastic", Floor = COL_FLOOR, FloorMat = "SmoothPlastic", Refl = 0.15, Light = 1 },
+	[4] = { Wall = COL_WALL, WallMat = "SmoothPlastic", Floor = COL_FLOOR, FloorMat = "SmoothPlastic", Refl = 0.28, Light = 1 },
+	[5] = { Wall = Color3.fromRGB(12, 8, 20), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(10, 8, 16), FloorMat = "Glass", Refl = 0.4, Light = 1.1 },
+}
+
 -- Extra detail so the studio feels like a live show, not an empty box.
 local function decorateRoom(room: Model)
 	table.clear(ledGradients)
@@ -374,12 +659,9 @@ local function decorateRoom(room: Model)
 	ledRays = nil
 
 	local floor = room:FindFirstChild("Floor") :: BasePart?
-	if floor then
-		floor.Reflectance = 0.28
-	end
 
 	-- LED video wall behind the halo: gradient + slowly spinning sunburst
-	local screen = makePart(room, "LEDWall", Enum.PartType.Block, Vector3.new(70, 32, 0.05), at(0, 17, 23.45), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
+	local screen = makePart(G("gLed"), "LEDWall", Enum.PartType.Block, Vector3.new(70, 32, 0.05), at(0, 17, 23.45), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
 	sg.LightInfluence = 0
@@ -437,7 +719,7 @@ local function decorateRoom(room: Model)
 
 	-- marquee bulbs around the LED wall (chase animation)
 	local function bulbAt(x: number, y: number)
-		local b = makePart(room, "Bulb", Enum.PartType.Ball, Vector3.new(0.7, 0.7, 0.7), at(x, y, 23.1), COL_GOLD, Enum.Material.Neon)
+		local b = makePart(G("gLed"), "Bulb", Enum.PartType.Ball, Vector3.new(0.7, 0.7, 0.7), at(x, y, 23.1), COL_GOLD, Enum.Material.Neon)
 		table.insert(bulbs, b)
 	end
 	for x = -34, 34, 2.6 do
@@ -451,7 +733,7 @@ local function decorateRoom(room: Model)
 
 	-- twinkling stars on the ceiling edge / upper wall
 	for _ = 1, 26 do
-		local st = makePart(room, "Star", Enum.PartType.Ball, Vector3.new(0.35, 0.35, 0.35), at((math.random() - 0.5) * 80, 34 + math.random() * 10, 23.2), Color3.new(1, 1, 1), Enum.Material.Neon)
+		local st = makePart(G("gLed"), "Star", Enum.PartType.Ball, Vector3.new(0.35, 0.35, 0.35), at((math.random() - 0.5) * 80, 34 + math.random() * 10, 23.2), Color3.new(1, 1, 1), Enum.Material.Neon)
 		st:SetAttribute("Phase", math.random() * 6.28)
 		table.insert(stars, st)
 	end
@@ -462,23 +744,23 @@ local function decorateRoom(room: Model)
 		local x = sx * 22
 		for _, dz in { -0.8, 0.8 } do
 			for _, dx in { -0.8, 0.8 } do
-				makePart(room, "TrussPole", Enum.PartType.Block, Vector3.new(0.25, 30, 0.25), at(x + dx, 15, 4 + dz), metal, Enum.Material.Metal)
+				makePart(G("gShow"), "TrussPole", Enum.PartType.Block, Vector3.new(0.25, 30, 0.25), at(x + dx, 15, 4 + dz), metal, Enum.Material.Metal)
 			end
 		end
 		for y = 2, 28, 3 do
-			makePart(room, "TrussRung", Enum.PartType.Block, Vector3.new(1.8, 0.18, 0.18), at(x, y, 3.2) * CFrame.Angles(0, 0, math.rad(35)), metal, Enum.Material.Metal)
+			makePart(G("gShow"), "TrussRung", Enum.PartType.Block, Vector3.new(1.8, 0.18, 0.18), at(x, y, 3.2) * CFrame.Angles(0, 0, math.rad(35)), metal, Enum.Material.Metal)
 		end
-		accentPart(makePart(room, "TrussNeon", Enum.PartType.Block, Vector3.new(0.2, 28, 0.2), at(x - sx * 0.9, 15, 3.1), COL_GOLD, Enum.Material.Neon, 0.2))
+		accentPart(makePart(G("gShow"), "TrussNeon", Enum.PartType.Block, Vector3.new(0.2, 28, 0.2), at(x - sx * 0.9, 15, 3.1), COL_GOLD, Enum.Material.Neon, 0.2))
 		-- speaker stack
 		for k = 0, 2 do
-			local box = makePart(room, "Speaker", Enum.PartType.Block, Vector3.new(4, 3.6, 3), at(sx * 15.5, 1.8 + k * 3.7, 9), Color3.fromRGB(20, 20, 28), Enum.Material.SmoothPlastic)
-			makePart(room, "Cone", Enum.PartType.Cylinder, Vector3.new(0.3, 2.6, 2.6), box.CFrame * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(40, 40, 52), Enum.Material.Metal)
-			accentPart(makePart(room, "ConeRim", Enum.PartType.Cylinder, Vector3.new(0.2, 2.9, 2.9), box.CFrame * CFrame.new(0, 0, -1.45) * CFrame.Angles(0, math.rad(90), 0), COL_GOLD, Enum.Material.Neon, 0.3))
+			local box = makePart(G("gSpeak"), "Speaker", Enum.PartType.Block, Vector3.new(4, 3.6, 3), at(sx * 15.5, 1.8 + k * 3.7, 9), Color3.fromRGB(20, 20, 28), Enum.Material.SmoothPlastic)
+			makePart(G("gSpeak"), "Cone", Enum.PartType.Cylinder, Vector3.new(0.3, 2.6, 2.6), box.CFrame * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(40, 40, 52), Enum.Material.Metal)
+			accentPart(makePart(G("gSpeak"), "ConeRim", Enum.PartType.Cylinder, Vector3.new(0.2, 2.9, 2.9), box.CFrame * CFrame.new(0, 0, -1.45) * CFrame.Angles(0, math.rad(90), 0), COL_GOLD, Enum.Material.Neon, 0.3))
 		end
 	end
-	makePart(room, "TrussTop", Enum.PartType.Block, Vector3.new(46, 1.4, 1.4), at(0, 30.5, 4), metal, Enum.Material.Metal)
+	makePart(G("gShow"), "TrussTop", Enum.PartType.Block, Vector3.new(46, 1.4, 1.4), at(0, 30.5, 4), metal, Enum.Material.Metal)
 	for i, x in { -15, -5, 5, 15 } do
-		local head = makePart(room, "MovingHead", Enum.PartType.Block, Vector3.new(1.4, 1.4, 1.4), at(x, 29.2, 4), Color3.fromRGB(18, 18, 26), Enum.Material.Metal)
+		local head = makePart(G("gShow"), "MovingHead", Enum.PartType.Block, Vector3.new(1.4, 1.4, 1.4), at(x, 29.2, 4), Color3.fromRGB(18, 18, 26), Enum.Material.Metal)
 		local a0 = Instance.new("Attachment")
 		a0.Position = Vector3.new(0, -0.7, 0)
 		a0.Parent = head
@@ -510,12 +792,12 @@ local function decorateRoom(room: Model)
 		if ok and m then
 			local _, size = m:GetBoundingBox()
 			m:PivotTo(at(sp[1], sp[2] + size.Y / 2, sp[3]) * CFrame.Angles(0, math.rad(math.random(-25, 25)), 0))
-			m.Parent = room
+			m.Parent = G("gShow")
 		end
 	end
 
 	-- slow confetti drifting from the ceiling
-	local conf = makePart(room, "ConfettiCeiling", Enum.PartType.Block, Vector3.new(60, 0.2, 30), at(0, 40, 2), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
+	local conf = makePart(G("gShow"), "ConfettiCeiling", Enum.PartType.Block, Vector3.new(60, 0.2, 30), at(0, 40, 2), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
 	for _, c in { COL_GOLD, Color3.fromRGB(255, 80, 200), Color3.fromRGB(60, 220, 255) } do
 		local pe = Instance.new("ParticleEmitter")
 		pe.Color = ColorSequence.new(c)
@@ -534,6 +816,32 @@ local function decorateRoom(room: Model)
 end
 
 local function animateRoom(t: number)
+	if currentSceneTier == 1 then
+		for _, e in t1Lights do
+			if e.Light.Parent then
+				local n = math.noise(t * 7, e.Seed)
+				e.Light.Brightness = if n > 0.32 then e.Base * 0.15 else e.Base
+			end
+		end
+		for i, p in t1Flicker do
+			if p.Parent then
+				p.Transparency = if math.noise(t * 7, if i == 1 then 1 else 9) > 0.32 then 0.6 else 0
+			end
+		end
+	elseif currentSceneTier == 5 then
+		for _, l in t5Lasers do
+			if l.Target.Parent then
+				l.Target.WorldPosition = at(math.sin(t * 0.9 + l.Seed) * 34, 0.1, -30 + math.cos(t * 0.6 + l.Seed) * 8).Position
+			end
+		end
+		if t - lastFirework > 1.3 or t < lastFirework then
+			lastFirework = t
+			local pe = t5Fireworks[math.random(1, math.max(#t5Fireworks, 1))]
+			if pe and pe.Parent then
+				pe:Emit(40)
+			end
+		end
+	end
 	if ledRays and ledRays.Parent then
 		(ledRays :: Frame).Rotation = (t * 8) % 360
 	end
@@ -566,36 +874,44 @@ local function buildRoom()
 	local room = Instance.new("Model")
 	room.Name = "Room"
 	room.Parent = sceneFolder
+	sceneRoom = room
+	table.clear(sceneGroups)
+	table.clear(shell)
+	table.clear(t1Lights)
+	table.clear(t1Flicker)
+	table.clear(t5Lasers)
+	table.clear(t5Fireworks)
+	currentSceneTier = 0
 
 	-- shell: floor, ceiling, 4 walls (camera sits around z = -12..-30)
-	makePart(room, "Floor", Enum.PartType.Block, Vector3.new(120, 1, 120), at(0, -0.5, -10), COL_FLOOR, Enum.Material.SmoothPlastic)
-	makePart(room, "Ceiling", Enum.PartType.Block, Vector3.new(120, 1, 120), at(0, 46, -10), COL_WALL, Enum.Material.SmoothPlastic)
-	makePart(room, "BackWall", Enum.PartType.Block, Vector3.new(120, 48, 1), at(0, 22, 24), COL_WALL, Enum.Material.SmoothPlastic)
-	makePart(room, "FrontWall", Enum.PartType.Block, Vector3.new(120, 48, 1), at(0, 22, -60), COL_WALL, Enum.Material.SmoothPlastic)
-	makePart(room, "WallL", Enum.PartType.Block, Vector3.new(1, 48, 90), at(42, 22, -18), COL_WALL, Enum.Material.SmoothPlastic)
-	makePart(room, "WallR", Enum.PartType.Block, Vector3.new(1, 48, 90), at(-42, 22, -18), COL_WALL, Enum.Material.SmoothPlastic)
+	shell.Floor = makePart(room, "Floor", Enum.PartType.Block, Vector3.new(120, 1, 120), at(0, -0.5, -10), COL_FLOOR, Enum.Material.SmoothPlastic)
+	shell.Ceiling = makePart(room, "Ceiling", Enum.PartType.Block, Vector3.new(120, 1, 120), at(0, 46, -10), COL_WALL, Enum.Material.SmoothPlastic)
+	shell.BackWall = makePart(room, "BackWall", Enum.PartType.Block, Vector3.new(120, 48, 1), at(0, 22, 24), COL_WALL, Enum.Material.SmoothPlastic)
+	shell.FrontWall = makePart(room, "FrontWall", Enum.PartType.Block, Vector3.new(120, 48, 1), at(0, 22, -60), COL_WALL, Enum.Material.SmoothPlastic)
+	shell.WallL = makePart(room, "WallL", Enum.PartType.Block, Vector3.new(1, 48, 90), at(42, 22, -18), COL_WALL, Enum.Material.SmoothPlastic)
+	shell.WallR = makePart(room, "WallR", Enum.PartType.Block, Vector3.new(1, 48, 90), at(-42, 22, -18), COL_WALL, Enum.Material.SmoothPlastic)
 
 	-- backdrop: big neon halo ring + horizontal light strips
 	local haloCF = at(0, 9, 23) * CFrame.Angles(0, math.rad(90), 0)
-	accentPart(makePart(room, "HaloOuter", Enum.PartType.Cylinder, Vector3.new(0.2, 26, 26), haloCF, COL_GOLD, Enum.Material.Neon, 0.05))
-	makePart(room, "HaloInner", Enum.PartType.Cylinder, Vector3.new(0.3, 24.6, 24.6), haloCF * CFrame.new(-0.12, 0, 0), Color3.fromRGB(30, 24, 56), Enum.Material.SmoothPlastic)
-	accentPart(makePart(room, "HaloCore", Enum.PartType.Cylinder, Vector3.new(0.35, 12, 12), haloCF * CFrame.new(-0.2, 0, 0), COL_GOLD, Enum.Material.Neon, 0.65))
+	accentPart(makePart(G("gHalo"), "HaloOuter", Enum.PartType.Cylinder, Vector3.new(0.2, 26, 26), haloCF, COL_GOLD, Enum.Material.Neon, 0.05))
+	makePart(G("gHalo"), "HaloInner", Enum.PartType.Cylinder, Vector3.new(0.3, 24.6, 24.6), haloCF * CFrame.new(-0.12, 0, 0), Color3.fromRGB(30, 24, 56), Enum.Material.SmoothPlastic)
+	accentPart(makePart(G("gHalo"), "HaloCore", Enum.PartType.Cylinder, Vector3.new(0.35, 12, 12), haloCF * CFrame.new(-0.2, 0, 0), COL_GOLD, Enum.Material.Neon, 0.65))
 	for i, y in { 2.5, 17, 24 } do
-		accentPart(makePart(room, "Strip" .. i, Enum.PartType.Block, Vector3.new(84, 0.35, 0.3), at(0, y, 23.2), COL_GOLD, Enum.Material.Neon, 0.1))
+		accentPart(makePart(G("gHalo"), "Strip" .. i, Enum.PartType.Block, Vector3.new(84, 0.35, 0.3), at(0, y, 23.2), COL_GOLD, Enum.Material.Neon, 0.1))
 	end
 	for _, sx in { -1, 1 } do
 		for k = 0, 3 do
-			accentPart(makePart(room, "Bar", Enum.PartType.Block, Vector3.new(0.4, 20, 0.3), at(sx * (17 + k * 4.5), 12, 23.2), COL_GOLD, Enum.Material.Neon, 0.25 + k * 0.15))
+			accentPart(makePart(G("gHalo"), "Bar", Enum.PartType.Block, Vector3.new(0.4, 20, 0.3), at(sx * (17 + k * 4.5), 12, 23.2), COL_GOLD, Enum.Material.Neon, 0.25 + k * 0.15))
 		end
 	end
 
 	-- floor: pedestal + neon rings + grid lines
-	makePart(room, "Pedestal", Enum.PartType.Cylinder, Vector3.new(PEDESTAL_TOP, 11, 11), at(0, PEDESTAL_TOP / 2, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(34, 36, 58), Enum.Material.Metal)
-	accentPart(makePart(room, "PedestalRim", Enum.PartType.Cylinder, Vector3.new(PEDESTAL_TOP - 0.1, 11.5, 11.5), at(0, PEDESTAL_TOP / 2 - 0.02, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_GOLD, Enum.Material.Neon))
-	accentPart(makePart(room, "FloorRing", Enum.PartType.Cylinder, Vector3.new(0.05, 20, 20), at(0, 0.03, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_GOLD, Enum.Material.Neon, 0.55))
-	makePart(room, "FloorRingIn", Enum.PartType.Cylinder, Vector3.new(0.06, 19, 19), at(0, 0.04, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_FLOOR, Enum.Material.SmoothPlastic)
+	makePart(G("gPed"), "Pedestal", Enum.PartType.Cylinder, Vector3.new(PEDESTAL_TOP, 11, 11), at(0, PEDESTAL_TOP / 2, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(34, 36, 58), Enum.Material.Metal)
+	accentPart(makePart(G("gPed"), "PedestalRim", Enum.PartType.Cylinder, Vector3.new(PEDESTAL_TOP - 0.1, 11.5, 11.5), at(0, PEDESTAL_TOP / 2 - 0.02, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_GOLD, Enum.Material.Neon))
+	accentPart(makePart(G("gFloorNeon"), "FloorRing", Enum.PartType.Cylinder, Vector3.new(0.05, 20, 20), at(0, 0.03, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_GOLD, Enum.Material.Neon, 0.55))
+	makePart(G("gFloorNeon"), "FloorRingIn", Enum.PartType.Cylinder, Vector3.new(0.06, 19, 19), at(0, 0.04, 0) * CFrame.Angles(0, 0, math.rad(90)), COL_FLOOR, Enum.Material.SmoothPlastic)
 	for i = -4, 4 do
-		makePart(room, "GridX", Enum.PartType.Block, Vector3.new(0.12, 0.02, 80), at(i * 9, 0.01, -10), Color3.fromRGB(60, 50, 110), Enum.Material.Neon, 0.7)
+		makePart(G("gFloorNeon"), "GridX", Enum.PartType.Block, Vector3.new(0.12, 0.02, 80), at(i * 9, 0.01, -10), Color3.fromRGB(60, 50, 110), Enum.Material.Neon, 0.7)
 	end
 
 	-- lights: key light near the camera, top spots on the crate, coloured rim lights
@@ -639,8 +955,8 @@ local function buildRoom()
 
 	-- light shafts from the ceiling onto the pedestal
 	for _, sx in { -1, 1 } do
-		local top = makePart(room, "ShaftTop", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at(sx * 14, 30, -6), COL_GOLD, Enum.Material.Neon, 1)
-		local bottom = makePart(room, "ShaftBottom", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at(0, 0.7, 0), COL_GOLD, Enum.Material.Neon, 1)
+		local top = makePart(G("gShaft"), "ShaftTop", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at(sx * 14, 30, -6), COL_GOLD, Enum.Material.Neon, 1)
+		local bottom = makePart(G("gShaft"), "ShaftBottom", Enum.PartType.Block, Vector3.new(0.2, 0.2, 0.2), at(0, 0.7, 0), COL_GOLD, Enum.Material.Neon, 1)
 		local a0 = Instance.new("Attachment")
 		a0.Parent = top
 		local a1 = Instance.new("Attachment")
@@ -662,6 +978,12 @@ local function buildRoom()
 	pcall(function()
 		decorateRoom(room)
 	end)
+	for _, fn in { buildTier1, buildTier2, buildTier5 } do
+		local ok, err = pcall(fn, room)
+		if not ok then
+			warn("[CrateOpening] scene tier build failed:", err)
+		end
+	end
 
 	-- floating dust in the light
 	local dust = makePart(room, "Dust", Enum.PartType.Block, Vector3.new(30, 16, 14), at(0, 10, 0), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
@@ -708,12 +1030,40 @@ end
 local function setRoomDim(k: number, time: number)
 	for _, e in roomLights do
 		if e.Light.Parent then
-			TweenService:Create(e.Light, TweenInfo.new(time), { Brightness = e.Base * k }):Play()
+			TweenService:Create(e.Light, TweenInfo.new(time), { Brightness = e.Base * k * tierLightMult }):Play()
 		end
 	end
 	if dimmer then
 		Theme.Tween(dimmer, time, { BackgroundTransparency = 1 - (1 - k) * 0.55 })
 	end
+end
+
+-- Shows the decor of one scene tier (1 garage .. 5 mega show) and restyles the shell.
+local function applySceneTier(t: number)
+	t = math.clamp(math.floor(t), 1, 5)
+	if t == currentSceneTier or not sceneRoom then
+		return
+	end
+	currentSceneTier = t
+	for _, g in sceneGroups do
+		g.Folder.Parent = if t >= g.Min and t <= g.Max then sceneRoom else nil
+	end
+	local look = SHELL_LOOK[t] or SHELL_LOOK[3]
+	for name, part in shell do
+		if part.Parent then
+			if name == "Floor" then
+				part.Color = look.Floor
+				trySetMaterial(part, look.FloorMat, Enum.Material.SmoothPlastic)
+				part.Reflectance = look.Refl
+				part.Transparency = 0
+			else
+				part.Color = look.Wall
+				trySetMaterial(part, look.WallMat, Enum.Material.SmoothPlastic)
+			end
+		end
+	end
+	tierLightMult = look.Light
+	setRoomDim(1, 0)
 end
 
 ----------------------------------------------------------------------
@@ -1565,6 +1915,7 @@ local function runSession(firstEntry: Entry)
 			local c = cracks
 			cracks = 0
 			addCrack(c)
+			applySceneTier(sceneTierFor(crateDef.Id))
 			setAccent(accent)
 			titleLabel.Text = string.upper(crateDef.Name or "Crate")
 			titleLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.25)
