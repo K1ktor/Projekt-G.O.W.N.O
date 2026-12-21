@@ -3,12 +3,14 @@
 --     (Stats, TotalEarned, Base, Discovered + własne PlayMinutes / DriveMeters) i dodaje dodatnie
 --     przyrosty do aktywnych misji. Spadek licznika (np. rebirth) niczego nie odbiera.
 --   * Dzienne: DailyCount losowych misji z DailyPool na dzień UTC (deterministycznie per gracz/dzień)
---     + DailyBonus za komplet. Niezebrane, ukończone nagrody są wypłacane automatycznie przy zmianie dnia.
+--     + DailyBonus za komplet. Niezebrane, ukończone nagrody przechodzą przy zmianie dnia do Pending.
+--   * Pending: nagrody do ręcznego odebrania (samouczek, wczorajsze misje). Nic nie otwiera się samo.
 --   * Story: jedna misja naraz; po odebraniu następna. Po końcu listy pętla od RepeatFrom z rosnącymi celami.
 --   * Kwoty i skrzynki ustalane przy przydzieleniu (UI pokazuje konkretną nagrodę).
 --   * Zapis w data.Missions (DataService, trafia też do snapshotu).
 --
--- Remote: ClaimMission(kind: "Daily"|"DailyBonus"|"Story", index: number?)
+-- Remote: ClaimMission(kind: "Daily"|"DailyBonus"|"Story"|"Pending", index: number?)
+-- API: MissionService.AddPending(player, text, rewardDef, source?) -> boolean
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -312,24 +314,34 @@ local function allDailyDone(s: any): boolean
 	return true
 end
 
--- New UTC day: pay out finished-but-unclaimed rewards (nothing is lost), then roll new missions.
+-- New UTC day: finished-but-unclaimed rewards move to the Pending list (nothing is lost, nothing is
+-- auto-opened: the player claims them in Missions), then new missions are rolled.
+local function addPending(s: any, text: string, reward: any, source: string)
+	if type(s.Pending) ~= "table" then
+		s.Pending = {}
+	end
+	table.insert(s.Pending, { Text = text, Reward = reward, RewardText = rewardText(reward), Source = source })
+end
+
 local function checkDay(player: Player, data: any, s: any)
 	if s.DailyDay == today() and #s.Daily > 0 then
 		return
 	end
-	local paid = {}
+	local moved = 0
 	for _, m in s.Daily do
 		if m.Done and not m.Claimed and type(m.Reward) == "table" then
 			m.Claimed = true
-			table.insert(paid, grant(player, m.Reward))
+			addPending(s, "Yesterday: " .. tostring(m.Text), m.Reward, "Daily")
+			moved += 1
 		end
 	end
 	if type(s.Bonus) == "table" and not s.Bonus.Claimed and allDailyDone(s) and type(s.Bonus.Reward) == "table" then
 		s.Bonus.Claimed = true
-		table.insert(paid, grant(player, s.Bonus.Reward))
+		addPending(s, "Yesterday: all daily missions", s.Bonus.Reward, "Daily")
+		moved += 1
 	end
-	if #paid > 0 then
-		notify(player, "📋 Unclaimed mission rewards from yesterday: " .. table.concat(paid, ", "), GOLD, 8)
+	if moved > 0 then
+		notify(player, "📋 Yesterday's mission rewards are waiting in Missions!", GOLD, 6)
 	end
 	rollDaily(player, data, s)
 end
@@ -436,7 +448,21 @@ local function claim(player: Player, kind: any, index: any)
 	end
 	local s = state(data)
 	local m
-	if kind == "Daily" and type(index) == "number" and index == index then
+	if kind == "Pending" then
+		local list = if type(s.Pending) == "table" then s.Pending else {}
+		local i = if type(index) == "number" and index == index then math.floor(index) else 0
+		local p = list[i]
+		if type(p) ~= "table" or type(p.Reward) ~= "table" then
+			return
+		end
+		claimBusy[player] = true
+		table.remove(list, i) -- remove first: a failing grant can't be claimed twice
+		local ok, text = pcall(grant, player, p.Reward)
+		notify(player, "📋 Reward claimed: " .. (if ok then text else tostring(p.RewardText)) .. "!", GREEN, 5)
+		claimBusy[player] = nil
+		push(player)
+		return
+	elseif kind == "Daily" and type(index) == "number" and index == index then
 		m = s.Daily[math.floor(index)]
 	elseif kind == "Story" then
 		m = s.Story
@@ -464,6 +490,27 @@ local function claim(player: Player, kind: any, index: any)
 	end
 	claimBusy[player] = nil
 	push(player)
+end
+
+----------------------------------------------------------------------
+-- API
+----------------------------------------------------------------------
+-- Queue a reward the player claims later in the Missions tab (e.g. tutorial steps).
+-- rewardDef like Config rewards: { Kind = "Cash", Amount | Seconds/Min } or { Kind = "Crate", CrateId }.
+function MissionService.AddPending(...: any)
+	local args = { ... }
+	if args[1] == MissionService then
+		table.remove(args, 1)
+	end
+	local player, text, rewardDef, source = args[1], args[2], args[3], args[4]
+	local data = typeof(player) == "Instance" and player:IsA("Player") and getData(player)
+	if not data then
+		return false
+	end
+	local s = state(data)
+	addPending(s, tostring(text or "Reward"), makeReward(player, data, rewardDef), tostring(source or "Other"))
+	push(player)
+	return true
 end
 
 ----------------------------------------------------------------------

@@ -656,8 +656,14 @@ local function checkTutorial(player: Player, data: any, session: Session)
 		if not ok or not done then
 			break
 		end
-		local text = grant(player, def.Reward)
-		notify(player, string.format("✅ %s  +%s", def.Text, text), GREEN, 4)
+		-- reward waits in Missions (claimed by hand: no surprise crate opening mid-tutorial)
+		local okP, queued = call("MissionService", "AddPending", player, "Tutorial: " .. def.Text, def.Reward, "Tutorial")
+		if okP and queued then
+			notify(player, string.format("✅ %s  Reward %s waiting in Missions!", def.Text, rewardText(player, def.Reward)), GREEN, 4)
+		else
+			local text = grant(player, def.Reward)
+			notify(player, string.format("✅ %s  +%s", def.Text, text), GREEN, 4)
+		end
 		call("LevelService", "AddXP", player, Config.Levels.XP.TutorialStep, "tutorial")
 		s.TutorialStep += 1
 		logFunnel(player, s.TutorialStep, def.Id) -- step 1 = "joined", tutorial step k = funnel step k+1
@@ -691,6 +697,7 @@ function RewardService.SnapshotFields(...: any): any
 		Tutorial = tutorialView(player, data, s),
 		Daily = dailyView(player, s),
 		Playtime = playtimeView(player, s),
+		ObjectiveHidden = s.HideObjective == true,
 	}
 	-- Level / XP / Title (LevelService) ride along in the same snapshot hook.
 	local ok, lv = call("LevelService", "SnapshotFields", player)
@@ -772,8 +779,10 @@ function RewardService:Init()
 		if not tutorialDone(s) then
 			logCustom(player, "TutorialSkip", s.TutorialStep)
 			s.TutorialStep = #R.Tutorial + 1
-			push(player)
 		end
+		-- the X hides the objective bar for good (tutorial and the "next goal" bar after it)
+		s.HideObjective = true
+		push(player)
 	end)
 	Remotes.Event("RewardsUIReady").OnServerEvent:Connect(function(player)
 		local session = sessions[player]
