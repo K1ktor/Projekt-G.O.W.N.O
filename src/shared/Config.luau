@@ -385,14 +385,14 @@ Config.IndexSets = {
 Config.IndexMutationBonus = 0.002 -- +0.2% dochodu za każdą unikalną parę influencer+mutacja (poza Normal)
 
 ----------------------------------------------------------------------
--- Baza gracza (v2, 2026-12-19): kółeczka na podłodze (tycoon). 60 upgrade'ów + rozbudowa działki,
--- 240 poziomów, każdy poziom = osobne kółko. Cała definicja (kolejność, ceny, statystyki, pozycje
+-- Baza gracza (v2, 2026-12-19): kółeczka na podłodze (tycoon). 60 upgrade'ów + Fame Tower + rozbudowa
+-- działki, 241 poziomów, każdy poziom = osobne kółko. Cała definicja (kolejność, ceny, statystyki, pozycje
 -- kółek) jest w src/shared/BasePlan.luau. Tutaj tylko lustro dla starego kodu, który pyta o
 -- Config.Buildings (Kind "Garage"/"Armory"/"Lock", XP za budowę w LevelService, cel w Objective).
 -- Kind:
 --   "Slot" = studio (sloty), "Income" = bonus dochodu, "Lock" = główna brama z zamkiem,
 --   "Garage"/"Armory" = odblokowują auta/bronie, "Turret", "Offline", "Speed", "Jump", "Fence",
---   "Unbox", "UnboxSpeed", "Stash", "Defense", "Structure", "Expansion".
+--   "Unbox", "UnboxSpeed", "Stash", "Defense", "Structure", "Expansion", "Tower" (Wieża Fame).
 -- Price = cena poziomu 1. Pozostałe poziomy: Config.BasePlan.Price(id, level).
 ----------------------------------------------------------------------
 local BasePlan = require(script.Parent.BasePlan)
@@ -806,8 +806,8 @@ Config.Leaderboards = {
 		{ Id = "Rebirths", Title = "♻️ MOST REBIRTHS", Stat = "Rebirths", Color = Color3.fromRGB(255, 200, 60), Pos = Vector3.new(56.6, 0.5, 77.4), Face = Vector3.new(113.2, 0.5, 14.8) },
 		{ Id = "Steals", Title = "🦹 TOP THIEVES", Stat = "Stats.Steals", Color = Color3.fromRGB(255, 80, 110), Pos = Vector3.new(-56.6, 0.5, 202.6), Face = Vector3.new(-113.2, 0.5, 265.2) },
 		{ Id = "Crates", Title = "📦 CRATES OPENED", Stat = "Stats.CratesOpened", Color = Color3.fromRGB(120, 200, 255), Pos = Vector3.new(56.6, 0.5, 202.6), Face = Vector3.new(113.2, 0.5, 265.2) },
-		-- next to the Fame Tower (park south of the boulevard)
-		{ Id = "Tower", Title = "🗼 TOWER CLIMBERS", Stat = "Stats.TowerBest", Color = Color3.fromRGB(255, 120, 220), Pos = Vector3.new(-44, 0.5, -72), Face = Vector3.new(-30, 0.5, 0) },
+		-- park south of the boulevard (the towers themselves stand in the players' bases)
+		{ Id = "Tower", Title = "🗼 TOWER CLIMBERS", Stat = "Stats.TowerBest", Color = Color3.fromRGB(255, 120, 220), Pos = Vector3.new(0, 0.5, -72), Face = Vector3.new(0, 0.5, 0) },
 	},
 }
 
@@ -1008,14 +1008,14 @@ end
 
 ----------------------------------------------------------------------
 -- Wieża Fame (TowerService + Shared/TowerStats + UI/Tower + UI/TowerScene): auto-battler.
+-- Każdy gracz ma WŁASNĄ wieżę: ulepszenie bazy "fametower" (BasePlan), grywalne tylko we własnej bazie.
+-- Jej wysokość = rekord właściciela, widzą ją wszyscy na serwerze.
 -- Gracz wystawia JEDNEGO influencera, ten sam bije losowych rywali, piętro po piętrze, a wieża rośnie.
 -- HP przechodzi z piętra na piętro (po wygranej wraca HealAfterWin). Statystyki bazowe = ArenaStats
 -- (rzadkość + mutacja), mnożone przez gwiazdki, Fame (level gracza), trening za kasę i boost.
 -- Przegrana nic nie zabiera: nagrody za piętra są już wypłacone, darmowy restart od checkpointu.
 ----------------------------------------------------------------------
 Config.Tower = {
-	Position = Vector3.new(0, 0, -105), -- środek wieży (park na hubie, naprzeciwko spawnu)
-	StartRange = 90, -- tak blisko wieży trzeba stać, żeby zacząć
 	CheckpointEvery = 5, -- co tyle pięter checkpoint (darmowy start stamtąd)
 	BossEvery = 5, -- co tyle pięter boss
 	-- mnożniki siły gracza (HP i Atk)
