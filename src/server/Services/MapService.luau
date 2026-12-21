@@ -3094,6 +3094,22 @@ local function buildWorld()
 
 	runSection("buildViralRoad", buildViralRoad, zoneById.viral)
 
+	-- decorations of the hub and the arena (models + layout live in src/server/IslandDecor)
+	runSection("decorHubArena", function()
+		local decor = script.Parent.Parent.IslandDecor
+		local ctx = {
+			Parent = folder("Decor", map),
+			IsBlocked = isBlocked,
+			Block = block,
+			Roads = roadSegments,
+			Breakable = function(m: Model)
+				registerBreakable(m, folders.Breakables)
+			end,
+		}
+		require(decor.HubDecor).Build(ctx, isInsidePlot)
+		require(decor.ArenaDecor).Build(ctx, zoneById.arena.Center)
+	end)
+
 	runSection("buildDashes", buildDashes)
 	local cloudKeep: { [Instance]: boolean } = {}
 	local islandClouds: { [Instance]: boolean } = {}
