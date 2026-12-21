@@ -3042,6 +3042,22 @@ local function buildWorld()
 	runSection("buildLava", buildLava, zoneById.lava)
 	runSection("buildCloudKingdom", buildCloudKingdom, zoneById.cloud)
 
+	-- decorations of the hub and the arena (models + layout live in src/server/Decor)
+	runSection("decorHubArena", function()
+		local decor = script.Parent.Parent.Decor
+		local ctx = {
+			Parent = folder("Decor", map),
+			IsBlocked = isBlocked,
+			Block = block,
+			Roads = roadSegments,
+			Breakable = function(m: Model)
+				registerBreakable(m, folders.Breakables)
+			end,
+		}
+		require(decor.HubDecor).Build(ctx, isInsidePlot)
+		require(decor.ArenaDecor).Build(ctx, zoneById.arena.Center)
+	end)
+
 	runSection("buildDashes", buildDashes)
 	local cloudKeep: { [Instance]: boolean } = {}
 	local islandClouds: { [Instance]: boolean } = {}
