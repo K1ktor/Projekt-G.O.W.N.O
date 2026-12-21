@@ -393,6 +393,14 @@ local function applyProduct(player: Player, key: string)
 		local luckService = Registry.LuckService
 		assert(luckService and luckService.StartLuckEvent, "LuckService missing")
 		luckService.StartLuckEvent(product.Seconds or 600, player.Name)
+	elseif product.Kind == "TowerContinue" then
+		local tower = Registry.TowerService
+		assert(tower and tower.GrantContinue, "TowerService missing")
+		tower.GrantContinue(player)
+	elseif product.Kind == "TowerBoost" then
+		local tower = Registry.TowerService
+		assert(tower and tower.GrantBoost, "TowerService missing")
+		tower.GrantBoost(player, product.Runs or 1)
 	else
 		error("unknown product kind " .. tostring(product.Kind))
 	end
@@ -475,6 +483,14 @@ local function onPromptPurchase(player: Player, kind: any, key: any)
 		local product = Config.Products[key]
 		if not product then
 			return
+		end
+		if product.Kind == "TowerContinue" then
+			-- only sell a Continue when it can be used right now
+			local tower = Registry.TowerService
+			if not (tower and tower.CanBuyContinue and tower.CanBuyContinue(player)) then
+				notify(player, "You can't use a Continue right now.", COLOR_ERR)
+				return
+			end
 		end
 		if product.Id == 0 then
 			if IS_STUDIO then

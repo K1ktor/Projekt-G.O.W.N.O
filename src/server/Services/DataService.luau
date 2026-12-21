@@ -49,7 +49,7 @@ local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:Generate
 -- Fields that only live for the session and are never written to the DataStore.
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
-local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, Invites = true } -- Invites -> snapshot.Invite (InviteService) -- pity threshold stays server-only
+local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, Invites = true, Tower = true } -- Invites -> snapshot.Invite (InviteService); Tower -> TowerState remote -- pity threshold stays server-only
 local VALID_BASE_CRATE_KEYS = {
 	["1"] = true,
 	["2"] = true,
@@ -230,7 +230,10 @@ local function defaultData(): any
 			ArenaWins = 0,
 			ArenaLosses = 0,
 			ArenaRating = 1000,
+			TowerBest = 0, -- highest Fame Tower floor cleared
 		},
+		-- Fame Tower (TowerService): Tokens = paid Continues not used yet, Run = current climb (resumable after a disconnect)
+		Tower = { Tokens = 0, BoostRuns = 0, Speed = 1, Upgrades = {}, PendingCrates = {} },
 		Settings = {
 			MusicMuted = false,
 			SfxMuted = false,
@@ -279,7 +282,7 @@ local function reconcile(data: any): any
 	data.Cash = math.floor(data.Cash)
 
 	-- Stats (including Arena stats) must be finite non-negative numbers.
-	for _, statField in { "CratesOpened", "CratesDelivered", "Steals", "TimesRobbed", "ArenaWins", "ArenaLosses" } do
+	for _, statField in { "CratesOpened", "CratesDelivered", "Steals", "TimesRobbed", "ArenaWins", "ArenaLosses", "TowerBest" } do
 		if not isFiniteNumber(data.Stats[statField]) or data.Stats[statField] < 0 then
 			data.Stats[statField] = defaults.Stats[statField]
 		else

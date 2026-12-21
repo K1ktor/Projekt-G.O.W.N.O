@@ -1531,18 +1531,14 @@ local function buildPlaza()
 		end
 	end
 
-	-- park south of the boulevard (140 wide to keep inner plot wings clear)
+	-- park south of the boulevard (140 wide to keep inner plot wings clear).
+	-- The Fame Tower (TowerService, Config.Tower.Position) stands in the middle: keep it and its walkway clear.
 	local PK = Vector3.new(0, 0, -105)
 	P(f, Vector3.new(140, 0.6, 140), CFrame.new(PK + Vector3.new(0, 0.05, 0)), rgb(95, 185, 90), { Name = "Park", Material = Enum.Material.Grass })
-	for _ = 1, 12 do
-		local p = PK + Vector3.new(rng:NextNumber(-60, 60), 0.4, rng:NextNumber(-60, 60))
-		if not isBlocked(p, 6) and not isInsidePlot(p, 6) then
-			tree(p)
-		end
-	end
-	billboard(PK + Vector3.new(0, 0.4, -40), Vector3.new(0, 0, 0), 30, 12, 12, PLOT_COLORS[1])
-	for _, x in { -48, 0, 48 } do
-		bench(Vector3.new(x, 0.4, -50), Vector3.new(x, 0.4, 0))
+	block(PK, 60)
+	block(Vector3.new(0, 0, -40), 18)
+	for _, x in { -48, 48 } do
+		bench(Vector3.new(x, 0.4, -42), Vector3.new(x, 0.4, 0))
 	end
 end
 
