@@ -533,6 +533,10 @@ function CombatService.Knock(...: any): boolean
 	if char:GetAttribute("InDomainClash") then
 		return false
 	end
+	-- on the Viral Run track only the hater wave can stop you (ViralRunService)
+	if char:GetAttribute("InViralRun") then
+		return false
+	end
 	local now = os.clock()
 	local _, carrying = svc("StealService", "IsCarrying", target)
 	carrying = carrying == true
