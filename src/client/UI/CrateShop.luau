@@ -215,10 +215,8 @@ local function makeCard(parent: Instance, crate: any)
 		Parent = card,
 	})
 	local tags = {}
-	if crate.Tags then
-		for _, t in crate.Tags do
-			table.insert(tags, string.upper(t))
-		end
+	if crate.Theme then
+		table.insert(tags, string.upper(crate.Theme))
 	end
 	if crate.NoNormalMutation then
 		table.insert(tags, "ALWAYS MUTATED")
