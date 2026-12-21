@@ -2970,6 +2970,30 @@ local function publishZones(map: Instance)
 	end
 end
 
+-- loads src/server/IslandDecor/<name> and the hooks it needs; a broken module only costs its own props
+local function islandDecor(name: string, z: Zone): (any, any)
+	local ok, mod = pcall(function()
+		return (require :: any)(script.Parent.Parent.IslandDecor[name])
+	end)
+	if not ok then
+		warn("[MapService] " .. name .. " unavailable: " .. tostring(mod))
+		local function nothing() end
+		return { Reserve = nothing, Build = nothing }, nil
+	end
+	return mod, {
+		Zone = z,
+		Parent = folder("IslandDecor", folders.Biomes),
+		Block = block,
+		IsBlocked = isBlocked,
+		Breakable = function(model: Model)
+			registerBreakable(model, folders.Breakables)
+		end,
+		LavaPool = function(p: Vector3, r: number)
+			table.insert(lavaPools, { P = flat(p), R = r })
+		end,
+	}
+end
+
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
 local BRIDGE_LANE: { [string]: number } = { arena = AVE_X, desert = 0, frost = 0, lava = 0, cloud = 0 }
 
@@ -3035,8 +3059,16 @@ local function buildWorld()
 	runSection("buildArena", buildArena, zoneById.arena)
 	runSection("buildDesert", buildDesert, zoneById.desert)
 	runSection("buildFrost", buildFrost, zoneById.frost)
+	-- Lava Rift + Cloud Kingdom decorations (src/server/IslandDecor): landmark spots are reserved first,
+	-- the models go in after the island's own content, before liftIslands
+	local lavaDecor, lavaCtx = islandDecor("LavaRiftDecor", zoneById.lava)
+	local cloudDecor, cloudCtx = islandDecor("CloudKingdomDecor", zoneById.cloud)
+	runSection("reserveLavaDecor", lavaDecor.Reserve, lavaCtx)
 	runSection("buildLava", buildLava, zoneById.lava)
+	runSection("buildLavaDecor", lavaDecor.Build, lavaCtx)
+	runSection("reserveCloudDecor", cloudDecor.Reserve, cloudCtx)
 	runSection("buildCloudKingdom", buildCloudKingdom, zoneById.cloud)
+	runSection("buildCloudDecor", cloudDecor.Build, cloudCtx)
 
 	runSection("buildDashes", buildDashes)
 	local cloudKeep: { [Instance]: boolean } = {}
