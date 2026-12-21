@@ -22,6 +22,7 @@ local ORDER = {
 	"LevelService",
 	"AuraFarmService",
 	"DomainClashService",
+	"ViralRunService",
 	"RewardService",
 	"AudioService",
 	"ArenaService",
