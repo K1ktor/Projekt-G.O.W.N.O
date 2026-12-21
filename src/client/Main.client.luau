@@ -16,6 +16,7 @@ local Notifications = require(UI:WaitForChild("Notifications"))
 local HUD = require(UI:WaitForChild("HUD"))
 local HomeButton = require(UI:WaitForChild("HomeButton"))
 local CrateShop = require(UI:WaitForChild("CrateShop"))
+local CrateMarket = require(UI:WaitForChild("CrateMarket"))
 local CrateOpening = require(UI:WaitForChild("CrateOpening"))
 local Inventory = require(UI:WaitForChild("Inventory"))
 local Garage = require(UI:WaitForChild("Garage"))
@@ -150,6 +151,7 @@ local modules = {
 	{ "HUD", HUD },
 	{ "HomeButton", HomeButton },
 	{ "CrateShop", CrateShop },
+	{ "CrateMarket", CrateMarket },
 	{ "CrateOpening", CrateOpening },
 	{ "Inventory", Inventory },
 	{ "Garage", Garage },

@@ -364,7 +364,8 @@ local function applyProduct(player: Player, key: string)
 	if product.Kind == "Crate" then
 		local crateService = Registry.CrateService
 		assert(crateService and crateService.OpenCrate, "CrateService missing")
-		crateService.OpenCrate(player, product.Crate or "viral", true)
+		-- nil = nothing was granted: throw, so the receipt is retried instead of eating the Robux
+		assert(crateService.OpenCrate(player, product.Crate or "viral", true), "crate opening failed")
 	elseif product.Kind == "CashScaled" then
 		local _, ips = safeGet("InfluencerService", "GetIncomePerSecond", player)
 		ips = (type(ips) == "number" and ips == ips) and ips or 0
