@@ -2,6 +2,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local TradeUpRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TradeUp"))
 local Theme = require(script.Parent.Theme)
 
 local Inventory = {}
@@ -13,6 +14,7 @@ local scroller: ScrollingFrame
 local emptyLabel: TextLabel
 local filter = "All"
 local tabButtons: { [string]: TextButton } = {}
+local tradeUpBtn: TextButton
 local dirty = true
 
 local function sellValue(record: any): number
@@ -226,6 +228,17 @@ local function rebuild()
 		#sorted,
 		Theme.Money(placedIncome)
 	)
+	-- how many different trade-ups are ready right now
+	local ready = 0
+	for _, crate in TradeUpRules.Crates() do
+		for _, rarity in TradeUpRules.Rarities(crate.Id) do
+			if TradeUpRules.NextRarity(crate.Id, rarity) and TradeUpRules.Count(s and s.Influencers, crate.Id, rarity) >= TradeUpRules.Cost then
+				ready += 1
+			end
+		end
+	end
+	tradeUpBtn.Text = if ready > 0 then string.format("TRADE UP (%d)", ready) else "TRADE UP"
+	Theme.SetButtonColor(tradeUpBtn, if ready > 0 then Theme.Colors.Green else Theme.Colors.Purple)
 	local shown = 0
 	for i, e in sorted do
 		if filter == "All" or (filter == "OnAir" and e.placed) or (filter == "Stored" and not e.placed) then
@@ -251,25 +264,37 @@ function Inventory.Init(c: any)
 
 	summary = Theme.Label({
 		Text = "",
-		TextSize = 20,
+		TextSize = 18,
+		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.new(1, -380, 0, 48),
+		Size = UDim2.new(1, -470, 0, 48),
 		Parent = panel.Content,
 	})
 	local tabs = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.fromOffset(370, 48),
+		Size = UDim2.fromOffset(460, 48),
 		Parent = panel.Content,
 	})
 	Theme.List(tabs, 8, true, Enum.HorizontalAlignment.Right)
+	tradeUpBtn = Theme.Button({
+		Text = "TRADE UP",
+		Color = Theme.Colors.Purple,
+		Size = UDim2.fromOffset(160, 44),
+		TextSize = 19,
+		LayoutOrder = 0,
+		Parent = tabs,
+		Callback = function()
+			ctx.OpenPanel("TradeUp")
+		end,
+	})
 	for i, def in { { "All", "ALL" }, { "OnAir", "ON AIR" }, { "Stored", "STORED" } } do
 		tabButtons[def[1]] = Theme.Button({
 			Text = def[2],
 			Color = Theme.Colors.Grey,
-			Size = UDim2.fromOffset(112, 44),
-			TextSize = 18,
+			Size = UDim2.fromOffset(90, 44),
+			TextSize = 17,
 			LayoutOrder = i,
 			Parent = tabs,
 			Callback = function()
@@ -310,7 +335,7 @@ function Inventory.Init(c: any)
 				local s = ctx.Snapshot
 				local keys = {}
 				for uid, r in (s and s.Influencers or {}) do
-					table.insert(keys, tostring(uid) .. (if type(r) == "table" and r.Favorite then "*" else ""))
+					table.insert(keys, tostring(uid) .. (if type(r) == "table" then "x" .. tostring(r.Copies or 1) .. (if r.Favorite then "*" else "") else ""))
 				end
 				table.sort(keys)
 				local key = table.concat(keys, ",") .. "|" .. tostring(s and s.SlotCount)

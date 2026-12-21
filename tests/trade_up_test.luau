@@ -1,0 +1,175 @@
+-- Trade-up rules + server flow. Run from the repo root with Lune: `lune run tests/trade_up_test`
+-- Checks every crate/rarity pair of the real Config, the guards (favorites, wrong crate, fake counts),
+-- auto fill order, and that TradeUpService takes exactly 10 copies and gives exactly 1 influencer.
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local roblox = require("@lune/roblox")
+local process = require("@lune/process")
+
+local cache = {}
+local function source(path: string, env: any): any
+	return luau.load(fs.readFile(path), { debugName = path, environment = env, injectGlobals = true })()
+end
+local function load(name: string): any
+	if cache[name] == nil then
+		cache[name] = source("src/shared/" .. name .. ".luau", {
+			Color3 = roblox.Color3, Vector3 = roblox.Vector3, Enum = roblox.Enum, CFrame = roblox.CFrame,
+			script = { Parent = setmetatable({}, { __index = function(_, k) return k end }) },
+			require = load,
+		})
+	end
+	return cache[name]
+end
+local Config = load("Config")
+local TradeUp = load("TradeUp")
+
+local failed = 0
+local function check(ok: any, msg: string)
+	if not ok then
+		failed += 1
+		print("FAIL " .. msg)
+	end
+end
+
+----------------------------------------------------------------------
+-- Every crate: trade 10 of each rarity up
+----------------------------------------------------------------------
+local pairsTested = 0
+local C, R, NEXT -- one pair used by the guard tests below
+for _, crate in TradeUp.Crates() do
+	for _, rarity in TradeUp.Rarities(crate.Id) do
+		local nextRarity = TradeUp.NextRarity(crate.Id, rarity)
+		local id = TradeUp.Pool(crate.Id, rarity)[1]
+		local inv = { a = { Id = id, Mutation = "Normal", Copies = 12 } }
+		local got = TradeUp.Check(inv, crate.Id, rarity, { a = 10 })
+		check(got == nextRarity, crate.Id .. "/" .. rarity .. " wrong result rarity")
+		if nextRarity then
+			pairsTested += 1
+			C, R, NEXT = C or crate.Id, R or rarity, NEXT or nextRarity
+			check(Config.Rarities[nextRarity].Order > Config.Rarities[rarity].Order, crate.Id .. " not higher")
+			for _, res in TradeUp.Results({ Influencers = inv, Discovered = {} }, crate.Id, nextRarity, "Normal") do
+				check(Config.Influencers[res].Crate == crate.Id and Config.Influencers[res].Rarity == nextRarity, res .. " from a wrong pool")
+			end
+		end
+	end
+end
+check(pairsTested > 0, "no crate can be traded up (is the Crate field set in Config.InfluencerList?)")
+if pairsTested == 0 then
+	process.exit(1)
+end
+
+----------------------------------------------------------------------
+-- Guards
+----------------------------------------------------------------------
+local id = TradeUp.Pool(C, R)[1]
+local top = TradeUp.Pool(C, NEXT)
+local function rec(copies: number, mutation: string?, fav: boolean?, other: string?): any
+	return { Id = other or id, Mutation = mutation or "Normal", Copies = copies, Favorite = fav }
+end
+local function ok(inv: any, picks: any): boolean
+	return (TradeUp.Check(inv, C, R, picks)) ~= nil
+end
+check(ok({ a = rec(6), b = rec(6, "Gold") }, { a = 5, b = 5 }), "mixed mutations should be allowed")
+check(select(2, TradeUp.Check({ a = rec(6), b = rec(6, "Gold") }, C, R, { a = 5, b = 5 })) == "Normal", "mixed -> Normal")
+check(select(2, TradeUp.Check({ b = rec(12, "Gold") }, C, R, { b = 10 })) == "Gold", "10 Gold -> Gold")
+check(not ok({ a = rec(12) }, { a = 9 }), "9 is not enough")
+check(not ok({ a = rec(12) }, { a = 11 }), "11 is too many")
+check(not ok({ a = rec(5) }, { a = 10 }), "more than owned")
+check(not ok({ a = rec(12, nil, true) }, { a = 10 }), "favorite")
+check(not ok({ a = rec(12) }, { zzz = 10 }), "unknown uid")
+check(not ok({ a = rec(12), b = rec(12) }, { a = 11, b = -1 }), "negative count")
+check(not ok({ a = rec(12), b = rec(12) }, { a = 9.5, b = 0.5 }), "fractions")
+check(not ok({ a = rec(12) }, { a = 0 / 0 }), "NaN")
+check(not ok({ a = rec(12, nil, nil, top[1]) }, { a = 10 }), "wrong rarity")
+for _, inf in Config.InfluencerList do
+	if inf.Rarity == R and inf.Crate ~= C then
+		check(not ok({ a = rec(5), b = rec(5, nil, nil, inf.Id) }, { a = 5, b = 5 }), "mixed crates")
+		break
+	end
+end
+
+----------------------------------------------------------------------
+-- Auto fill: spare copies first, never mutated or favorite
+----------------------------------------------------------------------
+local id2 = TradeUp.Pool(C, R)[2] or id
+local p = TradeUp.AutoPick({ a = rec(12), g = rec(12, "Gold"), f = rec(12, nil, true), b = rec(1, nil, nil, id2) }, C, R)
+check(p.a == 10 and not p.g and not p.f and not p.b, "auto fill should use spare copies only")
+p = TradeUp.AutoPick({ a = rec(6), b = rec(11, nil, nil, id2) }, C, R)
+check((p.a or 0) + (p.b or 0) == 10 and p.b >= 4 and p.a >= 2, "auto fill should start with copies that cost no star")
+
+----------------------------------------------------------------------
+-- Results: missing first, then not MAX
+----------------------------------------------------------------------
+local disc, all = {}, {}
+for i, x in top do
+	all[x] = true
+	if i > 1 then
+		disc[x] = true
+	end
+end
+local res = TradeUp.Results({ Influencers = {}, Discovered = disc }, C, NEXT, "Normal")
+check(#res == 1 and res[1] == top[1], "the only missing influencer must be guaranteed")
+if #top > 1 then
+	res = TradeUp.Results({ Influencers = { x = rec(12, nil, nil, top[1]) }, Discovered = all }, C, NEXT, "Normal")
+	check(#res == #top - 1 and not table.find(res, top[1]), "MAX star influencer should be skipped")
+end
+
+----------------------------------------------------------------------
+-- Server flow with the real TakeCopies
+----------------------------------------------------------------------
+local data = { Influencers = { a = rec(12), b = rec(3) }, Discovered = {} }
+local function noop() end
+local isvSource = fs.readFile("src/server/Services/InfluencerService.luau")
+local from = assert(string.find(isvSource, "function InfluencerService.TakeCopies", 1, true))
+local to = assert(select(2, string.find(isvSource, "\r?\nend\r?\n", from)))
+local ISV = luau.load("local InfluencerService = {}\n" .. string.sub(isvSource, from, to) .. "return InfluencerService", {
+	debugName = "TakeCopies",
+	injectGlobals = true,
+	environment = {
+		Config = Config, plotModels = {}, cancelTweens = noop, afterChange = noop,
+		strip = function(...) return ... end,
+		getData = function() return data end,
+	},
+})()
+function ISV.AddInfluencer(_: any, newId: string, mutation: string)
+	local r = { Uid = "new", Id = newId, Mutation = mutation, Copies = 1 }
+	data.Influencers.new = r
+	return r, { Duplicate = false }
+end
+local handler, sent = nil, {}
+local remote = { OnServerEvent = { Connect = function(_, fn) handler = fn end }, FireClient = function(_, _, r) sent.result = r end }
+local clock = 100
+local players = { PlayerRemoving = { Connect = noop } }
+local modules = {
+	Registry = { InfluencerService = ISV, DataService = { Get = function() return data end, SaveNow = noop } },
+	Config = Config, TradeUp = TradeUp,
+	Remotes = { Event = function(n) return if n == "TradeUp" then remote else { FireClient = noop } end },
+}
+local names = setmetatable({}, { __index = function(_, k) return k end })
+local svc = source("src/server/Services/TradeUpService.luau", {
+	game = { GetService = function(_, n) return if n == "Players" then players else { Shared = names } end },
+	script = { Parent = { Parent = names } },
+	require = function(n) return modules[n] end,
+	Color3 = roblox.Color3,
+	Random = { new = function() return { NextInteger = function(_, a, b) return math.random(a, b) end } end },
+	os = { clock = function() return clock end },
+	task = { spawn = function(f, ...) f(...) end },
+})
+svc:Init()
+local plr = { Name = "Tester", Parent = players }
+handler(plr, C, R, { a = 9, b = 1 })
+check(sent.result and sent.result.Rarity == NEXT and sent.result.IsNew == true, "server should grant the next rarity")
+check(data.Influencers.a.Copies == 3 and data.Influencers.b.Copies == 2 and data.Influencers.new, "exactly 10 copies taken, 1 influencer given")
+sent.result, data.Influencers.new = nil, nil
+handler(plr, C, R, { a = 3, b = 2 })
+check(sent.result == nil and data.Influencers.a.Copies == 3, "cooldown / too few must not take anything")
+clock += 1
+handler(plr, C, R, { a = 10 })
+check(sent.result == nil and data.Influencers.a.Copies == 3 and not data.Influencers.new, "fake count must not take anything")
+data.Influencers = { a = rec(10) }
+clock += 1
+handler(plr, C, R, { a = 10 })
+check(sent.result and data.Influencers.a == nil and data.Influencers.new, "record with no copies left disappears")
+
+print(string.format("%d crate/rarity trade-ups checked, %d failed", pairsTested, failed))
+process.exit(if failed > 0 then 1 else 0)
