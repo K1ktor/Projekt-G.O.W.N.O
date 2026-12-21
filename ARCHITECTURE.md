@@ -146,9 +146,15 @@ data = {
   - Melee: hits players within `Range` in front (`dot > 0.3`) or `Radius`, guarded by `hasMeleeLOS` (raycast excluding attacker/target characters, their seated vehicles, `CombatFX`, `StolenLoot`, respecting `CanCollide`).
   - Ranged: raycast from head to target, neon beam visual, hits character or vehicle occupant (seated thief first, else driver).
   - Explosive: lobbed projectile -> `Explode(position, radius, attacker?, damage?)`.
+  - Shotgun (pellets summed into one hit per victim), Freeze (pin), Cone (flat angle + LOS), Rocket (swept straight flight -> explosion), Homing (turn-limited drones, thieves first, blast does not pass walls), Beam (`ChargeTime` telegraph with locked direction, re-checks shooter alive/equipped/not knocked, pierces players and cars, stops at walls), Trap (ground raycast, `MaxPlaced`/`Lifetime`, refused in other players' plots, 1s arming).
+  - Optional fields `Auto`, `StaggerHits`, `Spread`, `Fling`, `Zoom`, `RequiresRebirths`...: see the comment above `Config.WeaponList` and `docs/weapons.md`. Held models come from `ModelLibrary.WeaponSpec(id)`, simple handle when missing.
+- `affectState(target, attacker)` is the single protection check (Domain Clash, knock immunity, own base; thief vs player) used by knock, stagger hits, freeze, traps and drones. Thief i-frames (0.2s, auto weapons 0.1s) count per attacker.
+- Pin (freeze/trap) anchors the root only (no WalkSpeed/JumpPower changes), sets character attribute `Pinned = "freeze"|"trap"`; released by timer, knock, death, respawn, leaving, sitting or Domain Clash start, then 4s pin immunity. Seated players are never pinned. `IsPinned(player) -> boolean`.
+- Projectiles, charging beams and traps share one Heartbeat connection that exists only while something is active.
 - `Knock(player, attacker?, damage?) -> boolean`: normal players = `PlatformStand` fling + `Knocked(seconds)` remote + 3s immunity (safe inside own plot unless carrying). **Thieves (`StealService.IsCarrying`) take `damage` HP** (default 40 for turret zaps/vehicle rams), stagger without seat eject, and can die. Fires `HitConfirm(targetPos, isKill, isThief, damage)` to `attacker`.
 - Signals & queries: `PlayerKnocked: Signal(victim, attacker?)`, `PlayerKilled: Signal(victim, killer?, wasCarrying)` (on `Humanoid.Died`), `GetLastAttacker(player) -> Player?` (within 8s thief-hit window), `IsKnocked(player) -> boolean`, `OwnsWeapon(player, weaponId) -> boolean`, `GiveWeapon(player, weaponId)`, `GiveWeapons(player)`.
-- `BuyWeapon` remote: checks `Armory` building if `RequiresArmory`, `SpendCash`, gives tool immediately.
+- `BuyWeapon` remote: checks `RequiresRebirths`, `Armory` building if `RequiresArmory`, `SpendCash`, gives tool immediately.
+- Client (`UI/Weapons`): shop cards with 3D models, hold-to-fire for `Auto`, right-mouse scope for `Zoom`, FIRE/SCOPE thumb buttons on touch.
 - Explosive barrels: `workspace.Map.Barrels/ExplosiveBarrel` explode when hit by weapon or vehicle speed > 30 (30s respawn).
 
 ### ArenaService (Kim Jong-un — PvP influencer battles)
