@@ -243,7 +243,9 @@ function Store.Init(c: any)
 	section(scroller, "⚡ BOOSTS & ITEMS", 3)
 	local prodGrid = grid(scroller, 4)
 	for i, key in orderedKeys(Config.Products, PRODUCT_ORDER) do
-		makeCard(prodGrid, "Product", key, Config.Products[key], i)
+		if not Config.Products[key].HideInStore then
+			makeCard(prodGrid, "Product", key, Config.Products[key], i)
+		end
 	end
 
 	table.insert(panel.OnOpen, refresh)

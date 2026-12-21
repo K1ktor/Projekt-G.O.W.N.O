@@ -53,6 +53,8 @@ Remotes.EventNames = {
 	"DomainAction", -- klient -> serwer: (action: "Toggle"|"Challenge"|"Respond"|"Tap", arg: any?, arg2: any?) Domain Clash (DomainClashService): Toggle = otwórz/zamknij domenę, Challenge(targetUserId), Respond(fromUserId, accept), Tap = jedno tapnięcie w clashu
 	"DomainChallenge", -- serwer -> klient: (fromUserId: number, fromName: string, expiresIn: number) wyzwanie na Domain Clash
 	"DomainClashState", -- serwer -> wszyscy: (state: { Id, Phase: "Intro"|"Fight"|"End", A, B = { UserId, Name, Level }, Bar: number (-1..1, >0 = A wygrywa), StartsAt, EndsAt (server time), Winner: number? (UserId, 0 = remis), Rewards: { [userIdString]: { Fame, Cash } }? })
+	"TowerAction", -- klient -> serwer: (action: "Open"|"Start"|"Resume"|"Continue"|"Leave"|"Speed"|"Upgrade", arg: any?, arg2: any?) Wieża Fame (TowerService): Start(uid, fromFloorOne: boolean?), Speed(1|2), Upgrade(key)
+	"TowerState", -- serwer -> klient: (state: { Phase: "Menu"|"Fight"|"Lost", Open: boolean?, Meta, Fight?, Cleared?, Lost?, Summary? }) opis pól w TowerService
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 
