@@ -122,6 +122,19 @@ Sounds.Library = {
 	BattleLose = { Id = rbx(10066914500), Volume = 0.6, Pitch = 0.5 },
 	RankUp = { Layers = { { "WinRare", 0, 1.1, 0.7 }, { "Announce", 0.12, 1.35, 0.65 }, { "Coins", 0.22, 1.4, 0.45 } }, Dist = 140 },
 
+	-- Weapons (layers of the sounds above)
+	SpamShot = { Layers = { { "Notify", 0, 1.7, 0.35 }, { "Shot", 0, 1.6, 0.2 } }, Dist = 110 },
+	SniperShot = { Layers = { { "Camera", 0, 1, 0.9 }, { "Boom", 0.02, 1.8, 0.7 } }, Dist = 260 },
+	ConfettiShot = { Layers = { { "Boom", 0, 1.9, 0.8 }, { "Coins", 0.05, 1.8, 0.5 } }, Dist = 150 },
+	FreezeZap = { Layers = { { "Zap", 0, 1.35, 0.7 }, { "StealGrab", 0.04, 1.4, 0.4 } }, Dist = 140 },
+	MegaphoneBlast = { Layers = { { "Horn", 0, 0.7, 0.8 }, { "Boom", 0, 1.2, 0.8 } }, Dist = 180 },
+	RocketLaunch = { Layers = { { "Boom", 0, 1.5, 0.7 }, { "JumpLaunch", 0.03, 1, 0.8 } }, Dist = 180 },
+	DroneLaunch = { Layers = { { "Whoosh", 0, 1.7, 0.5 }, { "Tick", 0.05, 1.4, 0.4 } }, Dist = 90 },
+	BeamCharge = { Layers = { { "Lock", 0, 1.5, 0.6 }, { "StealHold", 0, 0.8, 0.6 } }, Dist = 160 },
+	BeamFire = { Layers = { { "Zap", 0, 0.6, 0.9 }, { "Boom", 0, 0.9, 1 } }, Dist = 240 },
+	TrapPlace = { Layers = { { "Click", 0, 0.8, 0.6 }, { "CargoLoad", 0.02, 1.3, 0.4 } }, Dist = 60 },
+	TrapSnap = { Layers = { { "HeavyHit", 0, 1.3, 0.8 }, { "Notify", 0.08, 0.7, 0.6 } }, Dist = 110 },
+
 	-- Combat UI / Vehicle Nitro
 	HitMarker = { Id = rbx(15675059323), Volume = 0.55, Pitch = 1.6, Jitter = 0.05 }, -- crisp short hit confirmation tick
 	NitroBoost = { Layers = { { "Lock", 0, 1.35, 0.55 }, { "Boom", 0.02, 1.25, 0.65 }, { "Whoosh", 0.04, 0.75, 0.85 } }, Dist = 180 },

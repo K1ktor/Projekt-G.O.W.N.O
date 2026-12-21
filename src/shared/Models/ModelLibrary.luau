@@ -251,6 +251,34 @@ function ModelLibrary.DriveTrailerSpec(...)
 	return gen.buildTrailer({ id = "drive_" .. tostring(vehicleId) .. "_trailer", color = if color ~= nil then hex(color) else nil, accent = if accent ~= nil then hex(accent) else nil, trailerLen = trailerLen })
 end
 
+-- Held weapons and their projectiles/trap (contract: docs/weapons.md). Hand space: origin = grip, front -Z, +Y up.
+-- spec.meta = { muzzle={x,y,z}?, grip={x,y,z,rx,ry,rz}?, length, hingeL?, hingeR?, closeDeg? }
+-- returns nil when there is no model for this id (callers fall back to a simple handle / emoji)
+function ModelLibrary.WeaponSpec(...)
+	local weaponId = args(...)
+	local mod = script.Parent:FindFirstChild("WeaponModels")
+	if not mod or type(weaponId) ~= "string" then
+		return nil
+	end
+	local ok, spec = pcall(function()
+		return require(mod).build({ id = weaponId })
+	end)
+	if not ok then
+		warn("[ModelLibrary] WeaponSpec failed for " .. weaponId .. ": " .. tostring(spec))
+		return nil
+	end
+	return spec
+end
+
+function ModelLibrary.Weapon(...)
+	local weaponId, opts = args(...)
+	local spec = ModelLibrary.WeaponSpec(weaponId)
+	if not spec then
+		return nil
+	end
+	return ModelSpec.Build(spec, opts)
+end
+
 function ModelLibrary.Build(...)
 	local spec, opts = args(...)
 	return ModelSpec.Build(spec, opts)
