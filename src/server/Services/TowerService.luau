@@ -1,9 +1,15 @@
 --!nonstrict
--- TowerService: the Fame Tower, an auto-battler in the park south of the boulevard (Config.Tower).
+-- TowerService: the Fame Towers, an auto-battler (Config.Tower). Every player has their own tower: the base
+-- upgrade "fametower" (BasePlan; entrance built by BaseBuilder), playable only by the owner, in their own base.
 -- The player sends in ONE influencer. It fights random rivals floor after floor, HP carries over
 -- (HealAfterWin comes back after every win) and the tower grows by one floor per win.
 -- The server simulates each fight up front (Shared/TowerStats) and sends the hit list; the client
--- (UI/Tower + UI/TowerScene) only plays it back, so every player sees their own tower.
+-- (UI/Tower + UI/TowerScene) only plays it back.
+--
+-- Everybody sees every tower at its real height: for each built tower there is a Configuration
+-- ReplicatedStorage.FameTowers.<UserId> with the attributes RoofCF (CFrame: middle of the lobby roof, -Z = back of
+-- the base), Owner (display name), Floors (the owner's record) and Live (floor being fought right now, or nil).
+-- The clients draw the floors from it; the lobby screens ("TowerSign") are written here.
 --
 -- Saved in data.Tower (private, sent only through TowerState) + data.Stats.TowerBest:
 --   Tokens (paid Continues not used yet), BoostRuns, Speed, Upgrades = {[key]=level}, PendingCrates = {crateId},
@@ -36,6 +42,11 @@ local YELLOW = Color3.fromRGB(255, 214, 40)
 local PINK = Color3.fromRGB(255, 90, 210)
 local ACTIONS_PER_SECOND = 8
 
+local UPGRADE = "fametower"
+local PUBLISH_EVERY = 0.5 -- s: how often built / removed towers are looked for
+
+local towersFolder: Folder
+local towers: { [Player]: { Config: Configuration, Model: Model } } = {} -- towers standing right now
 local fightId: { [Player]: number } = {} -- number of the fight being played; missing = not climbing
 local fightCounter = 0
 local actionLog: { [Player]: { T: number, N: number } } = {}
@@ -138,14 +149,95 @@ local function newSeed(): number
 	return math.random(1, 2 ^ 30)
 end
 
-local function nearTower(player: Player): boolean
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not root then
+local function hasTower(player: Player): boolean
+	local ok, level = svc("PlotService", "GetBaseLevel", player, UPGRADE)
+	return ok and type(level) == "number" and level > 0
+end
+
+-- may this player climb right now? (own tower built + standing in their own base); tells them why not
+local function canClimb(player: Player): boolean
+	if not hasTower(player) then
+		notify(player, "🗼 Build the Fame Tower in your base first!", RED)
 		return false
 	end
-	local d = root.Position - T.Position
-	return Vector3.new(d.X, 0, d.Z).Magnitude <= T.StartRange
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local ok, inside = false, false
+	if root then
+		ok, inside = svc("PlotService", "IsInPlot", player, root.Position)
+	end
+	if not ok or not inside then
+		notify(player, "🗼 Go back to your base to climb your Fame Tower!", RED)
+		return false
+	end
+	return true
+end
+
+----------------------------------------------------------------------
+-- the towers in the world
+----------------------------------------------------------------------
+local onAction
+
+local function towerModel(player: Player): Model?
+	local ok, plot = svc("PlotService", "GetPlot", player)
+	local tycoon = ok and plot and plot:FindFirstChild("Tycoon")
+	local owned = tycoon and tycoon:FindFirstChild("Owned")
+	return owned and owned:FindFirstChild("Base_" .. UPGRADE .. "_1")
+end
+
+local function removeTower(player: Player)
+	local rec = towers[player]
+	if rec then
+		towers[player] = nil
+		rec.Config:Destroy()
+	end
+end
+
+-- shows the player's tower (and its height) to the whole server
+local function publish(player: Player)
+	local _, data = towerData(player)
+	local model = data and player.Parent == Players and towerModel(player)
+	if not model then
+		removeTower(player)
+		return
+	end
+	local rec = towers[player]
+	if not rec or rec.Model ~= model then
+		removeTower(player)
+		local prompt = model:FindFirstChild("TowerPrompt", true)
+		if prompt then
+			prompt.Triggered:Connect(function(who: Player)
+				if who == player then
+					onAction(player, "Open")
+				else
+					notify(who, string.format("🗼 This is %s's Fame Tower! Build your own in your base.", player.DisplayName), YELLOW, 4)
+				end
+			end)
+		end
+		local conf = Instance.new("Configuration")
+		conf.Name = tostring(player.UserId)
+		conf:SetAttribute("RoofCF", model:GetAttribute("RoofCF"))
+		conf:SetAttribute("Owner", player.DisplayName)
+		rec = { Config = conf, Model = model }
+		towers[player] = rec
+	end
+	local floors = best(data)
+	local run = data.Tower.Run
+	local live = if fightId[player] and run then run.Floor else nil
+	local conf = rec.Config
+	if conf.Parent and conf:GetAttribute("Floors") == floors and conf:GetAttribute("Live") == live then
+		return
+	end
+	conf:SetAttribute("Floors", floors)
+	conf:SetAttribute("Live", live)
+	conf.Parent = towersFolder
+	local screen = model:FindFirstChild("TowerSign")
+	for _, gui in if screen then screen:GetChildren() else {} do
+		local label = gui:FindFirstChildOfClass("TextLabel")
+		if label then
+			label.Text = string.format("%s\n🗼 FLOOR %d", string.upper(player.DisplayName), floors)
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -172,6 +264,7 @@ local function send(player: Player, phase: string, extra: { [string]: any }?)
 	for k, v in extra or {} do
 		state[k] = v
 	end
+	publish(player) -- first, so the client has the tower before it plays the fight on it
 	Remotes.Event("TowerState"):FireClient(player, state)
 end
 
@@ -336,8 +429,7 @@ local function startRun(player: Player, uid: any, fromOne: any)
 		sendIdle(player, { Open = true })
 		return
 	end
-	if not nearTower(player) then
-		notify(player, "🗼 Go to the Fame Tower to start climbing!", RED)
+	if not canClimb(player) then
 		return
 	end
 	flushCrates(player, t)
@@ -368,7 +460,7 @@ end
 local function useContinue(player: Player): boolean
 	local t = towerData(player)
 	local run = t and t.Run
-	if not run or not run.Lost or fightId[player] or t.Tokens < 1 or run.Continues >= T.MaxContinues then
+	if not run or not run.Lost or fightId[player] or t.Tokens < 1 or run.Continues >= T.MaxContinues or not hasTower(player) then
 		return false
 	end
 	t.Tokens -= 1
@@ -388,9 +480,7 @@ local function resume(player: Player)
 	end
 	if run.Lost then
 		sendLost(player)
-	elseif not nearTower(player) then
-		notify(player, "🗼 Go to the Fame Tower to keep climbing!", RED)
-	else
+	elseif canClimb(player) then
 		startFight(player)
 	end
 end
@@ -433,7 +523,7 @@ end
 ----------------------------------------------------------------------
 -- remote
 ----------------------------------------------------------------------
-local function onAction(player: Player, action: any, a: any, b: any)
+function onAction(player: Player, action: any, a: any, b: any)
 	local now = os.clock()
 	local log = actionLog[player]
 	if not log or now - log.T > 1 then
@@ -445,7 +535,7 @@ local function onAction(player: Player, action: any, a: any, b: any)
 		return
 	end
 	if action == "Open" then
-		if not fightId[player] then
+		if not fightId[player] and hasTower(player) then
 			sendIdle(player, { Open = true })
 		end
 	elseif action == "Start" then
@@ -473,7 +563,7 @@ function TowerService.CanBuyContinue(...: any): boolean
 	local player = strip(...)
 	local t = towerData(player)
 	local run = t and t.Run
-	return run ~= nil and run.Lost == true and run.Continues < T.MaxContinues and t.Tokens < 1
+	return run ~= nil and hasTower(player) and run.Lost == true and run.Continues < T.MaxContinues and t.Tokens < 1
 end
 
 -- The token is saved together with the receipt. If the player closed the screen or left in the
@@ -514,115 +604,44 @@ function TowerService.IsClimbing(...: any): boolean
 end
 
 ----------------------------------------------------------------------
--- the entrance (the floors above it are drawn by each client: UI/TowerScene)
-----------------------------------------------------------------------
-local DARK = Color3.fromRGB(26, 24, 44)
-local METAL = Color3.fromRGB(58, 54, 88)
-local CYAN = Color3.fromRGB(0, 235, 255)
-
-local function buildEntrance()
-	local old = workspace:FindFirstChild("FameTower")
-	if old then
-		old:Destroy()
-	end
-	local model = Instance.new("Model")
-	model.Name = "FameTower"
-	local origin = CFrame.new(T.Position) -- local +Z faces the boulevard
-	local function part(name: string, size: Vector3, cf: CFrame, color: Color3, material: Enum.Material, solid: boolean?): Part
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Anchored = true
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Size = size
-		p.CFrame = origin * cf
-		p.Color = color
-		p.Material = material
-		p.CanCollide = solid == true
-		p.CanTouch = false
-		p.CanQuery = solid == true
-		p.CastShadow = material ~= Enum.Material.Neon
-		p.Parent = model
-		return p
-	end
-	local function disc(name: string, y: number, height: number, diameter: number, color: Color3, material: Enum.Material, solid: boolean?): Part
-		local p = part(name, Vector3.new(height, diameter, diameter), CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.pi / 2), color, material, solid)
-		p.Shape = Enum.PartType.Cylinder
-		return p
-	end
-	-- walkway from the boulevard + round steps
-	part("Walkway", Vector3.new(18, 0.6, 46), CFrame.new(0, 0.15, 48), METAL, Enum.Material.Slate, true)
-	for _, sx in { -1, 1 } do
-		part("WalkwayGlow", Vector3.new(0.5, 0.7, 46), CFrame.new(sx * 9.2, 0.15, 48), PINK, Enum.Material.Neon)
-	end
-	disc("Step1", 0.4, 0.8, 58, METAL, Enum.Material.Slate, true)
-	disc("Step1Glow", 0.42, 0.5, 59, PINK, Enum.Material.Neon)
-	disc("Step2", 1.1, 1, 48, DARK, Enum.Material.Metal, true)
-	disc("Step2Glow", 1.2, 0.5, 48.8, CYAN, Enum.Material.Neon)
-	-- lobby
-	disc("Lobby", 8.3, 13.4, 34, DARK, Enum.Material.Metal, true)
-	disc("LobbyBand", 12.6, 0.7, 34.8, PINK, Enum.Material.Neon)
-	disc("LobbyRoof", 15.4, 1.2, 40, METAL, Enum.Material.Metal, true)
-	disc("LobbyRoofGlow", 15.4, 0.6, 41, CYAN, Enum.Material.Neon)
-	for i = 0, 7 do
-		local a = math.rad(i * 45 + 22.5)
-		part("Column", Vector3.new(2.2, 13.4, 2.2), CFrame.new(math.sin(a) * 18.2, 8.3, math.cos(a) * 18.2) * CFrame.Angles(0, a, 0), METAL, Enum.Material.Metal, true)
-		part("ColumnGlow", Vector3.new(0.5, 11, 0.4), CFrame.new(math.sin(a) * 19.4, 8.3, math.cos(a) * 19.4) * CFrame.Angles(0, a, 0), if i % 2 == 0 then CYAN else PINK, Enum.Material.Neon)
-	end
-	-- door
-	part("DoorFrame", Vector3.new(11, 10, 1.6), CFrame.new(0, 6.6, 17), METAL, Enum.Material.Metal, true)
-	local door = part("Door", Vector3.new(8.6, 8.6, 0.5), CFrame.new(0, 5.9, 18), PINK, Enum.Material.Neon)
-	door.Transparency = 0.25
-	-- sign above the lobby roof edge
-	local sign = part("Sign", Vector3.new(26, 5, 1), CFrame.new(0, 18.8, 19), Color3.fromRGB(18, 12, 34), Enum.Material.Metal)
-	part("SignGlow", Vector3.new(26.8, 5.8, 0.6), CFrame.new(0, 18.8, 18.8), PINK, Enum.Material.Neon)
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Back
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 24
-	sg.LightInfluence = 0
-	sg.MaxDistance = 600
-	sg.Parent = sign
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Text = "🗼 FAME TOWER"
-	label.TextScaled = true
-	label.Font = Enum.Font.FredokaOne
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextStrokeTransparency = 0.3
-	label.Parent = sg
-
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "TowerPrompt"
-	prompt.ObjectText = "Fame Tower"
-	prompt.ActionText = "Send an influencer"
-	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 16
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = door
-	prompt.Triggered:Connect(function(player: Player)
-		onAction(player, "Open")
-	end)
-	model.Parent = workspace
-end
-
-----------------------------------------------------------------------
 -- lifecycle
 ----------------------------------------------------------------------
+-- a rebirth clears the base: stop a climb whose tower is gone (the run itself is kept)
+local function stopHomeless(player: Player)
+	if fightId[player] and not hasTower(player) then
+		fightId[player] = nil
+		sendIdle(player)
+	end
+end
+
 function TowerService:Init()
+	local folder = Instance.new("Folder")
+	folder.Name = "FameTowers"
+	folder.Parent = ReplicatedStorage
+	towersFolder = folder
 	Remotes.Event("TowerAction").OnServerEvent:Connect(onAction)
 	Players.PlayerRemoving:Connect(function(player)
 		fightId[player] = nil
 		actionLog[player] = nil
+		removeTower(player)
 	end)
 end
 
 function TowerService:Start()
-	local ok, err = pcall(buildEntrance)
-	if not ok then
-		warn("[TowerService] entrance failed: " .. tostring(err))
-	end
+	task.spawn(function()
+		while true do
+			for _, player in Players:GetPlayers() do
+				local ok, err = pcall(function()
+					stopHomeless(player)
+					publish(player)
+				end)
+				if not ok then
+					warn("[TowerService] tower update failed: " .. tostring(err))
+				end
+			end
+			task.wait(PUBLISH_EVERY)
+		end
+	end)
 end
 
 return TowerService

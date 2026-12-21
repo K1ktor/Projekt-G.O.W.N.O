@@ -1,7 +1,7 @@
 -- HubDecor: fills Creator Island (hub) with decorations. Called once by MapService.buildWorld after
 -- every island builder, so roads / blockers of the other features are already known.
 -- Kept free on purpose: plots + driveways, roads, the spawn, the Crate Market with its leaderboards,
--- the dealer spots, the Viral Run portal and bridge, and the Fame Tower with its walkway.
+-- the dealer spots, the Viral Run portal and bridge, and the park with the tower leaderboard.
 local Kit = require(script.Parent.DecorKit)
 local H = require(script.Parent.HubProps)
 
@@ -92,7 +92,6 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 			pl:Reserve(sx * AVE_X + 36, sz * 319, 10)
 		end
 	end
-	pl:Reserve(0, -105, 60) -- Fame Tower
 	pl:Reserve(0, -40, 18)
 	pl:Reserve(0, 44, 22) -- spawn
 
@@ -193,8 +192,14 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	end
 
 	------------------------------------------------------------------
-	-- Centre: pond behind the Fame Tower, edges of the market square
+	-- Centre: park fountain, pond behind the park, edges of the market square
 	------------------------------------------------------------------
+	pl:Put(tinted(H.Fountain, PINK), 0, -112, 0, 11, { Force = true })
+	for i = 0, 8 do -- open towards the boulevard, where the tower leaderboard stands
+		local a = math.rad(60 + i * 30)
+		pl:Put(v(H.Tree, i), math.sin(a) * 50, -105 + math.cos(a) * 46, i * 40, 5, { Force = true, Break = true })
+	end
+	pl:Reserve(0, -105, 60) -- the rest of the park stays open
 	pl:Put(H.DuckPond, 0, -199, 180, 20.5, { Force = true })
 	for _, sx in { -1, 1 } do
 		pl:Put(truck(if sx < 0 then "PRETZEL POST" else "LEMONADE LIVE", if sx < 0 then ORANGE else YELLOW, PURPLE), sx * 52, -206, 180, 11, { Force = true })

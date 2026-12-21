@@ -1,9 +1,11 @@
--- TowerScene: the Fame Tower as this player sees it (local parts only, the server builds just the entrance).
--- * idle: the tower stands as high as the player's record
--- * climbing: camera on the top deck, two influencers fight there (hit list from the server),
+-- TowerScene: draws every player's Fame Tower (local parts only; the server builds the lobby in the base).
+-- * each tower in ReplicatedStorage.FameTowers (see TowerService) stands as high as its owner's record,
+--   so everybody on the server sees the same heights; a new record makes it grow
+-- * climbing (own tower): camera on the top deck, two influencers fight there (hit list from the server),
 --   the loser flies off the tower and the deck rides up one floor.
--- API: Init(ctx), SetIdle(floors), Play(state, onHit), Stop(), IsPlaying()
+-- API: Init(ctx), Play(state, onHit), Stop(), IsPlaying()
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -19,11 +21,12 @@ local Theme = require(script.Parent.Theme)
 local Scene = {}
 
 local T = Config.Tower
-local BASE_Y = T.Position.Y + 16 -- roof of the entrance built by TowerService
-local FLOOR_H = 12
-local MAX_FLOORS = 160 -- the drawn tower stops growing here (part size limit), the climb does not
-local SEGMENTS = 8 -- detailed floors under the deck, everything below is one plain shaft
-local SIDE_X = 5.5
+local FLOOR_H = 8
+local MAX_FLOORS = 200 -- the drawn tower stops growing here (part size limit), the climb does not
+local SEGMENTS = 6 -- detailed floors under the deck, everything below is one plain shaft
+local WIDTH = 16
+local MARK_EVERY = 10 -- glowing ring with the floor number on the plain shaft
+local SIDE_X = 5
 local CAMERA_BIND = "FameTowerCamera"
 local RISE_TIME = 1.2
 
@@ -35,12 +38,23 @@ local CYAN = Color3.fromRGB(0, 235, 255)
 local ctx: any
 local folder: Folder
 local fx: Folder
-local deck: Model
-local shaft: BasePart
-local shaftGlow: { BasePart } = {}
-local segments: { any } = {}
-local shownLevel = 0 -- floors under the deck (fraction while it rises)
-local idleTween: any = nil
+
+-- one per player with a tower; everything is placed relative to Roof (middle of the lobby roof, +Z = front)
+type Tower = {
+	Roof: CFrame,
+	Folder: Folder,
+	Deck: Model,
+	Shaft: BasePart,
+	ShaftGlow: { BasePart },
+	Segments: { any },
+	Marks: { Model },
+	TitleGui: BillboardGui,
+	Title: TextLabel,
+	Floors: number, -- height it should have
+	Shown: number, -- floors under the deck right now (fraction while it moves)
+	Grow: RBXScriptConnection?,
+}
+local towers: { [Instance]: Tower } = {}
 
 -- the fight on screen
 local play: any = nil
@@ -90,91 +104,158 @@ local function floorColor(floor: number): Color3
 	if floor % T.BossEvery == 0 then
 		return Color3.fromRGB(255, 200, 50)
 	end
+	if floor < 10 then
+		return CYAN -- the Common grey looks switched off
+	end
 	local name = Config.RarityList[math.clamp(1 + floor // 10, 1, #Config.RarityList)]
 	return if name == "Secret" then PINK else Config.Rarities[name].Color
 end
 
-local function buildSegment(): any
-	local m = pivotModel("Floor")
-	disc(m, FLOOR_H / 2, FLOOR_H, 22, DARK, Enum.Material.Metal)
-	local ring = disc(m, FLOOR_H - 0.6, 0.8, 27, PINK, Enum.Material.Neon)
-	disc(m, FLOOR_H - 0.6, 1.2, 26, METAL, Enum.Material.Metal)
-	local lights = { ring }
-	for i = 0, 5 do
-		local cf = CFrame.Angles(0, math.rad(i * 60), 0)
-		part(m, Vector3.new(1.4, FLOOR_H - 1.2, 1.4), cf * CFrame.new(0, FLOOR_H / 2 - 0.6, 11.4), METAL, Enum.Material.Metal)
-		table.insert(lights, part(m, Vector3.new(5, 4.5, 0.4), cf * CFrame.Angles(0, math.rad(30), 0) * CFrame.new(0, FLOOR_H / 2 - 0.6, 10.9), PINK, Enum.Material.Neon))
-	end
-	local sign = part(m, Vector3.new(7, 3, 0.4), CFrame.new(0, FLOOR_H / 2 - 0.4, 12.4), Color3.fromRGB(16, 12, 30), Enum.Material.SmoothPlastic)
+-- board with a floor number, front = local +Z
+local function numberSign(parent: Instance, size: Vector3, cf: CFrame, text: string): TextLabel
+	local sign = part(parent, size, cf, Color3.fromRGB(16, 12, 30), Enum.Material.SmoothPlastic)
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Back
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 24
 	sg.LightInfluence = 0
-	sg.MaxDistance = 400
+	sg.MaxDistance = 600
 	sg.Parent = sign
-	local label = Theme.new("TextLabel", {
+	return Theme.new("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		TextScaled = true,
 		Font = Theme.Font,
 		TextColor3 = Color3.new(1, 1, 1),
-		Text = "",
+		Text = text,
 		Parent = sg,
 	})
+end
+
+-- ring at the top of `floor` on the shaft, numbers to the front and the back
+local function buildMark(floor: number): Model
+	local m = pivotModel("Mark")
+	local color = floorColor(floor + 1)
+	disc(m, 0, 1, WIDTH + 1.6, color, Enum.Material.Neon)
+	disc(m, 0, 1.6, WIDTH + 1, METAL, Enum.Material.Metal)
+	for i = 0, 1 do
+		local cf = CFrame.Angles(0, i * math.pi, 0) * CFrame.new(0, 0, WIDTH / 2 + 0.9)
+		part(m, Vector3.new(9, 5, 0.4), cf * CFrame.new(0, 0, -0.2), color, Enum.Material.Neon)
+		numberSign(m, Vector3.new(8.2, 4.2, 0.4), cf, tostring(floor))
+	end
+	return m
+end
+
+local function buildSegment(): any
+	local m = pivotModel("Floor")
+	disc(m, FLOOR_H / 2, FLOOR_H, WIDTH, DARK, Enum.Material.Metal)
+	local ring = disc(m, FLOOR_H - 0.5, 0.6, WIDTH + 4, PINK, Enum.Material.Neon)
+	disc(m, FLOOR_H - 0.5, 0.9, WIDTH + 3.2, METAL, Enum.Material.Metal)
+	local lights = { ring }
+	for i = 0, 5 do
+		local cf = CFrame.Angles(0, math.rad(i * 60), 0)
+		part(m, Vector3.new(1.1, FLOOR_H - 1, 1.1), cf * CFrame.new(0, FLOOR_H / 2 - 0.5, WIDTH / 2 + 0.2), METAL, Enum.Material.Metal)
+		table.insert(lights, part(m, Vector3.new(3.6, 3.2, 0.4), cf * CFrame.Angles(0, math.rad(30), 0) * CFrame.new(0, FLOOR_H / 2 - 0.5, WIDTH / 2 - 0.1), PINK, Enum.Material.Neon))
+	end
+	local label = numberSign(m, Vector3.new(5.4, 2.6, 0.4), CFrame.new(0, FLOOR_H / 2 - 0.5, WIDTH / 2 + 1), "")
 	return { Model = m, Lights = lights, Label = label, Floor = 0 }
 end
 
-local function buildTower()
-	folder = Instance.new("Folder")
-	folder.Name = "LocalFameTower"
-	fx = Instance.new("Folder")
-	fx.Name = "Fx"
-	fx.Parent = folder
-
-	shaft = part(folder, Vector3.new(1, 22, 22), CFrame.new(), DARK, Enum.Material.Metal, Enum.PartType.Cylinder)
+local function buildTower(name: string, roof: CFrame, owner: string): Tower
+	local f = Instance.new("Folder")
+	f.Name = name
+	local shaft = part(f, Vector3.new(1, WIDTH, WIDTH), roof, DARK, Enum.Material.Metal, Enum.PartType.Cylinder)
+	local shaftGlow = {}
 	for i = 1, 4 do
-		shaftGlow[i] = part(folder, Vector3.new(0.8, 1, 0.8), CFrame.new(), if i % 2 == 0 then PINK else CYAN, Enum.Material.Neon)
+		shaftGlow[i] = part(f, Vector3.new(0.8, 1, 0.8), roof, if i % 2 == 0 then PINK else CYAN, Enum.Material.Neon)
 	end
+	local segments = {}
 	for i = 1, SEGMENTS do
 		segments[i] = buildSegment()
 	end
 
-	deck = pivotModel("Deck") -- pivot = standing height
-	disc(deck, -0.6, 1.2, 32, METAL, Enum.Material.Metal)
-	disc(deck, -0.55, 0.8, 33, CYAN, Enum.Material.Neon)
-	disc(deck, 0.02, 0.1, 26, Color3.fromRGB(38, 32, 64), Enum.Material.SmoothPlastic)
+	local deck = pivotModel("Deck") -- pivot = standing height
+	disc(deck, -0.6, 1.2, 26, METAL, Enum.Material.Metal)
+	disc(deck, -0.55, 0.8, 27, CYAN, Enum.Material.Neon)
+	disc(deck, 0.02, 0.1, 21, Color3.fromRGB(38, 32, 64), Enum.Material.SmoothPlastic)
 	disc(deck, 0.05, 0.1, 7, PINK, Enum.Material.Neon)
 	disc(deck, 0.08, 0.1, 6.2, Color3.fromRGB(38, 32, 64), Enum.Material.SmoothPlastic)
 	for i = 0, 7 do
 		local cf = CFrame.Angles(0, math.rad(i * 45 + 22.5), 0)
-		part(deck, Vector3.new(0.7, 2.6, 0.7), cf * CFrame.new(0, 1.3, 15), METAL, Enum.Material.Metal)
-		part(deck, Vector3.new(1.1, 1.1, 1.1), cf * CFrame.new(0, 3, 15), if i % 2 == 0 then CYAN else PINK, Enum.Material.Neon, Enum.PartType.Ball)
+		part(deck, Vector3.new(0.7, 2.6, 0.7), cf * CFrame.new(0, 1.3, 12.2), METAL, Enum.Material.Metal)
+		part(deck, Vector3.new(1.1, 1.1, 1.1), cf * CFrame.new(0, 3, 12.2), if i % 2 == 0 then CYAN else PINK, Enum.Material.Neon, Enum.PartType.Ball)
 	end
-	deck.Parent = folder
-	folder.Parent = workspace
+	-- owner + floor above the top; keeps a readable size from far away
+	local anchor = part(deck, Vector3.one, CFrame.new(0, 11, 0), PINK, Enum.Material.SmoothPlastic)
+	anchor.Name = "TitleAnchor"
+	anchor.Transparency = 1
+	local bb = Theme.new("BillboardGui", {
+		Name = "Title",
+		Size = UDim2.fromScale(26, 9),
+		LightInfluence = 0,
+		DistanceUpperLimit = 220,
+		MaxDistance = 3000,
+		Parent = anchor,
+	})
+	Theme.new("TextLabel", {
+		Size = UDim2.fromScale(1, 0.4),
+		BackgroundTransparency = 1,
+		TextScaled = true,
+		Font = Theme.Font,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0,
+		Text = string.upper(owner),
+		Parent = bb,
+	})
+	local title = Theme.new("TextLabel", {
+		Position = UDim2.fromScale(0, 0.4),
+		Size = UDim2.fromScale(1, 0.6),
+		BackgroundTransparency = 1,
+		TextScaled = true,
+		Font = Theme.Font,
+		TextColor3 = Color3.fromRGB(255, 214, 40),
+		TextStrokeTransparency = 0,
+		Text = "",
+		Parent = bb,
+	})
+	deck.Parent = f
+	f.Parent = folder
+	return {
+		Roof = roof,
+		Folder = f,
+		Deck = deck,
+		Shaft = shaft,
+		ShaftGlow = shaftGlow,
+		Segments = segments,
+		Marks = {},
+		TitleGui = bb,
+		Title = title,
+		Floors = 0,
+		Shown = 0,
+		Grow = nil,
+	}
 end
 
+-- standing height of the deck above the lobby roof
 local function deckY(level: number): number
-	return BASE_Y + 1.2 + math.min(level, MAX_FLOORS) * FLOOR_H
+	return 1.2 + math.min(level, MAX_FLOORS) * FLOOR_H
 end
 
--- draws the tower with `level` floors under the deck
-local function layout(level: number)
-	shownLevel = level
+-- draws tower `tw` with `level` floors under the deck
+local function layout(tw: Tower, level: number)
+	tw.Shown = level
 	level = math.min(level, MAX_FLOORS)
-	local origin = CFrame.new(T.Position.X, 0, T.Position.Z)
-	deck:PivotTo(origin + Vector3.new(0, deckY(level), 0))
+	local roof = tw.Roof
+	tw.Deck:PivotTo(roof * CFrame.new(0, deckY(level), 0))
 	local top = math.ceil(level - 1e-4)
-	for i, s in segments do
+	for i, s in tw.Segments do
 		local floor = top - i + 1
 		if floor < 1 then
 			s.Model.Parent = nil
 			continue
 		end
 		-- the newest floor slides out of the one below together with the deck
-		local y = BASE_Y + math.min(floor, level) * FLOOR_H - FLOOR_H
-		s.Model:PivotTo(origin + Vector3.new(0, y, 0))
+		s.Model:PivotTo(roof * CFrame.new(0, (math.min(floor, level) - 1) * FLOOR_H, 0))
 		if s.Floor ~= floor then
 			s.Floor = floor
 			local color = floorColor(floor)
@@ -183,21 +264,107 @@ local function layout(level: number)
 			end
 			s.Label.Text = tostring(floor)
 		end
-		s.Model.Parent = folder
+		s.Model.Parent = tw.Folder
 	end
 	local below = math.max(0, top - SEGMENTS) * FLOOR_H
-	shaft.Transparency = if below > 0 then 0 else 1
-	if below > 0 then
-		shaft.Size = Vector3.new(below, 22, 22)
-		shaft.CFrame = origin * CFrame.new(0, BASE_Y + below / 2, 0) * LAY
+	local marks = math.max(0, top - SEGMENTS - 1) // MARK_EVERY
+	for i = #tw.Marks + 1, marks do
+		local m = buildMark(i * MARK_EVERY)
+		m:PivotTo(roof * CFrame.new(0, i * MARK_EVERY * FLOOR_H, 0))
+		m.Parent = tw.Folder
+		tw.Marks[i] = m
 	end
-	for i, g in shaftGlow do
-		g.Transparency = shaft.Transparency
+	for i = #tw.Marks, marks + 1, -1 do
+		tw.Marks[i]:Destroy()
+		tw.Marks[i] = nil
+	end
+	tw.Shaft.Transparency = if below > 0 then 0 else 1
+	if below > 0 then
+		tw.Shaft.Size = Vector3.new(below, WIDTH, WIDTH)
+		tw.Shaft.CFrame = roof * CFrame.new(0, below / 2, 0) * LAY
+	end
+	for i, g in tw.ShaftGlow do
+		g.Transparency = tw.Shaft.Transparency
 		if below > 0 then
 			g.Size = Vector3.new(0.8, below, 0.8)
-			g.CFrame = origin * CFrame.new(0, BASE_Y + below / 2, 0) * CFrame.Angles(0, math.rad(i * 90 + 45), 0) * CFrame.new(0, 0, 11.1)
+			g.CFrame = roof * CFrame.new(0, below / 2, 0) * CFrame.Angles(0, math.rad(i * 90 + 45), 0) * CFrame.new(0, 0, WIDTH / 2 + 0.1)
 		end
 	end
+end
+
+local function easeOut(x: number): number
+	x = math.clamp(x, 0, 1)
+	return 1 - (1 - x) ^ 3
+end
+
+local function stopGrow(tw: Tower)
+	if tw.Grow then
+		tw.Grow:Disconnect()
+		tw.Grow = nil
+	end
+end
+
+-- smoothly to the owner's record (the tower being climbed on this screen is left to the fight)
+local function grow(tw: Tower)
+	stopGrow(tw)
+	if play and play.Tower == tw or math.abs(tw.Shown - tw.Floors) < 0.01 then
+		return
+	end
+	local from, to, started = tw.Shown, tw.Floors, os.clock()
+	tw.Grow = RunService.Heartbeat:Connect(function()
+		local k = easeOut((os.clock() - started) / 1.5)
+		layout(tw, from + (to - from) * k)
+		if k >= 1 then
+			stopGrow(tw)
+		end
+	end)
+end
+
+local function addTower(conf: Instance)
+	if towers[conf] then
+		return
+	end
+	local tw = buildTower(conf.Name, conf:GetAttribute("RoofCF") :: CFrame, conf:GetAttribute("Owner") :: string)
+	towers[conf] = tw
+	local function update()
+		tw.Floors = (conf:GetAttribute("Floors") :: number?) or 0
+		local live = conf:GetAttribute("Live") :: number?
+		tw.Title.Text = if live then string.format("⚔️ FLOOR %d", live) else string.format("🗼 FLOOR %d", tw.Floors)
+		grow(tw)
+	end
+	conf.AttributeChanged:Connect(function()
+		if towers[conf] == tw then
+			update()
+		end
+	end)
+	layout(tw, 0)
+	update()
+end
+
+local function removeTower(conf: Instance)
+	local tw = towers[conf]
+	if not tw then
+		return
+	end
+	towers[conf] = nil
+	if play and play.Tower == tw then
+		Scene.Stop()
+	end
+	stopGrow(tw)
+	for _, s in tw.Segments do
+		s.Model:Destroy() -- hidden ones are not in the folder
+	end
+	tw.Folder:Destroy()
+end
+
+local function myTower(): Tower?
+	local id = tostring(Players.LocalPlayer.UserId)
+	for conf, tw in towers do
+		if conf.Name == id then
+			return tw
+		end
+	end
+	return nil
 end
 
 ----------------------------------------------------------------------
@@ -342,11 +509,6 @@ local function onHit(p: any, index: number)
 	p.OnHit(hit)
 end
 
-local function easeOut(x: number): number
-	x = math.clamp(x, 0, 1)
-	return 1 - (1 - x) ^ 3
-end
-
 local function step(dt: number)
 	local p = play
 	if not p then
@@ -358,13 +520,13 @@ local function step(dt: number)
 	-- the deck rides up after a win
 	if p.RiseFrom then
 		local k = easeOut(t / RISE_TIME)
-		layout(p.RiseFrom + (p.Level - p.RiseFrom) * k)
+		layout(p.Tower, p.RiseFrom + (p.Level - p.RiseFrom) * k)
 		if k >= 1 then
 			p.RiseFrom = nil
 		end
 	end
-	local y = deckY(shownLevel)
-	local center = Vector3.new(T.Position.X, y, T.Position.Z)
+	-- everything below happens in the deck's own space: x = left / right, +z = towards the camera
+	local center = p.Tower.Roof * CFrame.new(0, deckY(p.Tower.Shown), 0)
 
 	-- hits
 	local ft = (t - T.IntroSeconds) * p.Speed
@@ -387,8 +549,8 @@ local function step(dt: number)
 			continue
 		end
 		local dir = if i == 1 then 1 else -1 -- side 1 stands left and looks right
-		local spot = center + Vector3.new(-dir * SIDE_X, 0, 0)
-		s.Pos = spot
+		local spot = Vector3.new(-dir * SIDE_X, 0, 0)
+		s.Pos = center * spot
 		local cf = CFrame.lookAt(spot, spot + Vector3.new(dir, 0, 0))
 		local lost = p.KoDone and (p.Win == (i == 2))
 		if t < s.DropAt + 0.45 then
@@ -397,7 +559,7 @@ local function step(dt: number)
 			cf += Vector3.new(0, 70 * (1 - k * k), 0)
 		elseif not s.Landed then
 			s.Landed = true
-			ring(spot + Vector3.new(0, 0.3, 0), ArenaStats.Types[s.F.Type].Color, if s.F.Boss then 22 else 12)
+			ring(s.Pos + Vector3.new(0, 0.3, 0), ArenaStats.Types[s.F.Type].Color, if s.F.Boss then 22 else 12)
 			Theme.PlaySound("Summon", 0.4)
 			shake = math.max(shake, if s.F.Boss then 0.9 else 0.3)
 		end
@@ -413,7 +575,7 @@ local function step(dt: number)
 			cf += Vector3.new(dir * (lunge * (SIDE_X * 2 - 3.4) - hurt * 1.1), hop + lunge * (1 - lunge) * 5, 0)
 			cf *= CFrame.Angles(-lunge * 0.35 + hurt * 0.3, 0, 0)
 		end
-		s.Model:PivotTo(cf)
+		s.Model:PivotTo(center * cf)
 	end
 
 	-- camera (hands off while a crate scene owns it)
@@ -427,8 +589,9 @@ local function step(dt: number)
 	local boss = p.Sides[2].F.Boss
 	local angle = math.sin(now * 0.25) * 0.3
 	local dist = (if boss then 29 else 24) + (if t < 1 and not p.Cleared then (1 - easeOut(t)) * 40 else 0)
-	local look = center + Vector3.new(0, if boss then 5 else 3.6, 0)
-	local goal = CFrame.lookAt(look + Vector3.new(math.sin(angle) * dist, 5.5, math.cos(angle) * dist), look)
+	local look = Vector3.new(0, if boss then 5 else 3.6, 0)
+	local high = 5.5 + math.max(0, dist - 29) * 0.5 -- the fly-in comes from above: clear of the base gate
+	local goal = center * CFrame.lookAt(look + Vector3.new(math.sin(angle) * dist, high, math.cos(angle) * dist), look)
 	shake = math.max(0, shake - dt * 2.2)
 	if shake > 0 then
 		goal *= CFrame.new(math.noise(now * 22, 0) * shake, math.noise(0, now * 22) * shake, 0)
@@ -440,9 +603,13 @@ end
 
 -- state = TowerState with Fight; onHit(hit) runs when a hit lands on screen
 function Scene.Play(state: any, onHitFn: (any) -> ())
+	local tw = myTower()
+	if not tw then
+		return
+	end
 	local fight = state.Fight
 	local level = fight.Floor - 1
-	local cont = play ~= nil and state.Cleared ~= nil -- same climb goes on: keep the fighter on the deck
+	local cont = play ~= nil and play.Tower == tw and state.Cleared ~= nil -- same climb goes on: keep the fighter on the deck
 	local mine: Model? = nil
 	if cont and play then
 		mine = play.Sides[1].Model
@@ -451,17 +618,16 @@ function Scene.Play(state: any, onHitFn: (any) -> ())
 		shake = 0
 	end
 	clearFighters()
-	if idleTween then
-		idleTween:Disconnect()
-		idleTween = nil
-	end
+	stopGrow(tw)
+	tw.TitleGui.Enabled = false -- the battle HUD shows the floor
 	local function side(f: any, model: Model?, dropAt: number): any
 		local m = model or buildFighter(f)
 		local _, size = m:GetBoundingBox()
-		return { F = f, Model = m, Height = math.clamp(size.Y, 3, 14), Pos = T.Position, DropAt = dropAt, Landed = model ~= nil }
+		return { F = f, Model = m, Height = math.clamp(size.Y, 3, 14), Pos = tw.Roof.Position, DropAt = dropAt, Landed = model ~= nil }
 	end
 	local first = play == nil
 	play = {
+		Tower = tw,
 		StartedAt = os.clock(),
 		Level = level,
 		RiseFrom = if cont then math.max(0, level - 1) else nil,
@@ -482,7 +648,7 @@ function Scene.Play(state: any, onHitFn: (any) -> ())
 		s.Next = nextHitOf(play, i, 1)
 	end
 	if not cont then
-		layout(level)
+		layout(tw, level)
 	else
 		Theme.PlaySound("Whoosh", 0.5)
 	end
@@ -501,7 +667,10 @@ function Scene.Stop()
 	end
 	RunService:UnbindFromRenderStep(CAMERA_BIND)
 	clearFighters()
+	local tw = play.Tower
 	play = nil
+	tw.TitleGui.Enabled = true
+	grow(tw) -- back to the record height
 	task.spawn(function()
 		while ctx.IsOpeningCrate and ctx.IsOpeningCrate() do
 			task.wait(0.1)
@@ -514,33 +683,22 @@ function Scene.Stop()
 	end)
 end
 
--- tower height while nobody climbs; grows / shrinks smoothly
-function Scene.SetIdle(floors: number)
-	if play or not folder then
-		return
-	end
-	if idleTween then
-		idleTween:Disconnect()
-		idleTween = nil
-	end
-	if math.abs(shownLevel - floors) < 0.01 then
-		return
-	end
-	local from, started = shownLevel, os.clock()
-	idleTween = RunService.Heartbeat:Connect(function()
-		local k = easeOut((os.clock() - started) / 1.5)
-		layout(from + (floors - from) * k)
-		if k >= 1 and idleTween then
-			idleTween:Disconnect()
-			idleTween = nil
-		end
-	end)
-end
-
 function Scene.Init(c: any)
 	ctx = c
-	buildTower()
-	layout(0)
+	folder = Instance.new("Folder")
+	folder.Name = "LocalFameTowers"
+	fx = Instance.new("Folder")
+	fx.Name = "Fx"
+	fx.Parent = folder
+	folder.Parent = workspace
+	task.spawn(function()
+		local list = ReplicatedStorage:WaitForChild("FameTowers")
+		list.ChildAdded:Connect(addTower)
+		list.ChildRemoved:Connect(removeTower)
+		for _, conf in list:GetChildren() do
+			addTower(conf)
+		end
+	end)
 end
 
 return Scene
