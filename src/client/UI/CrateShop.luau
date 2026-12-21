@@ -1,4 +1,4 @@
--- Crate shop: grid of all crates with odds per rarity, BUY / Robux.
+-- Crate shop: Robux crates on top, then a gap and the cash crates below, each with odds per rarity.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -41,7 +41,7 @@ local function formatPercent(p: number): string
 	return (string.format("%.2f%%", p):gsub("0+%%$", "%%"))
 end
 
-local function fillOdds(oddsFrame: Frame, crate: any, luck: number)
+function CrateShop.FillOdds(oddsFrame: Frame, crate: any, luck: number)
 	for _, c in oddsFrame:GetChildren() do
 		if c:IsA("Frame") then
 			c:Destroy()
@@ -89,7 +89,7 @@ local function fillOdds(oddsFrame: Frame, crate: any, luck: number)
 	end
 end
 
-local function priceText(crate: any): string
+function CrateShop.PriceText(crate: any): string
 	if crate.RewardOnly then
 		return "🤝 INVITE FRIENDS"
 	end
@@ -220,7 +220,9 @@ local function makeCard(parent: Instance, crate: any)
 			table.insert(tags, string.upper(t))
 		end
 	end
-	if crate.MutationBoost then
+	if crate.NoNormalMutation then
+		table.insert(tags, "ALWAYS MUTATED")
+	elseif crate.MutationBoost then
 		table.insert(tags, "MUTATION x" .. tostring(crate.MutationBoost))
 	end
 	if crate.MapSpawnWeight and crate.MapSpawnWeight > 0 then
@@ -271,7 +273,7 @@ local function makeCard(parent: Instance, crate: any)
 	Theme.new("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 9, Parent = timerLbl })
 
 	local buy = Theme.Button({
-		Text = priceText(crate),
+		Text = CrateShop.PriceText(crate),
 		Color = if crate.RobuxProduct then Theme.Colors.Robux else Theme.Colors.Green,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -10),
@@ -285,24 +287,61 @@ local function makeCard(parent: Instance, crate: any)
 	cards[crate.Id] = { buy = buy, odds = odds, crate = crate }
 end
 
+local function sectionHeader(parent: Instance, text: string, color: Color3, order: number)
+	local f = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 40),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Theme.Label({
+		Text = text,
+		TextSize = 28,
+		TextColor3 = color,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Size = UDim2.fromScale(1, 1),
+		Parent = f,
+	})
+end
+
+local function crateGrid(parent: Instance, name: string, cardWidth: number, order: number): Frame
+	local g = Theme.new("Frame", {
+		Name = name,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(cardWidth, 380),
+		CellPadding = UDim2.fromOffset(14, 14),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Parent = g,
+	})
+	return g
+end
+
 local function refresh()
 	local s = ctx.Snapshot
 	local lp = game:GetService("Players").LocalPlayer
 	local luck = tonumber(lp and lp:GetAttribute("Luck")) or 1
 	for _, entry in cards do
-		fillOdds(entry.odds, entry.crate, luck)
+		CrateShop.FillOdds(entry.odds, entry.crate, luck)
 		local need = tonumber(entry.crate.RequiresRebirths) or 0
 		if need > 0 and (s and s.Rebirths or 0) < need then
 			entry.buy.Text = string.format("♻️ REBIRTH %d", need)
 			Theme.SetButtonColor(entry.buy, Theme.Colors.Grey)
 		elseif entry.crate.RewardOnly then
-			entry.buy.Text = priceText(entry.crate)
+			entry.buy.Text = CrateShop.PriceText(entry.crate)
 			Theme.SetButtonColor(entry.buy, Theme.Colors.Blue)
 		elseif entry.crate.RobuxProduct then
-			entry.buy.Text = priceText(entry.crate)
+			entry.buy.Text = CrateShop.PriceText(entry.crate)
 			Theme.SetButtonColor(entry.buy, Theme.Colors.Robux)
 		else
-			entry.buy.Text = priceText(entry.crate)
+			entry.buy.Text = CrateShop.PriceText(entry.crate)
 			local afford = s and (s.Cash or 0) >= entry.crate.Price
 			Theme.SetButtonColor(entry.buy, if afford then Theme.Colors.Green else Theme.Colors.Grey)
 		end
@@ -345,19 +384,18 @@ function CrateShop.Init(c: any)
 		Position = UDim2.fromOffset(0, 36),
 		Size = UDim2.new(1, 0, 1, -36),
 	})
-	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(220, 380),
-		CellPadding = UDim2.fromOffset(14, 14),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		Parent = scroller,
-	})
+	Theme.List(scroller, 10)
+	sectionHeader(scroller, "💎 PREMIUM CRATES", Theme.Colors.Yellow, 1)
+	local robuxGrid = crateGrid(scroller, "RobuxCrates", 240, 2)
+	Theme.new("Frame", { Name = "Spacer", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 3, Parent = scroller })
+	sectionHeader(scroller, "💵 CASH CRATES", Theme.Colors.Cash, 4)
+	local cashGrid = crateGrid(scroller, "CashCrates", 220, 5)
 	local list = table.clone(Config.CrateList)
 	table.sort(list, function(a, b)
 		return (a.Order or 0) < (b.Order or 0)
 	end)
 	for _, crate in list do
-		makeCard(scroller, crate)
+		makeCard(if crate.RobuxProduct then robuxGrid else cashGrid, crate)
 	end
 
 	table.insert(panel.OnOpen, refresh)

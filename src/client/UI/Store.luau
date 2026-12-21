@@ -12,7 +12,7 @@ local passButtons: { [string]: TextButton } = {}
 local productButtons: { [string]: TextButton } = {}
 
 local PASS_ORDER = { "VIP", "DoubleCash", "Luck", "ExtraSlots", "AutoCollect", "RocketCar", "BanHammer" }
-local PRODUCT_ORDER = { "ViralCrate", "LuckPotion", "CashSmall", "CashLarge", "Shield", "SkipLock", "ViralHour", "ServerLuck" }
+local PRODUCT_ORDER = { "TurboOpCrate", "TurboCrate", "ViralCrate", "LuckPotion", "CashSmall", "CashLarge", "Shield", "SkipLock", "ViralHour", "ServerLuck" }
 
 local EMOJI = {
 	VIP = "👑",
@@ -23,6 +23,8 @@ local EMOJI = {
 	RocketCar = "🚀",
 	BanHammer = "🔨",
 	ViralCrate = "⭐",
+	TurboCrate = "🚀",
+	TurboOpCrate = "⚡",
 	CashSmall = "💵",
 	CashLarge = "💰",
 	Shield = "🛡️",
