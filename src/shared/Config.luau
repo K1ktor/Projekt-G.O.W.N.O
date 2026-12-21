@@ -305,6 +305,11 @@ Config.CrateList = {
 		Odds = { Secret = 100 } },
 	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6,
 		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
+	-- Droższe skrzynki za Robux. Zawsze z mutacją.
+	{ Id = "turbo", Name = "Turbo Crate", Order = 18, OpenTime = 0, Price = 0, Color = C(255, 90, 20), RobuxProduct = "TurboCrate", NoNormalMutation = true,
+		Odds = { Godly = 60, Secret = 40 } },
+	{ Id = "turbo_op", Name = "TURBO OP Crate", Order = 19, OpenTime = 0, Price = 0, Color = C(255, 20, 80), RobuxProduct = "TurboOpCrate", NoNormalMutation = true,
+		Odds = { Secret = 100 } },
 	-- Tylko za zaproszenia znajomych (InviteService). Zawsze z mutacją.
 	{ Id = "squad", Name = "Squad Crate", Order = 16, OpenTime = 0, Price = 0, Color = C(60, 200, 255), RewardOnly = true, MutationBoost = 12, NoNormalMutation = true,
 		Odds = { Mythic = 35, Godly = 45, Secret = 20 } },
@@ -532,6 +537,8 @@ Config.GamePasses = {
 
 Config.Products = {
 	ViralCrate = { Id = 0, Name = "Viral Crate", Price = 99, Kind = "Crate", Crate = "viral" },
+	TurboCrate = { Id = 0, Name = "Turbo Crate", Price = 399, Kind = "Crate", Crate = "turbo", Description = "Opens instantly! Only Godly or Secret, always with a mutation." },
+	TurboOpCrate = { Id = 0, Name = "TURBO OP Crate", Price = 999, Kind = "Crate", Crate = "turbo_op", Description = "Opens instantly! 100% Secret, always with a mutation." },
 	CashSmall = { Id = 0, Name = "Cash Pack S", Price = 49, Kind = "CashScaled", Seconds = 600 }, -- = 10 min dochodu (min 5000)
 	CashLarge = { Id = 0, Name = "Cash Pack L", Price = 249, Kind = "CashScaled", Seconds = 3600 }, -- = 1h dochodu (min 50000)
 	Shield = { Id = 0, Name = "Base Shield 15 min", Price = 29, Kind = "Shield", Seconds = 900 },
@@ -681,6 +688,16 @@ Config.AuraFarm = {
 	RampMax = 2,
 	TiredAfter = 15 * 60,
 	TiredMult = 0.5,
+}
+
+----------------------------------------------------------------------
+-- Przycisk BASE (HomeService): teleport do własnej bazy, gdy gracz się zgubi.
+-- CastSeconds = tyle co respawn, żeby przycisk nie był szybszy niż reset postaci (gonienie złodzieja).
+----------------------------------------------------------------------
+Config.HomeTeleport = {
+	CastSeconds = 5, -- tyle trzeba stać bez ruchu
+	MoveTolerance = 4, -- studs: większy ruch przerywa
+	Cooldown = 15,
 }
 
 ----------------------------------------------------------------------

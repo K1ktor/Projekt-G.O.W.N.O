@@ -534,7 +534,7 @@ end
 ----------------------------------------------------------------------
 -- Opening
 ----------------------------------------------------------------------
-local function openCrateInternal(player: Player, crateId: string, free: boolean?, padPos: Vector3?, skipPush: boolean?): any?
+local function openCrateInternal(player: Player, crateId: string, free: boolean?, padPos: Vector3?, skipPush: boolean?, source: string?): any?
 	if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent ~= Players then
 		return nil
 	end
@@ -624,6 +624,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		Luck = luck, -- luck used for this roll (client "1 in N")
 		Dupe = if type(dupe) == "table" and dupe.Duplicate then dupe else nil, -- duplicate merged: +1★ info
 		Copies = if type(dupe) == "table" then dupe.Copies else 1,
+		Source = source, -- "shop" = bought with cash via BuyCrate -> client offers OPEN AGAIN
 	}, reelIds, padPos)
 
 	if not skipPush then
@@ -1399,7 +1400,7 @@ local function onBuyCrate(player: Player, crateId: any)
 		return
 	end
 
-	local okOpen, record = pcall(openCrateInternal, player, crateId, false, nil, false)
+	local okOpen, record = pcall(openCrateInternal, player, crateId, false, nil, false, "shop")
 	buyBusy[player] = nil
 	if not okOpen then
 		warn("[CrateService] BuyCrate open error:", record)

@@ -27,6 +27,7 @@ Remotes.EventNames = {
 	"CollectCash", -- ()
 	"SellInfluencer", -- (uid: string)
 	"ToggleLock", -- ()
+	"GoHome", -- () przycisk BASE: teleport do własnej bazy; serwer odsyła klientowi ("Guide", basePos: Vector3), gdy gracz ma łup albo prowadzi i ma dostać ścieżkę zamiast teleportu (HomeService)
 	"BuyVehicle", -- (vehicleId: string)
 	"SpawnVehicle", -- (vehicleId: string)
 	"BuyWeapon", -- (weaponId: string)

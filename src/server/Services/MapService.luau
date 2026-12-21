@@ -1915,16 +1915,28 @@ local function buildMarket()
 	mall.Parent = f
 	block(F.Position, 64)
 
-	-- Display ALL 15 crates in Config.CrateList with REAL 3D CrateModels atop glowing pedestals
-	local sorted = {}
+	-- Every crate that is sold, as a 3D CrateModel on a glowing pedestal with a buy prompt (handled on
+	-- the client by UI/CrateMarket). First 10 cash crates along the side walls, the most expensive ones
+	-- on the VIP stage with the Robux crates in its middle.
+	local STAGE_SPACING = 11
+	local sorted, robux = {}, {}
 	for _, c in Config.CrateList do
-		if not c.RewardOnly then -- invite-only crates are not sold in the mall
+		if c.RobuxProduct then
+			table.insert(robux, c)
+		elseif not c.RewardOnly then -- invite-only crates are not sold in the mall
 			table.insert(sorted, c)
 		end
 	end
-	table.sort(sorted, function(x, y)
+	local function byOrder(x, y)
 		return x.Order < y.Order
-	end)
+	end
+	table.sort(sorted, byOrder)
+	table.sort(robux, byOrder)
+	local robuxAt = 11 + math.floor(math.max(#sorted - 10, 0) / 2)
+	for i, c in robux do
+		table.insert(sorted, robuxAt + i - 1, c)
+	end
+	local stageMid = 10 + (#sorted - 10 + 1) / 2
 	for i, crate in sorted do
 		local pedLocalCF: CFrame
 		local faceVec: Vector3
@@ -1938,7 +1950,7 @@ local function buildMarket()
 			pedLocalCF = at(42, 0, zz)
 			faceVec = -F.RightVector -- face -X toward center showroom
 		else
-			local xx = (i - 13) * 14
+			local xx = (i - stageMid) * STAGE_SPACING
 			pedLocalCF = at(xx, 1.0, -24)
 			faceVec = -F.LookVector -- face +Z toward entrance
 			baseH = 1.0
@@ -1962,8 +1974,18 @@ local function buildMarket()
 		t.TextColor3 = WHITE
 		t.TextStrokeTransparency = 0.15
 		local price = if crate.RobuxProduct then "ROBUX" else ("$" .. Config.FormatNumber(crate.Price))
-		t.Text = crate.Name .. "\n" .. price
+		local needRebirths = tonumber(crate.RequiresRebirths) or 0
+		t.Text = crate.Name .. "\n" .. price .. (if needRebirths > 0 then string.format(" (Rebirth %d)", needRebirths) else "")
 		t.Parent = g
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "MarketCratePrompt"
+		prompt.ObjectText = crate.Name
+		prompt.ActionText = "Buy & open: " .. price
+		prompt.HoldDuration = 0.4
+		prompt.MaxActivationDistance = 11
+		prompt.RequiresLineOfSight = false
+		prompt:SetAttribute("CrateId", crate.Id)
+		prompt.Parent = anchor
 		block(gp, 4.5)
 	end
 
