@@ -87,6 +87,12 @@ local dynFolder: Folder
 local accentParts: { BasePart } = {}
 local accentLights: { Light } = {}
 local roomLights: { { Light: Light, Base: number } } = {}
+-- animated decor (LED wall rays, moving-head beams, marquee bulbs, twinkling stars)
+local ledGradients: { UIGradient } = {}
+local ledRays: Frame? = nil
+local movingHeads: { { Target: Attachment, Beam: Beam, Phase: number, Side: number } } = {}
+local bulbs: { BasePart } = {}
+local stars: { BasePart } = {}
 
 -- UI (created in Init)
 local overlayRoot: Frame
@@ -106,6 +112,8 @@ local resultStroke: UIStroke
 local resultBody: Frame
 local resultScale: UIScale
 local continueBtn: TextButton
+local againBtn: TextButton
+local btnRow: Frame
 
 function CrateOpening.IsBusy(): boolean
 	return busy
@@ -357,6 +365,198 @@ local function roomLight(l: Light): Light
 	return l
 end
 
+-- Extra detail so the studio feels like a live show, not an empty box.
+local function decorateRoom(room: Model)
+	table.clear(ledGradients)
+	table.clear(movingHeads)
+	table.clear(bulbs)
+	table.clear(stars)
+	ledRays = nil
+
+	local floor = room:FindFirstChild("Floor") :: BasePart?
+	if floor then
+		floor.Reflectance = 0.28
+	end
+
+	-- LED video wall behind the halo: gradient + slowly spinning sunburst
+	local screen = makePart(room, "LEDWall", Enum.PartType.Block, Vector3.new(70, 32, 0.05), at(0, 17, 23.45), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.LightInfluence = 0
+	sg.Brightness = 1.6
+	sg.PixelsPerStud = 12
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.Parent = screen
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.new(1, 1, 1)
+	bg.BorderSizePixel = 0
+	bg.ClipsDescendants = true
+	bg.Parent = sg
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Color = ColorSequence.new(Color3.fromRGB(70, 30, 140), Color3.fromRGB(14, 8, 34))
+	g.Parent = bg
+	table.insert(ledGradients, g)
+	local rays = Instance.new("Frame")
+	rays.AnchorPoint = Vector2.new(0.5, 0.5)
+	rays.Position = UDim2.fromScale(0.5, 0.45)
+	rays.Size = UDim2.fromOffset(1400, 1400)
+	rays.BackgroundTransparency = 1
+	rays.Parent = bg
+	for i = 0, 11 do
+		local ray = Instance.new("Frame")
+		ray.AnchorPoint = Vector2.new(0.5, 0.5)
+		ray.Position = UDim2.fromScale(0.5, 0.5)
+		ray.Size = UDim2.new(0, 70, 1, 0)
+		ray.Rotation = i * 15
+		ray.BackgroundColor3 = Color3.new(1, 1, 1)
+		ray.BackgroundTransparency = 0.86
+		ray.BorderSizePixel = 0
+		ray.Parent = rays
+		local rg = Instance.new("UIGradient")
+		rg.Rotation = 90
+		rg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
+		rg.Parent = ray
+	end
+	ledRays = rays
+	-- dotted LED pixel grid on top
+	local grid = Instance.new("Frame")
+	grid.Size = UDim2.fromScale(1, 1)
+	grid.BackgroundTransparency = 1
+	grid.Parent = bg
+	for y = 0, 31, 4 do
+		local line = Instance.new("Frame")
+		line.Position = UDim2.fromOffset(0, y * 12)
+		line.Size = UDim2.new(1, 0, 0, 3)
+		line.BackgroundColor3 = Color3.new(0, 0, 0)
+		line.BackgroundTransparency = 0.6
+		line.BorderSizePixel = 0
+		line.Parent = grid
+	end
+
+	-- marquee bulbs around the LED wall (chase animation)
+	local function bulbAt(x: number, y: number)
+		local b = makePart(room, "Bulb", Enum.PartType.Ball, Vector3.new(0.7, 0.7, 0.7), at(x, y, 23.1), COL_GOLD, Enum.Material.Neon)
+		table.insert(bulbs, b)
+	end
+	for x = -34, 34, 2.6 do
+		bulbAt(x, 33.4)
+		bulbAt(x, 0.9)
+	end
+	for y = 3.5, 31, 2.6 do
+		bulbAt(-35.4, y)
+		bulbAt(35.4, y)
+	end
+
+	-- twinkling stars on the ceiling edge / upper wall
+	for _ = 1, 26 do
+		local st = makePart(room, "Star", Enum.PartType.Ball, Vector3.new(0.35, 0.35, 0.35), at((math.random() - 0.5) * 80, 34 + math.random() * 10, 23.2), Color3.new(1, 1, 1), Enum.Material.Neon)
+		st:SetAttribute("Phase", math.random() * 6.28)
+		table.insert(stars, st)
+	end
+
+	-- trusses left/right + top bar with moving-head lights
+	local metal = Color3.fromRGB(70, 74, 92)
+	for _, sx in { -1, 1 } do
+		local x = sx * 22
+		for _, dz in { -0.8, 0.8 } do
+			for _, dx in { -0.8, 0.8 } do
+				makePart(room, "TrussPole", Enum.PartType.Block, Vector3.new(0.25, 30, 0.25), at(x + dx, 15, 4 + dz), metal, Enum.Material.Metal)
+			end
+		end
+		for y = 2, 28, 3 do
+			makePart(room, "TrussRung", Enum.PartType.Block, Vector3.new(1.8, 0.18, 0.18), at(x, y, 3.2) * CFrame.Angles(0, 0, math.rad(35)), metal, Enum.Material.Metal)
+		end
+		accentPart(makePart(room, "TrussNeon", Enum.PartType.Block, Vector3.new(0.2, 28, 0.2), at(x - sx * 0.9, 15, 3.1), COL_GOLD, Enum.Material.Neon, 0.2))
+		-- speaker stack
+		for k = 0, 2 do
+			local box = makePart(room, "Speaker", Enum.PartType.Block, Vector3.new(4, 3.6, 3), at(sx * 15.5, 1.8 + k * 3.7, 9), Color3.fromRGB(20, 20, 28), Enum.Material.SmoothPlastic)
+			makePart(room, "Cone", Enum.PartType.Cylinder, Vector3.new(0.3, 2.6, 2.6), box.CFrame * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(40, 40, 52), Enum.Material.Metal)
+			accentPart(makePart(room, "ConeRim", Enum.PartType.Cylinder, Vector3.new(0.2, 2.9, 2.9), box.CFrame * CFrame.new(0, 0, -1.45) * CFrame.Angles(0, math.rad(90), 0), COL_GOLD, Enum.Material.Neon, 0.3))
+		end
+	end
+	makePart(room, "TrussTop", Enum.PartType.Block, Vector3.new(46, 1.4, 1.4), at(0, 30.5, 4), metal, Enum.Material.Metal)
+	for i, x in { -15, -5, 5, 15 } do
+		local head = makePart(room, "MovingHead", Enum.PartType.Block, Vector3.new(1.4, 1.4, 1.4), at(x, 29.2, 4), Color3.fromRGB(18, 18, 26), Enum.Material.Metal)
+		local a0 = Instance.new("Attachment")
+		a0.Position = Vector3.new(0, -0.7, 0)
+		a0.Parent = head
+		local target = Instance.new("Attachment")
+		target.Parent = floor or head
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = a0
+		beam.Attachment1 = target
+		beam.FaceCamera = true
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.Width0 = 0.6
+		beam.Width1 = 5
+		beam.Segments = 1
+		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0.9) })
+		beam.Color = ColorSequence.new(COL_GOLD)
+		beam.Parent = head
+		table.insert(movingHeads, { Target = target, Beam = beam, Phase = i * 1.7, Side = if x < 0 then -1 else 1 })
+	end
+
+	-- prize crates stacked in the background
+	local decoIds = { "gold", "neon", "diamond", "galaxy", "silver", "void" }
+	local spots = {
+		{ -11, 0, 15, 3.2 }, { -14.5, 0, 16, 3.2 }, { -12.6, 3.2, 15.5, 2.6 },
+		{ 11, 0, 15, 3.2 }, { 14.5, 0, 16, 3.2 }, { 12.8, 3.2, 15.5, 2.6 },
+	}
+	for i, sp in spots do
+		local ok, m = pcall(CrateModels.Build, decoIds[i] or "gold", sp[4])
+		if ok and m then
+			local _, size = m:GetBoundingBox()
+			m:PivotTo(at(sp[1], sp[2] + size.Y / 2, sp[3]) * CFrame.Angles(0, math.rad(math.random(-25, 25)), 0))
+			m.Parent = room
+		end
+	end
+
+	-- slow confetti drifting from the ceiling
+	local conf = makePart(room, "ConfettiCeiling", Enum.PartType.Block, Vector3.new(60, 0.2, 30), at(0, 40, 2), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
+	for _, c in { COL_GOLD, Color3.fromRGB(255, 80, 200), Color3.fromRGB(60, 220, 255) } do
+		local pe = Instance.new("ParticleEmitter")
+		pe.Color = ColorSequence.new(c)
+		pe.LightEmission = 0.3
+		pe.Size = NumberSequence.new(0.22)
+		pe.Squash = NumberSequence.new(0.5)
+		pe.Lifetime = NumberRange.new(7, 10)
+		pe.Rate = 4
+		pe.Speed = NumberRange.new(2, 4)
+		pe.EmissionDirection = Enum.NormalId.Bottom
+		pe.SpreadAngle = Vector2.new(20, 20)
+		pe.Rotation = NumberRange.new(0, 360)
+		pe.RotSpeed = NumberRange.new(-200, 200)
+		pe.Parent = conf
+	end
+end
+
+local function animateRoom(t: number)
+	if ledRays and ledRays.Parent then
+		(ledRays :: Frame).Rotation = (t * 8) % 360
+	end
+	for _, mh in movingHeads do
+		if mh.Target.Parent then
+			local ang = t * 0.9 + mh.Phase
+			local wp = at(mh.Side * 4 + math.sin(ang) * 9, 0.05, -4 + math.cos(ang * 1.3) * 7).Position
+			mh.Target.WorldPosition = wp
+		end
+	end
+	local step = math.floor(t * 8)
+	for i, b in bulbs do
+		if b.Parent then
+			b.Transparency = if (i + step) % 3 == 0 then 0 else 0.55
+		end
+	end
+	for _, st in stars do
+		if st.Parent then
+			st.Transparency = 0.2 + 0.8 * (0.5 + 0.5 * math.sin(t * 3 + (st:GetAttribute("Phase") or 0)))
+		end
+	end
+end
+
 local function buildRoom()
 	sceneFolder:ClearAllChildren()
 	table.clear(accentParts)
@@ -459,6 +659,10 @@ local function buildRoom()
 		beam.Parent = top
 	end
 
+	pcall(function()
+		decorateRoom(room)
+	end)
+
 	-- floating dust in the light
 	local dust = makePart(room, "Dust", Enum.PartType.Block, Vector3.new(30, 16, 14), at(0, 10, 0), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
 	local pe = Instance.new("ParticleEmitter")
@@ -474,6 +678,21 @@ local function buildRoom()
 end
 
 local function setAccent(color: Color3)
+	for _, g in ledGradients do
+		if g.Parent then
+			g.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(40, 10, 80), 0.45), Color3.fromRGB(12, 6, 30))
+		end
+	end
+	for i, mh in movingHeads do
+		if mh.Beam.Parent then
+			mh.Beam.Color = ColorSequence.new(if i % 2 == 0 then color else color:Lerp(Color3.new(1, 1, 1), 0.5))
+		end
+	end
+	for i, b in bulbs do
+		if b.Parent then
+			b.Color = if i % 2 == 0 then color else COL_GOLD
+		end
+	end
 	for _, p in accentParts do
 		if p.Parent then
 			p.Color = color
@@ -737,13 +956,37 @@ local function showResultCard(crate: any, result: any, isNew: boolean)
 	Theme.Tween(resultCard, 0.34, { Position = UDim2.new(0.5, 0, 1, -72) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 end
 
-local function setContinueEnabled(enabled: boolean)
-	if enabled then
-		continueBtn.Visible = true
-		continueBtn.Text = if Theme.IsTouch() then "CONTINUE  [TAP]" else "CONTINUE  [SPACE / CLICK]"
-	else
-		continueBtn.Visible = false
+-- againCrate: shop crate that can be bought + opened again (nil = only OK). Returns whether OPEN AGAIN is usable.
+local function setContinueEnabled(enabled: boolean, againCrate: any?): boolean
+	local touch = Theme.IsTouch()
+	if not enabled then
+		btnRow.Visible = false
+		return false
 	end
+	btnRow.Visible = true
+	continueBtn.Visible = true
+	continueBtn.Text = if touch then "OK" else "OK  [SPACE]"
+	if not againCrate then
+		againBtn.Visible = false
+		continueBtn.AnchorPoint = Vector2.new(0.5, 0)
+		continueBtn.Position = UDim2.fromScale(0.5, 0)
+		return false
+	end
+	local snap = ctx and ctx.Snapshot
+	local cash = if snap then tonumber(snap.Cash) or 0 else 0
+	local price = tonumber(againCrate.Price) or 0
+	local canAfford = cash >= price
+	againBtn.Visible = true
+	againBtn.Text = if canAfford
+		then ("OPEN AGAIN  " .. Theme.Money(price) .. (if touch then "" else "  [R]"))
+		else ("NEED " .. Theme.Money(price))
+	Theme.SetButtonColor(againBtn, if canAfford then Theme.Colors.Orange else Theme.Colors.Grey)
+	againBtn:SetAttribute("CanUse", canAfford)
+	againBtn.AnchorPoint = Vector2.new(1, 0)
+	againBtn.Position = UDim2.new(0.5, -6, 0, 0)
+	continueBtn.AnchorPoint = Vector2.new(0, 0)
+	continueBtn.Position = UDim2.new(0.5, 6, 0, 0)
+	return canAfford
 end
 
 ----------------------------------------------------------------------
@@ -987,6 +1230,9 @@ local function runSession(firstEntry: Entry)
 	local lastTapInput = 0
 	local tapInterval = 1 -- seconds between the player's last two taps (drives hammer speed)
 	local continueRequested = false
+	local againRequested = false
+	local againAvailable = false
+	local pendingAgain = false
 	local acceptTaps = false
 	local acceptContinue = false
 	local tensionSound: Sound? = nil
@@ -1118,6 +1364,9 @@ local function runSession(firstEntry: Entry)
 			function(_name: string, state: Enum.UserInputState, inputObj: InputObject)
 				if state == Enum.UserInputState.Begin and (inputObj.KeyCode == Enum.KeyCode.Space or inputObj.KeyCode == Enum.KeyCode.Return or inputObj.KeyCode == Enum.KeyCode.E) then
 					onTapInput()
+				elseif state == Enum.UserInputState.Begin and inputObj.KeyCode == Enum.KeyCode.R and acceptContinue and againAvailable then
+					againRequested = true
+					continueRequested = true
 				end
 				return Enum.ContextActionResult.Sink
 			end,
@@ -1133,10 +1382,31 @@ local function runSession(firstEntry: Entry)
 			Enum.KeyCode.Right,
 			Enum.KeyCode.Space,
 			Enum.KeyCode.Return,
-			Enum.KeyCode.E
+			Enum.KeyCode.E,
+			Enum.KeyCode.R
 		)
 	end)
 	table.insert(sessionConns, tapCatcher.Activated:Connect(onTapInput))
+	table.insert(
+		sessionConns,
+		againBtn.Activated:Connect(function()
+			if acceptContinue and againAvailable and againBtn:GetAttribute("CanUse") then
+				Theme.PlaySound("Purchase", 0.5)
+				againRequested = true
+				continueRequested = true
+			elseif acceptContinue then
+				Theme.PlaySound("Error", 0.4)
+			end
+		end)
+	)
+	-- decor animation while the scene is up
+	local decorT0 = os.clock()
+	table.insert(
+		sessionConns,
+		RunService.RenderStepped:Connect(function()
+			animateRoom(os.clock() - decorT0)
+		end)
+	)
 	table.insert(
 		sessionConns,
 		continueBtn.Activated:Connect(function()
@@ -1971,9 +2241,11 @@ local function runSession(firstEntry: Entry)
 			end
 		end
 
-		-- showcase until Continue
+		-- showcase until OK / OPEN AGAIN (OPEN AGAIN only for cash crates bought in the shop)
 		acceptContinue = false
 		continueRequested = false
+		againRequested = false
+		local againCrate = if result.Source == "shop" and not startCrate.RobuxProduct and (tonumber(startCrate.Price) or 0) > 0 then startCrate else nil
 		local t0 = os.clock()
 		local enabled = false
 		while not abortSession and not continueRequested do
@@ -1981,7 +2253,7 @@ local function runSession(firstEntry: Entry)
 			if not enabled and t >= 0.6 then
 				enabled = true
 				acceptContinue = true
-				setContinueEnabled(true)
+				againAvailable = setContinueEnabled(true, againCrate)
 			end
 			if figure and (figure :: Model).Parent then
 				local bob = math.sin(t * 3.6) * 0.08
@@ -1991,8 +2263,18 @@ local function runSession(firstEntry: Entry)
 			RunService.RenderStepped:Wait()
 		end
 		acceptContinue = false
+		againAvailable = false
 		setContinueEnabled(false)
 		poseConn:Disconnect()
+		if againRequested and againCrate and not abortSession then
+			-- end this reveal on the server (lifts the cutscene lock), then buy + open the same crate again;
+			-- the new CrateOpened lands in the queue while we stay in the scene
+			pendingAgain = true
+			if ctx and type(ctx.Fire) == "function" then
+				ctx.Fire("CrateCutsceneDone")
+				ctx.Fire("BuyCrate", againCrate.Id)
+			end
+		end
 		if not abortSession then
 			Theme.Tween(resultCard, 0.2, { Position = UDim2.new(0.5, 0, 1, 160) })
 			fadeTo(0, 0.25)
@@ -2022,6 +2304,15 @@ local function runSession(firstEntry: Entry)
 				break
 			end
 			cur = table.remove(queue, 1)
+			if not cur and pendingAgain then
+				-- wait (briefly) for the re-bought crate; no cash / error -> just leave the scene
+				local tw = os.clock()
+				while #queue == 0 and os.clock() - tw < 3 and not abortSession do
+					RunService.RenderStepped:Wait()
+				end
+				cur = table.remove(queue, 1)
+			end
+			pendingAgain = false
 		end
 	end)
 	if not okSession then
@@ -2252,21 +2543,49 @@ function CrateOpening.Init(c: any)
 		Parent = resultCard,
 	})
 
-	continueBtn = Theme.Button({
-		Name = "ContinueButton",
-		Text = "CONTINUE",
-		Color = Theme.Colors.Green,
-		TextColor = Color3.new(1, 1, 1),
+	btnRow = Theme.new("Frame", {
+		Name = "ButtonRow",
+		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.fromOffset(310, 46),
-		TextSize = 18,
-		Radius = 12,
-		StrokeThickness = 3,
+		Size = UDim2.fromOffset(540, 46),
+		Visible = false,
 		ZIndex = 58,
 		Parent = overlayRoot,
 	})
-	Theme.AutoScale(continueBtn, 360, 60)
+	Theme.AutoScale(btnRow, 560, 60)
+	continueBtn = Theme.Button({
+		Name = "ContinueButton",
+		Text = "OK",
+		Color = Theme.Colors.Green,
+		TextColor = Color3.new(1, 1, 1),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0),
+		Size = UDim2.fromOffset(250, 46),
+		TextSize = 18,
+		Radius = 12,
+		StrokeThickness = 3,
+		ZIndex = 59,
+		Parent = btnRow,
+	})
+	againBtn = Theme.Button({
+		Name = "OpenAgainButton",
+		Text = "OPEN AGAIN",
+		Color = Theme.Colors.Orange,
+		TextColor = Color3.new(1, 1, 1),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(0.5, -6, 0, 0),
+		Size = UDim2.fromOffset(250, 46),
+		TextSize = 18,
+		Radius = 12,
+		StrokeThickness = 3,
+		ZIndex = 59,
+		Visible = false,
+		Parent = btnRow,
+	})
+	againBtn.TextWrapped = false
+	Theme.new("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10, Parent = againBtn })
+	againBtn.TextScaled = true
 	setContinueEnabled(false)
 
 	-- black fader for scene cuts (above everything of ours)

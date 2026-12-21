@@ -1,4 +1,4 @@
--- Objective bar under the cash (top center), one slot for two things:
+-- Objective bar (top center, under the status/timer pills; big ✕ hides it for good), one slot for two things:
 --  * Tutorial (snapshot.Tutorial = { Id, Index, Total, Reward?, Text? }): current step, reward,
 --    a beam to the target in the world and a glow on the HUD button to press.
 --  * After the tutorial: "next goal" progress bar, cash vs. the cheapest building you can buy next
@@ -317,33 +317,22 @@ local function setGoalWaypoint(key: string, target: any, label: string?)
 	end
 end
 
+local BAR_W = 480
+
+-- One fixed layout (no collapsing into a 🎯 icon any more). The big X is always there:
+-- it skips the tutorial / hides the goals bar for good (server saves ObjectiveHidden).
 local function applyCollapseLayout()
-	if inTutorial then
-		collapsed = false
+	collapsed = false
+	bar.Size = UDim2.new(0, BAR_W, 1, 0)
+	textLabel.Visible = true
+	track.Visible = true
+	if not inTutorial then
+		textLabel.Position = UDim2.fromOffset(14, 0)
+		textLabel.Size = UDim2.new(1, -62, 1, 0)
+		textLabel.TextXAlignment = Enum.TextXAlignment.Center
 	end
-	if collapsed and not inTutorial then
-		bar.Size = UDim2.fromOffset(26, 22)
-		textLabel.Visible = false
-		track.Visible = false
-		toggleBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-		toggleBtn.Position = UDim2.fromScale(0.5, 0.5)
-		toggleBtn.Text = "🎯"
-		toggleBtn.TextSize = 11
-	else
-		bar.Size = UDim2.new(0, 376, 1, 0)
-		textLabel.Visible = true
-		track.Visible = true
-		if not inTutorial then
-			textLabel.Position = UDim2.fromOffset(10, 0)
-			textLabel.Size = UDim2.new(1, -30, 1, 0)
-			textLabel.TextXAlignment = Enum.TextXAlignment.Center
-			toggleBtn.AnchorPoint = Vector2.new(1, 0.5)
-			toggleBtn.Position = UDim2.new(1, -4, 0.5, 0)
-			toggleBtn.Text = "–"
-			toggleBtn.TextSize = 13
-		end
-	end
-	toggleBtn.Visible = not inTutorial
+	toggleBtn.Visible = false
+	skipBtn.Visible = true
 end
 
 local function showTutorial(t: any)
@@ -362,8 +351,8 @@ local function showTutorial(t: any)
 	rewardLabel.Visible = reward ~= ""
 	skipBtn.Visible = true
 	textLabel.Text = text
-	textLabel.Position = UDim2.fromOffset(42, 0)
-	textLabel.Size = UDim2.new(1, if reward ~= "" then -128 else -68, 1, 0)
+	textLabel.Position = UDim2.fromOffset(64, 0)
+	textLabel.Size = UDim2.new(1, if reward ~= "" then -230 else -110, 1, 0)
 	textLabel.TextXAlignment = Enum.TextXAlignment.Left
 	local idx, total = tonumber(t.Index) or 1, math.max(1, tonumber(t.Total) or 8)
 	fill.Size = UDim2.fromScale(math.clamp((idx - 1) / total, 0, 1), 1)
@@ -417,7 +406,6 @@ end
 local function showGoal(s: any)
 	inTutorial = false
 	stepChip.Visible = false
-	skipBtn.Visible = false
 	rewardLabel.Visible = false
 	applyCollapseLayout()
 	if lastStepId ~= nil then
@@ -505,13 +493,47 @@ local function showGoal(s: any)
 	end
 end
 
+local hiddenApplied = false
+local hiddenLocally = false
+
+-- the bar sits under the status pills; while none is showing it moves up into their row
+local function placeSlot()
+	local slot = ctx.ObjectiveSlot
+	local top = ctx.HudTop
+	local row = top and top:FindFirstChild("StatusRow")
+	if not slot or not row then
+		return
+	end
+	local anyPill = false
+	for _, c in row:GetChildren() do
+		if c:IsA("GuiObject") and c.Visible then
+			anyPill = true
+			break
+		end
+	end
+	slot.Position = UDim2.fromOffset(0, if anyPill then 90 else 50)
+end
+
 local function refresh(s: any)
+	if s.ObjectiveHidden == true or hiddenLocally then
+		if not hiddenApplied then
+			hiddenApplied = true
+			bar.Visible = false
+			setGlow(nil)
+			waypoint:SetTarget(nil)
+			lastStepId = nil
+			lastGoalWaypointKey = nil
+		end
+		return
+	end
+	placeSlot()
 	if type(s.Tutorial) == "table" and s.Tutorial.Id then
 		hadTutorial = true
 		showTutorial(s.Tutorial)
 	else
 		if hadTutorial then
 			hadTutorial = false
+			setGlow(nil)
 			ctx.Effects.Confetti(50)
 			Theme.PlaySound("Win", 0.5)
 			ctx.Toast("🎉 Tutorial complete! Keep building your influencer empire!", Theme.Colors.Yellow, 6)
@@ -532,15 +554,15 @@ function Objective.Init(c: any)
 	bar = Theme.new("Frame", {
 		Name = "Objective",
 		BackgroundColor3 = Color3.fromRGB(11, 14, 24),
-		BackgroundTransparency = 0.32,
+		BackgroundTransparency = 0.18,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.new(0, 376, 1, 0),
+		Size = UDim2.new(0, BAR_W, 1, 0),
 		Visible = false,
 		Parent = slot,
 	})
-	Theme.Corner(bar, 12)
-	Theme.Stroke(bar, Color3.new(1, 1, 1), 1, 0.86)
+	Theme.Corner(bar, 14)
+	Theme.Stroke(bar, Theme.Colors.Yellow, 2, 0.35)
 	Theme.new("UIScale", { Name = "Pop", Parent = bar })
 
 	-- Razor-thin 2px progress hairline along bottom edge
@@ -549,8 +571,8 @@ function Objective.Init(c: any)
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BackgroundTransparency = 0.90,
 		BorderSizePixel = 0,
-		Position = UDim2.new(0, 12, 1, -2),
-		Size = UDim2.new(1, -24, 0, 2),
+		Position = UDim2.new(0, 14, 1, -5),
+		Size = UDim2.new(1, -28, 0, 4),
 		ClipsDescendants = true,
 		ZIndex = 2,
 		Parent = bar,
@@ -573,8 +595,8 @@ function Objective.Init(c: any)
 		BackgroundColor3 = Theme.Colors.Yellow,
 		BackgroundTransparency = 0.84,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 5, 0.5, 0),
-		Size = UDim2.fromOffset(32, 16),
+		Position = UDim2.new(0, 8, 0.5, 0),
+		Size = UDim2.fromOffset(48, 26),
 		Visible = false,
 		ZIndex = 2,
 		Parent = bar,
@@ -584,7 +606,7 @@ function Objective.Init(c: any)
 	stepLabel = Theme.Label({
 		Text = "1/8",
 		Font = Theme.FontBold,
-		TextSize = 10,
+		TextSize = 16,
 		TextColor3 = Color3.fromRGB(255, 224, 102),
 		TextStrokeTransparency = 1,
 		TextWrapped = false,
@@ -595,10 +617,10 @@ function Objective.Init(c: any)
 
 	textLabel = Theme.Label({
 		Text = "",
-		Font = Theme.FontBody,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(236, 240, 255),
-		TextStrokeTransparency = 0.82,
+		Font = Theme.FontBold,
+		TextSize = 17,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextStrokeTransparency = 0.4,
 		TextWrapped = false,
 		TextScaled = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -609,15 +631,15 @@ function Objective.Init(c: any)
 	rewardLabel = Theme.Label({
 		Text = "",
 		Font = Theme.FontBold,
-		TextSize = 10,
+		TextSize = 15,
 		TextColor3 = Color3.fromRGB(255, 218, 86),
-		TextStrokeTransparency = 0.85,
+		TextStrokeTransparency = 0.5,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -24, 0.5, 0),
-		Size = UDim2.fromOffset(60, 16),
+		Position = UDim2.new(1, -50, 0.5, 0),
+		Size = UDim2.fromOffset(112, 22),
 		Visible = false,
 		ZIndex = 2,
 		Parent = bar,
@@ -626,28 +648,34 @@ function Objective.Init(c: any)
 	skipBtn = Theme.new("TextButton", {
 		Name = "Skip",
 		AutoButtonColor = false,
-		BackgroundTransparency = 1,
+		BackgroundColor3 = Theme.Colors.Red,
+		BackgroundTransparency = 0,
 		Text = "✕",
 		Font = Theme.FontBold,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(160, 168, 198),
-		TextStrokeTransparency = 1,
+		TextSize = 22,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0.5,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -4, 0.5, 0),
-		Size = UDim2.fromOffset(20, 18),
+		Position = UDim2.new(1, 6, 0.5, 0),
+		Size = UDim2.fromOffset(38, 38),
 		Visible = false,
 		ZIndex = 3,
 		Parent = bar,
 	})
-	skipBtn.MouseEnter:Connect(function()
-		skipBtn.TextColor3 = Color3.new(1, 1, 1)
-	end)
-	skipBtn.MouseLeave:Connect(function()
-		skipBtn.TextColor3 = Color3.fromRGB(160, 168, 198)
-	end)
+	Theme.Corner(skipBtn, 19)
+	Theme.Stroke(skipBtn, Color3.new(1, 1, 1), 2.5, 0)
 	skipBtn.Activated:Connect(function()
 		Theme.PlaySound("Click", 0.4)
-		ctx.Confirm("SKIP TUTORIAL?", "You can still find everything in the menu on the left.", "SKIP", Theme.Colors.Grey, function()
+		local title = if inTutorial then "SKIP TUTORIAL?" else "HIDE GOALS BAR?"
+		local body = if inTutorial
+			then "The tutorial bar disappears for good. Your earned rewards stay in Missions."
+			else "The goals bar disappears for good."
+		ctx.Confirm(title, body, if inTutorial then "SKIP" else "HIDE", Theme.Colors.Grey, function()
+			-- hide right away; the server saves it (ObjectiveHidden) so it stays hidden after rejoin
+			hiddenLocally = true
+			bar.Visible = false
+			setGlow(nil)
+			waypoint:SetTarget(nil)
 			ctx.Fire("TutorialSkip")
 		end)
 	end)
