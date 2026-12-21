@@ -3070,9 +3070,9 @@ local function buildWorld()
 	runSection("buildCloudKingdom", buildCloudKingdom, zoneById.cloud)
 	runSection("buildCloudDecor", cloudDecor.Build, cloudCtx)
 
-	-- decorations of the hub and the arena (models + layout live in src/server/Decor)
+	-- decorations of the hub and the arena (models + layout live in src/server/IslandDecor)
 	runSection("decorHubArena", function()
-		local decor = script.Parent.Parent.Decor
+		local decor = script.Parent.Parent.IslandDecor
 		local ctx = {
 			Parent = folder("Decor", map),
 			IsBlocked = isBlocked,
