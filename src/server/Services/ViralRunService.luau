@@ -1,28 +1,36 @@
 -- ViralRunService: "Viral Run", the adventure track on its own island north of the hub.
 --   * Get there by car (bridge at X = -390) or through the portal next to the spawn / Crate Market.
---   * Cross the start line on foot -> after a short head start a wave of haters chases you through the
---     stage. The wave stops at the SAFE ZONE at the end of the stage. There you choose: EXIT portal
---     (loot is yours, now carry it home) or the next stage (better loot, more risk).
---   * Caught = ragdoll, loot lost, back to the start. Nothing you owned before the run is ever lost.
+--   * The start line is a paid gate: walk up to it, see the entry fee (grows with Fame level and income),
+--     press PLAY. After a short head start a wave of haters chases you through the stage. The wave stops
+--     at the SAFE ZONE at the end of the stage. There you choose: EXIT portal (keep everything you
+--     picked up) or the next stage (better loot, more risk).
+--   * Caught = ragdoll, loot of this run lost, back to the start. Nothing you owned before is ever lost.
 --   * Fame level = run speed and which stages are open. Loot = crates and influencers standing on the
---     stages (shared by the server, they respawn). You hold one item; better loot replaces worse.
---   * Secured crates go into your hands exactly like a map crate (CrateService.GiveCarried), secured
---     influencers ride on your head until you are inside your own plot.
---   * Server-authoritative: progress, wave, level doors, loot and a speed budget (no teleporting to the
---     last stage). The client only draws the wave / HUD and applies WalkSpeed, mud and boost.
--- Tuning: Config.ViralRun. Track geometry and wave maths: Shared/ViralRunPlan.
+--     stages (shared by the server, they respawn). A run has a limited number of loot slots; with full
+--     slots, better loot replaces the worst item. Picked loot runs beside the player (drawn by clients).
+--   * EXIT sends everything straight to the base: influencers at once, crates to pads / stash. Crates
+--     that don't fit wait in data.ViralRun.Pending and arrive as soon as there is space.
+--   * Server-authoritative: fee, progress, wave, level doors, loot and a speed budget (no teleporting to
+--     the last stage). The client draws the wave / hazards / HUD, applies WalkSpeed, mud and boost, and
+--     decides whether its own runner was hit by a hazard (a hit only costs time).
+--   * Robux: two boosts (GrantBoost) and an occasional offer window, only at the gate or after a
+--     successful run.
+-- Tuning: Config.ViralRun. Track geometry, hazards and wave maths: Shared/ViralRunPlan.
 --
 -- Contract with ViralRun.client:
 --   ReplicatedStorage.ViralRunState (Folder): attribute Origin (CFrame of the start line, +Z = forward);
---     one Configuration per runner: UserId, Stage, T0 (GetServerTimeNow when the stage was entered).
+--     one Configuration per runner: UserId, Stage, T0 (GetServerTimeNow when the stage was entered),
+--     Wave (wave speed), and one child Model per picked item (template for the companion; attribute Slot).
 --   Player attributes: InViralRun, ViralRunSpeed (nil outside a run), ViralRunNormal, ViralBest.
---   Remote ViralRunState(state) to the runner. Tags: ViralDoor (MinLevel), ViralMover (box attributes).
+--   Remote ViralRunState(state) to the runner, ViralRunAction("Enter") from the gate window.
+--   Tags: ViralDoor (MinLevel), ViralBelt (Velocity).
 --
--- Public API (both "." and ":" calls work): ViralRunService.IsRunning(player) -> boolean
+-- Public API (both "." and ":" calls work): IsRunning(player) -> boolean,
+--   GrantBoost(player, "Speed" | "Slots", runs), EntryFee(player) -> number
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
-local PhysicsService = game:GetService("PhysicsService")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Registry = require(script.Parent.Parent.Registry)
@@ -40,7 +48,8 @@ local PORTAL_COOLDOWN = 2.5
 local PICK_RADIUS = 6
 local PORTAL_RADIUS = 5
 local CATCH_MARGIN = 1.5 -- studs in the runner's favour (network delay)
-local CAR_BLOCK_GROUP = "ViralCarBlock"
+local GATE_DEPTH = 16 -- the gate window opens this far in front of the start line
+local PENDING_MAX = 30
 
 local WHITE = Color3.new(1, 1, 1)
 local DARK = Color3.fromRGB(20, 16, 34)
@@ -51,19 +60,26 @@ local GREEN = Color3.fromRGB(80, 255, 140)
 local RED = Color3.fromRGB(255, 70, 90)
 local GOLD = Color3.fromRGB(255, 215, 60)
 
-type Loot = { Kind: string, Id: string, Mutation: string?, Name: string, Color: Color3, Value: number }
+type Loot = { Kind: string, Id: string, Mutation: string?, Name: string, Rarity: string?, Color: Color3, Value: number }
+type Item = { Slot: number, Loot: Loot, Model: Model? }
 type Spot = { Stage: number, X: number, S: number, Kind: string, Loot: Loot?, Model: Instance?, RespawnAt: number }
 type Run = {
 	Stage: number, -- last stage entered
 	Cleared: number, -- last stage whose safe zone was reached
 	T0: number,
+	Wave: number,
 	LastS: number,
 	LastX: number,
 	Budget: number,
 	Speed: number,
 	LockNoteAt: number,
-	Loot: Loot?,
-	Visual: Model?,
+	Items: { Item },
+	Slots: number,
+	NextSlot: number,
+	Fee: number,
+	Fame: number,
+	Started: number,
+	FullNoteAt: number,
 	Conf: Configuration,
 	Char: Model,
 }
@@ -72,7 +88,8 @@ local runs: { [Player]: Run } = {}
 local busy: { [Player]: boolean } = {} -- ragdolling / being teleported
 local portalAt: { [Player]: number } = {}
 local announced: { [Player]: boolean } = {} -- "WENT VIRAL" banner once per visit
-local secured: { [Player]: { Loot: Loot, Visual: Model? } } = {}
+local gateFee: { [Player]: number } = {} -- standing at the gate; the fee shown in the window
+local sinceOffer: { [Player]: { Runs: number, At: number, Next: number } } = {}
 local spots: { Spot } = {}
 local rng = Random.new()
 
@@ -120,8 +137,11 @@ local function record(data: any): any
 		data.ViralRun = {}
 	end
 	local r = data.ViralRun
-	for _, k in { "Best", "Runs", "Caught", "Secured" } do
+	for _, k in { "Best", "Runs", "Caught", "Secured", "SpeedRuns", "SlotsRuns" } do
 		r[k] = math.max(0, math.floor(tonumber(r[k]) or 0))
+	end
+	if type(r.Pending) ~= "table" then
+		r.Pending = {}
 	end
 	return r
 end
@@ -273,7 +293,7 @@ end
 
 -- decorative giant phone beside the track, screen towards the track
 local function phone(parent: Instance, side: number, s: number, color: Color3, text: string)
-	local cf = at(side * 58, 0, s) * CFrame.Angles(0, side * math.rad(62), 0)
+	local cf = at(side * (Plan.HalfWidth + 26), 0, s) * CFrame.Angles(0, side * math.rad(62), 0)
 	P(parent, "PhoneBase", Vector3.new(18, 2, 8), cf * CFrame.new(0, 1, 0), METAL, Enum.Material.Metal, ghost())
 	P(parent, "PhoneBody", Vector3.new(17, 32, 1.8), cf * CFrame.new(0, 18, 0), DARK, Enum.Material.Metal, ghost())
 	local screen = P(parent, "PhoneScreen", Vector3.new(15.4, 29, 0.3), cf * CFrame.new(0, 18, -1), color:Lerp(DARK, 0.55), Enum.Material.Neon, ghost())
@@ -312,9 +332,9 @@ local function buildStage(i: number)
 	for _, sx in { -1, 1 } do
 		P(f, "FloorEdge", Vector3.new(0.8, 0.1, L), at(sx * (hw - 1.2), 0.45, mid), col, Enum.Material.Neon, ghost())
 	end
-	for k = 0, 3 do
+	for k = 0, 7 do
 		for _, sx in { -1, 1 } do
-			P(f, "Chevron", Vector3.new(7, 0.08, 1), at(sx * 2.3, 0.44, s0 + 16 + k * 32) * CFrame.Angles(0, sx * math.rad(35), 0), col:Lerp(WHITE, 0.2), Enum.Material.Neon, ghost({ Transparency = 0.35 }))
+			P(f, "Chevron", Vector3.new(14, 0.08, 2), at(sx * 4.6, 0.44, s0 + 16 + k * 86) * CFrame.Angles(0, sx * math.rad(35), 0), col:Lerp(WHITE, 0.2), Enum.Material.Neon, ghost({ Transparency = 0.35 }))
 		end
 	end
 
@@ -325,11 +345,10 @@ local function buildStage(i: number)
 		P(f, "SideWallNeon", Vector3.new(1.6, 0.5, L), at(sx * (hw + 0.7), 5.2, mid), col, Enum.Material.Neon, ghost())
 		P(f, "SideWallNeon", Vector3.new(1.6, 0.5, SL), at(sx * (hw + 0.7), 5.2, s0 + L + SL / 2), GREEN, Enum.Material.Neon, ghost())
 		P(f, "SideBlock", Vector3.new(1.4, 60, full), at(sx * (hw + 0.7), 30, s0 + full / 2), WHITE, nil, { Transparency = 1, CanQuery = false, CastShadow = false })
-		phone(f, sx, s0 + 45, col, PHONE_TEXT[(i * 2 + (if sx > 0 then 1 else 0)) % #PHONE_TEXT + 1])
-		phone(f, sx, s0 + 120, col, PHONE_TEXT[(i * 5 + (if sx > 0 then 7 else 2)) % #PHONE_TEXT + 1])
-		for k = 0, 2 do
-			local p = at(sx * 90, 6 + k * 9, s0 + 30 + k * 55)
-			P(f, "FloatCube", Vector3.new(8, 8, 8), p * CFrame.Angles(k, k * 2 + i, 0.6), if k == 1 then WHITE else col, Enum.Material.Neon, ghost({ Transparency = 0.35 }))
+		for k = 0, 4 do
+			phone(f, sx, s0 + 70 + k * 135, col, PHONE_TEXT[(i * 5 + k * 3 + (if sx > 0 then 7 else 2)) % #PHONE_TEXT + 1])
+			local p = at(sx * (hw + 62), 8 + (k % 3) * 11, s0 + 20 + k * 150)
+			P(f, "FloatCube", Vector3.new(12, 12, 12), p * CFrame.Angles(k, k * 2 + i, 0.6), if k % 2 == 1 then WHITE else col, Enum.Material.Neon, ghost({ Transparency = 0.35 }))
 		end
 	end
 	arch(f, s0 + 1, col, string.format("STAGE %d · %s", i, string.upper(st.Name)), if st.Level > 1 then "FAME LEVEL " .. st.Level else "RUN FROM THE HATERS!")
@@ -341,16 +360,32 @@ local function buildStage(i: number)
 		if b.Kind == "Hurdle" then
 			P(f, "Hurdle", size, cf, col:Lerp(WHITE, 0.6), Enum.Material.SmoothPlastic)
 			P(f, "HurdleNeon", Vector3.new(b.W, 0.4, b.L + 0.2), cf * CFrame.new(0, b.H / 2, 0), col, Enum.Material.Neon, ghost())
-		elseif b.Kind == "Mover" then
-			local p = P(f, "Mover", size, cf, RED, Enum.Material.SmoothPlastic)
-			label(p, Enum.NormalId.Front, "BAN", WHITE)
-			for _, k in { "X", "S", "W", "H", "L", "Amp", "Period", "Phase" } do
-				p:SetAttribute(k, (b :: any)[k])
-			end
-			CollectionService:AddTag(p, "ViralMover")
+		elseif b.Kind == "Stone" then
+			P(f, "Platform", size, cf, WHITE:Lerp(col, 0.25), Enum.Material.SmoothPlastic)
+			P(f, "PlatformNeon", Vector3.new(b.W + 0.4, 0.4, b.L + 0.4), cf * CFrame.new(0, -b.H / 2 + 0.3, 0), col, Enum.Material.Neon, ghost())
 		else
 			P(f, b.Kind, size, cf, METAL:Lerp(WHITE, 0.12), Enum.Material.Metal)
 			P(f, b.Kind .. "Neon", Vector3.new(b.W + 0.2, 0.5, b.L + 0.2), cf * CFrame.new(0, b.H / 2 - 1, 0), col, Enum.Material.Neon, ghost())
+		end
+	end
+	-- hammers, balls, spinning bars, crushers, lasers and doors are drawn by ViralRun.client
+	for _, z in Plan.Zaps[i] do
+		local pool = P(f, "GlitchPool", Vector3.new(z.W, 0.14, z.L), at(z.X, 0.45, z.S), Color3.fromRGB(255, 0, 140), Enum.Material.Neon, ghost({ Transparency = 0.15 }))
+		label(pool, Enum.NormalId.Top, "404   404   404   404", Color3.fromRGB(90, 0, 60))
+	end
+	for _, b in Plan.Belts[i] do
+		local v = b.V or Vector3.zero
+		local good = v.Z > 0
+		local beltCol = if good then GREEN else Color3.fromRGB(255, 120, 60)
+		local belt = P(f, "Belt", Vector3.new(b.W, 0.3, b.L), at(b.X, 0.4, b.S), DARK:Lerp(beltCol, 0.18), Enum.Material.DiamondPlate)
+		belt.AssemblyLinearVelocity = origin:VectorToWorldSpace(v)
+		belt:SetAttribute("Velocity", belt.AssemblyLinearVelocity) -- the client sets it again: it simulates its own runner
+		CollectionService:AddTag(belt, "ViralBelt")
+		local dir = CFrame.lookAt(Vector3.zero, v)
+		for k = -1, 1 do
+			for _, sx in { -1, 1 } do
+				P(f, "BeltArrow", Vector3.new(8, 0.08, 1.4), at(b.X, 0.6, b.S) * CFrame.new(v.Unit * k * 11) * dir * CFrame.new(sx * 2.7, 0, 0) * CFrame.Angles(0, -sx * math.rad(35), 0), beltCol, Enum.Material.Neon, ghost())
+			end
 		end
 	end
 	for _, m in Plan.Mud[i] do
@@ -369,14 +404,14 @@ local function buildStage(i: number)
 	P(f, "SafeFloor", Vector3.new(hw * 2, 0.5, SL), at(0, 0.17, zm), Color3.fromRGB(24, 90, 58), Enum.Material.SmoothPlastic)
 	P(f, "SafeLine", Vector3.new(hw * 2, 0.12, 1.4), at(0, 0.47, z0 + 0.7), GREEN, Enum.Material.Neon, ghost())
 	P(f, "SafeField", Vector3.new(hw * 2, 16, 0.4), at(0, 8, z0), GREEN, Enum.Material.ForceField, ghost({ Transparency = 0.55 }))
-	local sign = P(f, "SafeSign", Vector3.new(26, 4.5, 0.8), at(0, 19, z0), DARK, Enum.Material.Metal, ghost())
+	local sign = P(f, "SafeSign", Vector3.new(40, 6, 0.8), at(0, 18, z0), DARK, Enum.Material.Metal, ghost())
 	label(sign, Enum.NormalId.Front, "✅ SAFE ZONE", GREEN)
 	portal(f, "ExitPortal", at(Plan.ExitX, 0.4, zm + 2), GREEN, "🚪 EXIT\nKEEP YOUR LOOT")
 	if i < Plan.Count then
 		local nx = V.Stages[i + 1]
-		local board = P(f, "NextBoard", Vector3.new(18, 9, 0.8), at(20, 7, zm + 8), DARK, Enum.Material.Metal)
-		P(f, "NextBoardLeg", Vector3.new(1, 3, 1), at(20, 1.5, zm + 8), METAL, Enum.Material.Metal)
-		label(board, Enum.NormalId.Front, string.format("NEXT: %s\nBETTER LOOT ➜\nFAME LEVEL %d", string.upper(nx.Name), nx.Level), nx.Color)
+		local board = P(f, "NextBoard", Vector3.new(30, 15, 0.8), at(48, 10, zm + 14), DARK, Enum.Material.Metal)
+		P(f, "NextBoardLeg", Vector3.new(1.4, 3, 1.4), at(48, 1.5, zm + 14), METAL, Enum.Material.Metal)
+		label(board, Enum.NormalId.Front, string.format("NEXT: %s\n%s\nBETTER LOOT ➜ FAME LEVEL %d", string.upper(nx.Name), nx.Tip, nx.Level), nx.Color)
 		if nx.Level > 1 then
 			-- open on the server; ViralRun.client makes it solid for players below the level
 			local door = P(f, "StageDoor", Vector3.new(hw * 2, 24, 0.8), at(0, 12, Plan.StageStart(i + 1) - 1), nx.Color, Enum.Material.ForceField, ghost({ Transparency = 0.3 }))
@@ -386,15 +421,15 @@ local function buildStage(i: number)
 	else
 		-- finale: a golden stage behind the last safe zone
 		P(f, "EndWall", Vector3.new(hw * 2 + 3, 60, 1.4), at(0, 30, z0 + SL + 0.7), WHITE, nil, { Transparency = 1, CanQuery = false })
-		P(f, "Finale", Vector3.new(56, 3, 26), at(0, 1.5, z0 + SL + 16), GOLD, Enum.Material.Foil, ghost())
-		P(f, "FinaleTop", Vector3.new(40, 3, 18), at(0, 4.5, z0 + SL + 16), Color3.fromRGB(255, 240, 180), Enum.Material.Foil, ghost())
-		local big = P(f, "FinaleBoard", Vector3.new(60, 18, 1.2), at(0, 34, z0 + SL + 24), DARK, Enum.Material.Metal, ghost())
+		P(f, "Finale", Vector3.new(90, 3, 34), at(0, 1.5, z0 + SL + 22), GOLD, Enum.Material.Foil, ghost())
+		P(f, "FinaleTop", Vector3.new(64, 3, 24), at(0, 4.5, z0 + SL + 22), Color3.fromRGB(255, 240, 180), Enum.Material.Foil, ghost())
+		local big = P(f, "FinaleBoard", Vector3.new(90, 26, 1.2), at(0, 40, z0 + SL + 34), DARK, Enum.Material.Metal, ghost())
 		label(big, Enum.NormalId.Front, "🏆 YOU WENT VIRAL! 🏆", GOLD)
 	end
 
-	for _, sp in Plan.LootSpots do
-		P(f, "LootPad", Vector3.new(0.3, 9, 9), at(sp.X, 0.5, s0 + sp.S) * CFrame.Angles(0, 0, math.pi / 2), GOLD, Enum.Material.Neon, ghost({ Shape = Enum.PartType.Cylinder, Transparency = 0.4 }))
-		table.insert(spots, { Stage = i, X = sp.X, S = s0 + sp.S, Kind = sp.Kind, RespawnAt = 0 })
+	for _, sp in Plan.Loot[i] do
+		P(f, "LootPad", Vector3.new(0.3, 9, 9), at(sp.X, 0.5, sp.S) * CFrame.Angles(0, 0, math.pi / 2), GOLD, Enum.Material.Neon, ghost({ Shape = Enum.PartType.Cylinder, Transparency = 0.4 }))
+		table.insert(spots, { Stage = i, X = sp.X, S = sp.S, Kind = sp.Kind, RespawnAt = 0 })
 	end
 end
 
@@ -403,9 +438,11 @@ local function buildLobby()
 	f.Name = "Lobby"
 	f.Parent = root
 	local hw = Plan.HalfWidth
-	P(f, "Plaza", Vector3.new(150, 0.5, 74), at(0, 0.1, -38), Color3.fromRGB(58, 46, 92), Enum.Material.Slate)
+	local fenceW = Plan.IslandHalfWidth - hw - 4
+	local fenceX = hw + 1.4 + fenceW / 2
+	P(f, "Plaza", Vector3.new(230, 0.5, 74), at(0, 0.1, -38), Color3.fromRGB(58, 46, 92), Enum.Material.Slate)
 	for _, sx in { -1, 1 } do
-		P(f, "PlazaEdge", Vector3.new(0.8, 0.12, 74), at(sx * 74, 0.4, -38), PINK, Enum.Material.Neon, ghost())
+		P(f, "PlazaEdge", Vector3.new(0.8, 0.12, 74), at(sx * 114, 0.4, -38), PINK, Enum.Material.Neon, ghost())
 		-- parking on both sides of the arrival road
 		P(f, "Parking", Vector3.new(74, 0.4, 56), at(sx * 62, 0.08, -118), Color3.fromRGB(46, 46, 60), Enum.Material.Asphalt)
 		for k = -2, 2 do
@@ -415,17 +452,23 @@ local function buildLobby()
 		label(pk, Enum.NormalId.Front, "🚗 PARK HERE", CYAN)
 		P(f, "ParkingSignLeg", Vector3.new(0.8, 6, 0.8), at(sx * 62, 3, -92), METAL, Enum.Material.Metal)
 		-- fence from the track to the island edge: nobody walks around the start
-		P(f, "SideFence", Vector3.new(94, 6, 1.6), at(sx * (hw + 48), 3, 0), METAL, Enum.Material.Metal)
-		P(f, "SideFenceNeon", Vector3.new(94, 0.5, 1.8), at(sx * (hw + 48), 6.2, 0), PINK, Enum.Material.Neon, ghost())
-		P(f, "SideFenceBlock", Vector3.new(94, 60, 1.6), at(sx * (hw + 48), 30, 0), WHITE, nil, { Transparency = 1, CanQuery = false })
+		P(f, "SideFence", Vector3.new(fenceW, 6, 1.6), at(sx * fenceX, 3, 0), METAL, Enum.Material.Metal)
+		P(f, "SideFenceNeon", Vector3.new(fenceW, 0.5, 1.8), at(sx * fenceX, 6.2, 0), PINK, Enum.Material.Neon, ghost())
+		P(f, "SideFenceBlock", Vector3.new(fenceW, 60, 1.6), at(sx * fenceX, 30, 0), WHITE, nil, { Transparency = 1, CanQuery = false })
 	end
-	-- cars stop here: solid only for vehicles
-	P(f, "CarBlock", Vector3.new(hw * 2, 30, 2), at(0, 15, -2), WHITE, nil, { Transparency = 1, CanQuery = false, CanTouch = false, CollisionGroup = CAR_BLOCK_GROUP })
+	-- the paid gate: solid for everybody, a paid run starts with a teleport to the other side
+	P(f, "StartGate", Vector3.new(hw * 2, 60, 2), at(0, 30, 0), WHITE, nil, { Transparency = 1, CanQuery = false })
+	P(f, "StartGateField", Vector3.new(hw * 2, 14, 0.4), at(0, 7, 0), PINK, Enum.Material.ForceField, ghost({ Transparency = 0.4 }))
+	for _, x in { -40, 0, 40 } do
+		P(f, "TicketPad", Vector3.new(0.3, 13, 13), at(x, 0.5, -9) * CFrame.Angles(0, 0, math.pi / 2), GREEN, Enum.Material.Neon, ghost({ Shape = Enum.PartType.Cylinder, Transparency = 0.35 }))
+		local s1 = P(f, "TicketSign", Vector3.new(18, 5, 0.6), at(x, 10, -1), DARK, Enum.Material.Metal, ghost())
+		label(s1, Enum.NormalId.Front, "🎟️ PLAY HERE", GREEN)
+	end
 	P(f, "StartLine", Vector3.new(hw * 2, 0.12, 2), at(0, 0.45, 0), WHITE, Enum.Material.Neon, ghost())
 
-	local board = P(f, "RulesBoard", Vector3.new(30, 18, 1), at(54, 12, -18) * CFrame.Angles(0, math.rad(-25), 0), DARK, Enum.Material.Metal)
-	P(f, "RulesLeg", Vector3.new(1.4, 4, 1.4), at(54, 2, -18), METAL, Enum.Material.Metal)
-	label(board, Enum.NormalId.Front, "HOW TO GO VIRAL\n1. RUN! Haters chase you\n2. GRAB crates & influencers\n3. SAFE ZONE: EXIT or risk the next stage\n4. CARRY your loot home\nMORE FAME = MORE SPEED", WHITE)
+	local board = P(f, "RulesBoard", Vector3.new(30, 18, 1), at(92, 12, -22) * CFrame.Angles(0, math.rad(-25), 0), DARK, Enum.Material.Metal)
+	P(f, "RulesLeg", Vector3.new(1.4, 4, 1.4), at(92, 2, -22), METAL, Enum.Material.Metal)
+	label(board, Enum.NormalId.Front, "HOW TO GO VIRAL\n1. PAY the entry fee and RUN!\n2. GRAB crates & influencers\n3. SAFE ZONE: EXIT or risk the next stage\n4. EXIT sends all loot to your base\nMORE FAME = MORE SPEED", WHITE)
 
 	portal(f, "HubPortal", at(-52, 0.35, -36) * CFrame.Angles(0, math.rad(-90), 0), CYAN, "🌀 BACK TO\nCRATE MARKET")
 end
@@ -450,15 +493,6 @@ local function buildAll(): boolean
 	end
 	origin = CFrame.new(zone.Center + Vector3.new(0, 0, -zone.HalfZ + Plan.LobbyDepth))
 	stateFolder:SetAttribute("Origin", origin)
-
-	pcall(function()
-		PhysicsService:RegisterCollisionGroup(CAR_BLOCK_GROUP)
-	end)
-	for _, g in { "Default", "MapBreakables" } do
-		pcall(function()
-			PhysicsService:CollisionGroupSetCollidable(CAR_BLOCK_GROUP, g, false)
-		end)
-	end
 
 	root = Instance.new("Folder")
 	root.Name = "ViralRun"
@@ -526,7 +560,7 @@ local function rollLoot(spot: Spot): Loot
 		end
 	end
 	return {
-		Kind = "Influencer", Id = inf.Id, Mutation = mut,
+		Kind = "Influencer", Id = inf.Id, Mutation = mut, Rarity = inf.Rarity,
 		Name = if mut == "Normal" then inf.Name else mut .. " " .. inf.Name,
 		Color = Config.Rarities[inf.Rarity].Color,
 		Value = inf.Income * mult,
@@ -536,6 +570,25 @@ end
 local function buildInfluencer(loot: Loot): Model?
 	local ok, model = call("InfluencerService", "BuildInfluencerModel", loot.Id, loot.Mutation, { includeSet = false })
 	return if ok and typeof(model) == "Instance" and model:IsA("Model") then model else nil
+end
+
+-- anchored, ghosted model of an item: stands on the track, or is the template of a companion
+local function lootModel(loot: Loot, crateSize: number): Model?
+	local model: Model? = if loot.Kind == "Crate" then CrateModels.Build(loot.Id, crateSize) else buildInfluencer(loot)
+	if not model then
+		return nil
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+		elseif d:IsA("ProximityPrompt") then
+			d:Destroy()
+		end
+	end
+	return model
 end
 
 local function clearSpot(spot: Spot)
@@ -549,20 +602,10 @@ end
 
 local function fillSpot(spot: Spot)
 	local loot = rollLoot(spot)
-	local model: Model? = if loot.Kind == "Crate" then CrateModels.Build(loot.Id, 4.5) else buildInfluencer(loot)
+	local model: Model? = lootModel(loot, 4.5)
 	if not model then
 		spot.RespawnAt = os.clock() + 10
 		return
-	end
-	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.Anchored = true
-			d.CanCollide = false
-			d.CanTouch = false
-			d.CanQuery = false
-		elseif d:IsA("ProximityPrompt") then
-			d:Destroy()
-		end
 	end
 	model.Name = "ViralLoot"
 	model:PivotTo(at(spot.X, 0.7, spot.S))
@@ -582,57 +625,6 @@ local function lootStep()
 			fillSpot(spot)
 		end
 	end
-end
-
--- the thing you hold: crate on the back, influencer on the head
-local function attachLoot(char: Model, loot: Loot): Model?
-	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local head = char:FindFirstChild("Head") :: BasePart?
-	if not hrp or not head then
-		return nil
-	end
-	local model: Model?
-	local base: BasePart
-	if loot.Kind == "Crate" then
-		model = CrateModels.Build(loot.Id, 2.2)
-		base = hrp
-	else
-		model = buildInfluencer(loot)
-		base = head
-	end
-	if not model then
-		return nil
-	end
-	model.Name = "ViralLoot"
-	for _, d in model:GetDescendants() do
-		if d:IsA("ProximityPrompt") or d:IsA("JointInstance") or d:IsA("WeldConstraint") or (loot.Kind == "Crate" and d:IsA("BillboardGui")) then
-			d:Destroy()
-		end
-	end
-	if loot.Kind == "Influencer" then
-		pcall(function()
-			model:ScaleTo(0.6)
-		end)
-		model:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y / 2 + 0.35, 0))
-	else
-		model:PivotTo(hrp.CFrame * CFrame.new(0, 0.35, 1.55))
-	end
-	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.Massless = true
-			d.CanCollide = false
-			d.CanTouch = false
-			d.CanQuery = false
-			d.CastShadow = false
-			local w = Instance.new("WeldConstraint")
-			w.Part0 = base
-			w.Part1 = d
-			w.Parent = d
-		end
-	end
-	model.Parent = char
-	return model
 end
 
 ----------------------------------------------------------------------
@@ -733,17 +725,14 @@ local function normalSpeed(player: Player): (number, number)
 	return Config.Game.NormalWalkSpeed + bonus, bonus
 end
 
--- closes the run bookkeeping (no teleport); returns the loot that was in hand
-local function closeRun(player: Player): Loot?
+-- closes the run bookkeeping (no teleport); returns the items collected so far
+local function closeRun(player: Player): { Item }
 	local run = runs[player]
 	if not run then
-		return nil
+		return {}
 	end
 	runs[player] = nil
 	run.Conf:Destroy()
-	if run.Visual then
-		run.Visual:Destroy()
-	end
 	if run.Char.Parent then
 		run.Char:SetAttribute("InViralRun", nil)
 	end
@@ -753,7 +742,11 @@ local function closeRun(player: Player): Loot?
 	if hum then
 		hum.WalkSpeed = (normalSpeed(player))
 	end
-	return run.Loot
+	local o = sinceOffer[player]
+	if o then
+		o.Runs += 1
+	end
+	return run.Items
 end
 
 local function cancelRun(player: Player, why: string?)
@@ -767,9 +760,6 @@ end
 local function canStart(player: Player): string?
 	if player:GetAttribute("CarryingInfluencer") ~= nil then
 		return "Drop off the stolen influencer first!"
-	end
-	if secured[player] then
-		return "Carry " .. secured[player].Loot.Name .. " to your base first!"
 	end
 	local ok, holding = call("CrateService", "IsCarryingOnFoot", player)
 	if ok and holding == true then
@@ -786,17 +776,34 @@ local function enterStage(player: Player, run: Run, i: number)
 	run.T0 = workspace:GetServerTimeNow()
 	run.Conf:SetAttribute("Stage", i)
 	run.Conf:SetAttribute("T0", run.T0)
-	send(player, { Kind = if i == 1 then "Start" else "Stage", Stage = i })
+	run.Wave = Plan.WaveSpeed(i, run.Speed)
+	run.Conf:SetAttribute("Wave", run.Wave)
+	send(player, { Kind = if i == 1 then "Start" else "Stage", Stage = i, Slots = run.Slots })
 end
 
-local function startRun(player: Player, char: Model, hum: Humanoid, x: number, s: number)
+local function startRun(player: Player, char: Model, hum: Humanoid, x: number, s: number, fee: number)
 	local normal, bonus = normalSpeed(player)
 	local speed = math.max(normal, Plan.RunSpeed(levelOf(player), bonus))
+	local slots = V.Slots
+	local data = getData(player)
+	if data then
+		local r = record(data)
+		r.Runs += 1
+		if r.SpeedRuns > 0 then
+			r.SpeedRuns -= 1
+			speed *= 1 + V.BoostSpeed
+		end
+		if r.SlotsRuns > 0 then
+			r.SlotsRuns -= 1
+			slots += V.BoostSlots
+		end
+	end
 	local conf = Instance.new("Configuration")
 	conf.Name = tostring(player.UserId)
 	conf:SetAttribute("UserId", player.UserId)
 	local run: Run = {
-		Stage = 1, Cleared = 0, T0 = 0, LastS = s, LastX = x, Budget = 60, Speed = speed, LockNoteAt = 0, Conf = conf, Char = char,
+		Stage = 1, Cleared = 0, T0 = 0, Wave = 0, LastS = s, LastX = x, Budget = 60, Speed = speed, LockNoteAt = 0, Conf = conf, Char = char,
+		Items = {}, Slots = slots, NextSlot = 1, Fee = fee, Fame = 0, Started = os.clock(), FullNoteAt = 0,
 	}
 	runs[player] = run
 	player:SetAttribute("ViralRunNormal", normal)
@@ -804,10 +811,6 @@ local function startRun(player: Player, char: Model, hum: Humanoid, x: number, s
 	player:SetAttribute("InViralRun", true)
 	char:SetAttribute("InViralRun", true)
 	hum.WalkSpeed = speed
-	local data = getData(player)
-	if data then
-		record(data).Runs += 1
-	end
 	enterStage(player, run, 1)
 	conf.Parent = stateFolder
 end
@@ -833,10 +836,11 @@ local function onSafe(player: Player, run: Run, i: number)
 			Remotes.Event("Announce"):FireAllClients(string.format("🔥 %s WENT VIRAL! All %d Viral Run stages cleared!", player.DisplayName, Plan.Count), GOLD)
 		end
 	end
+	run.Fame += fame
 	call("LevelService", "AddXP", player, fame, "viralrun")
 	local nx = V.Stages[i + 1]
 	send(player, {
-		Kind = "Safe", Stage = i, Fame = fame, First = first, HasLoot = run.Loot ~= nil,
+		Kind = "Safe", Stage = i, Fame = fame, First = first, HasLoot = #run.Items > 0,
 		NextLevel = nx and nx.Level, Finished = i == Plan.Count,
 	})
 end
@@ -857,7 +861,7 @@ local function caught(player: Player, run: Run, char: Model, hum: Humanoid, hrp:
 		warn("[ViralRunService] ragdoll: " .. tostring(stand))
 	end
 	-- the client owns its character's physics, so it applies the fling itself
-	send(player, { Kind = "Caught", Stage = stage, Lost = lost and lost.Name })
+	send(player, { Kind = "Caught", Stage = stage, Lost = #lost })
 	task.delay(V.RagdollSeconds, function()
 		if okRag then
 			(stand :: any)()
@@ -873,49 +877,175 @@ local function caught(player: Player, run: Run, char: Model, hum: Humanoid, hrp:
 	end)
 end
 
-local function setSecured(player: Player, loot: Loot)
-	local char = player.Character
-	secured[player] = { Loot = loot, Visual = if char then attachLoot(char, loot) else nil }
+-- crates that wait for free space in the base; called after a run and every few seconds
+local function flushPending(player: Player, data: any): number
+	local queue = record(data).Pending
+	if #queue == 0 then
+		return 0
+	end
+	local ok, free = call("CrateService", "FreeBaseSpace", player)
+	local n = math.min(#queue, if ok and type(free) == "number" then free else 0)
+	if n > 0 then
+		local batch = {}
+		for k = 1, n do
+			batch[k] = { CrateId = queue[k] }
+		end
+		local okD, done = call("CrateService", "DeliverToBase", player, batch)
+		for _ = 1, if okD and type(done) == "number" then done else 0 do
+			table.remove(queue, 1)
+		end
+	end
+	return #queue
+end
+
+local function sellable(key: string): boolean
+	local product = Config.Products[key]
+	return product ~= nil and (product.Id > 0 or RunService:IsStudio())
+end
+
+-- the next product to advertise, if it is time for an offer (nil most of the time)
+local function takeOffer(player: Player): string?
+	local o = sinceOffer[player]
+	local now = os.clock()
+	local list = V.Offer.Products
+	if not o or o.Runs < V.Offer.EveryRuns or now - o.At < V.Offer.MinSeconds then
+		return nil
+	end
+	local data = getData(player)
+	for k = 0, #list - 1 do
+		local at = (o.Next + k - 1) % #list + 1
+		local key = list[at]
+		local boost = Config.Products[key] and Config.Products[key].Boost
+		if sellable(key) and not (boost and data and record(data)[boost .. "Runs"] > 0) then
+			o.Runs, o.At, o.Next = 0, now, at % #list + 1
+			return key
+		end
+	end
+	return nil
 end
 
 local function exitRun(player: Player, run: Run)
-	local loot = closeRun(player)
+	local items = closeRun(player)
 	local data = getData(player)
-	if loot and data then
-		record(data).Secured += 1
-		if loot.Kind == "Crate" then
-			local ok, given = call("CrateService", "GiveCarried", player, loot.Id)
-			if not ok or given ~= true then
-				call("CrateService", "DeliverToBase", player, { { CrateId = loot.Id } })
+	local waiting = 0
+	local list = {}
+	for _, item in items do
+		local loot = item.Loot
+		table.insert(list, { Slot = item.Slot, Kind = loot.Kind, Name = loot.Name, Rarity = loot.Rarity, Color = loot.Color })
+		if data then
+			local r = record(data)
+			r.Secured += 1
+			if loot.Kind == "Crate" then
+				if #r.Pending < PENDING_MAX then
+					table.insert(r.Pending, loot.Id)
+				end
+			else
+				call("InfluencerService", "AddInfluencer", player, loot.Id, loot.Mutation, { Quiet = true })
 			end
-		else
-			setSecured(player, loot)
 		end
 	end
+	if data then
+		waiting = flushPending(player, data)
+	end
 	call("DataService", "QueuePush", player)
-	send(player, { Kind = "Secured", Name = loot and loot.Name, LootKind = loot and loot.Kind, Color = loot and loot.Color, Stage = run.Cleared })
+	send(player, {
+		Kind = "Secured", Items = list, Stage = run.Cleared, Fame = run.Fame, Fee = run.Fee,
+		Seconds = os.clock() - run.Started, Waiting = waiting, Offer = takeOffer(player),
+	})
 	teleport(player, lobbyCF())
 end
 
-local function tryLoot(player: Player, run: Run, char: Model, x: number, s: number)
+local function tryLoot(player: Player, run: Run, x: number, s: number)
 	for _, spot in spots do
 		local loot = spot.Loot
 		if loot and spot.Stage == run.Stage and (Vector2.new(x, s) - Vector2.new(spot.X, spot.S)).Magnitude <= PICK_RADIUS then
-			if run.Loot and run.Loot.Value >= loot.Value then
-				return -- already holding something better
-			end
-			local old = run.Loot
-			if run.Visual then
-				run.Visual:Destroy()
+			local swapped: string? = nil
+			if #run.Items >= run.Slots then
+				local worst = 1
+				for k, item in run.Items do
+					if item.Loot.Value < run.Items[worst].Loot.Value then
+						worst = k
+					end
+				end
+				if run.Items[worst].Loot.Value >= loot.Value then
+					if os.clock() >= run.FullNoteAt then
+						run.FullNoteAt = os.clock() + 4
+						notify(player, "Slots full! Everything you have is better.", loot.Color, 2)
+					end
+					return
+				end
+				local old = table.remove(run.Items, worst) :: Item
+				swapped = old.Loot.Name
+				if old.Model then
+					old.Model:Destroy()
+				end
 			end
 			clearSpot(spot)
-			run.Loot = loot
-			run.Visual = attachLoot(char, loot)
+			local slot = run.NextSlot
+			run.NextSlot += 1
+			local model = lootModel(loot, 3.4)
+			if model then
+				model.Name = "Item" .. slot
+				model:SetAttribute("Slot", slot)
+				model.Parent = run.Conf
+			end
+			table.insert(run.Items, { Slot = slot, Loot = loot, Model = model })
 			Sounds.PlayAt("CratePickup", at(spot.X, 3, spot.S).Position)
-			send(player, { Kind = "Loot", Name = loot.Name, Color = loot.Color, LootKind = loot.Kind, Swapped = old and old.Name })
+			send(player, { Kind = "Loot", Name = loot.Name, Color = loot.Color, Count = #run.Items, Slots = run.Slots, Swapped = swapped })
 			return
 		end
 	end
+end
+
+----------------------------------------------------------------------
+-- The paid gate
+----------------------------------------------------------------------
+local function entryFee(player: Player): number
+	local ok, ips = call("InfluencerService", "GetIncomePerSecond", player)
+	local income = if ok and type(ips) == "number" and ips == ips then ips else 0
+	local fee = math.max(V.FeePerLevel * levelOf(player), V.FeeIncomeSeconds * income)
+	local unit = 10 ^ math.max(0, math.floor(math.log10(math.max(1, fee))) - 1) -- two significant digits
+	return math.floor(fee / unit + 0.5) * unit
+end
+
+local function openGate(player: Player)
+	local fee = entryFee(player)
+	gateFee[player] = fee
+	local data = getData(player)
+	local r = data and record(data)
+	send(player, {
+		Kind = "Gate", Fee = fee, Cash = data and data.Cash, Why = canStart(player), Best = r and r.Best or 0,
+		SpeedRuns = r and r.SpeedRuns or 0, SlotsRuns = r and r.SlotsRuns or 0, Offer = takeOffer(player),
+	})
+end
+
+local function onEnter(player: Player)
+	local fee = gateFee[player]
+	local char, hum = parts(player)
+	if not fee or busy[player] or runs[player] or not char or not hum then
+		return
+	end
+	local why = canStart(player)
+	if why then
+		notify(player, why, RED)
+		return
+	end
+	local ok, paid = call("DataService", "SpendCash", player, fee)
+	if not ok or paid ~= true then
+		notify(player, "You need $" .. Config.FormatNumber(fee) .. " to enter!", RED)
+		return
+	end
+	gateFee[player] = nil
+	send(player, { Kind = "GateClose" })
+	local x = rng:NextNumber(-8, 8)
+	teleport(player, standAt(x, 5), function()
+		local c, h = parts(player)
+		if c and h then
+			startRun(player, c, h, x, 5, fee)
+		else
+			call("DataService", "AddCash", player, fee) -- died during the teleport: no run, no fee
+		end
+	end)
 end
 
 ----------------------------------------------------------------------
@@ -943,7 +1073,7 @@ local function stepRun(player: Player, run: Run, char: Model, hum: Humanoid, hrp
 		return
 	end
 	-- speed budget: forward progress can't outrun WalkSpeed * boost (lag bursts are allowed for)
-	run.Budget = math.min(90, run.Budget + run.Speed * V.BoostMult * 1.15 * dt)
+	run.Budget = math.min(110, run.Budget + run.Speed * V.BoostMult * 1.15 * dt)
 	local gain = s - run.LastS
 	if gain > 0 then
 		if gain > run.Budget then
@@ -975,7 +1105,7 @@ local function stepRun(player: Player, run: Run, char: Model, hum: Humanoid, hrp
 		onSafe(player, run, i)
 	end
 
-	local wave = Plan.WaveAt(run.Stage, run.T0, workspace:GetServerTimeNow())
+	local wave = Plan.WaveAt(run.Stage, run.T0, workspace:GetServerTimeNow(), run.Wave)
 	if wave and s < wave - CATCH_MARGIN then
 		caught(player, run, char, hum, hrp)
 		return
@@ -985,7 +1115,7 @@ local function stepRun(player: Player, run: Run, char: Model, hum: Humanoid, hrp
 			exitRun(player, run)
 		end
 	else
-		tryLoot(player, run, char, x, s)
+		tryLoot(player, run, x, s)
 	end
 end
 
@@ -998,22 +1128,6 @@ local function step(player: Player, dt: number)
 		return
 	end
 
-	local sec = secured[player]
-	if sec then
-		if not sec.Visual or not sec.Visual:IsDescendantOf(char) then
-			sec.Visual = attachLoot(char, sec.Loot)
-		end
-		local ok, home = call("PlotService", "IsInPlot", player, hrp.Position)
-		if ok and home == true then
-			secured[player] = nil
-			if sec.Visual then
-				sec.Visual:Destroy()
-			end
-			call("InfluencerService", "AddInfluencer", player, sec.Loot.Id, sec.Loot.Mutation)
-			Sounds.PlayAt("CrateDeliver", hrp.Position)
-			notify(player, "🏠 " .. sec.Loot.Name .. " joined your base!", GREEN, 5)
-		end
-	end
 	if busy[player] then
 		return
 	end
@@ -1038,14 +1152,17 @@ local function step(player: Player, dt: number)
 			teleport(player, lobbyCF())
 			return
 		end
-		local why = if s > 25 then "Start from the beginning!" else canStart(player)
-		if why then
-			notify(player, why, RED)
-			teleport(player, lobbyCF())
-			return
-		end
-		startRun(player, char, hum, x, s)
+		-- no paid run: the only way in is the gate window
+		teleport(player, lobbyCF())
 		return
+	end
+
+	local atGate = not hum.SeatPart and math.abs(x) <= Plan.HalfWidth and s < 0 and s > -GATE_DEPTH and y > -8 and y < 20
+	if atGate and not gateFee[player] and getData(player) then
+		openGate(player)
+	elseif not atGate and gateFee[player] then
+		gateFee[player] = nil
+		send(player, { Kind = "GateClose" })
 	end
 
 	-- hub <-> island portals, on foot only
@@ -1086,20 +1203,15 @@ function ViralRunService:Start()
 	if not built then
 		return
 	end
+	Remotes.Event("ViralRunAction").OnServerEvent:Connect(function(player: Player, action: any)
+		if action == "Enter" then
+			onEnter(player)
+		end
+	end)
 	local ds = Registry.DataService
 	if ds and ds.Loaded then
 		ds.Loaded:Connect(function(player: Player, data: any)
 			player:SetAttribute("ViralBest", record(data).Best)
-		end)
-	end
-	if ds and ds.Removing then
-		ds.Removing:Connect(function(player: Player)
-			-- loot already secured is never lost, even if you leave on the way home
-			local sec = secured[player]
-			secured[player] = nil
-			if sec then
-				call("InfluencerService", "AddInfluencer", player, sec.Loot.Id, sec.Loot.Mutation, { Quiet = true })
-			end
 		end)
 	end
 	for _, p in Players:GetPlayers() do
@@ -1107,6 +1219,13 @@ function ViralRunService:Start()
 		if data then
 			p:SetAttribute("ViralBest", record(data).Best)
 		end
+	end
+	local function track(player: Player)
+		sinceOffer[player] = { Runs = 0, At = os.clock(), Next = 1 }
+	end
+	Players.PlayerAdded:Connect(track)
+	for _, p in Players:GetPlayers() do
+		track(p)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		local run = runs[player]
@@ -1117,9 +1236,8 @@ function ViralRunService:Start()
 		busy[player] = nil
 		portalAt[player] = nil
 		announced[player] = nil
-		task.delay(30, function()
-			secured[player] = nil
-		end)
+		gateFee[player] = nil
+		sinceOffer[player] = nil
 	end)
 	-- the hub portal disc breathes, so it reads as "active"
 	local hubPortal = root:FindFirstChild("ViralPortal")
@@ -1128,7 +1246,7 @@ function ViralRunService:Start()
 		TweenService:Create(core :: BasePart, TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.15 }):Play()
 	end
 
-	local lootAcc = 1
+	local lootAcc, pendingAcc = 1, 0
 	local last = os.clock()
 	while true do
 		task.wait(TICK)
@@ -1139,6 +1257,16 @@ function ViralRunService:Start()
 			local ok, err = pcall(step, player, dt)
 			if not ok then
 				warn("[ViralRunService] step: " .. tostring(err))
+			end
+		end
+		pendingAcc += dt
+		if pendingAcc >= 4 then
+			pendingAcc = 0
+			for _, player in Players:GetPlayers() do
+				local data = getData(player)
+				if data and type(data.ViralRun) == "table" and type(data.ViralRun.Pending) == "table" and #data.ViralRun.Pending > 0 then
+					flushPending(player, data)
+				end
 			end
 		end
 		lootAcc += dt
@@ -1156,9 +1284,24 @@ function ViralRunService.IsRunning(a: any, b: any): boolean
 	return runs[if a == ViralRunService then b else a] ~= nil
 end
 
--- has a prize from a finished run that still has to be carried to the base
-function ViralRunService.IsCarryingHome(a: any, b: any): boolean
-	return secured[if a == ViralRunService then b else a] ~= nil
+-- Robux boosts (MonetizationService): one use per run; throws when it can't be granted, so the receipt is retried
+function ViralRunService.GrantBoost(a: any, b: any, c: any, d: any)
+	local player, boost, count = a, b, c
+	if a == ViralRunService then
+		player, boost, count = b, c, d
+	end
+	assert(boost == "Speed" or boost == "Slots", "unknown boost " .. tostring(boost))
+	local data = getData(player)
+	assert(data, "player data not loaded")
+	local r = record(data)
+	r[boost .. "Runs"] += count
+	local runsLeft = r[boost .. "Runs"]
+	notify(player, string.format("🔥 Viral Run boost ready for your next %d runs!", runsLeft), GREEN, 5)
+	send(player, { Kind = "Boost", SpeedRuns = r.SpeedRuns, SlotsRuns = r.SlotsRuns })
+end
+
+function ViralRunService.EntryFee(a: any, b: any): number
+	return entryFee(if a == ViralRunService then b else a)
 end
 
 return ViralRunService

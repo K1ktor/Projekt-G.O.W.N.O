@@ -2661,22 +2661,6 @@ function CrateService.IsCarryingOnFoot(a: any, b: any): boolean
 	return player ~= nil and carriedCrates[player] ~= nil
 end
 
--- put a crate into the player's hands, exactly like a map crate picked up on foot (Viral Run loot);
--- false if their hands are full
-function CrateService.GiveCarried(a: any, b: any, c: any): boolean
-	local player, crateId = a, b
-	if a == CrateService then
-		player, crateId = b, c
-	end
-	if not playerArg(player) or type(crateId) ~= "string" or not Config.Crates[crateId] or carriedCrates[player] then
-		return false
-	end
-	carriedCrates[player] = { Uid = newUid(), CrateId = crateId, Visual = attachCarriedVisual(player, crateId) }
-	syncCarryAttributes(player)
-	tryCall("DataService", "Push", player)
-	return true
-end
-
 ----------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------
