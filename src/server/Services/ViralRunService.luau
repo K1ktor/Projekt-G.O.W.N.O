@@ -1156,4 +1156,9 @@ function ViralRunService.IsRunning(a: any, b: any): boolean
 	return runs[if a == ViralRunService then b else a] ~= nil
 end
 
+-- has a prize from a finished run that still has to be carried to the base
+function ViralRunService.IsCarryingHome(a: any, b: any): boolean
+	return secured[if a == ViralRunService then b else a] ~= nil
+end
+
 return ViralRunService

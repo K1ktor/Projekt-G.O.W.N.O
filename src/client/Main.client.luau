@@ -14,6 +14,7 @@ local Theme = require(UI:WaitForChild("Theme"))
 local Effects = require(UI:WaitForChild("Effects"))
 local Notifications = require(UI:WaitForChild("Notifications"))
 local HUD = require(UI:WaitForChild("HUD"))
+local HomeButton = require(UI:WaitForChild("HomeButton"))
 local CrateShop = require(UI:WaitForChild("CrateShop"))
 local CrateOpening = require(UI:WaitForChild("CrateOpening"))
 local Inventory = require(UI:WaitForChild("Inventory"))
@@ -147,6 +148,7 @@ local modules = {
 	{ "Effects", Effects },
 	{ "Notifications", Notifications },
 	{ "HUD", HUD },
+	{ "HomeButton", HomeButton },
 	{ "CrateShop", CrateShop },
 	{ "CrateOpening", CrateOpening },
 	{ "Inventory", Inventory },
@@ -271,6 +273,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		ctx.TogglePanel("Garage")
 	elseif key == Enum.KeyCode.L then
 		HUD.ToggleLock()
+	elseif key == Enum.KeyCode.B then
+		HomeButton.Press()
 	elseif key == Enum.KeyCode.F then
 		ctx.SpawnLastVehicle()
 	elseif key == Enum.KeyCode.Backquote then

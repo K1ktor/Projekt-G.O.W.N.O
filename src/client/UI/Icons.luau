@@ -34,6 +34,7 @@ local CREATE_IMAGE: { [string]: string } = {
 	Clock = "Clock",
 	Lightning = "Lightning",
 	Shield = "Shield",
+	Home = "House",
 }
 
 -- Emoji -> pack image name (variation selector U+FE0F is ignored).
