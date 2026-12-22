@@ -64,6 +64,9 @@ local function refusal(player: Player, char: Model): string?
 	if call("CombatService", "IsPinned", player) == true then
 		return "You're stuck in a trap!"
 	end
+	if char:GetAttribute("Ascending") then
+		return "You're rebirthing!"
+	end
 	if player:GetAttribute("InDomainClash") == true then
 		return "Finish the Domain Clash first!"
 	end
@@ -177,6 +180,14 @@ local function onGoHome(player: Player)
 	if not ok then
 		warn("[HomeService] cast: " .. tostring(err))
 	end
+end
+
+-- Why the player is stuck in some activity right now (nil = free). Also used by RebirthService.
+function HomeService.BusyReason(...: any): string?
+	local args = { ... }
+	local player = if args[1] == HomeService then args[2] else args[1]
+	local char = player.Character
+	return if char then refusal(player, char) else "You need to be alive!"
 end
 
 function HomeService:Init()

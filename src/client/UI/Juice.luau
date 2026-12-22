@@ -867,7 +867,7 @@ local function onSnapshot(s: any)
 	end
 	-- rebirth: one giant moment, skip everything else
 	if (tonumber(s.Rebirths) or 0) > (tonumber(p.Rebirths) or 0) then
-		Juice.Banner("♻️ REBIRTH! ♻️", string.format("Rebirth %d · permanent income boost!", tonumber(s.Rebirths) or 0), Theme.Colors.Purple, true)
+		Juice.Banner("♻️ REBIRTH! ♻️", string.format("Rebirth %d · permanent boosts · grow your aura again!", tonumber(s.Rebirths) or 0), Theme.Colors.Purple, true)
 		confetti(90, { Theme.Colors.Purple, Theme.Colors.Pink, Theme.Colors.Cyan, Theme.Colors.Yellow })
 		Juice.CoinRain(50)
 		flash(Theme.Colors.Purple, 0.6)

@@ -1,7 +1,7 @@
 --!nonstrict
 -- DataService (agent A)
 -- Owns all persistent player data: loading/saving (DataStore with retries), autosave,
--- BindToClose, leaderstats, snapshots for the client, offline income and Rebirth.
+-- BindToClose, leaderstats, snapshots for the client, offline income and the data side of Rebirth.
 --
 -- Public API (both `DataService.Fn(player)` and `DataService:Fn(player)` work):
 --   Get(player) -> data?            WaitFor(player) -> data?
@@ -78,7 +78,6 @@ type Session = {
 
 local sessions: { [Player]: Session } = {}
 local loading: { [Player]: boolean } = {}
-local rebirthBusy: { [Player]: boolean } = {}
 local settingsCallTimes: { [Player]: { number } } = {}
 local started = false
 local startedSignal = Signal.new()
@@ -883,7 +882,6 @@ local function onPlayerRemoving(player: Player)
 	fireRemovingOnce(player, session)
 	saveSession(player, session, "leave")
 	sessions[player] = nil
-	rebirthBusy[player] = nil
 end
 
 ----------------------------------------------------------------------
@@ -1131,33 +1129,39 @@ end
 ----------------------------------------------------------------------
 -- Rebirth
 ----------------------------------------------------------------------
-local function doRebirth(player: Player)
+-- Why the player can't rebirth right now (nil = they can). free = skip the price (dev console).
+function DataService.RebirthRefusal(player: Player, free: boolean?): string?
 	local session = sessions[player]
-	if not session or rebirthBusy[player] then
-		return
+	if not session then
+		return "Your data is still loading!"
 	end
-	local data = session.Data
-	local cost = rebirthCost(data)
-	if data.Cash < cost then
-		notify(player, "You need $" .. Config.FormatNumber(cost) .. " to Rebirth!", Color3.fromRGB(255, 90, 90))
-		return
+	local cost = rebirthCost(session.Data)
+	if not free and session.Data.Cash < cost then
+		return "You need $" .. Config.FormatNumber(cost) .. " to Rebirth!"
 	end
 	local okCarry, carrying = safeGet("StealService", "IsCarrying", player)
 	if okCarry and carrying then
-		notify(player, "You can't Rebirth while carrying a stolen influencer!", Color3.fromRGB(255, 90, 90))
+		return "You can't Rebirth while carrying a stolen influencer!"
+	end
+	return nil
+end
+
+-- The data side of a rebirth. RebirthService calls it at the moment of the explosion.
+function DataService.ApplyRebirth(player: Player)
+	local session = sessions[player]
+	if not session then
 		return
 	end
-
-	rebirthBusy[player] = true
-
+	local data = session.Data
 	data.Cash = Config.Game.StartCash
 	data.Pending = 0
 	data.Buildings = {}
 	data.Base = {}
-	-- Kolekcja (Influencers, Indeks), auta i bronie zostają; resetuje się tylko kasa i budynki.
+	-- Kolekcja (Influencers, Indeks), auta i bronie zostają; resetuje się kasa, budynki i Fame.
 	-- Sloty wracają do startowych, więc zarabia tylko top N, dopóki gracz nie odbuduje studiów.
 	data.Rebirths += 1
 
+	safeCall("LevelService", "ResetFame", player)
 	safeCall("PlotService", "RebuildPlot", player)
 	safeCall("InfluencerService", "RefreshPlot", player)
 
@@ -1177,10 +1181,6 @@ local function doRebirth(player: Player)
 			string.format("%s reached Rebirth %d!", player.DisplayName, data.Rebirths),
 			Color3.fromRGB(255, 200, 60)
 		)
-	end)
-
-	task.delay(1, function()
-		rebirthBusy[player] = nil
 	end)
 end
 
@@ -1216,10 +1216,6 @@ function DataService:Init()
 		end
 		return DataService.BuildSnapshot(player)
 	end
-
-	Remotes.Event("Rebirth").OnServerEvent:Connect(function(player: Player)
-		doRebirth(player)
-	end)
 
 	Remotes.Event("SaveSettings").OnServerEvent:Connect(function(player: Player, incoming: any)
 		local session = sessions[player]

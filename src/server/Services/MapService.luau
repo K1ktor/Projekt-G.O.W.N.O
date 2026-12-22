@@ -13,6 +13,7 @@
 -- flat ground at Y ~ 0. Falling into the void rescues players back to the spawn plaza.
 --
 -- Level gating contract: player:GetAttribute("Level") (integer, set by the level system).
+-- One rebirth (attribute "Rebirths") opens every gate for good: Config.PlayerFameUnlocked.
 -- While a player has no "Level" attribute the gates are OPEN (so nothing breaks before the
 -- level system exists). Client side: src/client/ZoneGates.client.luau makes the gate solid for
 -- players below the level and shows a banner when you enter a new island.
@@ -3250,20 +3251,9 @@ local function zoneAt(pos: Vector3): Zone?
 	end
 	return nil
 end
-local function playerLevel(player: Player): number?
-	local lv = player:GetAttribute("Level")
-	if type(lv) == "number" then
-		return lv
-	end
-	return nil
-end
 
 local function canEnter(player: Player, z: Zone): boolean
-	local lv = playerLevel(player)
-	if lv == nil then
-		return true -- level system not running yet -> everything open
-	end
-	return lv >= z.MinLevel
+	return Config.PlayerFameUnlocked(player, z.MinLevel)
 end
 
 ----------------------------------------------------------------------

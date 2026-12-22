@@ -783,7 +783,7 @@ end
 
 local function startRun(player: Player, char: Model, hum: Humanoid, x: number, s: number, fee: number)
 	local normal, bonus = normalSpeed(player)
-	local speed = math.max(normal, Plan.RunSpeed(levelOf(player), bonus))
+	local speed = math.max(normal, Plan.RunSpeed(levelOf(player), bonus, tonumber(player:GetAttribute("Rebirths"))))
 	local slots = V.Slots
 	local data = getData(player)
 	if data then
@@ -1090,7 +1090,7 @@ local function stepRun(player: Player, run: Run, char: Model, hum: Humanoid, hrp
 			onSafe(player, run, run.Stage) -- crossed the whole safe zone between two ticks
 		end
 		local need = V.Stages[i].Level
-		if levelOf(player) < need then
+		if not Config.PlayerFameUnlocked(player, need) then
 			char:PivotTo(standAt(0, Plan.StageStart(i) - Plan.SafeLen / 2))
 			run.LastS = Plan.StageStart(i) - Plan.SafeLen / 2
 			if os.clock() >= run.LockNoteAt then
