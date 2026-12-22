@@ -21,6 +21,7 @@ local ORDER = {
 	"CrownService",
 	"CrateEventService",
 	"BlackMarketService",
+	"SwellCrateService",
 	"LevelService",
 	"AuraFarmService",
 	"DomainClashService",

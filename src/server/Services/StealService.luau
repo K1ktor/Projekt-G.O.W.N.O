@@ -784,6 +784,10 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 		end
 		return
 	end
+	if thief:GetAttribute("CarryingSwellCrate") ~= nil then
+		notify(thief, "Your hands are full with the Swelling Crate!", ORANGE, 3)
+		return
+	end
 	local now = os.clock()
 	if lastTrigger[thief] and now - lastTrigger[thief] < TRIGGER_COOLDOWN then
 		return

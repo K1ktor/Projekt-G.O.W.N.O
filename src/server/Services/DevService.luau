@@ -191,6 +191,15 @@ local function handleBlackMarket(player: Player)
 	notify(player, if ok then "🛠️ [DEV] Mysterious Dealer spawned!" else "🛠️ [DEV] Black Market failed", if ok then nil else Color3.fromRGB(255, 90, 90))
 end
 
+-- next to the player, growing 10x faster, so the whole thing can be tested in under a minute
+local function handleSwellCrate(player: Player)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local pos = if root and root:IsA("BasePart") then (root.CFrame * CFrame.new(0, 0, -25)).Position else nil
+	local ok, done = callService("SwellCrateService", "ForceSpawn", pos, 10)
+	local good = ok and done
+	notify(player, if good then "🛠️ [DEV] Swelling Crate spawned (grows 10x faster)!" else "🛠️ [DEV] Swelling Crate failed", if good then nil else Color3.fromRGB(255, 90, 90))
+end
+
 -- arg1 = "Secret" (server stop with a random Secret) or "Bar" (server luck bar to 95%)
 local function handleServerMoment(player: Player, _data: any, arg1: any)
 	if arg1 == "Bar" then
@@ -253,6 +262,7 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		callService("CrownService", "ForceStart")
 		notify(player, "🛠️ [DEV] Crown Clash starting!")
 	end,
+	SwellCrate = handleSwellCrate,
 	ServerMoment = handleServerMoment,
 }
 
