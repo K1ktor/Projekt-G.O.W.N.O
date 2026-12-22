@@ -10,6 +10,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
+local Retinue = require(ReplicatedStorage.Shared.Retinue)
 
 local InfluencerService = {}
 
@@ -957,6 +958,13 @@ local function clearPlayerModels(player: Player)
 	plotModels[player] = nil
 end
 
+-- Orszak: atrybut gracza "Retinue" = najlepsi influencerzy z bazy (rysuje ich Retinue.client).
+local function updateRetinue(player: Player)
+	if Config.Retinue.Enabled then
+		player:SetAttribute("Retinue", Retinue.Encode(InfluencerService.GetPlaced(player)))
+	end
+end
+
 function InfluencerService.RefreshPlot(...: any)
 	local player = strip(...)
 	if typeof(player) ~= "Instance" or not player:IsA("Player") then
@@ -966,6 +974,7 @@ function InfluencerService.RefreshPlot(...: any)
 		clearPlayerModels(player)
 		return
 	end
+	updateRetinue(player)
 	local okPlot, plot = svcCall("PlotService", "GetPlot", 1, player)
 	if not okPlot or typeof(plot) ~= "Instance" then
 		clearPlayerModels(player)
