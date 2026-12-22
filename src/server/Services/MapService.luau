@@ -1198,8 +1198,9 @@ end
 ----------------------------------------------------------------------
 -- Bridges + level gates
 ----------------------------------------------------------------------
-local function levelGate(z: Zone, pos: Vector3, outDir: Vector3)
+local function levelGate(z: Zone, pos: Vector3, outDir: Vector3, deckAt: (number) -> CFrame)
 	-- outDir points AWAY from the gated island (towards the parent)
+	-- deckAt(k) = frame on the sloped deck surface k studs from the gate along outDir (local -Z = outDir)
 	local cf = CFrame.lookAt(pos, pos + outDir) -- local -Z = outDir
 	local g = Instance.new("Model")
 	g.Name = "Gate_" .. z.Id
@@ -1212,10 +1213,10 @@ local function levelGate(z: Zone, pos: Vector3, outDir: Vector3)
 	local METAL_L = rgb(125, 135, 152)
 
 	-- Flush road sill + warning chevrons (decor-only so fast cars never snag)
-	P(g, Vector3.new(BRIDGE_W, 0.08, 4), cf * CFrame.new(0, ROAD_TOP + 0.02, 0), METAL, decorOpts({ Name = "GateSill", Material = Enum.Material.DiamondPlate }))
-	P(g, Vector3.new(BRIDGE_W - 2, 0.1, 0.5), cf * CFrame.new(0, ROAD_TOP + 0.04, -2.1), col2, decorOpts({ Name = "SillNeon", Material = Enum.Material.Neon }))
+	P(g, Vector3.new(BRIDGE_W, 0.08, 4), deckAt(0) * CFrame.new(0, 0.03, 0), METAL, decorOpts({ Name = "GateSill", Material = Enum.Material.DiamondPlate }))
+	P(g, Vector3.new(BRIDGE_W - 2, 0.1, 0.5), deckAt(2.1) * CFrame.new(0, 0.05, 0), col2, decorOpts({ Name = "SillNeon", Material = Enum.Material.Neon }))
 	for k = -2, 2 do
-		P(g, Vector3.new(3.6, 0.08, 1.2), cf * CFrame.new(k * 7.5, ROAD_TOP + 0.04, -6.5) * CFrame.Angles(0, math.rad(35), 0), GOLD, decorOpts({ Name = "GateChevron", Material = Enum.Material.Neon }))
+		P(g, Vector3.new(3.6, 0.08, 1.2), deckAt(6.5) * CFrame.new(k * 7.5, 0.05, 0) * CFrame.Angles(0, math.rad(35), 0), GOLD, decorOpts({ Name = "GateChevron", Material = Enum.Material.Neon }))
 	end
 
 	for _, sx in { -1, 1 } do
@@ -1358,12 +1359,20 @@ local function bridge(fromZ: Zone, toZ: Zone, lane: number): (Vector3, Vector3)
 			P(f, Vector3.new(0.4, 0.3, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 5.15), ROAD_TOP - 2.4 - 1, 0), col, decorOpts({ Name = "BridgeUnderNeon", Material = Enum.Material.Neon }))
 		end
 	end
-	-- lane dashes following the slope
+	-- lane dashes: glued to the deck segments (a dash over a joint is split there, so it never floats or
+	-- sinks). They live in the bridge folder, because liftIslands would move folders.Markings once more.
 	do
 		local s = 8
 		while s < lenDeck - 4 do
-			local p0, p1 = at(s - 3, ROAD_TOP + 0.06), at(s + 3, ROAD_TOP + 0.06)
-			P(folders.Markings, Vector3.new(0.8, 0.1, (p1 - p0).Magnitude), CFrame.lookAt((p0 + p1) / 2, p1), DASH, decorOpts({ Name = "LaneDash" }))
+			local s0, s1 = s - 3, s + 3
+			for i = math.floor(s0 / segLen), math.min(segs - 1, math.ceil(s1 / segLen) - 1) do
+				local a0, a1 = i * segLen, (i + 1) * segLen
+				local p0, p1 = at(a0), at(a1)
+				local t0, t1 = (math.max(s0, a0) - a0) / segLen, (math.min(s1, a1) - a0) / segLen
+				local len = (p1 - p0).Magnitude
+				local cf = CFrame.lookAt((p0 + p1) / 2, p1)
+				P(f, Vector3.new(0.8, 0.1, (t1 - t0) * len), cf * CFrame.new(0, ROAD_TOP + 0.01, (0.5 - (t0 + t1) / 2) * len), DASH, decorOpts({ Name = "LaneDash" }))
+			end
 			s += 16
 		end
 	end
@@ -1420,7 +1429,13 @@ local function bridge(fromZ: Zone, toZ: Zone, lane: number): (Vector3, Vector3)
 	endSign(edgeA - d * 20 + Vector3.new(0, fromZ.Height + ROAD_TOP, 0), -d, toZ)
 	endSign(edgeB + d * 20 + Vector3.new(0, toZ.Height + ROAD_TOP, 0), d, fromZ)
 	if toZ.MinLevel > 1 then
-		levelGate(toZ, at(lenDeck - 20, ROAD_TOP), -d) -- on the deck, just outside the island edge
+		local gateS = lenDeck - 20 -- on the deck, just outside the island edge
+		levelGate(toZ, at(gateS, ROAD_TOP), -d, function(k: number): CFrame
+			local i = math.floor((gateS - k) / segLen)
+			local p0, p1 = at(i * segLen, ROAD_TOP), at((i + 1) * segLen, ROAD_TOP)
+			local p = p0:Lerp(p1, (gateS - k) / segLen - i)
+			return CFrame.lookAt(p, p + (p0 - p1))
+		end)
 		-- push-back spot further down the (sloped) deck, standing on the real surface
 		local back, look = at(lenDeck - 42, ROAD_TOP + 4), at(lenDeck - 70, ROAD_TOP + 4)
 		toZ.GateBack = CFrame.lookAt(back, Vector3.new(look.X, back.Y, look.Z))
@@ -2872,9 +2887,7 @@ local function buildCloudSea()
 	end
 	-- ... and on under the long Viral Run island in the north
 	for gx = -2, 1 do
-		for gz = 3, 5 do
-			P(f, Vector3.new(2048, 4, 2048), CFrame.new(gx * 2040, -170, gz * 2040), rgb(245, 248, 255), decorOpts({ Name = "CloudSea", Transparency = 0.1, CastShadow = false }))
-		end
+		P(f, Vector3.new(2048, 4, 2048), CFrame.new(gx * 2040, -170, 3 * 2040), rgb(245, 248, 255), decorOpts({ Name = "CloudSea", Transparency = 0.1, CastShadow = false }))
 	end
 	for _ = 1, 110 do
 		local pos = Vector3.new(rng:NextNumber(-3600, 3600), rng:NextNumber(-150, -70), rng:NextNumber(-1500, 1500))

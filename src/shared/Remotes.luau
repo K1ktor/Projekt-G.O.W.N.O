@@ -23,6 +23,7 @@ Remotes.EventNames = {
 	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
 	"ViralRunState", -- (state: { Kind: "Gate"|"GateClose"|"Start"|"Stage"|"Safe"|"Loot"|"Caught"|"Secured"|"Cancel"|"Boost", ... }) wydarzenia Viral Run dla biegnącego gracza (ViralRunService)
 	"ViralRunAction", -- klient -> serwer: (action: "Enter") zapłać za wejście i zacznij Viral Run (ViralRunService)
+	"ServerMoment", -- (moment: { Kind: "Secret"|"MegaLuck", Seconds, UserId?, Name?, Id?, Mutation?, CrateId?, Mult?, LuckSeconds? }) chwila dla całego serwera (CrateEventService -> UI/ServerMoments)
 	-- klient -> serwer
 	"BuyCrate", -- (crateId: string)
 	"CollectCash", -- ()
@@ -46,7 +47,7 @@ Remotes.EventNames = {
 	"VehicleAction", -- (action: "Nitro"|"Handbrake", active: boolean) car nitro boost (Rocket) and drift handbrake (VehicleService)
 	"OpenBaseCrate", -- (padIndex: number) open a ready crate on player's base unboxing pad (CrateService)
 	"DevCommand", -- (cmd: string, arg1: any?, arg2: any?) temporary Studio/Creator dev console (DevService)
-	"CrateCutsceneDone", -- () client finished/skipped FIFA crate cutscene; clears server opening lock early (CrateService)
+	"CrateCutsceneDone", -- (uid: string?) client finished/skipped FIFA crate cutscene; clears server opening lock early (CrateService)
 	"TradeAction", -- (action: "Request"|"Respond"|"SetOffer"|"Accept"|"Cancel", arg: any, arg2: any?) wymiana influencerów (TradeService)
 	"TradeRequest", -- serwer -> klient: (fromUserId: number, fromName: string, expiresIn: number) zaproszenie do wymiany
 	"InviteAction", -- (action: "PromptSent"|"Claim", arg: number|string) zaproszenia znajomych: zgłoszenie wysłania zaproszenia / otwarcie skrzynki z nagród (InviteService)
@@ -58,7 +59,7 @@ Remotes.EventNames = {
 	"DomainClashState", -- serwer -> wszyscy: (state: { Id, Phase: "Intro"|"Fight"|"End", A, B = { UserId, Name, Level }, Bar: number (-1..1, >0 = A wygrywa), StartsAt, EndsAt (server time), Winner: number? (UserId, 0 = remis), Rewards: { [userIdString]: { Fame, Cash } }? })
 	"TowerAction", -- klient -> serwer: (action: "Open"|"Start"|"Resume"|"Continue"|"Leave"|"Speed"|"Upgrade", arg: any?, arg2: any?) Wieża Fame (TowerService): Start(uid, fromFloorOne: boolean?), Speed(1|2), Upgrade(key)
 	"TowerState", -- serwer -> klient: (state: { Phase: "Menu"|"Fight"|"Lost", Open: boolean?, Meta, Fight?, Cleared?, Lost?, Summary? }) opis pól w TowerService
-	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) 10 influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp }?) nil = odmowa (TradeUpService)
+	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) 10 influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash }?) nil = odmowa (TradeUpService)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 

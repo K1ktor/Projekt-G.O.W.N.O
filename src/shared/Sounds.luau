@@ -30,6 +30,7 @@ Sounds.Library = {
 	-- UI (Roblox official UI pack)
 	Click = { Id = rbx(15675059323), Volume = 0.5 }, -- Roblox_UI_Bright_Click
 	Tick = { Id = rbx(15675032796), Volume = 0.35 }, -- Roblox_UI_Small_Click (crate reel)
+	WheelTick = { Id = rbx(15675032796), Volume = 0.6 }, -- same click, louder: trade-up wheel ratchet
 	Hover = { Id = rbx(10066931761), Volume = 0.25 }, -- RBLX UI Hover 01
 	Select = { Id = rbx(10066968815), Volume = 0.5 }, -- RBLX UI Select 02
 	Back = { Id = rbx(10066914500), Volume = 0.5 }, -- RBLX UI Back

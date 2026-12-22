@@ -39,6 +39,7 @@ local Invite = require(UI:WaitForChild("Invite"))
 local BlackMarket = require(UI:WaitForChild("BlackMarket"))
 local SwellCrate = require(UI:WaitForChild("SwellCrate"))
 local Tower = require(UI:WaitForChild("Tower"))
+local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -176,6 +177,7 @@ local modules = {
 	{ "BlackMarket", BlackMarket },
 	{ "SwellCrate", SwellCrate },
 	{ "Tower", Tower },
+	{ "ServerMoments", ServerMoments },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)

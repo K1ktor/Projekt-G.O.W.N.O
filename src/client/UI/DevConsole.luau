@@ -287,7 +287,7 @@ function DevConsole.Init(ctx: any)
 	end
 
 	-- 4. Tools Section
-	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 128)
+	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 162)
 	local toolsRow1 = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -337,6 +337,21 @@ function DevConsole.Init(ctx: any)
 	makeChip(toolsRow3, "Swelling Crate", Theme.Colors.Orange, 148, 3, function()
 		ctx.Fire("DevCommand", "SwellCrate")
 		panel:Close()
+	end)
+
+	local toolsRow4 = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 118),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = toolsCard,
+	})
+	Theme.List(toolsRow4, 6, true, Enum.HorizontalAlignment.Left)
+	makeChip(toolsRow4, "Secret Stops Server", Color3.fromRGB(170, 30, 170), 225, 1, function()
+		ctx.Fire("DevCommand", "ServerMoment", "Secret")
+		panel:Close()
+	end)
+	makeChip(toolsRow4, "Server Luck Bar 95%", Theme.Colors.Green, 225, 2, function()
+		ctx.Fire("DevCommand", "ServerMoment", "Bar")
 	end)
 
 	-- 5. Crate hammer upgrade chance (server-side override for testing, resets on server restart)
