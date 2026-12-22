@@ -17,6 +17,10 @@ Config.Game = {
 	IncomeTick = 1, -- co ile sekund nalicza się dochód
 	MapCrateMax = 14, -- ile skrzynek naraz leży na mapie
 	MapCrateRespawn = 6, -- co ile sekund nowa skrzynka
+	-- Dodatkowe skrzynki tylko na głównej wyspie (hub), ponad limit MapCrateMax. Pula: Config.HubExtraCrates.
+	HubCrateMax = 18, -- do ilu skrzynek naraz dopełniamy główną wyspę (bez dodatkowych było średnio ok. 4)
+	HubCrateRespawn = 5, -- co ile sekund dodatkowa skrzynka
+	HubCrateStart = 10, -- ile dodatkowych skrzynek leży od razu po starcie serwera
 	StealHoldTime = 2,
 	StealCarrySpeed = 11,
 	NormalWalkSpeed = 20,
@@ -543,6 +547,10 @@ Config.BiomeCrates = {
 	lava = { diamond = 25, galaxy = 35, influencer = 25, void = 15 },
 	cloud = { galaxy = 25, influencer = 40, void = 35 },
 } :: { [string]: { [string]: number } }
+
+-- Pula dodatkowych skrzynek na głównej wyspie: bez golda i z mniejszą szansą na silver niż BiomeCrates.hub,
+-- żeby wyspa była pełna, a darmowe skrzynki nie zastąpiły kupowania na starcie.
+Config.HubExtraCrates = { cardboard = 60, basic = 34, silver = 6 } :: { [string]: number }
 
 ----------------------------------------------------------------------
 -- Indeks kolekcji

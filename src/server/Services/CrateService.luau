@@ -58,6 +58,7 @@ type CrateInfo = {
 	IsEvent: boolean,
 	Landed: boolean,
 	Claimed: boolean,
+	HubExtra: boolean?, -- from the hub top-up loop, not counted in MapCrateMax
 	Position: Vector3,
 	Tweens: { Tween },
 }
@@ -2172,7 +2173,7 @@ local function pickMapCrateId(pos: Vector3?): string
 	return weightedPick(entries) or "cardboard"
 end
 
-local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, fromSky: boolean): Model?
+local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, fromSky: boolean, hubExtra: boolean?, lifetime: number?): Model?
 	local crate = Config.Crates[crateId]
 	if not crate then
 		return nil
@@ -2199,6 +2200,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		IsEvent = isEvent,
 		Landed = not fromSky,
 		Claimed = false,
+		HubExtra = hubExtra,
 		Position = ground,
 		Tweens = {},
 	}
@@ -2271,7 +2273,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		end)
 	end
 
-	task.delay(if isEvent then EVENT_DESPAWN else MAP_DESPAWN, function()
+	task.delay(lifetime or (if isEvent then EVENT_DESPAWN else MAP_DESPAWN), function()
 		if not info.Claimed and model.Parent then
 			info.Claimed = true
 			active[model] = nil
@@ -2285,11 +2287,72 @@ end
 local function countMapCrates(): number
 	local n = 0
 	for _, info in active do
-		if not info.IsEvent then
+		if not info.IsEvent and not info.HubExtra then
 			n += 1
 		end
 	end
 	return n
+end
+
+----------------------------------------------------------------------
+-- Extra crates on the main island (Config.Game.HubCrate*)
+----------------------------------------------------------------------
+local hubPoints: { Vector3 }? = nil
+
+local function isOnHub(pos: Vector3): boolean
+	local ok, zone = tryCall("MapService", "GetZoneAt", pos)
+	return ok and type(zone) == "table" and zone.Id == "hub"
+end
+
+local function getHubPoints(): { Vector3 }
+	if hubPoints then
+		return hubPoints
+	end
+	local out: { Vector3 } = {}
+	local ok, points = tryCall("MapService", "GetCrateSpawnPoints")
+	if ok and type(points) == "table" then
+		for _, p in points do
+			if typeof(p) == "Vector3" and isOnHub(p) then
+				table.insert(out, p)
+			end
+		end
+	end
+	if #out > 0 then
+		hubPoints = out
+	end
+	return out
+end
+
+-- every regular crate lying on the hub (extra or not), without event drops
+local function countHubCrates(): number
+	local n = 0
+	for _, info in active do
+		if not info.IsEvent and isOnHub(info.Position) then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function spawnHubExtra(lifetime: number?)
+	if countHubCrates() >= Config.Game.HubCrateMax then
+		return
+	end
+	local points = getHubPoints()
+	if #points == 0 then
+		return
+	end
+	local entries: { { value: string, weight: number } } = {}
+	for crateId, w in Config.HubExtraCrates do
+		table.insert(entries, { value = crateId, weight = w })
+	end
+	for _ = 1, 24 do
+		local p = points[rng:NextInteger(1, #points)]
+		if isFree(p) then
+			spawnCrate(weightedPick(entries) or "cardboard", p, false, false, true, lifetime)
+			return
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -2835,6 +2898,14 @@ function CrateService:Start()
 		end
 	end
 
+	-- The hub starts full; mixed lifetimes so the first batch does not vanish all at once
+	for _ = 1, Config.Game.HubCrateStart do
+		local ok, err = pcall(spawnHubExtra, rng:NextNumber(MAP_DESPAWN / 2, MAP_DESPAWN))
+		if not ok then
+			warn("[CrateService] hub spawn error:", err)
+		end
+	end
+
 	-- Map crate overlap check (for fast cars & standing players)
 	task.spawn(function()
 		while true do
@@ -2887,6 +2958,17 @@ function CrateService:Start()
 						child:Destroy()
 					end
 				end
+			end
+		end
+	end)
+
+	-- Main island top-up loop
+	task.spawn(function()
+		while true do
+			task.wait(Config.Game.HubCrateRespawn)
+			local ok, err = pcall(spawnHubExtra)
+			if not ok then
+				warn("[CrateService] hub spawn error:", err)
 			end
 		end
 	end)
