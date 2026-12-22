@@ -139,6 +139,11 @@ Sounds.Library = {
 	TrapPlace = { Layers = { { "Click", 0, 0.8, 0.6 }, { "CargoLoad", 0.02, 1.3, 0.4 } }, Dist = 60 },
 	TrapSnap = { Layers = { { "HeavyHit", 0, 1.3, 0.8 }, { "Notify", 0.08, 0.7, 0.6 } }, Dist = 110 },
 
+	-- Frost Peaks ice blocks
+	IceHit = { Layers = { { "HeavyHit", 0, 1.5, 0.5 }, { "Zap", 0, 1.7, 0.2 } }, Dist = 90 },
+	IceCrack = { Layers = { { "HeavyHit", 0, 1.1, 0.8 }, { "Zap", 0.03, 1.4, 0.5 } }, Dist = 120 },
+	IceShatter = { Layers = { { "Smash", 0, 1.3, 0.8 }, { "Zap", 0.02, 1.6, 0.7 }, { "Coins", 0.12, 1.8, 0.6 } }, Dist = 170 },
+
 	-- Combat UI / Vehicle Nitro
 	HitMarker = { Id = rbx(15675059323), Volume = 0.55, Pitch = 1.6, Jitter = 0.05 }, -- crisp short hit confirmation tick
 	NitroBoost = { Layers = { { "Lock", 0, 1.35, 0.55 }, { "Boom", 0.02, 1.25, 0.65 }, { "Whoosh", 0.04, 0.75, 0.85 } }, Dist = 180 },
