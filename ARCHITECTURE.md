@@ -235,6 +235,12 @@ data = {
 - The player who took the most ice gets the crate: `CrateService.SpawnMapCrate` with `Owner` for `OwnerSeconds`, then it is free for all. Equal = the last hit wins. No hit for `RefreezeAfter` s = full health and everybody's share is cleared.
 - Server only (models in `workspace.IceBlocks`, health bar is a BillboardGui). API: `GetBlocks() -> { { Id, CrateId, Position, Health, MaxHealth } }`. Test: `lune run tests/ice_block_test`.
 
+### SandstormService (Neon Desert mini-game: storm uncovers treasure)
+- Every 4-6 min (only while somebody online may enter the desert): warning 20 s -> a wall of sand crosses the island along X in 50 s -> 100 s to dig. Mounds (6 + 2 per player on the island, max 14, plus one Pharaoh's Chest) appear right behind the cloud, on bare sand found by raycast. All numbers and the storm geometry are in `Shared/SandstormPlan.luau`.
+- Digging = hold E on foot, first to finish gets it, a knock breaks it. Cash goes straight to the player, a crate pops out through `CrateService.SpawnMapCrate` and has to be carried home. The regular crate spawns are untouched.
+- The server has only the prompt parts (`workspace.SandstormTreasure`) and `ReplicatedStorage.SandstormState` (attributes + one child per uncovered mound, see file header). `UI/Sandstorm` draws the wall, haze, flying sand, mounds near the camera, the hot/cold compass over the own head and the chip (only on the island). Wind adds +-6 studs/s, only while walking. It shares the Atmosphere with `UI/ServerMoments` and keeps its hands off while `ServerMomentCC` exists.
+- API: `ForceStart() -> boolean`. Dev console: "Desert Sandstorm". Test: `lune run tests/sandstorm_test`.
+
 ### VolcanoService (Lava Rift eruption: crates rain over the island)
 - Idle -> Warning (60 s, banner for everybody who may enter, note with the needed level for the rest) -> Erupting (40 s) -> Idle for 8-12 min. Skipped while nobody online may enter `lava`. Rules in `Shared/VolcanoPlan.luau`, numbers in `Config.Volcano`; the normal island crates don't change.
 - Crates: 6 + 2 per player on the island (max 20), pool slightly weaker than `BiomeCrates.lava`, the last one is always the jackpot (`void`). They land on `MapService.GetCrateSpawnPoints` and become normal map crates there: `CrateService.SpawnMapCrate(id, position, true)` (third argument = already landed: exact place, no sky drop, attribute `NoDrones` keeps base drones away).

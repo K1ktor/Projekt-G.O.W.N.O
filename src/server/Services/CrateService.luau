@@ -1556,7 +1556,7 @@ end
 
 local function hasGroundAt(pos: Vector3): Vector3?
 	local result = raycastGround(pos)
-	if result and result.Position.Y >= -10 then
+	if result and result.Position.Y >= pos.Y - 10 then
 		return result.Position
 	end
 	return nil
@@ -1564,7 +1564,7 @@ end
 
 local function groundAt(pos: Vector3): Vector3
 	local result = raycastGround(pos)
-	if result and result.Position.Y >= -10 then
+	if result and result.Position.Y >= pos.Y - 10 then
 		return result.Position
 	end
 	return pos
