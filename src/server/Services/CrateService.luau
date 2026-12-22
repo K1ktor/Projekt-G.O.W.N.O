@@ -2442,10 +2442,10 @@ function CrateService.Roll(a: any, b: any, c: any): (string?, string?)
 	return roll(a, b)
 end
 
-function CrateService.SpawnMapCrate(a: any, b: any, c: any): Model?
-	local crateId, position = a, b
+function CrateService.SpawnMapCrate(a: any, b: any, c: any, d: any): Model?
+	local crateId, position, landed = a, b, c
 	if a == CrateService then
-		crateId, position = b, c
+		crateId, position, landed = b, c, d
 	end
 	if type(crateId) ~= "string" or not Config.Crates[crateId] then
 		warn("[CrateService] SpawnMapCrate: unknown crate", crateId)
@@ -2453,6 +2453,15 @@ function CrateService.SpawnMapCrate(a: any, b: any, c: any): Model?
 	end
 	if typeof(position) == "CFrame" then
 		position = position.Position
+	end
+	-- landed = the caller showed its own flight (VolcanoService): the crate pops up exactly here, and it is
+	-- meant for players on the spot, so base drones leave it alone
+	if landed == true and typeof(position) == "Vector3" then
+		local model = spawnCrate(crateId, position, true, false)
+		if model then
+			model:SetAttribute("NoDrones", true)
+		end
+		return model
 	end
 	if typeof(position) == "Vector3" then
 		local chosen = findFreeNear(position) or findSpawnPoint()
@@ -2599,11 +2608,11 @@ function CrateService.AutoOpenReady(a: any, b: any): { any }
 	return opened
 end
 
--- landed, unclaimed map crates: { { Model, CrateId, Position } }
+-- landed, unclaimed map crates a drone may take: { { Model, CrateId, Position } }
 function CrateService.ListMapCrates(...: any): { any }
 	local out = {}
 	for m, info in active do
-		if info.Landed and not info.Claimed and m.Parent then
+		if info.Landed and not info.Claimed and m.Parent and not m:GetAttribute("NoDrones") then
 			local root = m.PrimaryPart
 			table.insert(out, { Model = m, CrateId = info.CrateId, Position = if root then root.Position else info.Position })
 		end
