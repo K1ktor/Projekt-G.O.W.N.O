@@ -511,7 +511,7 @@ end
 -- crates; hits that can't upgrade (top crate / MaxUpgrades reached) don't count for the pity.
 Config.CrateUpgrade = {
 	Hits = 4,
-	ChancePerHit = 0.02,
+	ChancePerHit = 0.05,
 	PityMin = 10,
 	PityMax = 30,
 	MaxUpgrades = 2,
