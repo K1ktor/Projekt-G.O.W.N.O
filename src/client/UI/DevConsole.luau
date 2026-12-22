@@ -200,8 +200,45 @@ function DevConsole.Init(ctx: any)
 		Parent = scroller,
 	})
 
+	-- Events: every event and island mini-game, started right now. A new event = one line here.
+	local events: { { Label: string, Color: Color3, Cmd: string, Arg: string? } } = {
+		{ Label = "Lava: Volcano", Color = Color3.fromRGB(230, 80, 20), Cmd = "Volcano" },
+		{ Label = "Desert: Sandstorm", Color = Color3.fromRGB(195, 118, 32), Cmd = "Sandstorm" },
+		{ Label = "Frost: Ice Blocks", Color = Color3.fromRGB(52, 145, 195), Cmd = "IceBlocks" },
+		{ Label = "Cloud: Climb", Color = Color3.fromRGB(185, 150, 38), Cmd = "CloudClimb" },
+		{ Label = "VIP: Yacht Gifts", Color = Color3.fromRGB(190, 145, 30), Cmd = "TeleportZone", Arg = "vip" },
+		{ Label = "Swelling Crate", Color = Theme.Colors.Orange, Cmd = "SwellCrate" },
+		{ Label = "Crown Clash", Color = Theme.Colors.Yellow, Cmd = "CrownClash" },
+		{ Label = "Black Market Dealer", Color = Theme.Colors.Purple, Cmd = "BlackMarket" },
+		{ Label = "Supply Drop", Color = Theme.Colors.GreenDark, Cmd = "ServerEvent", Arg = "Supply Drop" },
+		{ Label = "Crate Rain", Color = Theme.Colors.Blue, Cmd = "ServerEvent", Arg = "Crate Rain" },
+		{ Label = "Viral Hour", Color = Theme.Colors.Pink, Cmd = "ServerEvent", Arg = "Viral Hour" },
+		{ Label = "Lucky Hour", Color = Theme.Colors.Green, Cmd = "ServerEvent", Arg = "Lucky Hour" },
+	}
+	local eventRows = math.ceil(#events / 3)
+	local eventsCard = makeSection(scroller, "EVENTS  (START NOW)", Theme.Colors.Orange, 2, 26 + eventRows * 34)
+	local eventsGrid = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, eventRows * 34 - 4),
+		Parent = eventsCard,
+	})
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(148, 30),
+		CellPadding = UDim2.fromOffset(6, 4),
+		FillDirectionMaxCells = 3,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = eventsGrid,
+	})
+	for i, e in events do
+		makeChip(eventsGrid, e.Label, e.Color, 148, i, function()
+			ctx.Fire("DevCommand", e.Cmd, e.Arg)
+			panel:Close()
+		end)
+	end
+
 	-- 1. Level Section
-	local levelCard = makeSection(scroller, "LEVEL", Theme.Colors.Cyan, 2, 58)
+	local levelCard = makeSection(scroller, "LEVEL", Theme.Colors.Cyan, 3, 58)
 	local levelRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -242,7 +279,7 @@ function DevConsole.Init(ctx: any)
 	end)
 
 	-- 2. Cash Section
-	local cashCard = makeSection(scroller, "CASH", Theme.Colors.Cash, 3, 58)
+	local cashCard = makeSection(scroller, "CASH", Theme.Colors.Cash, 4, 58)
 	local cashRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -263,7 +300,7 @@ function DevConsole.Init(ctx: any)
 	end
 
 	-- 3. Teleport Island Section
-	local tpCard = makeSection(scroller, "TELEPORT ISLAND", Color3.fromRGB(190, 125, 255), 4, 58)
+	local tpCard = makeSection(scroller, "TELEPORT ISLAND", Color3.fromRGB(190, 125, 255), 5, 58)
 	local tpRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -288,7 +325,7 @@ function DevConsole.Init(ctx: any)
 	end
 
 	-- 4. Tools Section
-	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 230)
+	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 6, 128)
 	local toolsRow1 = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -335,64 +372,16 @@ function DevConsole.Init(ctx: any)
 	makeChip(toolsRow3, "MAX BASE", Theme.Colors.Green, 148, 1, function()
 		ctx.Fire("DevCommand", "MaxBase")
 	end)
-	makeChip(toolsRow3, "Black Market Dealer", Theme.Colors.Purple, 148, 2, function()
-		ctx.Fire("DevCommand", "BlackMarket")
-		panel:Close()
-	end)
-	makeChip(toolsRow3, "Swelling Crate", Theme.Colors.Orange, 148, 3, function()
-		ctx.Fire("DevCommand", "SwellCrate")
-		panel:Close()
-	end)
-
-	local toolsRow4 = Theme.new("Frame", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 118),
-		Size = UDim2.new(1, 0, 0, 30),
-		Parent = toolsCard,
-	})
-	Theme.List(toolsRow4, 6, true, Enum.HorizontalAlignment.Left)
-	makeChip(toolsRow4, "Secret Stops Server", Color3.fromRGB(170, 30, 170), 225, 1, function()
+	makeChip(toolsRow3, "Secret Stops Server", Color3.fromRGB(170, 30, 170), 148, 2, function()
 		ctx.Fire("DevCommand", "ServerMoment", "Secret")
 		panel:Close()
 	end)
-	makeChip(toolsRow4, "Server Luck Bar 95%", Theme.Colors.Green, 225, 2, function()
+	makeChip(toolsRow3, "Server Luck Bar 95%", Theme.Colors.Green, 148, 3, function()
 		ctx.Fire("DevCommand", "ServerMoment", "Bar")
 	end)
 
-	local toolsRow5 = Theme.new("Frame", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 152),
-		Size = UDim2.new(1, 0, 0, 30),
-		Parent = toolsCard,
-	})
-	Theme.List(toolsRow5, 6, true, Enum.HorizontalAlignment.Left)
-	makeChip(toolsRow5, "Start Crown Clash", Theme.Colors.Yellow, 148, 1, function()
-		ctx.Fire("DevCommand", "CrownClash")
-		panel:Close()
-	end)
-	makeChip(toolsRow5, "Desert Sandstorm", Theme.Colors.Orange, 148, 2, function()
-		ctx.Fire("DevCommand", "Sandstorm")
-		panel:Close()
-	end)
-	makeChip(toolsRow5, "Volcano Eruption", Color3.fromRGB(230, 80, 20), 148, 3, function()
-		ctx.Fire("DevCommand", "Volcano")
-		panel:Close()
-	end)
-
-	local toolsRow6 = Theme.new("Frame", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 186),
-		Size = UDim2.new(1, 0, 0, 30),
-		Parent = toolsCard,
-	})
-	Theme.List(toolsRow6, 6, true, Enum.HorizontalAlignment.Left)
-	makeChip(toolsRow6, "Cloud Climb", Theme.Colors.Blue, 148, 1, function()
-		ctx.Fire("DevCommand", "CloudClimb")
-		panel:Close()
-	end)
-
 	-- 5. Crate hammer upgrade chance (server-side override for testing, resets on server restart)
-	local upCard = makeSection(scroller, "CRATE HAMMER UPGRADE  (% per hit, Config = 2%)", Theme.Colors.Orange, 6, 92)
+	local upCard = makeSection(scroller, "CRATE HAMMER UPGRADE  (% per hit, Config = 2%)", Theme.Colors.Orange, 7, 92)
 	local upRow1 = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),

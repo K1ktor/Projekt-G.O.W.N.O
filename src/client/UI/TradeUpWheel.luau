@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Sounds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sounds"))
 local Theme = require(script.Parent.Theme)
 
 local Wheel = {}
@@ -338,7 +339,7 @@ local function showResult(result: any)
 		Callback = Wheel.Close,
 	})
 	local order = Theme.RarityOrder(result.Rarity)
-	Theme.PlaySound(if order >= 5 then "WinLegendary" elseif order >= 4 then "WinEpic" else "WinRare")
+	Theme.PlaySound(Sounds.DropKey(order) or "WinRare")
 end
 
 ----------------------------------------------------------------------
