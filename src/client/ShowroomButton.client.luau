@@ -1,6 +1,6 @@
 --!nonstrict
 -- Dev button: teleports you to the car showroom platform and back (server: Showroom.server.luau).
--- While you are there, a second button switches between the cars and the influencer styles.
+-- While you are there, two more buttons lead to the other parts: cars, influencer styles, test drops.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -38,26 +38,38 @@ stroke.Color = Color3.fromRGB(25, 25, 30)
 stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 stroke.Parent = btn
 
-local switch = btn:Clone()
-switch.Name = "ShowroomSwitch"
-switch.Position = UDim2.new(1, -12, 0, 52)
-switch.Visible = false
-switch.Parent = gui
-
-local inShowroom, atStyles = false, false
-local function refresh()
-	btn.Text = if inShowroom then "↩ BACK" else "🚗 SHOWROOM"
-	switch.Visible = inShowroom
-	switch.Text = if atStyles then "🚗 CARS" else "🕺 STYLES"
+local PLACES = {
+	{ Id = "showroom", Text = "🚗 CARS" },
+	{ Id = "styles", Text = "🕺 STYLES" },
+	{ Id = "tests", Text = "🎁 TEST DROPS" },
+}
+local current: string? = nil -- where in the showroom, nil = on the map
+local buttons: { [string]: TextButton } = {}
+local function go(place: string?)
+	current = place
+	remote:FireServer(place or "back")
+	btn.Text = if place then "↩ BACK" else "🚗 SHOWROOM"
+	local row = 0
+	for _, p in PLACES do
+		local b = buttons[p.Id]
+		b.Visible = place ~= nil and p.Id ~= place
+		if b.Visible then
+			row += 1
+			b.Position = UDim2.new(1, -12, 0, 8 + row * 44)
+		end
+	end
+end
+for _, p in PLACES do
+	local b = btn:Clone()
+	b.Name = "Showroom_" .. p.Id
+	b.Text = p.Text
+	b.Visible = false
+	b.Parent = gui
+	b.Activated:Connect(function()
+		go(p.Id)
+	end)
+	buttons[p.Id] = b
 end
 btn.Activated:Connect(function()
-	inShowroom = not inShowroom
-	atStyles = false
-	remote:FireServer(if inShowroom then "showroom" else "back")
-	refresh()
-end)
-switch.Activated:Connect(function()
-	atStyles = not atStyles
-	remote:FireServer(if atStyles then "styles" else "showroom")
-	refresh()
+	go(if current then nil else "showroom")
 end)
