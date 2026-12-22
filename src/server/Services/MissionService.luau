@@ -250,7 +250,7 @@ local function rollDaily(player: Player, data: any, s: any)
 	local level = tonumber(data.Level) or 1
 	local pool = {}
 	for _, def in M.DailyPool do
-		if level >= (def.MinLevel or 0) then
+		if Config.FameUnlocked(level, data.Rebirths, def.MinLevel or 0) then
 			table.insert(pool, def)
 		end
 	end

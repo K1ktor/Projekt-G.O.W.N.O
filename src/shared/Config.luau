@@ -28,7 +28,7 @@ Config.Game = {
 	AnnounceRarityOrder = 5, -- Legendary i wyżej ogłaszane na serwerze
 	RebirthBaseCost = 10_000_000,
 	RebirthCostGrowth = 6, -- koszt rebirtha = Base * Growth^Rebirths (10M, 60M, 360M, 2.2B, 13B...)
-	RebirthMultiplierStep = 0.5, -- +50% dochodu za rebirth (kolekcja zostaje, resetuje się kasa i budynki)
+	RebirthMultiplierStep = 0.5, -- +50% dochodu za rebirth (kolekcja zostaje, resetuje się kasa, budynki i Fame; reszta: Config.Rebirth)
 	FavoriteBase = 1, -- ilu ulubionych (nie do ukradzenia) na start
 	FavoritePerRebirths = 2, -- +1 ulubiony co tyle rebirthów
 	FavoriteMax = 3,
@@ -825,7 +825,6 @@ Config.Levels = {
 		BuildingPerLog = 10, -- budynek: 10 * log10(cena)^2 (Room 1 = 47, ulepszenia bazy dostają XP z ceny ulepszenia)
 		Steal = 50,
 		Kill = 25, -- za przewrócenie/wyeliminowanie innego gracza (max 1 na ofiarę na minutę)
-		Rebirth = 500,
 		DailyClaim = 100,
 		PlaytimeClaim = 25,
 		TutorialStep = 20,
@@ -870,6 +869,39 @@ Config.AuraFarm = {
 	TiredAfter = 15 * 60,
 	TiredMult = 0.5,
 }
+
+----------------------------------------------------------------------
+-- Rebirth (RebirthService): gracz się unosi, ładuje i wybucha na cały serwer. Fame leci do zera,
+-- ale od pierwszego rebirtha wszystko, co otwiera Fame (wyspy, etapy Viral Run), zostaje otwarte na zawsze.
+-- Stałe bonusy za każdy rebirth rosną do BonusCap rebirthów (dochód: Config.Game.RebirthMultiplierStep, bez limitu).
+----------------------------------------------------------------------
+Config.Rebirth = {
+	ChargeSeconds = 4, -- unoszenie i ładowanie; płaci się i resetuje dopiero w chwili wybuchu
+	FallSeconds = 1, -- opadanie po wybuchu
+	RiseHeight = 16,
+	BonusCap = 10,
+	RunSpeed = 2, -- + do prędkości na Viral Run (tyle daje 5 leveli Fame); 10 rebirthów = Lv 1 biegnie jak Lv 50
+	AuraFarm = 0.25, -- +25% Fame z aura farmingu
+	AuraSize = 0.1, -- +10% do szczytowej (Lv 100) wielkości aury; na Lv 1 każdy zaczyna od małej
+}
+
+-- { RunSpeed = +studs/s, AuraFarm = mnożnik, AuraSize = mnożnik }
+function Config.RebirthBonus(rebirths: number?): { RunSpeed: number, AuraFarm: number, AuraSize: number }
+	local R = Config.Rebirth
+	local n = math.clamp(math.floor(tonumber(rebirths) or 0), 0, R.BonusCap)
+	return { RunSpeed = R.RunSpeed * n, AuraFarm = 1 + R.AuraFarm * n, AuraSize = 1 + R.AuraSize * n }
+end
+
+-- Czy gracz przejdzie przez bramkę Fame. Wszystkie blokady na level mają pytać tutaj.
+function Config.FameUnlocked(level: number, rebirths: number?, need: number): boolean
+	return (tonumber(rebirths) or 0) >= 1 or level >= need
+end
+
+-- To samo z atrybutów gracza (Level, Rebirths z LevelService). Brak "Level" = system jeszcze nie działa = otwarte.
+function Config.PlayerFameUnlocked(player: Player, need: number): boolean
+	local level = player:GetAttribute("Level")
+	return type(level) ~= "number" or Config.FameUnlocked(level, player:GetAttribute("Rebirths") :: any, need)
+end
 
 ----------------------------------------------------------------------
 -- Przycisk BASE (HomeService): teleport do własnej bazy, gdy gracz się zgubi.

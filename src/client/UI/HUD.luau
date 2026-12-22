@@ -559,9 +559,10 @@ function HUD.Rebirth()
 	ctx.Confirm(
 		"REBIRTH?",
 		string.format(
-			"Costs %s.\nResets ONLY Cash, Pending & Buildings.\nYour Influencers, Index, Vehicles & Weapons STAY!\nGet a PERMANENT x%s income multiplier!",
+			"Costs %s. Resets Cash, Base & FAME.\nInfluencers, Index, Cars & Weapons STAY!\nAll islands & Viral Run stages: OPEN FOREVER!\nPERMANENT: x%s income%s",
 			Theme.Money(cost),
-			newMultStr
+			newMultStr,
+			if rebirths < Config.Rebirth.BonusCap then " + speed, Fame & BIGGER aura!" else "!"
 		),
 		"REBIRTH!",
 		Theme.Colors.Pink,

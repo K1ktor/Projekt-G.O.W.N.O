@@ -520,8 +520,7 @@ CollectionService:GetInstanceAddedSignal("ViralBelt"):Connect(startBelt)
 
 local function refreshDoor(d: Instance)
 	if d:IsA("BasePart") then
-		local lv = tonumber(localPlayer:GetAttribute("Level"))
-		local locked = lv ~= nil and lv < (tonumber(d:GetAttribute("MinLevel")) or 0)
+		local locked = not Config.PlayerFameUnlocked(localPlayer, tonumber(d:GetAttribute("MinLevel")) or 0)
 		d.CanCollide = locked
 		d.Color = if locked then RED else GREEN
 		d.Transparency = if locked then 0 else 0.75
@@ -534,6 +533,7 @@ local function refreshDoors()
 end
 CollectionService:GetInstanceAddedSignal("ViralDoor"):Connect(refreshDoor)
 localPlayer:GetAttributeChangedSignal("Level"):Connect(refreshDoors)
+localPlayer:GetAttributeChangedSignal("Rebirths"):Connect(refreshDoors)
 refreshDoors()
 
 ----------------------------------------------------------------------
@@ -736,10 +736,9 @@ end
 function handlers.Safe(st)
 	Sounds.Play(if st.Finished then "WinLegendary" else "Unlock")
 	local sub: string
-	local lv = tonumber(localPlayer:GetAttribute("Level")) or 1
 	if st.Finished then
 		sub = "Take the EXIT, your loot goes straight home!"
-	elseif st.NextLevel and lv < st.NextLevel then
+	elseif st.NextLevel and not Config.PlayerFameUnlocked(localPlayer, st.NextLevel) then
 		sub = string.format("Next stage needs Fame level %d. Take the EXIT!", st.NextLevel)
 	elseif st.HasLoot then
 		sub = "EXIT = keep your loot.  Next stage = better loot!"

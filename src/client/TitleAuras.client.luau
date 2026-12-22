@@ -24,6 +24,8 @@
 -- Size grows with EVERY level (not only per title): the outermost ring radius follows
 -- auraRadius(level), from ~1.8 studs at Lv 1 to 7.5x the player's height at MaxLevel
 -- (diameter = 15x player height, ~75 studs). The tier design is scaled to that radius.
+-- Rebirths (player attribute): the Lv 100 size grows with Config.Rebirth.AuraSize, lines get thicker and
+-- every rebirth adds a gold ring outside the design (up to MAX_REBIRTH_RINGS). At Lv 1 it is small for everybody.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -51,6 +53,8 @@ local GROUND_LIFT = 0.12 -- rings float this far above the floor (no z-fighting 
 local RAY_EXTRA = 40 -- how far below the feet we look for ground
 local MIN_RADIUS = 1.8 -- outer ring radius at Lv 1
 local MAX_DIAMETER_HEIGHTS = 15 -- outer ring diameter at MaxLevel, in player heights
+local MAX_REBIRTH_RINGS = 5
+local REBIRTH_COLOR = Color3.fromRGB(255, 200, 60)
 local GROWTH_EXP = 1.15 -- >1 = a bit slower early, faster late (still visible every level)
 
 ----------------------------------------------------------------------
@@ -219,11 +223,15 @@ local function levelOf(p: Player): number
 	return math.clamp(tonumber(p:GetAttribute("Level")) or 1, 1, Config.Levels.MaxLevel)
 end
 
+local function rebirthsOf(p: Player): number
+	return tonumber(p:GetAttribute("Rebirths")) or 0
+end
+
 -- outermost ring radius for a level, given the player's height in studs
-local function auraRadius(level: number, height: number): number
+local function auraRadius(level: number, height: number, rebirths: number): number
 	local maxL = math.max(2, Config.Levels.MaxLevel)
 	local t = math.clamp((level - 1) / (maxL - 1), 0, 1)
-	local maxR = height * MAX_DIAMETER_HEIGHTS / 2
+	local maxR = height * MAX_DIAMETER_HEIGHTS / 2 * Config.RebirthBonus(rebirths).AuraSize
 	return MIN_RADIUS + (maxR - MIN_RADIUS) * t ^ GROWTH_EXP
 end
 
@@ -258,7 +266,7 @@ end
 ----------------------------------------------------------------------
 -- Aura objects
 ----------------------------------------------------------------------
-type Ring = { Inst: CylinderHandleAdornment, Y: number, Spin: number, Phase: number, Alpha: number, Pulse: boolean }
+type Ring = { Fixed: boolean?, Inst: CylinderHandleAdornment, Y: number, Spin: number, Phase: number, Alpha: number, Pulse: boolean }
 type Aura = {
 	Player: Player,
 	Root: BasePart,
@@ -267,6 +275,7 @@ type Aura = {
 	Ray: RaycastParams,
 	Idx: number,
 	Level: number,
+	Rebirths: number,
 	Design: Tier,
 	Color: Color3,
 	Rings: { Ring },
@@ -380,7 +389,12 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 	local color = TITLES[idx].Color
 	local level = levelOf(p)
 	-- S scales every radius of the design so the outer ring hits auraRadius(level)
-	local S = math.max(1, auraRadius(level, charHeight(char)) / designRadius(d))
+	local rebirths = rebirthsOf(p)
+	local inner = designRadius(d)
+	local goldRings = math.min(rebirths, MAX_REBIRTH_RINGS)
+	local gap = inner * 0.09
+	local S = math.max(1, auraRadius(level, charHeight(char), rebirths) / (inner + gap * goldRings))
+	local thick = Config.RebirthBonus(rebirths).AuraSize
 	local sq = math.sqrt(S)
 	local rateMul = math.min(S, 2.5)
 	local anchor = Instance.new("Part")
@@ -403,6 +417,7 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		Ray = RaycastParams.new(),
 		Idx = idx,
 		Level = level,
+		Rebirths = rebirths,
 		Design = d,
 		Color = color,
 		Rings = {},
@@ -429,13 +444,22 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		disc.Height = 0.03
 	end
 	-- big rings spin slower so their edge does not whip around
-	addRing(a, d.Ring[1] * S, d.Ring[2] * S, d.Ring[3], 0, nil, nil, (d.Pulse or 0) > 0)
+	addRing(a, d.Ring[1] * S, d.Ring[2] * S * thick, d.Ring[3], 0, nil, nil, (d.Pulse or 0) > 0)
 	for _, r2 in d.Rings2 or {} do
-		addRing(a, r2[1] * S, r2[2] * S, r2[3], r2[4] / sq)
+		addRing(a, r2[1] * S, r2[2] * S * thick, r2[3], r2[4] / sq)
 	end
 	if d.Arcs then
 		for i = 1, d.Arcs.Count do
-			addRing(a, d.Arcs.Radius * S, 0.18 * S, 0.25, d.Arcs.Speed / sq, d.Arcs.Angle, (i - 1) / d.Arcs.Count * TAU)
+			addRing(a, d.Arcs.Radius * S, 0.18 * S * thick, 0.25, d.Arcs.Speed / sq, d.Arcs.Angle, (i - 1) / d.Arcs.Count * TAU)
+		end
+	end
+
+	-- one gold ring per rebirth, broken into two spinning halves
+	for i = 1, goldRings do
+		for half = 0, 1 do
+			local r = addRing(a, (inner + gap * i) * S, 0.05 * inner * S, 0.2, (if i % 2 == 0 then -0.5 else 0.5) / sq, 150, half * math.pi)
+			r.Color3 = REBIRTH_COLOR
+			a.Rings[#a.Rings].Fixed = true
 		end
 	end
 
@@ -728,7 +752,7 @@ RunService.RenderStepped:Connect(function(dt)
 			if r.Pulse and pulse > 0 then
 				r.Inst.Transparency = math.clamp(r.Alpha + pulse * wave, 0, 1)
 			end
-			if d.Rainbow and recolor then
+			if d.Rainbow and recolor and not r.Fixed then
 				r.Inst.Color3 = rainbow
 			end
 		end
@@ -771,7 +795,7 @@ local function watchPlayer(p: Player)
 	local function onTitle()
 		local a = auras[p]
 		local idx = titleIndex(p)
-		if a and a.Idx == idx and a.Level == levelOf(p) then
+		if a and a.Idx == idx and a.Level == levelOf(p) and a.Rebirths == rebirthsOf(p) then
 			return
 		end
 		local up = a ~= nil and idx > a.Idx
@@ -780,6 +804,7 @@ local function watchPlayer(p: Player)
 	end
 	p:GetAttributeChangedSignal("Title"):Connect(onTitle)
 	p:GetAttributeChangedSignal("Level"):Connect(onTitle)
+	p:GetAttributeChangedSignal("Rebirths"):Connect(onTitle)
 	p.CharacterAdded:Connect(function(char)
 		watchCharacter(p, char)
 	end)

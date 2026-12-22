@@ -35,7 +35,8 @@ Remotes.EventNames = {
 	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
 	"ArenaAction", -- (action: "SetTeam"|"Queue"|"Bot"|"Cancel"|"Forfeit"|"Move"|"Swap"|"Refresh", arg: any)
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
-	"Rebirth", -- ()
+	"Rebirth", -- () zacznij rebirth (RebirthService)
+	"RebirthFx", -- serwer -> wszyscy: (userId: number, phase: "Charge"|"Boom"|"Cancel", info: { Pos: Vector3, BoomAt: number (server time), Count: number, Color: Color3 }?) unoszenie i wybuch (UI/RebirthFx)
 	"SetFavorite", -- (uid: string, on: boolean) ulubiony = nie do ukradzenia, limit snapshot.FavoriteLimit
 	"ClaimDaily", -- () odbiera dzienną nagrodę (RewardService)
 	"ClaimPlaytime", -- (index: number) odbiera nagrodę za czas gry
