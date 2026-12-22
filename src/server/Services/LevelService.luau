@@ -1,11 +1,11 @@
 -- LevelService (Behawiorysta): player XP, levels and titles.
 --   * XP sources (Config.Levels.XP): time online, every new influencer (by rarity, also steals),
---     every building bought (by price), steals, knocking out other players, rebirths,
+--     every building bought (by price), steals, knocking out other players,
 --     daily/playtime/tutorial rewards (RewardService calls AddXP).
 --   * Level curve: Config.XPToNext(level). Titles: Config.TitleFor(level).
 --   * Level up: cash scaled to income, a free crate every Config.Levels.CrateEvery levels,
 --     sparkle burst, toast, server announce for new titles from AnnounceFrom.
---   * Every player has attributes Level (number) and Title (string) for other systems
+--   * Every player has attributes Level (number), Title (string) and Rebirths (number) for other systems
 --     (map zones gated by level, nametags). Overhead nametag "Lv 12 · Viral" on the character.
 --     leaderstats gets an IntValue "Level".
 --
@@ -14,6 +14,8 @@
 --
 -- Public API (both "." and ":" calls work):
 --   LevelService.AddXP(player, amount, reason?)
+--   LevelService.ResetFame(player)  -- rebirth: level 1, 0 Fame
+--   LevelService.Refresh(player)    -- after data.Level / data.Rebirths changed directly
 --   LevelService.GetLevel(player) -> number
 --   LevelService.GetTitle(player) -> string
 --   LevelService.SnapshotFields(player) -> { Level, XP, XPToNext, Title, TitleColor }
@@ -42,7 +44,6 @@ type Tracker = {
 	Seen: { [string]: boolean }, -- every uid that already gave XP this session (no steal ping-pong farming)
 	Buildings: { [string]: boolean },
 	Steals: number,
-	Rebirths: number,
 	OnlineAcc: number,
 	KillLog: { [number]: number }, -- victim UserId -> os.clock()
 }
@@ -154,7 +155,8 @@ local function updateNametag(player: Player)
 	end
 	local label = (bb :: BillboardGui):FindFirstChild("Text") :: TextLabel?
 	if label then
-		label.Text = string.format("Lv %d · %s", level, title)
+		local rebirths = tonumber(player:GetAttribute("Rebirths")) or 0
+		label.Text = (if rebirths > 0 then string.format("♻️%d · ", rebirths) else "") .. string.format("Lv %d · %s", level, title)
 		label.TextColor3 = color
 	end
 end
@@ -176,6 +178,7 @@ end
 
 local function applyAttributes(player: Player, data: any)
 	local title = Config.TitleFor(data.Level)
+	player:SetAttribute("Rebirths", tonumber(data.Rebirths) or 0) -- before Level: gates read both
 	player:SetAttribute("Level", data.Level)
 	player:SetAttribute("Title", title)
 	updateLeaderstat(player, data.Level)
@@ -289,6 +292,24 @@ function LevelService.AddXP(...: any)
 	push(player)
 end
 
+function LevelService.Refresh(...: any)
+	local player = norm(...)
+	local data = isPlayer(player) and getData(player)
+	if data then
+		sanitize(data)
+		applyAttributes(player, data)
+	end
+end
+
+function LevelService.ResetFame(...: any)
+	local player = norm(...)
+	local data = isPlayer(player) and getData(player)
+	if data then
+		data.Level, data.XP = 1, 0
+		LevelService.Refresh(player)
+	end
+end
+
 function LevelService.GetLevel(...: any): number
 	local player = norm(...)
 	local data = isPlayer(player) and getData(player)
@@ -330,7 +351,6 @@ local function startTracking(player: Player, data: any)
 		Seen = keys(data.Influencers),
 		Buildings = keys(data.Buildings),
 		Steals = statNum(data, "Steals"),
-		Rebirths = tonumber(data.Rebirths) or 0,
 		OnlineAcc = 0,
 		KillLog = {},
 	}
@@ -375,12 +395,6 @@ local function tickPlayer(player: Player, data: any, t: Tracker)
 		xp += (steals - t.Steals) * X.Steal
 	end
 	t.Steals = steals
-
-	local rebirths = tonumber(data.Rebirths) or 0
-	if rebirths > t.Rebirths then
-		xp += (rebirths - t.Rebirths) * X.Rebirth
-	end
-	t.Rebirths = rebirths
 
 	if xp > 0 then
 		LevelService.AddXP(player, xp)

@@ -63,7 +63,7 @@ data = {
 - `SaveNow(player) -> boolean` (immediate save used by MonetizationService receipts); `IsSaveDisabled(player) -> boolean`; `BuildSnapshot(player) -> table?`.
 - `Loaded: Signal(player, data)` ; `Removing: Signal(player, data)` (fired once before save on leave and in `BindToClose`).
 - Saves with DataStoreService `"InfluencerCrates_v1"` with session locking (`_SessionLock` via `UpdateAsync`, 30 min stale timeout, retry backoffs `{1,2,3,4,5}`s; live server kicks on active lock / stolen lock / DataStore error, Studio falls back with `SaveDisabled = true`), autosave 60s, `BindToClose`, receipt pruning (`MAX_STORED_RECEIPTS = 50`).
-- Handles `GetSnapshot` RemoteFunction, `Rebirth` remote (cost `RebirthBaseCost * RebirthCostGrowth ^ Rebirths`; resets only Cash, Pending and Buildings; Influencers, Index, Vehicles and Weapons stay; slots go back to base so only the top N earn until studios are rebuilt; Rebirths += 1; then `PlotService.RebuildPlot(player)` and `InfluencerService.RefreshPlot(player)`), and `SaveSettings` remote (validates booleans + 0..1 volumes, rate-limited 2/s, pushes updated snapshot).
+- Handles `GetSnapshot` RemoteFunction, the data side of a rebirth: `RebirthRefusal(player, free?) -> string?` and `ApplyRebirth(player)` (cost `RebirthBaseCost * RebirthCostGrowth ^ Rebirths`; resets Cash, Pending, Base/Buildings and Fame; Influencers, Index, Vehicles and Weapons stay; slots go back to base so only the top N earn until studios are rebuilt; Rebirths += 1), called by `RebirthService`, and `SaveSettings` remote (validates booleans + 0..1 volumes, rate-limited 2/s, pushes updated snapshot).
 - Offline income on load (listens `PlotService.PlotAssigned` + 10s fallback): `min(now - LastOnline, cap) * InfluencerService.GetIncomePerSecond(player) * OfflineIncomeRate` added to `Pending` and `TotalEarned`, then fires `OfflineEarnings(amount, secondsAway, capSeconds)` after Push.
 
 ### MonetizationService (agent A / Netanyahu)
@@ -201,9 +201,9 @@ data = {
 - Remotes: `ClaimDaily()`, `ClaimPlaytime(index)`, `TutorialSkip()`, `RewardsUIReady()` (auto-claims after `AutoClaimGraceSeconds` if UI never reports ready).
 
 ### LevelService (XP, levels, titles)
-- XP sources (`Config.Levels.XP`): online time, new influencers by rarity, buildings by price, steals, kills (1/victim/min), rebirths, daily/playtime/tutorial claims. Curve `Config.XPToNext(level)`, titles `Config.TitleFor(level)`, max level 100.
-- Player attributes: `Level` (integer), `Title` (string). `leaderstats` IntValue `Level`. Character Head BillboardGui `LevelTag`.
-- API: `AddXP(player, amount, reason?)`, `GetLevel(player) -> number`, `GetTitle(player) -> string`, `SnapshotFields(player)`, `LevelChanged: Signal(player, newLevel, oldLevel)`.
+- XP sources (`Config.Levels.XP`): online time, new influencers by rarity, buildings by price, steals, kills (1/victim/min), daily/playtime/tutorial claims. Curve `Config.XPToNext(level)`, titles `Config.TitleFor(level)`, max level 100.
+- Player attributes: `Level` (integer), `Title` (string), `Rebirths` (integer). `leaderstats` IntValue `Level`. Character Head BillboardGui `LevelTag`.
+- API: `AddXP(player, amount, reason?)`, `ResetFame(player)` (rebirth), `Refresh(player)` (after changing `data.Level`/`data.Rebirths` directly), `GetLevel(player) -> number`, `GetTitle(player) -> string`, `SnapshotFields(player)`, `LevelChanged: Signal(player, newLevel, oldLevel)`.
 - Level up: scaled cash, free crate every 5 levels, sparkle burst, toast, server announce from Lv 20.
 
 ### ViralRunService (Viral Run: outrun the haters, bring loot home)
@@ -227,6 +227,13 @@ data = {
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
 - Blocked: knocked, pinned, Domain Clash, Viral Run in progress, arena battle, tower fight. With loot (stolen influencer, crates in hands or trunk) or in a car: no teleport, the server answers `GoHome("Guide", basePos)` and `UI/HomeButton` draws a path to the plot. A new way of carrying loot must be added to `mustTravel` in `HomeService`.
 - Player attributes: `HomeCastEnds`, `HomeReadyAt` (server time).
+
+### RebirthService (rebirth = charge up and explode)
+- `Rebirth()` remote -> character anchored and untouchable for `Config.Rebirth.ChargeSeconds` -> explosion. Price is taken and data reset only at the explosion; dying, leaving or spending the cash before it cancels for free. Refused in a vehicle, with a stolen influencer and in every state of `HomeService.BusyReason`.
+- Remote `RebirthFx(userId, "Charge"|"Boom"|"Cancel", info)` to all clients; `UI/RebirthFx` lifts the character locally and draws everything. Character attribute `Ascending`.
+- Fame gates: one rebirth opens every Fame gate for good. Never compare `Level` with a requirement directly, use `Config.PlayerFameUnlocked(player, need)` (server and client).
+- Permanent bonuses per rebirth: `Config.RebirthBonus(n)` (Viral Run speed, aura farming Fame, aura size at Lv 100; capped at `BonusCap`), income `RebirthMultiplierStep` (no cap). `TitleAuras.client` adds a gold ring per rebirth (max 5), the nametag shows the count.
+- Test: `lune run tests/rebirth_test`.
 
 ### TowerService (Fame Tower: one-influencer auto-battler)
 - Place: every player has their own tower: base upgrade `fametower` (BasePlan, station `FT`, front yard, step 27 of 241; removed by a rebirth like the rest of the base, the record stays). `BaseBuilder` builds the lobby (door with `TowerPrompt`, `TowerSign` screens, `RoofCF` attribute). Only the owner can climb, standing in their own base. The hub park holds just the leaderboard.
@@ -286,7 +293,7 @@ data = {
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.
-- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth`, `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart).
+- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart).
 
 ### Client (`src/client/`)
 - `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened` (`crateId, result, reelIds?, padPos?`), `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` + `` ` `` (DevConsole) hotkeys.

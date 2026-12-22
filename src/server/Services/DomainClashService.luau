@@ -133,6 +133,9 @@ local function eligible(player: Player): (boolean, string?, BasePart?)
 	if char:GetAttribute("Knocked") then
 		return false, "You're knocked down!", nil
 	end
+	if char:GetAttribute("Ascending") then
+		return false, "Not during a rebirth!", nil
+	end
 	if char:GetAttribute("InViralRun") then
 		return false, "Not during a Viral Run!", nil
 	end

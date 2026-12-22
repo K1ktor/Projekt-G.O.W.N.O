@@ -1,7 +1,7 @@
 -- ZoneGates (map area): level gates between sky islands + "entering island" banner.
 -- Gates live in workspace.Map.Gates; each has a "LevelField" part with attributes ZoneId, ZoneName, MinLevel.
 -- The server keeps them non-colliding; here we make them SOLID for this player only while
--- their Level (player attribute "Level", from LevelService) is below MinLevel. Local physics of
+-- their Level (player attribute "Level", from LevelService) is below MinLevel and they never did a rebirth. Local physics of
 -- the character and of the car the player drives respect that, so under-levelled players simply bump
 -- into the force field. MapService also enforces it on the server (pushes you back).
 -- No "Level" attribute yet -> gates open (same rule as the server).
@@ -19,20 +19,16 @@ local zonesFolder = map:WaitForChild("Zones", 60)
 local LOCKED = Color3.fromRGB(255, 60, 80)
 local OPEN = Color3.fromRGB(80, 255, 140)
 
-local function level(): number?
-	local lv = player:GetAttribute("Level")
-	return if type(lv) == "number" then lv else nil
-end
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 
 local function refreshGates()
 	if not gates then
 		return
 	end
-	local lv = level()
 	for _, field in gates:GetDescendants() do
 		if field:IsA("BasePart") and field.Name == "LevelField" then
 			local need = field:GetAttribute("MinLevel") or 0
-			local locked = lv ~= nil and lv < need
+			local locked = not Config.PlayerFameUnlocked(player, need)
 			field.CanCollide = locked
 			field.Color = if locked then LOCKED else OPEN
 			field.Transparency = if locked then 0.15 else 0.75
@@ -87,9 +83,8 @@ sub.Parent = gui
 local function showBanner(name: string, color: Color3, minLevel: number)
 	title.Text = string.upper(name)
 	stroke.Color = color:Lerp(Color3.new(0, 0, 0), 0.5)
-	local lv = level()
 	if minLevel > 1 then
-		sub.Text = if lv and lv < minLevel then string.format("🔒 Level %d required", minLevel) else string.format("Level %d zone", minLevel)
+		sub.Text = if not Config.PlayerFameUnlocked(player, minLevel) then string.format("🔒 Level %d required", minLevel) else string.format("Level %d zone", minLevel)
 	else
 		sub.Text = ""
 	end
@@ -134,6 +129,7 @@ local function zoneAt(pos: Vector3): Configuration?
 end
 
 player:GetAttributeChangedSignal("Level"):Connect(refreshGates)
+player:GetAttributeChangedSignal("Rebirths"):Connect(refreshGates)
 if gates then
 	gates.DescendantAdded:Connect(function()
 		task.defer(refreshGates)

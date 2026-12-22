@@ -63,25 +63,7 @@ local function handleSetLevel(player: Player, data: any, arg1: any)
 	data.Level = lv
 	data.XP = 0
 
-	local title, titleColor = Config.TitleFor(lv)
-	player:SetAttribute("Level", lv)
-	player:SetAttribute("Title", title)
-
-	local leaderstats = player:FindFirstChild("leaderstats")
-	local lvStat = leaderstats and leaderstats:FindFirstChild("Level")
-	if lvStat and lvStat:IsA("IntValue") then
-		lvStat.Value = lv
-	end
-
-	local char = player.Character
-	local head = char and char:FindFirstChild("Head")
-	local bb = head and head:FindFirstChild("LevelTag")
-	local lbl = bb and bb:FindFirstChild("Text")
-	if lbl and lbl:IsA("TextLabel") then
-		lbl.Text = string.format("Lv %d · %s", lv, title)
-		lbl.TextColor3 = titleColor
-	end
-
+	callService("LevelService", "Refresh", player)
 	callService("DataService", "Push", player)
 	notify(player, "🛠️ [DEV] Level set to " .. lv)
 end
@@ -135,8 +117,14 @@ end
 
 local function handleAddRebirth(player: Player, data: any)
 	data.Rebirths = (tonumber(data.Rebirths) or 0) + 1
+	callService("LevelService", "Refresh", player)
 	callService("DataService", "Push", player)
 	notify(player, "🛠️ [DEV] Rebirths set to " .. tostring(data.Rebirths))
+end
+
+-- the whole show with the real reset (base, cash, Fame), just without paying
+local function handleRebirth(player: Player)
+	callService("RebirthService", "Begin", player, true)
 end
 
 local function handleGiveCrate(player: Player, _data: any, arg1: any)
@@ -265,6 +253,7 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	UnlockVehicles = handleUnlockVehicles,
 	UnlockWeapons = handleUnlockWeapons,
 	AddRebirth = handleAddRebirth,
+	Rebirth = handleRebirth,
 	GiveCrate = handleGiveCrate,
 	TeleportZone = handleTeleportZone,
 	MaxBase = handleMaxBase,

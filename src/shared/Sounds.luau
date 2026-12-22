@@ -131,6 +131,8 @@ Sounds.Library = {
 	MegaphoneBlast = { Layers = { { "Horn", 0, 0.7, 0.8 }, { "Boom", 0, 1.2, 0.8 } }, Dist = 180 },
 	RocketLaunch = { Layers = { { "Boom", 0, 1.5, 0.7 }, { "JumpLaunch", 0.03, 1, 0.8 } }, Dist = 180 },
 	DroneLaunch = { Layers = { { "Whoosh", 0, 1.7, 0.5 }, { "Tick", 0.05, 1.4, 0.4 } }, Dist = 90 },
+	RebirthCharge = { Layers = { { "Lock", 0, 0.6, 0.7 }, { "StealHold", 0.6, 0.7, 0.6 }, { "Lock", 1.6, 0.9, 0.8 }, { "BeamCharge", 2.6, 1.2, 0.8 } }, Dist = 220 },
+	RebirthBoom = { Layers = { { "Explosion", 0, 0.6, 1 }, { "Boom", 0, 0.8, 1 }, { "Boom", 0.12, 0.5, 0.9 }, { "Firework", 0.5, 1, 0.8 } } }, -- 2D, whole server
 	BeamCharge = { Layers = { { "Lock", 0, 1.5, 0.6 }, { "StealHold", 0, 0.8, 0.6 } }, Dist = 160 },
 	BeamFire = { Layers = { { "Zap", 0, 0.6, 0.9 }, { "Boom", 0, 0.9, 1 } }, Dist = 240 },
 	TrapPlace = { Layers = { { "Click", 0, 0.8, 0.6 }, { "CargoLoad", 0.02, 1.3, 0.4 } }, Dist = 60 },

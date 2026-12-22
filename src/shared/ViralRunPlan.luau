@@ -46,9 +46,9 @@ function Plan.Locate(s: number): (number, boolean)
 	return i, s - Plan.StageStart(i) >= Plan.StageLen
 end
 
-function Plan.RunSpeed(level: number, baseBonus: number?): number
+function Plan.RunSpeed(level: number, baseBonus: number?, rebirths: number?): number
 	local c = Config.ViralRun
-	return math.min(c.SpeedMax, c.SpeedBase + c.SpeedPerLevel * level + c.SpeedFromBase * (baseBonus or 0))
+	return math.min(c.SpeedMax, c.SpeedBase + c.SpeedPerLevel * level + c.SpeedFromBase * (baseBonus or 0) + Config.RebirthBonus(rebirths).RunSpeed)
 end
 
 -- the wave also keeps up with fast runners (KeepUp grows from stage to stage), so Fame helps but never
