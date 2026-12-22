@@ -31,7 +31,7 @@ data = {
   Version = 1,
   Cash = 150, TotalEarned = 0, Pending = 0,     -- Pending = uncollected money sitting in base collector
   Rebirths = 0,
-  Influencers = { [uid] = { Uid = "abc", Id = "rizz_lord", Mutation = "Normal", Copies = 1, Favorite = true? } },  -- all owned (placed or stored); Favorite = can't be stolen; ONE record per Id+Mutation, duplicates add Copies (stars, Config.Stars)
+  Influencers = { [uid] = { Uid = "abc", Id = "mrfeast", Mutation = "Normal", Copies = 1, Favorite = true? } },  -- all owned (placed or stored); Favorite = can't be stolen; ONE record per Id+Mutation, duplicates add Copies (stars, Config.Stars)
   Discovered = { [influencerId] = true },                 -- collection Index, never shrinks (survives sell, steal, rebirth)
   DiscoveredMutations = { [influencerId] = { [mutation] = true } },
   Buildings = { [pieceId] = true },                       -- mirror of Base (built pieces), kept for HasBuildingKind / XP
@@ -265,7 +265,7 @@ data = {
 - Test bots: `Shared/DomainBots.luau` — Models tagged `DomainClashBot` (attrs `BotUserId` < 0, `Level`, `BotTps`, `BotMode` passive/aggressive) act as fighters through a Player-like proxy on server and client (`DomainBots.ById`, `DomainBots.Fighters`). `Showroom.server` spawns two bots on a test pad in front of the car platform. Clashes vs a bot pay rewards only in Studio.
 - Influencer style gallery: `Showroom.server` also builds every module in `Shared/Models/InfluencerStyles` (`S01`-`S10`, pure-Luau `build(params)` + shared `StyleKit`) next to the bot pad; chat `styles` or the STYLES button.
 - Test drops: `Showroom.server` `buildTests` (chat `tests` or the TEST DROPS button). One crate per rarity fires `CrateOpened` with a made-up result; prompts with attribute `ShowroomTest` are handled by `UI/ShowroomTests`: `gacha` -> `UI/GachaScene.Play(id)` (anime summon cutscene, everything is a function of time, not used by real crates yet), `tradeup` -> `UI/TradeUp.OpenTest()` (client-only inventory). None of them touch player data. 
-- Influencer looks: `Shared/Models/InfluencerLooks` has one row per influencer (style, skin, hair, outfit, prop); `ModelLibrary.InfluencerSpec` puts that figure on the `InfluencerStudio` podium. Every new `Config.Influencers` entry needs a row (`tests/influencer_looks_test.luau`). Style `block` = the original blocky figure.
+- Influencer looks: `Shared/Models/InfluencerLooks` has one row per influencer (style, skin, hair, outfit, prop); `ModelLibrary.InfluencerSpec` puts that figure on the `InfluencerStudio` podium. Every new `Config.Influencers` entry needs a row (`tests/influencer_looks_test.luau`). Style `block` = the original blocky figure, `meme` = one-off models of the Brainrot Crate (`Shared/Models/BrainrotMemes`). Replaced characters: `Config.ReplacedInfluencers` maps old ids when a save loads.
 
 ### LeaderboardService (global rankings)
 - Config: `Config.Leaderboards` (`TopN`, `WriteEvery`, `RefreshEvery`, `LiveEvery`, `StorePrefix`, `Boards = { {Id, Title, Stat, Log?, Prefix?, Color, Pos, Face} }`). `Stat` is a dotted path into player data (`"TotalEarned"`, `"Rebirths"`, `"Stats.Steals"`, `"Stats.CratesOpened"`); `Log = true` stores `floor(log10(v+1)*1e12)` (cash can exceed int64).

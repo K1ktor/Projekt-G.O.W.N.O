@@ -93,9 +93,15 @@ function INST:GetPlayers()
 end
 
 local players = inst("Players", { List = {} })
+-- an old save: owns a character that was replaced later (Config.ReplacedInfluencers)
+local saved = {
+	Influencers = { a = { Uid = "a", Id = "rizz_lord", Mutation = "Normal", Copies = 3 } },
+	Discovered = { rizz_lord = true, npc_norbert = true },
+	DiscoveredMutations = { npc_norbert = { Normal = true } },
+}
 local store = { GetAsync = function() end }
 function store:UpdateAsync(_, fn)
-	return fn(nil)
+	return fn(saved)
 end
 function store:SetAsync() end
 local services: any = {
@@ -190,6 +196,8 @@ players.PlayerAdded:Fire(p)
 task.wait(1.5)
 local data = Registry.DataService.Get(p)
 check(data ~= nil, "player loaded")
+check(data.Influencers.a and data.Influencers.a.Id == "lirili_larila" and data.Influencers.a.Copies == 3, "an old save gets the new character with its copies")
+check(data.Discovered.trippi_troppi and data.DiscoveredMutations.trippi_troppi.Normal and not data.Discovered.npc_norbert, "the Index follows the swap")
 local press = function() remotes.Event("Rebirth").OnServerEvent:Fire(p) end
 local function reset(cash)
 	data.Cash, data.Level, data.XP, data.Rebirths = cash, 60, 123, 0

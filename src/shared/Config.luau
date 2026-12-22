@@ -178,7 +178,7 @@ local list: { Influencer } = {
 	{ Id = "lag_lord_leo", Name = "Lag Lord Leo", Crate = "cardboard", Rarity = "Common", Income = 4, Color = C(60, 60, 60), Hat = "Headset", Quote = "It was lag I swear", Tags = {} },
 	{ Id = "default_dan", Name = "Default Dance Dan", Crate = "cardboard", Rarity = "Common", Income = 4, Color = C(80, 160, 255), Hat = nil, Quote = "*does the default*", Tags = {} },
 	{ Id = "blocky_mateusz", Name = "Blocky Mateusz", Crate = "cardboard", Rarity = "Common", Income = 5, Color = C(90, 170, 60), Hat = nil, Quote = "Day 1 of punching trees", Tags = { "block" } },
-	{ Id = "npc_norbert", Name = "NPC Norbert", Crate = "brainrot", Rarity = "Common", Income = 5, Color = C(150, 150, 150), Hat = nil, Quote = "Ice cream so good", Tags = { "brainrot" } },
+	{ Id = "trippi_troppi", Name = "Trippi Troppi", Crate = "brainrot", Rarity = "Common", Income = 5, Color = C(242, 140, 106), Quote = "Trippi troppi!", Tags = { "brainrot" } },
 
 	-- UNCOMMON
 	{ Id = "gym_bro_brody", Name = "Gym Bro Brody", Crate = "gold", Rarity = "Uncommon", Income = 7, Color = C(30, 30, 30), Hat = "Cap", Quote = "Do you even lift?", Tags = {} },
@@ -191,11 +191,11 @@ local list: { Influencer } = {
 	{ Id = "fortnut_frankie", Name = "Fortnut Frankie", Crate = "silver", Rarity = "Uncommon", Income = 14, Color = C(60, 120, 255), Hat = "Beanie", Quote = "Where we dropping?", Tags = {} },
 
 	-- RARE
-	{ Id = "rizz_lord", Name = "Rizz Lord", Crate = "brainrot", Rarity = "Rare", Income = 18, Color = C(200, 0, 120), Hat = "Crown", Quote = "Unspoken rizz", Tags = { "brainrot" } },
+	{ Id = "lirili_larila", Name = "Lirilì Larilà", Crate = "brainrot", Rarity = "Rare", Income = 18, Color = C(78, 154, 72), Quote = "Lirilì larilà!", Tags = { "brainrot" } },
 	{ Id = "skibidi_dancer", Name = "Skibidi Dancer", Crate = "brainrot", Rarity = "Rare", Income = 20, Color = C(240, 240, 240), Hat = nil, Quote = "Dop dop yes yes", Tags = { "brainrot" } },
-	{ Id = "mewing_master", Name = "Mewing Master", Crate = "brainrot", Rarity = "Rare", Income = 22, Color = C(40, 40, 80), Hat = nil, Quote = "*jawline intensifies*", Tags = { "brainrot" } },
-	{ Id = "ohio_kid", Name = "Ohio Kid", Crate = "brainrot", Rarity = "Rare", Income = 24, Color = C(180, 30, 30), Hat = "Cap", Quote = "Only in Ohio", Tags = { "brainrot" } },
-	{ Id = "aura_farmer", Name = "Aura Farmer", Crate = "brainrot", Rarity = "Rare", Income = 26, Color = C(255, 240, 150), Hat = "Halo", Quote = "+1000 aura", Tags = { "brainrot" } },
+	{ Id = "brr_brr_patapim", Name = "Brr Brr Patapim", Crate = "brainrot", Rarity = "Rare", Income = 22, Color = C(62, 138, 58), Quote = "Brr brr patapim!", Tags = { "brainrot" } },
+	{ Id = "boneca_ambalabu", Name = "Boneca Ambalabu", Crate = "brainrot", Rarity = "Rare", Income = 24, Color = C(35, 36, 39), Quote = "Ambalabu!", Tags = { "brainrot" } },
+	{ Id = "frigo_camelo", Name = "Frigo Camelo", Crate = "brainrot", Rarity = "Rare", Income = 26, Color = C(221, 227, 232), Quote = "Frigo camelo, brrr!", Tags = { "brainrot" } },
 	{ Id = "bedrock_builder", Name = "Bedrock Builder", Crate = "bedrock", Rarity = "Rare", Income = 28, Color = C(70, 70, 70), Hat = nil, Quote = "Unbreakable build", Tags = { "block" } },
 	{ Id = "astro_ola", Name = "Astro Ola", Crate = "neon", Rarity = "Rare", Income = 30, Color = C(220, 220, 255), Hat = "Halo", Quote = "Streaming from orbit", Tags = { "space" } },
 	{ Id = "tech_tomek", Name = "Tech Tomek", Crate = "basic", Rarity = "Rare", Income = 32, Color = C(40, 40, 40), Hat = nil, Quote = "Unboxing the new phone", Tags = {} },
@@ -204,7 +204,7 @@ local list: { Influencer } = {
 	-- EPIC
 	{ Id = "crypto_chad", Name = "Crypto Chad", Crate = "diamond", Rarity = "Epic", Income = 55, Color = C(255, 170, 0), Hat = "TopHat", Quote = "To the moon!", Tags = {} },
 	{ Id = "asmr_whisperer", Name = "ASMR Whisperer", Crate = "diamond", Rarity = "Epic", Income = 60, Color = C(200, 180, 255), Hat = "Headset", Quote = "*tap tap tap*", Tags = {} },
-	{ Id = "fanum_taxman", Name = "Fanum Taxman", Crate = "brainrot", Rarity = "Epic", Income = 65, Color = C(0, 120, 60), Hat = "Cap", Quote = "Taxing your fries", Tags = { "brainrot", "parody" } },
+	{ Id = "chimpanzini_bananini", Name = "Chimpanzini Bananini", Crate = "brainrot", Rarity = "Epic", Income = 65, Color = C(245, 207, 46), Quote = "Wa wa wa!", Tags = { "brainrot" } },
 	{ Id = "adin_toss", Name = "Adin Toss", Crate = "silver", Rarity = "Epic", Income = 70, Color = C(30, 30, 30), Hat = "Cap", Quote = "Chat is this real?", Tags = { "parody" } },
 	{ Id = "jinxy", Name = "Jinxy", Crate = "silver", Rarity = "Epic", Income = 75, Color = C(250, 250, 250), Hat = "Headset", Quote = "*screams in tactical*", Tags = { "parody" } },
 	{ Id = "case_uh", Name = "CaseUh", Crate = "silver", Rarity = "Epic", Income = 80, Color = C(120, 80, 50), Hat = "Headset", Quote = "Where's the snacks?", Tags = { "parody" } },
@@ -215,7 +215,7 @@ local list: { Influencer } = {
 	{ Id = "comet_kasia", Name = "Comet Kasia", Crate = "galaxy", Rarity = "Epic", Income = 110, Color = C(60, 40, 140), Hat = "Halo", Quote = "Live from Saturn", Tags = { "space" } },
 
 	-- LEGENDARY
-	{ Id = "sigma_guru", Name = "Sigma Grindset Guru", Crate = "brainrot", Rarity = "Legendary", Income = 180, Color = C(20, 20, 20), Hat = "TopHat", Quote = "Wake up at 3AM", Tags = { "brainrot" } },
+	{ Id = "ballerina_cappuccina", Name = "Ballerina Cappuccina", Crate = "brainrot", Rarity = "Legendary", Income = 180, Color = C(245, 154, 192), Quote = "Mi mi mi mi!", Tags = { "brainrot" } },
 	{ Id = "drip_duchess", Name = "Drip Duchess", Crate = "diamond", Rarity = "Legendary", Income = 200, Color = C(120, 220, 255), Hat = "Crown", Quote = "Drip too hard", Tags = {} },
 	{ Id = "kai_cenot", Name = "Kai Cenot", Crate = "influencer", Rarity = "Legendary", Income = 230, Color = C(220, 30, 30), Hat = "Beanie", Quote = "W CHAT!", Tags = { "parody" } },
 	{ Id = "ishowspeedo", Name = "iShow Slowness", Crate = "influencer", Rarity = "Legendary", Income = 260, Color = C(255, 255, 255), Hat = nil, Quote = "SEWEYYY!", Tags = { "parody" } },
@@ -230,8 +230,8 @@ local list: { Influencer } = {
 	{ Id = "xqz_jucer", Name = "xQz Jucer", Crate = "influencer", Rarity = "Mythic", Income = 1400, Color = C(255, 255, 255), Hat = "Headset", Quote = "JUICE! NEXT!", Tags = { "parody" } },
 	{ Id = "pewdiepew", Name = "PewDiePew", Crate = "influencer", Rarity = "Mythic", Income = 1600, Color = C(0, 0, 0), Hat = "Headset", Quote = "Brofist!", Tags = { "parody" } },
 	{ Id = "dreem", Name = "Dreem", Crate = "bedrock", Rarity = "Mythic", Income = 1800, Color = C(100, 255, 100), Hat = nil, Quote = "Manhunt time", Tags = { "parody", "block" } },
-	{ Id = "ohio_overlord", Name = "Ohio Overlord", Crate = "brainrot", Rarity = "Mythic", Income = 1000, Color = C(120, 0, 0), Hat = "Horns", Quote = "Ohio is my kingdom", Tags = { "brainrot" } },
-	{ Id = "aura_emperor", Name = "Aura Emperor", Crate = "brainrot", Rarity = "Mythic", Income = 1150, Color = C(255, 215, 0), Hat = "Crown", Quote = "Infinite aura", Tags = { "brainrot" } },
+	{ Id = "tung_tung_tung_sahur", Name = "Tung Tung Tung Sahur", Crate = "brainrot", Rarity = "Mythic", Income = 1000, Color = C(107, 66, 32), Quote = "Tung tung tung...", Tags = { "brainrot" } },
+	{ Id = "bombardiro_crocodilo", Name = "Bombardiro Crocodilo", Crate = "brainrot", Rarity = "Mythic", Income = 1150, Color = C(108, 116, 88), Quote = "Bombardiro!", Tags = { "brainrot" } },
 	{ Id = "black_hole_bartek", Name = "Black Hole Bartek", Crate = "galaxy", Rarity = "Mythic", Income = 1300, Color = C(10, 10, 30), Hat = "Halo", Quote = "I absorb views", Tags = { "space" } },
 
 	-- GODLY
@@ -244,7 +244,7 @@ local list: { Influencer } = {
 	{ Id = "kreekkraft", Name = "Kreekkraft", Crate = "algorithm", Rarity = "Godly", Income = 6500, Color = C(0, 170, 255), Hat = "Headset", Quote = "Roblox news just dropped!", Tags = { "parody" } },
 
 	-- SECRET
-	{ Id = "brainrot_prime", Name = "Brainrot Prime", Crate = "brainrot", Rarity = "Secret", Income = 9000, Color = C(255, 0, 255), Hat = "Crown", Quote = "Skibidi sigma rizz Ohio", Tags = { "brainrot" } },
+	{ Id = "la_vaca_saturno_saturnita", Name = "La Vaca Saturno Saturnita", Crate = "brainrot", Rarity = "Secret", Income = 9000, Color = C(224, 176, 112), Quote = "Saturno saturnita!", Tags = { "brainrot" } },
 	{ Id = "bedrock_god", Name = "Bedrock God", Crate = "bedrock", Rarity = "Secret", Income = 11000, Color = C(30, 30, 30), Hat = "Crown", Quote = "You cannot break me", Tags = { "block" } },
 	{ Id = "galaxy_creator", Name = "Galaxy Creator", Crate = "galaxy", Rarity = "Secret", Income = 13000, Color = C(20, 0, 60), Hat = "Halo", Quote = "Let there be content", Tags = { "space" } },
 	{ Id = "admin_abuser", Name = "Admin Abuser", Crate = "void", Rarity = "Secret", Income = 20000, Color = C(255, 0, 0), Hat = "Horns", Quote = ";kick all", Tags = {} },
@@ -316,13 +316,13 @@ local list: { Influencer } = {
 	N("neon", "lil_nas_z", "Lil Nas Z", "Legendary", 340, "Yeehaw!"),
 	N("neon", "skrilleks", "Skrilleks", "Mythic", 1400, "*dubstep noises*"),
 	-- brainrot
-	N("brainrot", "doomscroll_dave", "Doomscroll Dave", "Common", 4, "Just one more video"),
+	{ Id = "udin_din_din_dun", Name = "Udin Din Din Dun", Crate = "brainrot", Rarity = "Common", Income = 4, Color = C(35, 38, 46), Quote = "U din din din din dun!", Tags = { "brainrot" } },
 	N("brainrot", "brain_rot_brian", "Brain Rot Brian", "Uncommon", 9, "What was I saying?"),
 	N("brainrot", "six_seven_steve", "Six Seven Steve", "Uncommon", 11, "Six... SEVEN!"),
 	N("brainrot", "just_a_chill_guy", "Just A Chill Guy", "Epic", 72, "I'm just chill like that"),
-	N("brainrot", "low_taper_larry", "Low Taper Larry", "Epic", 88, "Still massive"),
-	N("brainrot", "looksmax_lukas", "Looksmax Lukas", "Legendary", 300, "Chew more gum"),
-	N("brainrot", "skibidi_supreme", "Skibidi Supreme", "Godly", 4000, "Bow to the flush"),
+	{ Id = "cappuccino_assassino", Name = "Cappuccino Assassino", Crate = "brainrot", Rarity = "Epic", Income = 88, Color = C(30, 31, 38), Quote = "Assassino cappuccino!", Tags = { "brainrot" } },
+	{ Id = "bombombini_gusini", Name = "Bombombini Gusini", Crate = "brainrot", Rarity = "Legendary", Income = 300, Color = C(142, 153, 165), Quote = "Bombombini!", Tags = { "brainrot" } },
+	{ Id = "tralalero_tralala", Name = "Tralalero Tralala", Crate = "brainrot", Rarity = "Godly", Income = 4000, Color = C(31, 91, 214), Quote = "Tralalero tralala!", Tags = { "brainrot" } },
 	-- bedrock
 	N("bedrock", "badboyhalow", "BadBoyHalow", "Uncommon", 9, "Language!"),
 	N("bedrock", "stampy_kat", "Stampy Kat", "Rare", 26, "Hello everybody, cake time"),
@@ -403,6 +403,23 @@ local list: { Influencer } = {
 }
 
 Config.InfluencerList = list
+-- Stare Id -> nowe Id (ta sama rzadkość i dochód). DataService podmienia je przy wczytaniu zapisu.
+Config.ReplacedInfluencers = {
+	npc_norbert = "trippi_troppi",
+	doomscroll_dave = "udin_din_din_dun",
+	rizz_lord = "lirili_larila",
+	mewing_master = "brr_brr_patapim",
+	ohio_kid = "boneca_ambalabu",
+	aura_farmer = "frigo_camelo",
+	fanum_taxman = "chimpanzini_bananini",
+	low_taper_larry = "cappuccino_assassino",
+	sigma_guru = "ballerina_cappuccina",
+	looksmax_lukas = "bombombini_gusini",
+	ohio_overlord = "tung_tung_tung_sahur",
+	aura_emperor = "bombardiro_crocodilo",
+	skibidi_supreme = "tralalero_tralala",
+	brainrot_prime = "la_vaca_saturno_saturnita",
+} :: { [string]: string }
 Config.Influencers = {} :: { [string]: Influencer }
 for _, inf in list do
 	Config.Influencers[inf.Id] = inf
