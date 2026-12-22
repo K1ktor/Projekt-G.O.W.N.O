@@ -45,6 +45,10 @@ Sounds.Library = {
 	WinRare = { Id = rbx(9117885457), Volume = 0.6 }, -- Power Up Sweeteners 1
 	WinEpic = { Id = rbx(9117886786), Volume = 0.7 }, -- Power Up Sweeteners 17
 	WinLegendary = { Id = rbx(1836860398), Volume = 0.6, Dur = 4 }, -- APM "Winning Spirit" sting
+	-- Influencer drop jingles (Legendary+). Pick them with Sounds.DropKey(rarityOrder). Both hit at full loudness
+	-- within 0.2 s, so start them exactly on the reveal. NoJitter: random pitch makes a melody sound out of tune.
+	DropLegendary = { Id = rbx(133000497392138), Volume = 0.8, NoJitter = true }, -- APM "Kinetic Victory" sting (cinematic hybrid hit)
+	DropMythic = { Id = rbx(120558599391303), Volume = 0.9, Dur = 5.2, NoJitter = true }, -- APM "Wings of Destiny" sting 1 (heroic brass), Mythic and up
 	Unlock = { Id = rbx(9117887138), Volume = 0.6 }, -- Power Up Sweeteners 3
 	Rebirth = { Id = rbx(9117888197), Volume = 0.7 }, -- Power Up Sweeteners 12
 	StealSuccess = { Id = rbx(9045298695), Volume = 0.6, Dur = 4 }, -- APM "Crack The Safe" sting
@@ -162,6 +166,7 @@ Sounds.Fallback = {
 	NitroBoost = LOCAL .. "action_jump.mp3", HitMarker = LOCAL .. "volume_slider.ogg", RankUp = LOCAL .. "action_get_up.mp3",
 	CrateDeliver = LOCAL .. "action_jump_land.mp3", CrateReady = LOCAL .. "action_get_up.mp3",
 	CargoLoad = LOCAL .. "action_jump_land.mp3", Unlock = LOCAL .. "action_get_up.mp3", WinRare = LOCAL .. "action_get_up.mp3",
+	DropLegendary = LOCAL .. "action_get_up.mp3", DropMythic = LOCAL .. "action_get_up.mp3",
 	Engine = "", CrateHum = "", SupplyHum = "", SandWind = "", -- loops: better silent than a looping click
 }
 function Sounds.MarkFailed(id: string)
@@ -213,6 +218,20 @@ Sounds.Legacy = {
 	["rbxasset://sounds/unsheath.wav"] = "Equip",
 	["rbxasset://sounds/uuhhh.mp3"] = "Oof",
 }
+
+-- Win sound for an influencer of this rarity (Config.Rarities[x].Order). nil = too common for a win sound.
+function Sounds.DropKey(order: number): string?
+	if order >= 6 then
+		return "DropMythic"
+	elseif order == 5 then
+		return "DropLegendary"
+	elseif order == 4 then
+		return "WinEpic"
+	elseif order == 3 then
+		return "WinRare"
+	end
+	return nil
+end
 
 local function strip(a: any, ...: any): ...any
 	if a == Sounds then

@@ -230,8 +230,7 @@ function CrateOpening.OddsText(chance: number): string
 end
 
 local function playRevealSound(order: number, volume: number)
-	local key = if order >= 5 then "WinLegendary" elseif order == 4 then "WinEpic" elseif order == 3 then "WinRare" else "Ping"
-	Theme.PlaySound(key, volume)
+	Theme.PlaySound(SoundsLib.DropKey(order) or "Ping", volume)
 end
 
 local function setControlsEnabled(enabled: boolean)
