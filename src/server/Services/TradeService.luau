@@ -143,6 +143,13 @@ local function canTrade(player: Player): (boolean, string?)
 	if player.Parent ~= Players or not getData(player) then
 		return false, "Still loading..."
 	end
+	local policy = Registry.PaidPolicyService
+	if policy then
+		local allowed, why = policy.CanTrade(player) -- Roblox rules for paid items
+		if not allowed then
+			return false, why
+		end
+	end
 	if trades[player] then
 		return false, "Already in a trade."
 	end

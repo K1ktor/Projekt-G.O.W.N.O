@@ -55,7 +55,7 @@ local function refresh()
 		priceLabel.TextColor3 = Theme.Colors.Pink
 	else
 		priceLabel.Text = CrateShop.PriceText(crate)
-		local afford = crate.RobuxProduct ~= nil or (s ~= nil and (s.Cash or 0) >= crate.Price)
+		local afford = if crate.RobuxProduct then not CrateShop.RobuxOff() else s ~= nil and (s.Cash or 0) >= crate.Price
 		priceLabel.TextColor3 = if afford then Theme.Colors.Cash else Theme.Colors.Red
 	end
 	local luck = tonumber(Players.LocalPlayer:GetAttribute("Luck")) or 1
@@ -124,6 +124,7 @@ function CrateMarket.Init(c: any)
 		end
 	end)
 	ctx.SnapshotChanged:Connect(refresh)
+	Players.LocalPlayer:GetAttributeChangedSignal("PaidRandomOff"):Connect(refresh)
 	Players.LocalPlayer:GetAttributeChangedSignal("Luck"):Connect(refresh)
 end
 

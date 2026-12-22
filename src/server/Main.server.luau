@@ -8,6 +8,7 @@ Remotes.Init()
 local ORDER = {
 	"DataService",
 	"MonetizationService",
+	"PaidPolicyService",
 	"MapService",
 	"PlotService",
 	"InfluencerService",

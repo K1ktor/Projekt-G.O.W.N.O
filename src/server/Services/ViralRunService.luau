@@ -898,8 +898,11 @@ local function flushPending(player: Player, data: any): number
 	return #queue
 end
 
-local function sellable(key: string): boolean
+local function sellable(player: Player, key: string): boolean
 	local product = Config.Products[key]
+	if product and product.PaidRandom and player:GetAttribute("PaidRandomOff") then
+		return false
+	end
 	return product ~= nil and (product.Id > 0 or RunService:IsStudio())
 end
 
@@ -916,7 +919,7 @@ local function takeOffer(player: Player): string?
 		local at = (o.Next + k - 1) % #list + 1
 		local key = list[at]
 		local boost = Config.Products[key] and Config.Products[key].Boost
-		if sellable(key) and not (boost and data and record(data)[boost .. "Runs"] > 0) then
+		if sellable(player, key) and not (boost and data and record(data)[boost .. "Runs"] > 0) then
 			o.Runs, o.At, o.Next = 0, now, at % #list + 1
 			return key
 		end
@@ -1029,6 +1032,15 @@ local function onEnter(player: Player)
 	if why then
 		notify(player, why, RED)
 		return
+	end
+	-- the loot is random, so Roblox rules for paid random items apply (PaidPolicyService)
+	local policy = Registry.PaidPolicyService
+	if policy and fee > 0 then
+		local allowed, no = policy.CanSpendOnRandom(player)
+		if not allowed then
+			notify(player, no, RED)
+			return
+		end
 	end
 	local ok, paid = call("DataService", "SpendCash", player, fee)
 	if not ok or paid ~= true then

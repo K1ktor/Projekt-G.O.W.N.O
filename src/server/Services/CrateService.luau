@@ -1392,6 +1392,17 @@ local function onBuyCrate(player: Player, crateId: any)
 		return
 	end
 
+	-- Roblox rules: no random items for cash bought with Robux on accounts where they are restricted
+	local policy = svc("PaidPolicyService")
+	local allowed, why = false, "Crates are not ready yet, try again in a moment."
+	if policy then
+		allowed, why = policy.CanSpendOnRandom(player)
+	end
+	if not allowed then
+		notify(player, why, COL_ERR)
+		return
+	end
+
 	if os.clock() < (openingUntil[player] or 0) then
 		notifyRateLimited(player, "crate_cutscene_busy", "⏳ Wait for the current crate cutscene to finish!", COL_AMBER, 3)
 		return

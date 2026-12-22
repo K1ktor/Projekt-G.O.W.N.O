@@ -1,4 +1,5 @@
 -- Crate shop: Robux crates on top, then a gap and the cash crates below, each with odds per rarity.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -8,6 +9,7 @@ local CrateShop = {}
 
 local ctx: any
 local panel: any
+local robuxParts: { GuiObject } = {} -- header, grid and gap of the Robux crates
 local cards: { [string]: { buy: TextButton, odds: Frame, crate: any } } = {}
 
 -- Returns ordered { {rarity, percent} } for a crate with the player's luck multiplier applied (1 = none).
@@ -89,6 +91,11 @@ function CrateShop.FillOdds(oddsFrame: Frame, crate: any, luck: number)
 	end
 end
 
+-- Roblox rules: this player may not buy random items for Robux (PaidPolicyService)
+function CrateShop.RobuxOff(): boolean
+	return Players.LocalPlayer:GetAttribute("PaidRandomOff") == true
+end
+
 function CrateShop.PriceText(crate: any): string
 	if crate.PriceLabel then
 		return crate.PriceLabel
@@ -97,6 +104,9 @@ function CrateShop.PriceText(crate: any): string
 		return "👥 INVITE FRIENDS"
 	end
 	if crate.RobuxProduct then
+		if CrateShop.RobuxOff() then
+			return "NOT AVAILABLE"
+		end
 		local s = ctx and ctx.Snapshot
 		local live = s and type(s.LivePrices) == "table" and type(s.LivePrices.Products) == "table" and s.LivePrices.Products[crate.RobuxProduct] or nil
 		if type(live) == "number" and live > 0 then
@@ -294,7 +304,7 @@ local function makeCard(parent: Instance, crate: any)
 	cards[crate.Id] = { buy = buy, odds = odds, crate = crate }
 end
 
-local function sectionHeader(parent: Instance, text: string, color: Color3, order: number)
+local function sectionHeader(parent: Instance, text: string, color: Color3, order: number): Frame
 	local f = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 40),
@@ -310,6 +320,7 @@ local function sectionHeader(parent: Instance, text: string, color: Color3, orde
 		Size = UDim2.fromScale(1, 1),
 		Parent = f,
 	})
+	return f
 end
 
 local function crateGrid(parent: Instance, name: string, cardWidth: number, cardHeight: number, order: number): Frame
@@ -333,7 +344,10 @@ end
 
 local function refresh()
 	local s = ctx.Snapshot
-	local lp = game:GetService("Players").LocalPlayer
+	local lp = Players.LocalPlayer
+	for _, part in robuxParts do
+		part.Visible = not CrateShop.RobuxOff()
+	end
 	local luck = tonumber(lp and lp:GetAttribute("Luck")) or 1
 	for _, entry in cards do
 		CrateShop.FillOdds(entry.odds, entry.crate, luck)
@@ -414,9 +428,10 @@ function CrateShop.Init(c: any)
 		end,
 	})
 	Theme.List(scroller, 10)
-	sectionHeader(scroller, "💎 PREMIUM CRATES", Theme.Colors.Yellow, 1)
+	local robuxHeader = sectionHeader(scroller, "💎 PREMIUM CRATES", Theme.Colors.Yellow, 1)
 	local robuxGrid = crateGrid(scroller, "RobuxCrates", 240, 306, 2) -- at most 4 rarities, so shorter cards: the cash crates peek in below
-	Theme.new("Frame", { Name = "Spacer", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 3, Parent = scroller })
+	local gap = Theme.new("Frame", { Name = "Spacer", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 3, Parent = scroller })
+	robuxParts = { robuxHeader, robuxGrid, gap }
 	sectionHeader(scroller, "💵 CASH CRATES", Theme.Colors.Cash, 4)
 	local cashGrid = crateGrid(scroller, "CashCrates", 220, 380, 5)
 	local list = table.clone(Config.CrateList)
@@ -433,8 +448,9 @@ function CrateShop.Init(c: any)
 			refresh()
 		end
 	end)
+	Players.LocalPlayer:GetAttributeChangedSignal("PaidRandomOff"):Connect(refresh)
 	-- odds follow the live luck multiplier (base upgrade, potion, Lucky Hour)
-	game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("Luck"):Connect(function()
+	Players.LocalPlayer:GetAttributeChangedSignal("Luck"):Connect(function()
 		if panel.IsOpen then
 			refresh()
 		end

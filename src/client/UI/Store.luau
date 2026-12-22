@@ -1,4 +1,5 @@
 -- Store: game passes & developer products -> PromptPurchase remote.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
@@ -10,6 +11,7 @@ local ctx: any
 local panel: any
 local passButtons: { [string]: TextButton } = {}
 local productButtons: { [string]: TextButton } = {}
+local cards: { [string]: GuiObject } = {}
 
 local PASS_ORDER = { "VIP", "DoubleCash", "Luck", "ExtraSlots", "AutoCollect", "RocketCar", "BanHammer", "TowerSpeed" }
 local PRODUCT_ORDER = { "TurboOpCrate", "TurboCrate", "ViralCrate", "LuckPotion", "CashSmall", "CashLarge", "Shield", "SkipLock", "ViralHour", "ServerBar", "ServerLuck" }
@@ -170,6 +172,7 @@ local function makeCard(parent: Instance, kind: string, key: string, def: any, o
 			ctx.Fire("PromptPurchase", kind, key)
 		end,
 	})
+	cards[key] = card
 	if kind == "Pass" then
 		passButtons[key] = btn
 	else
@@ -215,6 +218,12 @@ end
 
 local function refresh()
 	local s = ctx.Snapshot
+	-- not for sale to this player (Roblox rules, PaidPolicyService): the card is hidden, unless they own the pass
+	local randomOff = Players.LocalPlayer:GetAttribute("PaidRandomOff") == true
+	for key, card in cards do
+		local def = Config.GamePasses[key] or Config.Products[key]
+		card.Visible = not (randomOff and def.PaidRandom) or (s and s.Passes and s.Passes[key]) == true
+	end
 	for key, btn in passButtons do
 		local def = Config.GamePasses[key]
 		if s and s.Passes and s.Passes[key] then
@@ -253,6 +262,7 @@ function Store.Init(c: any)
 	end
 
 	table.insert(panel.OnOpen, refresh)
+	Players.LocalPlayer:GetAttributeChangedSignal("PaidRandomOff"):Connect(refresh)
 	ctx.SnapshotChanged:Connect(function()
 		if panel.IsOpen then
 			refresh()

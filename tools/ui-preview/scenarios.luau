@@ -172,6 +172,14 @@ M.Scenarios = {
 	end, Run = function(api)
 		api.ctx.OpenPanel("Rewards")
 	end },
+	restricted_crates = { Profile = "mid", Run = function(api) -- account that may not buy random items (PaidPolicyService)
+		api.Player:SetAttribute("PaidRandomOff", true)
+		api.ctx.OpenPanel("Crates")
+	end },
+	restricted_store = { Profile = "mid", Run = function(api) -- account that may not buy random items (PaidPolicyService)
+		api.Player:SetAttribute("PaidRandomOff", true)
+		api.ctx.OpenPanel("Store")
+	end },
 	crates_cash = { Profile = "mid", Run = function(api)
 		api.ctx.OpenPanel("Crates")
 		api.ctx.Panels.Crates.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, 400)
@@ -191,4 +199,9 @@ M.Scenarios = {
 		api.Remotes.BlackMarketState.OnClientEvent:Fire({ Active = true, EndsAt = now + 200, NextAt = now + 900, Mood = "Normal", Offers = offers }, true)
 	end }, inventory_new = panel("Inventory", "new"), index_new = panel("Index", "new"), inventory_rich = panel("Inventory", "rich"),
 }
+local freePass = M.Scenarios.pass_free
+M.Scenarios.restricted_pass = { Profile = "mid", Snapshot = freePass.Snapshot, Run = function(api)
+	api.Player:SetAttribute("PaidRandomOff", true)
+	freePass.Run(api)
+end }
 return M

@@ -763,38 +763,40 @@ end
 -- Wpisz prawdziwe ID po utworzeniu gamepassów / produktów na create.roblox.com.
 -- Gdy Id = 0 i gra działa w Studio, zakup jest symulowany (do testów).
 ----------------------------------------------------------------------
+-- PaidRandom = losowanie za Robux: skrzynki, szczęście albo kasa, za którą losuje się skrzynki.
+-- Gracze, którym Roblox tego zabrania, nie mogą tego kupić ani tego nie widzą (PaidPolicyService).
 Config.GamePasses = {
-	VIP = { Id = 0, Name = "VIP", Price = 299, Description = "x1.5 income, golden name, VIP lounge" },
-	DoubleCash = { Id = 0, Name = "x2 Cash", Price = 399, Description = "Double all income forever" },
+	VIP = { Id = 0, PaidRandom = true, Name = "VIP", Price = 299, Description = "x1.5 income and 25% faster crate opening at your base, forever" },
+	DoubleCash = { Id = 0, PaidRandom = true, Name = "x2 Cash", Price = 399, Description = "Double all income forever" },
 	ExtraSlots = { Id = 0, Name = "+5 Slots", Price = 199, Description = "5 more influencer slots" },
 	AutoCollect = { Id = 0, Name = "Auto Collect", Price = 149, Description = "Cash goes straight to your wallet" },
-	Luck = { Id = 0, Name = "x2 Luck", Price = 499, Description = "Doubles your luck forever: rarer influencers in every crate" },
+	Luck = { Id = 0, PaidRandom = true, Name = "x2 Luck", Price = 499, Description = "Doubles your luck forever: rarer influencers in every crate" },
 	RocketCar = { Id = 0, Name = "Viral Rocket Car", Price = 349, Description = "Fastest car in the game" },
 	BanHammer = { Id = 0, Name = "Ban Hammer", Price = 249, Description = "Area knockback weapon" },
 	TowerSpeed = { Id = 0, Name = "Tower Turbo", Price = 149, Description = "5x and 10x speed in the Fame Tower, forever" },
 }
 
 Config.Products = {
-	ViralCrate = { Id = 0, Name = "Viral Crate", Price = 99, Kind = "Crate", Crate = "viral" },
-	TurboCrate = { Id = 0, Name = "Turbo Crate", Price = 399, Kind = "Crate", Crate = "turbo", Description = "Opens instantly! Only Godly or Secret, always with a mutation." },
-	TurboOpCrate = { Id = 0, Name = "TURBO OP Crate", Price = 999, Kind = "Crate", Crate = "turbo_op", Description = "Opens instantly! 100% Secret, always with a mutation." },
-	CashSmall = { Id = 0, Name = "Cash Pack S", Price = 49, Kind = "CashScaled", Seconds = 600 }, -- = 10 min dochodu (min 5000)
-	CashLarge = { Id = 0, Name = "Cash Pack L", Price = 249, Kind = "CashScaled", Seconds = 3600 }, -- = 1h dochodu (min 50000)
+	ViralCrate = { Id = 0, PaidRandom = true, Name = "Viral Crate", Price = 99, Kind = "Crate", Crate = "viral" },
+	TurboCrate = { Id = 0, PaidRandom = true, Name = "Turbo Crate", Price = 399, Kind = "Crate", Crate = "turbo", Description = "Opens instantly! Only Godly or Secret, always with a mutation." },
+	TurboOpCrate = { Id = 0, PaidRandom = true, Name = "TURBO OP Crate", Price = 999, Kind = "Crate", Crate = "turbo_op", Description = "Opens instantly! 100% Secret, always with a mutation." },
+	CashSmall = { Id = 0, PaidRandom = true, Name = "Cash Pack S", Price = 49, Kind = "CashScaled", Seconds = 600 }, -- = 10 min dochodu (min 5000)
+	CashLarge = { Id = 0, PaidRandom = true, Name = "Cash Pack L", Price = 249, Kind = "CashScaled", Seconds = 3600 }, -- = 1h dochodu (min 50000)
 	Shield = { Id = 0, Name = "Base Shield 15 min", Price = 29, Kind = "Shield", Seconds = 900 },
 	SkipLock = { Id = 0, Name = "Skip Lock Cooldown", Price = 19, Kind = "SkipLock" },
-	ViralHour = { Id = 0, Name = "Server Viral Hour (x2 for everyone)", Price = 199, Kind = "ServerBoost", Seconds = 600 },
-	LuckPotion = { Id = 0, Name = "x2 Luck Potion (15 min)", Price = 49, Kind = "LuckPotion", Seconds = 900 },
-	ServerLuck = { Id = 0, Name = "Server Lucky Hour (x2 luck for everyone)", Price = 149, Kind = "ServerLuck", Seconds = 600 },
-	ServerBar = { Id = 0, Name = "Fill the Server Luck Bar", Price = 199, Kind = "ServerBar", Description = "MEGA LUCK x5 for EVERYONE for 5 minutes, right now! The whole server sees your name." },
+	ViralHour = { Id = 0, PaidRandom = true, Name = "Server Viral Hour (x2 for everyone)", Price = 199, Kind = "ServerBoost", Seconds = 600 },
+	LuckPotion = { Id = 0, PaidRandom = true, Name = "x2 Luck Potion (15 min)", Price = 49, Kind = "LuckPotion", Seconds = 900 },
+	ServerLuck = { Id = 0, PaidRandom = true, Name = "Server Lucky Hour (x2 luck for everyone)", Price = 149, Kind = "ServerLuck", Seconds = 600 },
+	ServerBar = { Id = 0, PaidRandom = true, Name = "Fill the Server Luck Bar", Price = 199, Kind = "ServerBar", Description = "MEGA LUCK x5 for EVERYONE for 5 minutes, right now! The whole server sees your name." },
 	-- Wieża Fame (TowerService). HideInStore = kupowane tylko w UI wieży, nie w sklepie.
 	TowerContinue = { Id = 0, Name = "Fame Tower: Continue", Price = 29, Kind = "TowerContinue", HideInStore = true },
 	-- Viral Run (ViralRunService): boosty na kilka biegów, kupowane przy bramce / w okienku z ofertą
 	ViralSpeed = { Id = 0, Name = "Viral Run: +12% Speed (3 runs)", Price = 39, Kind = "ViralBoost", Boost = "Speed", Runs = 3, HideInStore = true },
 	ViralSlots = { Id = 0, Name = "Viral Run: +2 Loot Slots (3 runs)", Price = 49, Kind = "ViralBoost", Boost = "Slots", Runs = 3, HideInStore = true },
 	-- Battle Pass (BattlePassService): premium na bieżący sezon (dlatego produkt, nie gamepass) i przeskakiwanie poziomów
-	BattlePass = { Id = 0, Name = "Battle Pass Premium", Price = 499, Kind = "BattlePass", HideInStore = true },
-	BattlePassLevel = { Id = 0, Name = "Battle Pass: +1 Level", Price = 49, Kind = "BattlePassLevels", Levels = 1, HideInStore = true },
-	BattlePassLevels = { Id = 0, Name = "Battle Pass: +10 Levels", Price = 399, Kind = "BattlePassLevels", Levels = 10, HideInStore = true },
+	BattlePass = { Id = 0, PaidRandom = true, Name = "Battle Pass Premium", Price = 499, Kind = "BattlePass", HideInStore = true },
+	BattlePassLevel = { Id = 0, PaidRandom = true, Name = "Battle Pass: +1 Level", Price = 49, Kind = "BattlePassLevels", Levels = 1, HideInStore = true },
+	BattlePassLevels = { Id = 0, PaidRandom = true, Name = "Battle Pass: +10 Levels", Price = 399, Kind = "BattlePassLevels", Levels = 10, HideInStore = true },
 	TowerBoost = { Id = 0, Name = "Fame Tower: Power Boost (3 runs)", Price = 49, Kind = "TowerBoost", Runs = 3, HideInStore = true },
 }
 
