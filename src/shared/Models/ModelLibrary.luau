@@ -61,14 +61,15 @@ local function addFigure(spec, inf, look, scale, x)
 	params.pants, params.shoe = look.pants or "#2B2D38", look.shoe or "#F4F4F4"
 	params.hatColor = look.hatColor or if look.hat == "Horns" then "#241C22" else "#FFB81C"
 	local k = style.scale * scale
-	for _, ps in ipairs(gen.build(params).parts) do
+	local figure = gen.build(params)
+	for _, ps in ipairs(figure.parts) do
 		local c = table.clone(ps)
 		c.size = { ps.size[1] * k, ps.size[2] * k, ps.size[3] * k }
 		c.p = { ps.p[1] * k + x, ps.p[2] * k + spec.floor, ps.p[3] * k + FIGURE_Z }
 		table.insert(spec.parts, c)
 	end
 	if x >= 0 then -- the arm swing (InfluencerService) turns around this point; a duo only waves with the first person
-		local s = gen.shoulder
+		local s = figure.shoulder or gen.shoulder
 		spec.shoulder = { s[1] * k + x, s[2] * k + spec.floor, s[3] * k + FIGURE_Z }
 		spec.flat = look[1] == "sticker"
 	else

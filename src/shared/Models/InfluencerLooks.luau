@@ -3,6 +3,7 @@
 -- read by ModelLibrary.InfluencerSpec (3D) and Theme.Avatar (UI portrait).
 -- Row: { style, skin, hair, color = shirt, pants, shoe, hairStyle, beard, glasses, mask, ears, hat, hatColor, top, inner, tie, prop, fem, duo, ... }
 --   style: "block" (InfluencerStudio) or a key of InfluencerLooks.Styles (modules in Models/InfluencerStyles)
+--   huge = the giant body (drip only; Wiktor wants CaseUh to be the biggest figure by far)
 --   the rest is explained in InfluencerStyles/StyleKit (traits, chest, props). duo = the second person's row.
 -- Parodies borrow a few recognisable traits (skin tone, hair, beard, clothes) and nothing mean.
 -- RULE: a real person's face is never drawn as "brainrot", "hose" or "plush" (they exaggerate faces or turn people
@@ -62,7 +63,7 @@ L.List = {
 	fanum_taxman = { "drip", BROWN, BLACK, color = "#00783C", hat = "Cap", hatColor = INK, beard = "goatee", prop = "burger" },
 	adin_toss = { "drip", FAIR, DBROWN, color = INK, hat = "Cap", hatColor = INK, top = "chain", prop = "cash" },
 	jinxy = { "sticker", PALE, BROWN_H, color = WHITE, hairStyle = "curly", hat = "Headset", hatColor = INK, beard = "mustache", top = "plain", prop = "pad" },
-	case_uh = { "drip", FAIR, BROWN_H, color = "#78503C", hat = "Headset", hatColor = INK, hairStyle = "short", beard = "full", top = "plain", prop = "pad" },
+	case_uh = { "drip", huge = true, FAIR, BROWN_H, color = "#3568B0", hat = "Headset", hatColor = INK, hairStyle = "short", beard = "full", top = "plain", prop = "pad" },
 	duke_menace = { "drip", DARK, BLACK, color = "#2C2C40", hairStyle = "twists", beard = "goatee", top = "chain", prop = "basketball" },
 	pokimain = { "anime", TAN, DBROWN, color = "#FFAAC8", hairStyle = "long", hat = "Headset", hatColor = WHITE, fem = true },
 	blovek = { "voxel", FAIR, BROWN_H, color = "#FF5050", hairStyle = "mop", hat = "Beanie", hatColor = "#C83232", top = "play" },

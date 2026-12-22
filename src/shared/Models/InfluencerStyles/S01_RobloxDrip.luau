@@ -7,8 +7,9 @@ G.info = { order = 1, name = "ROBLOX DRIP", note = "classic avatar, big clothes"
 G.shoulder = { 1.68, 3.9, 0.2 } -- the raised arm swings around this point
 local SKIP = { "Tongue", "PantCuff", "CargoPocket", "String", "Pocket", "HeadTop", "CuffL", "CuffR", "PhoneCam" } -- details left out in the game (P.lite)
 
-function G.build(P)
-	local b = K.new()
+local HUGE_SHOULDER = { 2.6, 4.35, 0 }
+
+local function normalBody(b, P)
 	local shirtD = K.dark(P.color, 0.22)
 	for i, sx in ipairs({ -1, 1 }) do
 		local x = sx * 0.56
@@ -44,6 +45,38 @@ function G.build(P)
 	if P.prop == "phone" then
 		b:box("Chain", { 0.9, 0.12, 0.08 }, { 0, 4.0, -0.7 }, K.GOLD, { m = "Metal" })
 	end
+end
+
+-- P.huge: the biggest body in the game. Round, so it clears the camera and the ring light on the podium.
+local function hugeBody(b, P)
+	local shirtD = K.dark(P.color, 0.22)
+	local cloth = { m = "Fabric" }
+	for i, sx in ipairs({ -1, 1 }) do
+		b:box("Sole" .. i, { 1.6, 0.22, 2.1 }, { sx * 1.15, 0.11, -0.2 }, P.accent)
+		b:box("Sneaker" .. i, { 1.52, 0.46, 2.0 }, { sx * 1.15, 0.45, -0.2 }, P.shoe)
+		b:cyl("Leg" .. i, "y", 1.3, 2.0, { sx * 1.15, 1.3, 0.05 }, P.pants, cloth)
+	end
+	b:ell("Seat", { 5.0, 1.9, 3.5 }, { 0, 2.0, 0.1 }, P.pants, cloth)
+	b:ell("Belly", { 5.8, 3.5, 3.9 }, { 0, 3.05, 0 }, P.color)
+	b:ell("Chest", { 5.0, 2.3, 2.9 }, { 0, 4.05, 0.1 }, P.color)
+	b:cyl("HoodCollar", "y", 0.4, 2.3, { 0, 4.95, 0.05 }, shirtD)
+	b:ell("HoodBack", { 2.6, 1.5, 0.9 }, { 0, 4.5, 1.35 }, shirtD)
+	b:ell("ChinB", { 1.9, 0.6, 1.9 }, { 0, 5.1, -0.12 }, P.skin)
+	b:limb("Ellipsoid", "ArmL", { -2.55, 4.7, 0 }, { -3.0, 2.3, -0.1 }, 1.5, 1.6, P.color)
+	b:ball("HandL", 0.95, { -3.0, 2.15, -0.15 }, P.skin)
+	b:limb("Ellipsoid", "ArmR", { 2.35, 4.2, 0.1 }, { 3.05, 4.75, -1.6 }, 1.5, 1.5, P.color, { g = "armR" })
+	b:ball("HandR", 0.95, { 3.05, 4.85, -1.65 }, P.skin, { g = "armR" })
+	b:phone({ 3.05, 5.65, -1.7 }, P.accent)
+	b:prop(P, { -3.0, 1.95, -0.25 }, { scale = 1.3 })
+end
+
+function G.build(P)
+	local b = K.new()
+	if P.huge then
+		hugeBody(b, P)
+	else
+		normalBody(b, P)
+	end
 	-- the classic round Roblox head and its simple face
 	b:cyl("Head", "y", 1.45, 1.75, { 0, 5.1, 0 }, P.skin, { g = "head" })
 	b:cyl("HeadTop", "y", 0.14, 1.55, { 0, 5.88, 0 }, P.skin, { g = "head" })
@@ -66,7 +99,17 @@ function G.build(P)
 	end
 	b:traits(P, { y = 5.18, w = 1.75, h = 1.55, d = 1.75, top = 5.93, eye = 5.28, mouth = 4.79, ex = 0.3 })
 	b:hat(P, { y = 6.0, w = 1.8, d = 1.8, round = P.hat == "Cap" })
-	return K.finish(b, P, "drip", SKIP)
+	local spec = K.finish(b, P, "drip", SKIP)
+	if P.huge then
+		for _, ps in ipairs(spec.parts) do
+			if ps.g == "head" then -- a bigger head, up on the bigger body
+				ps.size = { ps.size[1] * 1.2, ps.size[2] * 1.2, ps.size[3] * 1.2 }
+				ps.p = { ps.p[1] * 1.2, 5.05 + (ps.p[2] - 4.38) * 1.2, ps.p[3] * 1.2 }
+			end
+		end
+		spec.shoulder = HUGE_SHOULDER
+	end
+	return spec
 end
 
 G.samples = K.Characters
