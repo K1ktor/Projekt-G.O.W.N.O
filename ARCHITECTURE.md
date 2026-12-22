@@ -297,6 +297,7 @@ data = {
 - Standalone client scripts:
   - `HideOwnStealPrompts.client.luau`: disables `DrivePrompt` for non-owners and `StealPrompt` on the player's own influencers.
   - `Speedometer.client.luau`: driver HUD (`km/h`, `TrunkPill` from `CrateTrunkCount`/`CrateTrunkMax`), Rocket Nitro button/`LeftShift` (`VehicleAction("Nitro", true)`), Handbrake drift button/`LeftControl` (`VehicleAction("Handbrake", held)`).
+  - `Retinue.client.luau` (+ `Shared/Retinue`, `Config.Retinue`): a player's 3 best placed influencers run behind them. Cosmetic and client-only: the server just sets the player attribute `Retinue` (`"id|mutation|stars;..."`) in `InfluencerService.RefreshPlot`. Hidden in the owner's own base, in a seat, while carrying a stolen influencer, in Viral Run (loot runs beside the player there) and in a Domain Clash. Figure and distance limits follow Settings "Effects"; under 30 FPS only your own stay. Kill switch: `Config.Retinue.Enabled = false`. Models come from `ModelLibrary.InfluencerSpec`, so a restyle carries over. Test: `lune run tests/retinue_test`.
   - `ZoneGates.client.luau`: client-side solid barrier toggle on `LevelField` parts and island entry banner.
   - `Music.client.luau` / `Sounds.client.luau`: see below.
 

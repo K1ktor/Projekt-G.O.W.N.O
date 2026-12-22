@@ -873,6 +873,22 @@ Config.AuraFarm = {
 }
 
 ----------------------------------------------------------------------
+-- Orszak (Shared/Retinue + Retinue.client): najlepsi influencerzy gracza biegają za nim po mapie, żeby
+-- wszyscy widzieli, co ma. Tylko wygląd: oryginały stoją w bazie i zarabiają. Modele powstają wyłącznie
+-- u klienta (serwer wysyła jeden atrybut na gracza).
+-- WYŁĄCZNIK: Enabled = false i orszaku nie ma wcale.
+----------------------------------------------------------------------
+Config.Retinue = {
+	Enabled = true,
+	Count = 3, -- ilu najlepszych (formacja w Shared/Retinue ma 3 miejsca)
+	Scale = 0.62, -- wielkość względem influencera na scenie w bazie
+	-- limity na jednym ekranie wg Settings "Effects" (Off = brak orszaków). Figures = ile postaci naraz
+	-- (swoje zawsze pierwsze, potem najbliżsi gracze), Distance = studs od kamery
+	Full = { Figures = 18, Distance = 130 },
+	Low = { Figures = 6, Distance = 60 },
+}
+
+----------------------------------------------------------------------
 -- Przycisk BASE (HomeService): teleport do własnej bazy, gdy gracz się zgubi.
 -- CastSeconds = tyle co respawn, żeby przycisk nie był szybszy niż reset postaci (gonienie złodzieja).
 ----------------------------------------------------------------------
