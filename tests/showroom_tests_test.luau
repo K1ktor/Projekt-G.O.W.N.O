@@ -129,13 +129,18 @@ for _, id in ids do
 	local st = Scene.NewStage(id, roblox.Instance.new("ScreenGui"))
 	for _, aspect in { 0.5, 1.33, 2.2 } do
 		-- the flight is the same for everyone: the others only need the frames where they are shown
-		for t = if id == who then 0 else 13.25, 16, if id == who then 0.25 else 0.55 do
+		for t = if id == who then 0 else 13.25, 16, if id == who then 0.125 else 0.55 do
 			frames += 1
 			local cam, fov = st:Update(t, aspect)
 			check(finite(cam.X) and finite(cam.LookVector.X) and fov > 20 and fov < 100, string.format("%s: bad camera at %.2f", id, t))
 			for _, p in st.Folder:GetDescendants() do
 				if p:IsA("BasePart") and p.Transparency < 1 then
 					local s = p.Size
+					if p.Transparency < 0.5 and p.Material.Name ~= "Neon" then
+						-- a camera inside a solid part would show a plain colour
+						local v = p.CFrame:PointToObjectSpace(cam.Position)
+						check(math.abs(v.X) > s.X / 2 + 0.3 or math.abs(v.Y) > s.Y / 2 + 0.3 or math.abs(v.Z) > s.Z / 2 + 0.3 or p.Name:find("Cloud"), string.format("%s: camera inside %s at %.3f", id, p.Name, t))
+					end
 					check(finite(p.CFrame.X) and s.X > 0 and s.Y > 0 and s.Z > 0 and math.max(s.X, s.Y, s.Z) <= 2048, string.format("%s: bad part %s at %.2f", id, p.Name, t))
 				end
 			end

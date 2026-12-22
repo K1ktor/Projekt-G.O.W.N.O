@@ -1,7 +1,7 @@
 --!nonstrict
 -- Gacha capsule (test capsule in the showroom + UI/GachaScene). Pure-Luau spec for ModelSpec.Build.
 -- Feet on y = 0, front = -Z, about 7 studs tall. Groups:
---   "base" = pedestal, "shell" = lower half, "top" = glass half + knob (flies away), "core" = glowing star inside.
+--   "base" = pedestal, "shell" = lower half, "top" = upper half + knob (flies away), "core" = glowing star and belt.
 local GachaCapsule = {}
 
 GachaCapsule.Center = 4.1 -- height of the middle of the capsule
@@ -36,22 +36,18 @@ function GachaCapsule.build(color: string?)
 		add("base", "Claw", "Block", { 0.35, 1.7, 0.35 }, { math.cos(a) * 1.75, 1.95, math.sin(a) * 1.75 }, GOLD, "Metal", { r = { math.deg(math.sin(a)) * 0.35, 0, -math.deg(math.cos(a)) * 0.35 } })
 	end
 
-	-- lower half: stacked discs that follow a sphere of radius 2.3
-	local cy, rad, n = GachaCapsule.Center, 2.3, 9
-	for i = 1, n do
-		local top = (i - 1) / n
-		local d = 2 * rad * math.sqrt(1 - ((i - 0.5) / n) ^ 2)
-		disc("shell", "Shell", cy - (top + 0.5 / n) * rad, rad / n + 0.02, d, if i == 5 then WHITE else main, "SmoothPlastic")
-	end
-	disc("shell", "Belt", cy, 0.34, 4.9, GOLD, "Metal")
-	add("shell", "Button", "Cylinder", { 0.3, 1.2, 1.2 }, { 0, cy, -2.45 }, DARK, "SmoothPlastic", { r = { 0, 90, 0 } })
-	add("shell", "ButtonGlow", "Cylinder", { 0.34, 0.8, 0.8 }, { 0, cy, -2.48 }, WHITE, "Neon", { r = { 0, 90, 0 } })
-
-	add("top", "Glass", "Ball", { 4.5, 4.5, 4.5 }, { 0, cy, 0 }, "#cfe6ff", "Glass", { t = 0.62 })
-	add("top", "Knob", "Ball", { 0.7, 0.7, 0.7 }, { 0, cy + 2.35, 0 }, GOLD, "Metal")
-	-- star inside: three crossed diamonds
-	for i = 0, 2 do
-		add("core", "Star", "Block", { 1, 1, 0.3 }, { 0, cy + 0.85, 0 }, WHITE, "Neon", { r = { 0, i * 60, 45 }, light = if i == 0 then { range = 14, brightness = 2 } else nil })
+	-- two balls a little apart: smooth two-coloured capsule with a gold belt over the seam
+	local cy = GachaCapsule.Center
+	add("shell", "Lower", "Ball", { 4.6, 4.6, 4.6 }, { 0, cy - 0.12, 0 }, main, "SmoothPlastic")
+	add("top", "Upper", "Ball", { 4.6, 4.6, 4.6 }, { 0, cy + 0.12, 0 }, "#ff6ccf", "SmoothPlastic")
+	disc("shell", "Belt", cy, 0.5, 4.86, GOLD, "Metal")
+	disc("core", "BeltGlow", cy, 0.16, 4.94, WHITE, "Neon")
+	add("top", "Knob", "Ball", { 0.7, 0.7, 0.7 }, { 0, cy + 2.55, 0 }, GOLD, "Metal")
+	-- eight-pointed star on the front
+	for i = 0, 3 do
+		local long = i % 2 == 0
+		add("shell", "StarEdge", "Ellipsoid", { if long then 3 else 1.9, if long then 0.62 else 0.5, 0.3 }, { 0, cy, -2.42 }, GOLD, "Metal", { r = { 0, 0, i * 45 } })
+		add("core", "Star", "Ellipsoid", { if long then 2.5 else 1.5, if long then 0.36 else 0.28, 0.3 }, { 0, cy, -2.52 }, WHITE, "Neon", { r = { 0, 0, i * 45 }, light = if i == 0 then { range = 14, brightness = 2 } else nil })
 	end
 	return { id = "gacha_capsule", title = "Gacha Capsule", parts = parts }
 end
