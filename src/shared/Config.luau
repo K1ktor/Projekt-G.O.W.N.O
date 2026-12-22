@@ -575,8 +575,8 @@ table.insert(Config.IndexSets, { Key = "All", Name = "Complete Index", Kind = "A
 Config.IndexMutationBonus = 0.002 -- +0.2% dochodu za każdą unikalną parę influencer+mutacja (poza Normal)
 
 ----------------------------------------------------------------------
--- Baza gracza (v2, 2026-12-19): kółeczka na podłodze (tycoon). 60 upgrade'ów + Fame Tower + rozbudowa
--- działki, 241 poziomów, każdy poziom = osobne kółko. Cała definicja (kolejność, ceny, statystyki, pozycje
+-- Baza gracza (v2, 2026-12-19): kółeczka na podłodze (tycoon). 60 upgrade'ów + Fame Tower + sterowiec + rozbudowa
+-- działki, 262 poziomy, każdy poziom = osobne kółko. Cała definicja (kolejność, ceny, statystyki, pozycje
 -- kółek) jest w src/shared/BasePlan.luau. Tutaj tylko lustro dla starego kodu, który pyta o
 -- Config.Buildings (Kind "Garage"/"Armory"/"Lock", XP za budowę w LevelService, cel w Objective).
 -- Kind:

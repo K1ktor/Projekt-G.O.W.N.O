@@ -1,7 +1,7 @@
 --!strict
 -- BasePlan (v2, 2026-12-19): the player's base is built with classic tycoon BUY CIRCLES on the floor.
 --
---   * 60 upgrades (Wiktor's list) + Fame Tower + Base Expansion, most with several levels = 241 purchases.
+--   * 60 upgrades (Wiktor's list) + Fame Tower + Airship + Base Expansion, most with several levels = 262 purchases.
 --   * Everything is neon / futuristic from the start (no material tiers anymore).
 --   * Each level is its own circle. Circles stand on fixed STATIONS; the model they build always
 --     appears next to / behind the circle (never on it, never under the player).
@@ -300,6 +300,11 @@ BasePlan.Upgrades = {
 	-- FAME TOWER (TowerService: auto-battler; stands in the front yard, grows with the owner's record)
 	{ Id = "fametower", Name = "Fame Tower", Cat = "VIP", Emoji = "🗼", Max = 1, Station = "FT", Kind = "Tower", Rank = 28.5, Gap = 1,
 		Desc = "Your own tower: send an influencer up, floor by floor.", Income = 0.02 },
+
+	-- AIRSHIP (Wiktor 2026-12-22): hovers over the base with the owner's name and level title for the whole
+	-- server; clear of the Fame Tower, which can grow to any height (see L.airship in BaseBuilder)
+	{ Id = "airship", Name = "Airship", Cat = "Extras", Emoji = "🎈", Max = 1, Station = "TE", Kind = "Income", Rank = 90, Gap = 1,
+		Desc = "A blimp over your base with your name and title.", Income = 0.05 },
 
 	-- Base expansion: each level adds floor in another direction
 	{ Id = "expand", Name = "Base Expansion", Cat = "Expansion", Emoji = "🗺️", Max = 4, Station = "TA", Kind = "Expansion", Rank = 20, Gap = 1,

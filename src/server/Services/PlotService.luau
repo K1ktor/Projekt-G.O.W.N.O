@@ -104,6 +104,7 @@ type PlayerState = {
 	Slots: { CFrame },
 	HasExtra: boolean,
 	CharConn: RBXScriptConnection?,
+	StatusConns: { RBXScriptConnection },
 	LastToggle: number,
 	LastCollect: number,
 	LastNeedMsg: number,
@@ -1065,8 +1066,31 @@ local function buildLayer(state: PlayerState, id: string, level: number, animate
 	end
 	model.Parent = info.Owned
 	state.Layers[id][level] = model
+	if id == "airship" then
+		updateAirship(state)
+	end
 	if animate then
 		showBuild(state, model, catColor(id))
+	end
+end
+
+-- "status" on the owner's Airship: same line as the nametag (rebirths, level, level title)
+local function updateAirship(state: PlayerState)
+	local layers = state.Layers.airship
+	local model = layers and layers[1]
+	if not model then
+		return
+	end
+	local player = state.Player
+	local level = tonumber(player:GetAttribute("Level")) or 1
+	local rebirths = tonumber(player:GetAttribute("Rebirths")) or 0
+	local title, color = Config.TitleFor(level)
+	local text = (if rebirths > 0 then string.format("♻️%d · ", rebirths) else "") .. string.format("Lv %d · %s", level, title)
+	for _, d in model:GetDescendants() do
+		if d.Name == "AirshipStatus" and d:IsA("TextLabel") then
+			d.Text = text
+			d.TextColor3 = color
+		end
 	end
 end
 
@@ -1609,6 +1633,7 @@ local function assign(player: Player)
 		Slots = {},
 		HasExtra = false,
 		CharConn = nil,
+		StatusConns = {},
 		LastToggle = 0,
 		LastCollect = 0,
 		LastNeedMsg = 0,
@@ -1624,6 +1649,12 @@ local function assign(player: Player)
 	updateLockAttributes(state)
 	clearOwned(state)
 	buildAllOwned(state)
+
+	for _, attr in { "Level", "Rebirths" } do
+		table.insert(state.StatusConns, player:GetAttributeChangedSignal(attr):Connect(function()
+			updateAirship(state)
+		end))
+	end
 
 	state.CharConn = player.CharacterAdded:Connect(function(char)
 		task.wait(0.15)
@@ -1661,6 +1692,9 @@ local function free(player: Player)
 	states[player] = nil
 	if state.CharConn then
 		state.CharConn:Disconnect()
+	end
+	for _, conn in state.StatusConns do
+		conn:Disconnect()
 	end
 	local info = state.Info
 	info.Owner = nil
