@@ -2887,9 +2887,7 @@ local function buildCloudSea()
 	end
 	-- ... and on under the long Viral Run island in the north
 	for gx = -2, 1 do
-		for gz = 3, 5 do
-			P(f, Vector3.new(2048, 4, 2048), CFrame.new(gx * 2040, -170, gz * 2040), rgb(245, 248, 255), decorOpts({ Name = "CloudSea", Transparency = 0.1, CastShadow = false }))
-		end
+		P(f, Vector3.new(2048, 4, 2048), CFrame.new(gx * 2040, -170, 3 * 2040), rgb(245, 248, 255), decorOpts({ Name = "CloudSea", Transparency = 0.1, CastShadow = false }))
 	end
 	for _ = 1, 110 do
 		local pos = Vector3.new(rng:NextNumber(-3600, 3600), rng:NextNumber(-150, -70), rng:NextNumber(-1500, 1500))
