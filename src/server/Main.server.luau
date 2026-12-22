@@ -43,6 +43,7 @@ local ORDER = {
 	"InviteService",
 	"AchievementService",
 	"MissionService",
+	"BattlePassService",
 	"TradeService",
 	"TradeUpService",
 	"DevService",

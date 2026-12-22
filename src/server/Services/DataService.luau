@@ -367,14 +367,14 @@ local function reconcile(data: any): any
 	local discovered = {}
 	for id, v in data.Discovered do
 		id = replaced[id] or id
-		if v == true and type(id) == "string" and Config.Influencers[id] then
+		if v == true and type(id) == "string" and Config.Influencers[id] and not Config.IsLimited(id) then
 			discovered[id] = true
 		end
 	end
 	local discoveredMuts = {}
 	for id, muts in data.DiscoveredMutations do
 		id = replaced[id] or id
-		if type(id) == "string" and Config.Influencers[id] and type(muts) == "table" then
+		if type(id) == "string" and Config.Influencers[id] and not Config.IsLimited(id) and type(muts) == "table" then
 			local m = {}
 			for name, v in muts do
 				if v == true and validMutations[name] then
@@ -385,6 +385,9 @@ local function reconcile(data: any): any
 		end
 	end
 	for _, rec in cleaned do
+		if Config.IsLimited(rec.Id) then
+			continue
+		end
 		discovered[rec.Id] = true
 		discoveredMuts[rec.Id] = discoveredMuts[rec.Id] or {}
 		discoveredMuts[rec.Id][rec.Mutation] = true
@@ -953,6 +956,7 @@ function DataService.BuildSnapshot(player: Player): any
 
 	local ok, v = safeGet("InfluencerService", "GetIncomePerSecond", player)
 	snap.IncomePerSecond = (ok and isFiniteNumber(v)) and v or 0
+	snap.BaseIncome = snap.IncomePerSecond -- without the crown (Battle Pass cash rewards)
 	local okCrown, crownMult = safeGet("CrownService", "GetIncomeMult", player)
 	crownMult = (okCrown and isFiniteNumber(crownMult)) and crownMult or 1
 	snap.IncomePerSecond *= crownMult

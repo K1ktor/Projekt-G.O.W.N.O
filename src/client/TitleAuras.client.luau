@@ -34,6 +34,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local BattlePass = require(Shared:WaitForChild("BattlePass"))
 
 local localPlayer = Players.LocalPlayer
 local TITLES = Config.Levels.Titles
@@ -386,7 +387,8 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 	end
 	local idx = titleIndex(p)
 	local d = tierDesign(idx)
-	local color = TITLES[idx].Color
+	local skin = BattlePass.Cosmetics[p:GetAttribute("AuraSkin") or ""] -- Battle Pass aura color
+	local color = if skin then skin.Colors[1] else TITLES[idx].Color
 	local level = levelOf(p)
 	-- S scales every radius of the design so the outer ring hits auraRadius(level)
 	local rebirths = rebirthsOf(p)
@@ -418,6 +420,7 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 		Idx = idx,
 		Level = level,
 		Rebirths = rebirths,
+		Skin = p:GetAttribute("AuraSkin"),
 		Design = d,
 		Color = color,
 		Rings = {},
@@ -435,7 +438,7 @@ local function buildAura(p: Player, burstOnBuild: boolean?)
 	a.Ray.RespectCanCollide = true
 	a.Ray.IgnoreWater = false
 	local y = a.FootY
-	local cs = seq(color, d.Rainbow)
+	local cs = seq(color, d.Rainbow and not skin)
 
 	-- ground: glow pool + main ring + extra rings + arcs
 	if d.Disc then
@@ -752,7 +755,7 @@ RunService.RenderStepped:Connect(function(dt)
 			if r.Pulse and pulse > 0 then
 				r.Inst.Transparency = math.clamp(r.Alpha + pulse * wave, 0, 1)
 			end
-			if d.Rainbow and recolor and not r.Fixed then
+			if d.Rainbow and not a.Skin and recolor and not r.Fixed then
 				r.Inst.Color3 = rainbow
 			end
 		end
@@ -769,7 +772,7 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 			if a.Light and a.Light.Enabled and pulse > 0 then
 				a.Light.Brightness = d.Light[2] * (0.75 + 0.5 * wave)
-				if d.Rainbow and recolor then
+				if d.Rainbow and not a.Skin and recolor then
 					a.Light.Color = rainbow
 				end
 			end
@@ -795,7 +798,7 @@ local function watchPlayer(p: Player)
 	local function onTitle()
 		local a = auras[p]
 		local idx = titleIndex(p)
-		if a and a.Idx == idx and a.Level == levelOf(p) and a.Rebirths == rebirthsOf(p) then
+		if a and a.Idx == idx and a.Level == levelOf(p) and a.Rebirths == rebirthsOf(p) and a.Skin == p:GetAttribute("AuraSkin") then
 			return
 		end
 		local up = a ~= nil and idx > a.Idx
@@ -805,6 +808,7 @@ local function watchPlayer(p: Player)
 	p:GetAttributeChangedSignal("Title"):Connect(onTitle)
 	p:GetAttributeChangedSignal("Level"):Connect(onTitle)
 	p:GetAttributeChangedSignal("Rebirths"):Connect(onTitle)
+	p:GetAttributeChangedSignal("AuraSkin"):Connect(onTitle)
 	p.CharacterAdded:Connect(function(char)
 		watchCharacter(p, char)
 	end)

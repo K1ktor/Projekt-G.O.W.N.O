@@ -459,6 +459,9 @@ local function claim(player: Player, kind: any, index: any)
 		table.remove(list, i) -- remove first: a failing grant can't be claimed twice
 		local ok, text = pcall(grant, player, p.Reward)
 		notify(player, "📋 Reward claimed: " .. (if ok then text else tostring(p.RewardText)) .. "!", GREEN, 5)
+		if p.Source == "Daily" then
+			call("BattlePassService", "MissionClaimed", player, "Daily")
+		end
 		claimBusy[player] = nil
 		push(player)
 		return
@@ -472,6 +475,7 @@ local function claim(player: Player, kind: any, index: any)
 			s.Bonus.Claimed = true
 			local text = grant(player, s.Bonus.Reward)
 			notify(player, "🎉 Daily bonus claimed: " .. text .. "!", GOLD, 6)
+			call("BattlePassService", "MissionClaimed", player, "DailyBonus")
 			claimBusy[player] = nil
 			push(player)
 		end
@@ -484,6 +488,7 @@ local function claim(player: Player, kind: any, index: any)
 	m.Claimed = true
 	local ok, text = pcall(grant, player, m.Reward)
 	notify(player, "📋 Mission reward: " .. (if ok then text else m.RewardText) .. "!", GREEN, 5)
+	call("BattlePassService", "MissionClaimed", player, kind)
 	if kind == "Story" then
 		s.StoryIndex += 1
 		assignStory(player, data, s)
@@ -495,6 +500,24 @@ end
 ----------------------------------------------------------------------
 -- API
 ----------------------------------------------------------------------
+-- Current value of every tracked stat (same numbers the missions use): { [stat] = number }, nil = data not loaded.
+function MissionService.GetStats(...: any): { [string]: number }?
+	local args = { ... }
+	if args[1] == MissionService then
+		table.remove(args, 1)
+	end
+	local data = getData(args[1])
+	if not data then
+		return nil
+	end
+	local s = state(data)
+	local out = {}
+	for _, stat in STATS do
+		out[stat] = statValue(data, s, stat)
+	end
+	return out
+end
+
 -- Queue a reward the player claims later in the Missions tab (e.g. tutorial steps).
 -- rewardDef like Config rewards: { Kind = "Cash", Amount | Seconds/Min } or { Kind = "Crate", CrateId }.
 function MissionService.AddPending(...: any)

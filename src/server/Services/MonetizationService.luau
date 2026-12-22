@@ -406,6 +406,14 @@ local function applyProduct(player: Player, key: string)
 		local tower = Registry.TowerService
 		assert(tower and tower.GrantBoost, "TowerService missing")
 		tower.GrantBoost(player, product.Runs or 1)
+	elseif product.Kind == "BattlePass" then
+		local bp = Registry.BattlePassService
+		assert(bp and bp.GrantPremium, "BattlePassService missing")
+		assert(bp.GrantPremium(player), "no season to unlock")
+	elseif product.Kind == "BattlePassLevels" then
+		local bp = Registry.BattlePassService
+		assert(bp and bp.GrantLevels, "BattlePassService missing")
+		assert(bp.GrantLevels(player, product.Levels or 1), "no season to level up")
 	elseif product.Kind == "ViralBoost" then
 		local viral = Registry.ViralRunService
 		assert(viral and viral.GrantBoost, "ViralRunService missing")
@@ -498,6 +506,15 @@ local function onPromptPurchase(player: Player, kind: any, key: any)
 			local tower = Registry.TowerService
 			if not (tower and tower.CanBuyContinue and tower.CanBuyContinue(player)) then
 				notify(player, "You can't use a Continue right now.", COLOR_ERR)
+				return
+			end
+		end
+		if product.Kind == "BattlePass" or product.Kind == "BattlePassLevels" then
+			-- never sell a pass twice or levels that don't exist
+			local bp = Registry.BattlePassService
+			local refusal = if bp and bp.BuyRefusal then bp.BuyRefusal(player, product.Kind, product.Levels) else "The Battle Pass is not ready yet."
+			if refusal then
+				notify(player, refusal, COLOR_ERR)
 				return
 			end
 		end

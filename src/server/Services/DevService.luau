@@ -298,6 +298,18 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		notify(player, if ok and started then "🛠️ [DEV] Volcano erupts in 10 seconds!" else "🛠️ [DEV] The volcano is already active")
 	end,
 	ServerMoment = handleServerMoment,
+	-- arg1 = CLOUT to add, or "Premium" / "Reset"
+	BattlePass = function(player: Player, data: any, arg1: any)
+		if arg1 == "Premium" then
+			callService("BattlePassService", "GrantPremium", player)
+		elseif arg1 == "Reset" then
+			data.BattlePass = nil
+			callService("DataService", "Push", player)
+			notify(player, "🛠️ [DEV] Battle Pass reset")
+		elseif isFiniteNumber(arg1) and arg1 > 0 and arg1 <= 1e6 then
+			callService("BattlePassService", "AddPoints", player, arg1, "Dev")
+		end
+	end,
 }
 
 local function onDevCommand(player: Player, cmd: any, arg1: any, arg2: any)

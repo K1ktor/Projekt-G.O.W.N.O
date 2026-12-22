@@ -380,6 +380,21 @@ function DevConsole.Init(ctx: any)
 		ctx.Fire("DevCommand", "ServerMoment", "Bar")
 	end)
 
+	-- Battle Pass: CLOUT for free, simulated Premium, clean season
+	local passCard = makeSection(scroller, "BATTLE PASS", Theme.Colors.Pink, 8, 58)
+	local passRow = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = passCard,
+	})
+	Theme.List(passRow, 6, true, Enum.HorizontalAlignment.Left)
+	for i, b in { { "+200 CLOUT", 200 }, { "+2000 CLOUT", 2000 }, { "Premium", "Premium" }, { "Reset", "Reset" } } do
+		makeChip(passRow, b[1] :: string, Theme.Colors.Pink, 108, i, function()
+			ctx.Fire("DevCommand", "BattlePass", b[2])
+		end)
+	end
+
 	-- 5. Crate hammer upgrade chance (server-side override for testing, resets on server restart)
 	local upCard = makeSection(scroller, "CRATE HAMMER UPGRADE  (% per hit, Config = 2%)", Theme.Colors.Orange, 7, 92)
 	local upRow1 = Theme.new("Frame", {

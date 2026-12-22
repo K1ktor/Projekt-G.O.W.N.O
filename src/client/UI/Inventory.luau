@@ -76,7 +76,8 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 
 	-- Favorite star (can't be stolen). Only shown once the server supports it (FavoriteLimit).
 	local s = ctx.Snapshot
-	if s and s.FavoriteLimit ~= nil then
+	local limited = Config.IsLimited(rec.Id) -- Battle Pass influencer: always protected, never sold
+	if s and s.FavoriteLimit ~= nil and not limited then
 		local fav = rec.Favorite == true
 		local star = Theme.Button({
 			Text = if fav then "⭐" else "☆",
@@ -117,7 +118,9 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 		Parent = row,
 	})
 	local sub = string.upper(rarity)
-	if rec.Favorite then
+	if limited then
+		sub = "★ LIMITED • CAN'T BE STOLEN"
+	elseif rec.Favorite then
 		sub = "⭐ PROTECTED  •  " .. sub
 	end
 	if mut and mut.Name ~= "Normal" then
@@ -183,6 +186,9 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 		Parent = badge,
 	})
 
+	if limited then
+		return
+	end
 	local value = sellValue(rec)
 	Theme.Button({
 		Text = "SELL\n" .. Theme.Money(value),

@@ -701,7 +701,8 @@ function HUD.Init(c: any)
 	local STACK_H = 3 * ROW_H + 2 * ROW_GAP
 	local GRID_ROWS = 2
 	local GRID_H = GRID_ROWS * BTN_H + (GRID_ROWS - 1) * GRID_GAP
-	local MENU_H = STACK_H + 14 + GRID_H
+	local PASS_H = 50 -- Battle Pass button (UI/BattlePass fills ctx.PassSlot)
+	local MENU_H = STACK_H + 10 + PASS_H + 12 + GRID_H
 
 	local menu = Theme.new("Frame", {
 		Name = "Menu",
@@ -768,6 +769,14 @@ function HUD.Init(c: any)
 
 	-- 3) Luck
 	buildLuckRow(stack, statusRow)
+
+	ctx.PassSlot = Theme.new("Frame", {
+		Name = "PassSlot",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, STACK_H + 10),
+		Size = UDim2.fromOffset(GRID_W, PASS_H),
+		Parent = menu,
+	})
 
 	-- Menu grid (3 wide, box-less icon buttons). Everything else lives behind "Menu" (key M).
 	local dock = Theme.new("Frame", {

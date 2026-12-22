@@ -27,6 +27,7 @@ local Rewards = require(UI:WaitForChild("Rewards"))
 local Index = require(UI:WaitForChild("Index"))
 local Achievements = require(UI:WaitForChild("Achievements"))
 local Missions = require(UI:WaitForChild("Missions"))
+local BattlePass = require(UI:WaitForChild("BattlePass"))
 local Trade = require(UI:WaitForChild("Trade"))
 local TradeUp = require(UI:WaitForChild("TradeUp"))
 local GachaScene = require(UI:WaitForChild("GachaScene"))
@@ -174,6 +175,7 @@ local modules = {
 	{ "Index", Index },
 	{ "Achievements", Achievements },
 	{ "Missions", Missions },
+	{ "BattlePass", BattlePass },
 	{ "Trade", Trade },
 	{ "TradeUp", TradeUp },
 	{ "GachaScene", GachaScene }, -- after TradeUp: wraps ctx.IsOpeningCrate
