@@ -59,7 +59,7 @@ Remotes.EventNames = {
 	"DomainClashState", -- serwer -> wszyscy: (state: { Id, Phase: "Intro"|"Fight"|"End", A, B = { UserId, Name, Level }, Bar: number (-1..1, >0 = A wygrywa), StartsAt, EndsAt (server time), Winner: number? (UserId, 0 = remis), Rewards: { [userIdString]: { Fame, Cash } }? })
 	"TowerAction", -- klient -> serwer: (action: "Open"|"Start"|"Resume"|"Continue"|"Leave"|"Speed"|"Upgrade", arg: any?, arg2: any?) Wieża Fame (TowerService): Start(uid, fromFloorOne: boolean?), Speed(1|2), Upgrade(key)
 	"TowerState", -- serwer -> klient: (state: { Phase: "Menu"|"Fight"|"Lost", Open: boolean?, Meta, Fight?, Cleared?, Lost?, Summary? }) opis pól w TowerService
-	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) 10 influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp }?) nil = odmowa (TradeUpService)
+	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) 10 influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash }?) nil = odmowa (TradeUpService)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 

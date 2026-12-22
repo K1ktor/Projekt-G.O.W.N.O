@@ -1,7 +1,7 @@
 -- TradeUpService: 10 influencerów jednej rzadkości z jednej skrzynki -> 1 influencer następnej
 -- rzadkości z tej samej skrzynki. Zasady i pule: Shared/TradeUp.
 --   Remote TradeUp: klient -> serwer (crateId, rarity, picks: { [uid] = kopie })
---                   serwer -> klient (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp } | nil) nil = odmowa
+--                   serwer -> klient (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash } | nil) nil = odmowa
 -- Cała wymiana (walidacja, zabranie, dodanie) idzie bez yieldów, więc nic nie da się zduplikować.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +12,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TradeUp = require(ReplicatedStorage.Shared.TradeUp)
 
 local COOLDOWN = 0.5
+local REVEAL = 9 -- s: tyle kręci się koło u gracza; powiadomienie "NEW in Index" nie może zdradzić wyniku
 local ORANGE = Color3.fromRGB(255, 170, 40)
 
 local TradeUpService = {}
@@ -50,7 +51,7 @@ local function run(player: Player, crateId: any, rarity: any, picks: any): (any,
 	if not nextRarity then
 		return nil, mutation
 	end
-	local results = TradeUp.Results(data, crateId, nextRarity, mutation)
+	local results = TradeUp.Pool(crateId, nextRarity) -- czysty los, równe szanse
 	local id = results[rng:NextInteger(1, #results)]
 	local isNew = not (type(data.Discovered) == "table" and data.Discovered[id])
 
@@ -58,7 +59,7 @@ local function run(player: Player, crateId: any, rarity: any, picks: any): (any,
 	if not okTake or taken ~= true then
 		return nil, "An influencer is no longer available."
 	end
-	local _, record, info = call("InfluencerService", "AddInfluencer", player, id, mutation, { Quiet = true })
+	local _, record, info = call("InfluencerService", "AddInfluencer", player, id, mutation, { Quiet = true, NotifyDelay = REVEAL })
 	if type(record) ~= "table" then
 		-- nie powinno się zdarzyć (id i dane sprawdzone wyżej); zostaw ślad w logu
 		warn(string.format("[TradeUpService] reward %s for %s failed", id, player.Name))
@@ -74,6 +75,7 @@ local function run(player: Player, crateId: any, rarity: any, picks: any): (any,
 		IsNew = isNew,
 		Stars = Config.StarsFromCopies(record.Copies),
 		StarUp = type(info) == "table" and info.Duplicate == true and info.StarUp == true,
+		Cash = if type(info) == "table" then tonumber(info.OverflowCash) or 0 else 0, -- duplikat kogoś z MAX★
 	}, nil
 end
 

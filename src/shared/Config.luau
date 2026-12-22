@@ -511,7 +511,7 @@ end
 -- crates; hits that can't upgrade (top crate / MaxUpgrades reached) don't count for the pity.
 Config.CrateUpgrade = {
 	Hits = 4,
-	ChancePerHit = 0.02,
+	ChancePerHit = 0.05,
 	PityMin = 10,
 	PityMax = 30,
 	MaxUpgrades = 2,
@@ -711,6 +711,7 @@ Config.GamePasses = {
 	Luck = { Id = 0, Name = "x2 Luck", Price = 499, Description = "Doubles your luck forever: rarer influencers in every crate" },
 	RocketCar = { Id = 0, Name = "Viral Rocket Car", Price = 349, Description = "Fastest car in the game" },
 	BanHammer = { Id = 0, Name = "Ban Hammer", Price = 249, Description = "Area knockback weapon" },
+	TowerSpeed = { Id = 0, Name = "Tower Turbo", Price = 149, Description = "5x and 10x speed in the Fame Tower, forever" },
 }
 
 Config.Products = {
@@ -904,6 +905,22 @@ function Config.PlayerFameUnlocked(player: Player, need: number): boolean
 end
 
 ----------------------------------------------------------------------
+-- Orszak (Shared/Retinue + Retinue.client): najlepsi influencerzy gracza biegają za nim po mapie, żeby
+-- wszyscy widzieli, co ma. Tylko wygląd: oryginały stoją w bazie i zarabiają. Modele powstają wyłącznie
+-- u klienta (serwer wysyła jeden atrybut na gracza).
+-- WYŁĄCZNIK: Enabled = false i orszaku nie ma wcale.
+----------------------------------------------------------------------
+Config.Retinue = {
+	Enabled = true,
+	Count = 3, -- ilu najlepszych (formacja w Shared/Retinue ma 3 miejsca)
+	Scale = 0.62, -- wielkość względem influencera na scenie w bazie
+	-- limity na jednym ekranie wg Settings "Effects" (Off = brak orszaków). Figures = ile postaci naraz
+	-- (swoje zawsze pierwsze, potem najbliżsi gracze), Distance = studs od kamery
+	Full = { Figures = 18, Distance = 130 },
+	Low = { Figures = 6, Distance = 60 },
+}
+
+----------------------------------------------------------------------
 -- Przycisk BASE (HomeService): teleport do własnej bazy, gdy gracz się zgubi.
 -- CastSeconds = tyle co respawn, żeby przycisk nie był szybszy niż reset postaci (gonienie złodzieja).
 ----------------------------------------------------------------------
@@ -920,7 +937,9 @@ Config.HomeTeleport = {
 -- etap (lepszy łup, ale jak hejterzy cię złapią, tracisz łup z tego biegu i wracasz na start).
 -- Prędkość na trasie = SpeedBase + SpeedPerLevel * level + SpeedFromBase * bonus prędkości z bazy
 -- (nigdy mniej niż zwykły chód gracza). Level etapu = Fame level potrzebny, żeby wejść dalej.
--- WaveSpeed (studs/s) jest dobrany tak, że gracz na levelu etapu zdąża z niewielkim zapasem:
+-- WaveSpeed (studs/s) = prędkość fali; fala biegnie min. KeepUp * prędkość gracza, żeby wysoki level
+-- pomagał, ale nie robił z końca spaceru. Trudność rośnie po kolei: etap 1 wybacza masę błędów, etap 10
+-- najwyżej jeden:
 -- tests/viral_run_test.luau liczy ten zapas, odpal go po zmianie liczb.
 -- Crates = wagi skrzynek na etapie, Rarities = wagi rzadkości influencera na etapie.
 -- Układ przeszkód jest w src/shared/ViralRunPlan.luau.
@@ -936,7 +955,6 @@ Config.ViralRun = {
 	RagdollSeconds = 2.6,
 	LootRespawn = 30, -- s: łup na etapie wraca (wspólny dla serwera)
 	LootRespawnLast = 60, -- s: na ostatnim etapie
-	WaveKeepUp = 0.72, -- fala biegnie min. tyle * prędkość gracza (szybki gracz też ma emocje na 1. etapie)
 	StunSeconds = 0.8, -- po trafieniu przeszkodą: odrzut i chwila zwolnienia
 	HitSafeSeconds = 1.7, -- tyle po trafieniu nic nie trafi drugi raz
 	Slots = 4, -- ile rzeczy naraz można zabrać na jeden bieg
@@ -953,25 +971,25 @@ Config.ViralRun = {
 	FinishFame = 400, -- za dobiegnięcie do końca etapu 10
 	HubPortal = Vector3.new(-42, 0.5, 50), -- obok spawnu, przy Crate Market
 	Stages = {
-		{ Name = "Comment Section", Tip = "Dodge the hate comments rolling at you!", Level = 1, WaveSpeed = 17.5, HeadStart = 2.5, Color = C(90, 200, 255),
+		{ Name = "Comment Section", Tip = "Dodge the hate comments rolling at you!", Level = 1, WaveSpeed = 11, KeepUp = 0.42, HeadStart = 4, Color = C(90, 200, 255),
 			Crates = { basic = 65, silver = 35 }, Rarities = { Common = 45, Uncommon = 55 } },
-		{ Name = "Cringe Canal", Tip = "Jump the glitch pool on the platforms!", Level = 3, WaveSpeed = 18.5, HeadStart = 2.5, Color = C(120, 230, 110),
+		{ Name = "Cringe Canal", Tip = "Jump the glitch pool on the platforms!", Level = 3, WaveSpeed = 13, KeepUp = 0.48, HeadStart = 3.7, Color = C(120, 230, 110),
 			Crates = { basic = 40, silver = 60 }, Rarities = { Uncommon = 80, Rare = 20 } },
-		{ Name = "Clickbait Alley", Tip = "Shaking doors are CLICKBAIT. Take a calm one!", Level = 6, WaveSpeed = 19.5, HeadStart = 2.5, Color = C(255, 215, 60),
+		{ Name = "Clickbait Alley", Tip = "Shaking doors are CLICKBAIT. Take a calm one!", Level = 6, WaveSpeed = 15, KeepUp = 0.53, HeadStart = 3.4, Color = C(255, 215, 60),
 			Crates = { silver = 85, gold = 15 }, Rarities = { Uncommon = 45, Rare = 55 } },
-		{ Name = "Drama Street", Tip = "The floor pushes you around. Find the good lane!", Level = 10, WaveSpeed = 20.5, HeadStart = 2.5, Color = C(255, 140, 60),
+		{ Name = "Drama Street", Tip = "The floor pushes you around. Find the good lane!", Level = 10, WaveSpeed = 17, KeepUp = 0.58, HeadStart = 3.1, Color = C(255, 140, 60),
 			Crates = { silver = 65, gold = 35 }, Rarities = { Uncommon = 30, Rare = 70 } },
-		{ Name = "Ratio Road", Tip = "JUMP over the spinning bars!", Level = 15, WaveSpeed = 22.5, HeadStart = 2.5, Color = C(255, 90, 120),
+		{ Name = "Ratio Road", Tip = "JUMP over the spinning bars!", Level = 15, WaveSpeed = 19.5, KeepUp = 0.62, HeadStart = 2.9, Color = C(255, 90, 120),
 			Crates = { gold = 75, neon = 25 }, Rarities = { Rare = 85, Epic = 15 } },
-		{ Name = "Cancel Canyon", Tip = "When a DISLIKE shakes, it is about to slam!", Level = 20, WaveSpeed = 24.5, HeadStart = 2.5, Color = C(255, 60, 60),
+		{ Name = "Cancel Canyon", Tip = "When a DISLIKE shakes, it is about to slam!", Level = 20, WaveSpeed = 22, KeepUp = 0.66, HeadStart = 2.7, Color = C(255, 60, 60),
 			Crates = { gold = 35, neon = 50, brainrot = 15 }, Rarities = { Rare = 45, Epic = 55 } },
-		{ Name = "Shadowban Tunnel", Tip = "Wait for the COPYRIGHT lasers to switch off!", Level = 27, WaveSpeed = 26, HeadStart = 2.5, Color = C(150, 90, 255),
+		{ Name = "Shadowban Tunnel", Tip = "Wait for the COPYRIGHT lasers to switch off!", Level = 27, WaveSpeed = 25.5, KeepUp = 0.7, HeadStart = 2.5, Color = C(150, 90, 255),
 			Crates = { neon = 30, brainrot = 50, bedrock = 20 }, Rarities = { Epic = 92, Legendary = 8 } },
-		{ Name = "Clout Highway", Tip = "Hammers, balls and belts. Keep moving!", Level = 35, WaveSpeed = 29.5, HeadStart = 2.5, Color = C(60, 140, 255),
+		{ Name = "Clout Highway", Tip = "Hammers, balls and belts. Keep moving!", Level = 35, WaveSpeed = 29.5, KeepUp = 0.73, HeadStart = 2.3, Color = C(60, 140, 255),
 			Crates = { brainrot = 35, bedrock = 45, diamond = 20 }, Rarities = { Epic = 55, Legendary = 45 } },
-		{ Name = "Main Character Mile", Tip = "Everything at once, main character!", Level = 43, WaveSpeed = 31, HeadStart = 2.5, Color = C(255, 90, 220),
+		{ Name = "Main Character Mile", Tip = "Everything at once, main character!", Level = 43, WaveSpeed = 33, KeepUp = 0.76, HeadStart = 2.1, Color = C(255, 90, 220),
 			Crates = { bedrock = 40, diamond = 45, galaxy = 15 }, Rarities = { Legendary = 92, Mythic = 8 } },
-		{ Name = "The Algorithm", Tip = "Beat the algorithm. No mercy!", Level = 50, WaveSpeed = 34, HeadStart = 2.5, Color = C(0, 255, 200),
+		{ Name = "The Algorithm", Tip = "Beat the algorithm. No mercy!", Level = 50, WaveSpeed = 36.5, KeepUp = 0.79, HeadStart = 2, Color = C(0, 255, 200),
 			Crates = { diamond = 40, galaxy = 40, influencer = 17, void = 3 }, Rarities = { Legendary = 50, Mythic = 46, Godly = 4 } },
 	},
 }
@@ -1273,7 +1291,11 @@ Config.Tower = {
 	CritChance = 0.08,
 	CritMult = 1.6,
 	MaxFightSeconds = 24,
-	-- tempo (s); walka jest dzielona przez prędkość x1 / x2, wjazd i KO nie
+	-- prędkości do wyboru; powyżej FreeSpeed tylko z gamepassem SpeedPass (odblokowuje wszystkie)
+	Speeds = { 1, 2, 5, 10 },
+	FreeSpeed = 2,
+	SpeedPass = "TowerSpeed",
+	-- tempo (s) przy 1x; prędkość dzieli całe piętro: wjazd, walkę i KO
 	IntroSeconds = 2.4,
 	OutroSeconds = 1.3,
 	-- trening za kasę, na stałe: koszt = Cost * CostGrowth^level
@@ -1288,6 +1310,8 @@ Config.Tower = {
 	ContinuePower = 0.25, -- każdy Continue: pełne HP + tyle siły do końca podejścia; piętro porażki na pewno wygrane
 	BoostPower = 0.3, -- TowerBoost: +30% HP i Atk przez cały run
 	-- nagrody za piętro: First = pierwsze przejście w życiu, Repeat = kolejne
+	-- Repeat powyżej FreeSpeed jest mnożone przez FreeSpeed / prędkość: szybciej idzie wspinaczka, a nie
+	-- farmienie starych pięter (nowe piętra zawsze płacą w całości)
 	-- kasa = max(Min * piętro, dochód/s * Seconds); Fame = Fame + FamePerFloor * piętro
 	Reward = {
 		First = { Seconds = 30, Min = 100, Fame = 15, FamePerFloor = 2 },
