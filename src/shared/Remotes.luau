@@ -28,6 +28,7 @@ Remotes.EventNames = {
 	"VolcanoThrow", -- (throw: { Kind: "Crate"|"Bomb", From: Vector3, To: Vector3, At: number, Land: number (server time), CrateId? }) coś wyleciało z wulkanu (VolcanoService -> UI/Volcano)
 	-- klient -> serwer
 	"BuyCrate", -- (crateId: string)
+	"IceClick", -- (block: Model) kliknięcie w bryłę lodu (UI/IceBlocks -> IceBlockService)
 	"CollectCash", -- ()
 	"SellInfluencer", -- (uid: string)
 	"ToggleLock", -- ()
