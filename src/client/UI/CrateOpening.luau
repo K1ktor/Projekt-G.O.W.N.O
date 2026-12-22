@@ -230,8 +230,7 @@ function CrateOpening.OddsText(chance: number): string
 end
 
 local function playRevealSound(order: number, volume: number)
-	local key = if order >= 5 then "WinLegendary" elseif order == 4 then "WinEpic" elseif order == 3 then "WinRare" else "Ping"
-	Theme.PlaySound(key, volume)
+	Theme.PlaySound(SoundsLib.DropKey(order) or "Ping", volume)
 end
 
 local function setControlsEnabled(enabled: boolean)
@@ -1103,7 +1102,7 @@ end
 -- blastRoom(u) places every piece u seconds after the blast, restoreRoom() puts the studio back together.
 type Debris3D = { Part: BasePart, CF: CFrame, Vel: Vector3, Spin: Vector3, Mine: boolean }
 local blasted: { Debris3D }? = nil
-local blastBeams: { Beam } = {}
+local blastBeams: { Beam | Light } = {} -- switched off until the studio is back
 local blastCleared = false
 local floorWas: { Size: Vector3, CF: CFrame, Color: Color3 }? = nil
 
@@ -1149,7 +1148,8 @@ local function blastRoom(u: number)
 			})
 		end
 		for _, d in sceneRoom:GetDescendants() do
-			if d:IsA("Beam") and d.Enabled then
+			-- the lights too: with all the spotlights on, the influencer who lands here would burn out to plain white
+			if (d:IsA("Beam") or d:IsA("Light")) and d.Enabled then
 				d.Enabled = false
 				table.insert(blastBeams, d)
 			elseif d:IsA("BasePart") and d.Transparency < 1 then

@@ -7,6 +7,7 @@
 --   EventService.GetServerBoostMult() -> number       -- 2 while boost active, else 1
 --   EventService.GetServerBoostUntil() -> number      -- os.time() when boost ends (0 if none)
 --   EventService.GetNextEvent() -> (name, os.time())
+--   EventService.ForceEvent(name) -> boolean          -- runs one event now, the rotation stays as it was (dev console)
 -- Workspace attributes (for client UI): ServerBoostUntil, NextEventAt, NextEventName (os.time() based).
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -190,6 +191,26 @@ local EVENTS = {
 	{ Name = "Lucky Hour", Run = luckyHour },
 }
 
+local function runEvent(ev: any)
+	task.spawn(function()
+		local ok, err = pcall(ev.Run)
+		if not ok then
+			warn("[EventService] event " .. ev.Name .. " failed: " .. tostring(err))
+		end
+	end)
+end
+
+function EventService.ForceEvent(a: any, b: any): boolean
+	local name = if a == EventService then b else a
+	for _, ev in EVENTS do
+		if ev.Name == name then
+			runEvent(ev)
+			return true
+		end
+	end
+	return false
+end
+
 ----------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------
@@ -214,12 +235,7 @@ function EventService:Start()
 		task.wait(WARNING_BEFORE)
 
 		if #Players:GetPlayers() > 0 then
-			task.spawn(function()
-				local ok, err = pcall(ev.Run)
-				if not ok then
-					warn("[EventService] event " .. ev.Name .. " failed: " .. tostring(err))
-				end
-			end)
+			runEvent(ev)
 		end
 	end
 end

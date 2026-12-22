@@ -204,6 +204,22 @@ local function handleSwellCrate(player: Player)
 	notify(player, if good then "🛠️ [DEV] Swelling Crate spawned (grows 10x faster)!" else "🛠️ [DEV] Swelling Crate failed", if good then nil else Color3.fromRGB(255, 90, 90))
 end
 
+-- fresh ice on Frost Peaks; standing there, the giant block lands close to the player
+local function handleIceBlocks(player: Player)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local pos = if root and root:IsA("BasePart") then root.Position else nil
+	local ok, count = callService("IceBlockService", "ForceSpawn", pos)
+	local good = ok and count > 0
+	notify(player, if good then ("🛠️ [DEV] %d fresh ice blocks on Frost Peaks!"):format(count) else "🛠️ [DEV] Ice blocks failed", if good then nil else Color3.fromRGB(255, 90, 90))
+end
+
+-- arg1 = "Supply Drop" | "Viral Hour" | "Crate Rain" | "Lucky Hour"
+local function handleServerEvent(player: Player, _data: any, arg1: any)
+	local ok, started = callService("EventService", "ForceEvent", arg1)
+	local good = ok and started
+	notify(player, if good then "🛠️ [DEV] " .. arg1 .. " started!" else "🛠️ [DEV] Unknown event", if good then nil else Color3.fromRGB(255, 90, 90))
+end
+
 -- arg1 = "Secret" (server stop with a random Secret) or "Bar" (server luck bar to 95%)
 local function handleServerMoment(player: Player, _data: any, arg1: any)
 	if arg1 == "Bar" then
@@ -267,6 +283,8 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		notify(player, "🛠️ [DEV] Crown Clash starting!")
 	end,
 	SwellCrate = handleSwellCrate,
+	IceBlocks = handleIceBlocks,
+	ServerEvent = handleServerEvent,
 	CloudClimb = function(player: Player)
 		callService("CloudClimbService", "DevVisit", player)
 		notify(player, "🛠️ [DEV] Cloud Climb: chest ready (needs level 50 or a rebirth)")

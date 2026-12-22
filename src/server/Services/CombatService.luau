@@ -11,7 +11,6 @@
 --   CombatService.GiveWeapons(player) ; CombatService.GiveWeapon(player, weaponId)
 --   CombatService.Explode(position, radius, attacker?)
 --   CombatService.PlayerKnocked : Signal(player, attacker?)
---   CombatService.WeaponFired : Signal(player, weapon, targetPos)  (every accepted shot / swing)
 -- Weapon types (Config.WeaponList, docs/weapons.md): Melee, Ranged, Shotgun, Freeze, Cone, Explosive, Rocket,
 -- Homing, Beam, Trap. Every hit goes through affectState(), the one place with the protection rules.
 local Players = game:GetService("Players")
@@ -28,7 +27,6 @@ local Signal = require(ReplicatedStorage.Shared.Signal)
 local CombatService = {}
 CombatService.PlayerKnocked = Signal.new()
 CombatService.PlayerKilled = Signal.new()
-CombatService.WeaponFired = Signal.new()
 
 local KNOCK_IMMUNITY = 3
 local GLOBAL_FIRE_INTERVAL = 0.12 -- rate limit across all weapons
@@ -2285,7 +2283,6 @@ local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
 			fire(player, w, tool, char, targetPos)
 		end
 	end
-	CombatService.WeaponFired:Fire(player, w, targetPos)
 end
 
 ----------------------------------------------------------------------

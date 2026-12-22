@@ -71,27 +71,15 @@ methods.Raycast = function(_, from, dir)
 		local tall = wall and from.X > wall
 		return { Position = V3.new(from.X, if tall then 40 else 16, from.Z), Instance = if tall or math.abs(from.Z) < ROAD then road else ground }
 	end
-	-- sideways: first ice body as a sphere in plan view
-	local best, bestT = nil, dir.Magnitude
-	local folder = ws:FindFirstChild("IceBlocks")
-	for _, m in folder:GetChildren() do
-		if m.PrimaryPart then
-			local to = m.PrimaryPart.Position - from
-			local t = to:Dot(dir.Unit)
-			if t > 0 and t < bestT and (to - dir.Unit * t).Magnitude < m.PrimaryPart.Size.X / 2 then
-				best, bestT = m.PrimaryPart, t
-			end
-		end
-	end
-	return if best then { Position = from + dir.Unit * (bestT - best.Size.X / 2), Instance = best } else nil
+	return nil
 end
 
+local iceClick = signal()
 local toasts: { [any]: { string } } = {}
 local remotes = { Event = function()
-	return { FireClient = function(_, p, text) toasts[p] = toasts[p] or {}; table.insert(toasts[p], text) end }
+	return { OnServerEvent = iceClick, FireClient = function(_, p, text) toasts[p] = toasts[p] or {}; table.insert(toasts[p], text) end }
 end }
 local registry: any = {}
-local delayed: { any } = {}
 local stop = {}
 local cache: any = {}
 local env: any
@@ -118,10 +106,10 @@ env = {
 	TweenInfo = { new = function() end }, ColorSequence = roblox.ColorSequence, NumberSequence = roblox.NumberSequence, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, NumberRange = roblox.NumberRange,
 	script = { Parent = setmetatable({ Parent = names }, { __index = function(_, k) return k end }) },
 	require = load, workspace = ws,
+	typeof = function(v) return if type(v) == "table" and v.ClassName then "Instance" else typeof(v) end,
 	os = setmetatable({ clock = function() return clock end }, { __index = os }),
 	task = {
 		wait = function() error(stop) end,
-		delay = function(t, fn, ...) table.insert(delayed, { At = clock + t, Fn = fn, Args = { ... } }) end,
 	},
 	game = { GetService = function(_, n) return services[n] end },
 	Instance = { new = inst },
@@ -189,14 +177,16 @@ registry.CrateService = {
 	GetActiveCrates = function() return {} end,
 	SpawnMapCrate = function(_, id, pos, opts) table.insert(spawned, { Id = id, Pos = pos, Opts = opts }) end,
 }
-registry.CombatService = { WeaponFired = signal() }
+local knocked: any = {}
+registry.CombatService = { IsKnocked = function(_, p) return knocked[p] == true end }
 
 local function newPlayer(name: string): any
 	local p = inst("Player")
 	p.DisplayName, p.Parent = name, players
-	local char, root, head = inst("Model"), inst("Part"), inst("Part")
+	local char, root, hum = inst("Model"), inst("Part"), inst("Humanoid")
 	root.Name, root.Parent, root.CFrame = "HumanoidRootPart", char, roblox.CFrame.new(-1560, 19, 0)
-	head.Name, head.Parent, head.CFrame = "Head", char, root.CFrame
+	hum.Parent, hum.Health = char, 100
+	p.UserId = #list + 1
 	p.Character = char
 	table.insert(list, p)
 	players.PlayerAdded:Fire(p)
@@ -209,13 +199,6 @@ pcall(Svc.Start, Svc)
 local function run(seconds: number)
 	for _ = 1, seconds do
 		clock += 1
-		for i = #delayed, 1, -1 do
-			local d = delayed[i]
-			if clock >= d.At then
-				table.remove(delayed, i)
-				d.Fn(table.unpack(d.Args))
-			end
-		end
 		Svc._step()
 	end
 end
@@ -232,11 +215,21 @@ local function healthAt(pos): number?
 	return nil
 end
 local function stand(p, pos)
-	local cf = roblox.CFrame.new(pos + V3.new(0, 3, 0))
-	p.Character:FindFirstChild("HumanoidRootPart").CFrame = cf
-	p.Character:FindFirstChild("Head").CFrame = cf
+	p.Character:FindFirstChild("HumanoidRootPart").CFrame = roblox.CFrame.new(pos + V3.new(0, 3, 0))
 end
-local function fire(p, weapon: string, at) registry.CombatService.WeaponFired:Fire(p, Config.Weapons[weapon], at + V3.new(0, 3, 0)) end
+local function modelAt(pos): any
+	for _, m in ws:FindFirstChild("IceBlocks"):GetChildren() do
+		if m.PrimaryPart and (m.PrimaryPart.Position - pos) * V3.new(1, 0, 1) == V3.zero then return m end
+	end
+	return nil
+end
+-- n clicks at a human speed of 5 per second
+local function click(p, pos, n: number)
+	for _ = 1, n do
+		clock += 0.2
+		iceClick:Fire(p, modelAt(pos))
+	end
+end
 
 run(20)
 check(#Svc.GetBlocks() == 8, "8 blocks on the island, got " .. #Svc.GetBlocks())
@@ -259,69 +252,67 @@ ann:SetAttribute("Zone", "hub")
 ann:SetAttribute("Zone", "frost")
 check(#toasts[ann] == 1, "hint once")
 
--- small block with the starter weapon
+-- small block
 local pos = find("small").Position
 stand(ann, pos + V3.new(30, 0, 0))
-fire(ann, "selfie_stick", pos)
-check(healthAt(pos) == 6, "melee out of reach")
+click(ann, pos, 1)
+check(healthAt(pos) == 12, "out of reach")
 stand(ann, pos + V3.new(8, 0, 0))
-fire(ann, "selfie_stick", pos + V3.new(60, 0, 0))
-check(healthAt(pos) == 6, "swing the other way misses")
-for _ = 1, 4 do fire(ann, "selfie_stick", pos) end
-check(healthAt(pos) and #spawned == 0, "4 hits are not enough")
-fire(ann, "selfie_stick", pos)
-check(healthAt(pos) == nil and #spawned == 1, "5th hit breaks it")
+for _, junk in { "x", 5, false } do iceClick:Fire(ann, junk) end
+iceClick:Fire(ann, ann)
+check(healthAt(pos) == 12, "junk from the client is ignored")
+knocked[ann] = true
+click(ann, pos, 1)
+check(healthAt(pos) == 12, "not while knocked")
+knocked[ann] = nil
+click(ann, pos, 11)
+check(healthAt(pos) == 1 and #spawned == 0, "11 clicks are not enough")
+local m = modelAt(pos)
+check(m:GetAttribute("Hits") == 11 and m:GetAttribute("HitBy") == ann.UserId, "others are told to shake it")
+click(ann, pos, 1)
+check(healthAt(pos) == nil and #spawned == 1, "12th click breaks it")
 check(spawned[1].Opts.Owner == ann and spawned[1].Opts.FromSky == false and (spawned[1].Pos - pos).Magnitude < 0.1, "crate is Ann's and lies where the ice was")
-check(Config.Crates[spawned[1].Id] ~= nil, "known crate")
 run(80)
 check(#Svc.GetBlocks() == 7, "break before the next one")
 run(30)
 check(#Svc.GetBlocks() == 8, "a new block comes back")
 
--- two players: most damage wins, not the last hit
+-- two players: most clicks win, not the last one
 pos = find("big").Position
 stand(ann, pos + V3.new(10, 0, 0))
 stand(bob, pos + V3.new(-10, 0, 0))
-for _ = 1, 8 do fire(bob, "selfie_stick", pos) end
-for _ = 1, 4 do fire(ann, "selfie_stick", pos) end
-check(#spawned == 2 and spawned[2].Opts.Owner == bob, "most damage wins")
+click(bob, pos, 20)
+click(ann, pos, 15)
+check(#spawned == 2 and spawned[2].Opts.Owner == bob, "most clicks win")
 check(string.find(toasts[ann][#toasts[ann]], "Bob smashed the most", 1, true), "Ann is told why")
 
 -- the leader left: the crate goes to who is still here
 pos = find("big").Position
 stand(ann, pos + V3.new(10, 0, 0))
 stand(bob, pos + V3.new(-10, 0, 0))
-for _ = 1, 8 do fire(bob, "selfie_stick", pos) end
+click(bob, pos, 20)
 table.remove(list, 2)
 bob.Parent = nil
-for _ = 1, 4 do fire(ann, "selfie_stick", pos) end
+click(ann, pos, 15)
 check(#spawned == 3 and spawned[3].Opts.Owner == ann, "player who left can't win")
 
--- guns, bombs, traps, refreeze
+-- autoclicker, refreeze
 pos = find("giant").Position
-stand(ann, pos + V3.new(60, 0, 0))
-fire(ann, "ring_blaster", pos)
-check(math.abs(healthAt(pos) - 46.8) < 0.01, "ranged hit = its cooldown")
-fire(ann, "clickbait_trap", pos)
-check(math.abs(healthAt(pos) - 46.8) < 0.01, "traps do nothing")
-fire(ann, "viral_bomb", pos + V3.new(0, 0, 20))
-check(math.abs(healthAt(pos) - 46.8) < 0.01, "bomb is still flying")
-run(2)
-check(math.abs(healthAt(pos) - 40.8) < 0.01, "bomb splash hits")
-fire(ann, "viral_bomb", pos + V3.new(0, 0, 60))
-run(2)
-check(math.abs(healthAt(pos) - 40.8) < 0.01, "far bomb misses")
-run(S.RefreezeAfter - 6)
-check(healthAt(pos) < 48, "still damaged")
-run(8)
-check(healthAt(pos) == 48, "refreezes when left alone")
-stand(ann, V3.new(-900, 16, 0))
-fire(ann, "paparazzi_lens", pos)
-check(healthAt(pos) == 48, "no hits from outside the island")
+stand(ann, pos + V3.new(20, 0, 0))
+for _ = 1, 500 do -- 5 s of 100 clicks per second
+	clock += 0.01
+	iceClick:Fire(ann, modelAt(pos))
+end
+local taken = 120 - (healthAt(pos) :: number)
+check(taken >= 38 and taken <= 5 * S.ClicksPerSecond + 5, "autoclicker is capped, took " .. taken)
+run(S.RefreezeAfter - 2)
+check(healthAt(pos) < 120, "still damaged")
+run(4)
+check(healthAt(pos) == 120 and modelAt(pos):GetAttribute("Hits") == 0, "refreezes when left alone")
 
 -- no room: nothing spawns and nothing breaks
 stand(ann, pos + V3.new(12, 0, 0))
-for _ = 1, 45 do fire(ann, "selfie_stick", pos) end
+click(ann, pos, 120)
 check(#spawned == 4 and find("giant") == nil, "giant breaks")
 registry.MapService.GetZones = function() return {} end
 run(450)
@@ -331,6 +322,25 @@ wall = CENTER.X -- the east half is full of props
 run(10)
 check(find("giant") and find("giant").Position.X < wall - 12, "comes back on the free half")
 check(string.find(toasts[ann][#toasts[ann]], "GIANT", 1, true), "players on the island hear about the giant")
+
+-- dev console: a full fresh set right now, the giant next to whoever asked
+wall = nil
+for _ = 1, 20 do
+	local me = CENTER + V3.new(math.random(-480, 480), 3, math.random(-340, 340))
+	local old = find("giant").Position
+	stand(ann, old + V3.new(12, 0, 0))
+	click(ann, old, 3)
+	check(find("giant").Health < find("giant").MaxHealth, "giant is damaged before the reset")
+	stand(ann, me)
+	check(Svc.ForceSpawn(me) == 8 and #Svc.GetBlocks() == 8, "ForceSpawn gives all 8 blocks")
+	for _, b in Svc.GetBlocks() do
+		check(b.Health == b.MaxHealth, "fresh blocks are whole")
+	end
+	local g = find("giant").Position
+	check(math.abs(g.X - CENTER.X) <= 492.1 and math.abs(g.Z) <= 352.1, "forced giant stays on the island")
+	check((V3.new(g.X, 0, g.Z) - V3.new(me.X, 0, me.Z)).Magnitude <= 80.1, "forced giant is close")
+end
+check(Svc:ForceSpawn(V3.new(0, 16, 0)) == 8, "works from another island and with ':'")
 
 if failed > 0 then
 	print(failed .. " checks failed")

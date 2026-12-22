@@ -218,7 +218,7 @@ local function playSecret(m: any, root: Frame, t0: number)
 
 	local _, s1, f1 = bigText(root, "PULLED A SECRET!", SECRET, 0.62, 0.5, 0.09)
 	slam(s1, f1, 1.8)
-	Theme.PlaySound("WinLegendary", 0.7)
+	Theme.PlaySound("DropMythic", 0.7) -- same jingle as the drop itself
 	if not waitUntil(t0, 3) then
 		return
 	end
