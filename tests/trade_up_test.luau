@@ -1,6 +1,6 @@
 -- Trade-up rules + server flow. Run from the repo root with Lune: `lune run tests/trade_up_test`
 -- Checks every crate/rarity pair of the real Config, the guards (favorites, wrong crate, fake counts),
--- auto fill order, and that TradeUpService takes exactly 10 copies and gives exactly 1 influencer.
+-- auto fill order, and that TradeUpService takes exactly the cost and gives exactly 1 influencer.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
@@ -32,7 +32,7 @@ local function check(ok: any, msg: string)
 end
 
 ----------------------------------------------------------------------
--- Every crate: trade 10 of each rarity up
+-- Every crate: trade each rarity up, price = half of its influencers
 ----------------------------------------------------------------------
 local pairsTested = 0
 local C, R, NEXT -- one pair used by the guard tests below
@@ -41,7 +41,9 @@ for _, crate in TradeUp.Crates() do
 		local nextRarity = TradeUp.NextRarity(crate.Id, rarity)
 		local id = TradeUp.Pool(crate.Id, rarity)[1]
 		local inv = { a = { Id = id, Mutation = "Normal", Copies = 12 } }
-		local got = TradeUp.Check(inv, crate.Id, rarity, { a = 10 })
+		local cost = TradeUp.Cost(crate.Id, rarity)
+		check(cost == math.max(2, math.ceil(#TradeUp.Pool(crate.Id, rarity) / 2)), crate.Id .. "/" .. rarity .. " wrong cost")
+		local got = TradeUp.Check(inv, crate.Id, rarity, { a = cost })
 		check(got == nextRarity, crate.Id .. "/" .. rarity .. " wrong result rarity")
 		if nextRarity then
 			pairsTested += 1
@@ -66,24 +68,26 @@ local top = TradeUp.Pool(C, NEXT)
 local function rec(copies: number, mutation: string?, fav: boolean?, other: string?): any
 	return { Id = other or id, Mutation = mutation or "Normal", Copies = copies, Favorite = fav }
 end
+local K = TradeUp.Cost(C, R)
+assert(K >= 4, "the guard tests need a pair that costs at least 4")
 local function ok(inv: any, picks: any): boolean
 	return (TradeUp.Check(inv, C, R, picks)) ~= nil
 end
-check(ok({ a = rec(6), b = rec(6, "Gold") }, { a = 5, b = 5 }), "mixed mutations should be allowed")
-check(select(2, TradeUp.Check({ a = rec(6), b = rec(6, "Gold") }, C, R, { a = 5, b = 5 })) == "Normal", "mixed -> Normal")
-check(select(2, TradeUp.Check({ b = rec(12, "Gold") }, C, R, { b = 10 })) == "Gold", "10 Gold -> Gold")
-check(not ok({ a = rec(12) }, { a = 9 }), "9 is not enough")
-check(not ok({ a = rec(12) }, { a = 11 }), "11 is too many")
-check(not ok({ a = rec(5) }, { a = 10 }), "more than owned")
-check(not ok({ a = rec(12, nil, true) }, { a = 10 }), "favorite")
-check(not ok({ a = rec(12) }, { zzz = 10 }), "unknown uid")
-check(not ok({ a = rec(12), b = rec(12) }, { a = 11, b = -1 }), "negative count")
-check(not ok({ a = rec(12), b = rec(12) }, { a = 9.5, b = 0.5 }), "fractions")
+check(ok({ a = rec(6), b = rec(6, "Gold") }, { a = K - 2, b = 2 }), "mixed mutations should be allowed")
+check(select(2, TradeUp.Check({ a = rec(6), b = rec(6, "Gold") }, C, R, { a = K - 2, b = 2 })) == "Normal", "mixed -> Normal")
+check(select(2, TradeUp.Check({ b = rec(12, "Gold") }, C, R, { b = K })) == "Gold", "all Gold -> Gold")
+check(not ok({ a = rec(12) }, { a = K - 1 }), "one too few")
+check(not ok({ a = rec(12) }, { a = K + 1 }), "one too many")
+check(not ok({ a = rec(K - 1) }, { a = K }), "more than owned")
+check(not ok({ a = rec(12, nil, true) }, { a = K }), "favorite")
+check(not ok({ a = rec(12) }, { zzz = K }), "unknown uid")
+check(not ok({ a = rec(12), b = rec(12) }, { a = K + 1, b = -1 }), "negative count")
+check(not ok({ a = rec(12), b = rec(12) }, { a = K - 0.5, b = 0.5 }), "fractions")
 check(not ok({ a = rec(12) }, { a = 0 / 0 }), "NaN")
-check(not ok({ a = rec(12, nil, nil, top[1]) }, { a = 10 }), "wrong rarity")
+check(not ok({ a = rec(12, nil, nil, top[1]) }, { a = K }), "wrong rarity")
 for _, inf in Config.InfluencerList do
 	if inf.Rarity == R and inf.Crate ~= C then
-		check(not ok({ a = rec(5), b = rec(5, nil, nil, inf.Id) }, { a = 5, b = 5 }), "mixed crates")
+		check(not ok({ a = rec(5), b = rec(5, nil, nil, inf.Id) }, { a = K - 2, b = 2 }), "mixed crates")
 		break
 	end
 end
@@ -93,9 +97,9 @@ end
 ----------------------------------------------------------------------
 local id2 = TradeUp.Pool(C, R)[2] or id
 local p = TradeUp.AutoPick({ a = rec(12), g = rec(12, "Gold"), f = rec(12, nil, true), b = rec(1, nil, nil, id2) }, C, R)
-check(p.a == 10 and not p.g and not p.f and not p.b, "auto fill should use spare copies only")
+check(p.a == K and not p.g and not p.f and not p.b, "auto fill should use spare copies only")
 p = TradeUp.AutoPick({ a = rec(6), b = rec(11, nil, nil, id2) }, C, R)
-check((p.a or 0) + (p.b or 0) == 10 and p.b >= 4 and p.a >= 2, "auto fill should start with copies that cost no star")
+check((p.a or 0) + (p.b or 0) == K and p.b == math.min(4, K - (p.a or 0)) and (p.a or 0) <= 2, "auto fill should start with copies that cost no star")
 
 ----------------------------------------------------------------------
 -- Server flow with the real TakeCopies
@@ -140,18 +144,19 @@ local svc = source("src/server/Services/TradeUpService.luau", {
 })
 svc:Init()
 local plr = { Name = "Tester", Parent = players }
-handler(plr, C, R, { a = 9, b = 1 })
+handler(plr, C, R, { a = K - 1, b = 1 })
 check(sent.result and sent.result.Rarity == NEXT and sent.result.IsNew == true, "server should grant the next rarity")
-check(data.Influencers.a.Copies == 3 and data.Influencers.b.Copies == 2 and data.Influencers.new, "exactly 10 copies taken, 1 influencer given")
+check(data.Influencers.a.Copies == 13 - K and data.Influencers.b.Copies == 2 and data.Influencers.new, "exactly the cost taken, 1 influencer given")
 sent.result, data.Influencers.new = nil, nil
-handler(plr, C, R, { a = 3, b = 2 })
-check(sent.result == nil and data.Influencers.a.Copies == 3, "cooldown / too few must not take anything")
+handler(plr, C, R, { a = 1, b = 2 })
+check(sent.result == nil and data.Influencers.a.Copies == 13 - K, "cooldown / too few must not take anything")
+data.Influencers.a.Copies = K - 1
 clock += 1
-handler(plr, C, R, { a = 10 })
-check(sent.result == nil and data.Influencers.a.Copies == 3 and not data.Influencers.new, "fake count must not take anything")
-data.Influencers = { a = rec(10) }
+handler(plr, C, R, { a = K })
+check(sent.result == nil and data.Influencers.a.Copies == K - 1 and not data.Influencers.new, "fake count must not take anything")
+data.Influencers = { a = rec(K) }
 clock += 1
-handler(plr, C, R, { a = 10 })
+handler(plr, C, R, { a = K })
 check(sent.result and data.Influencers.a == nil and data.Influencers.new, "record with no copies left disappears")
 
 ----------------------------------------------------------------------
@@ -159,9 +164,9 @@ check(sent.result and data.Influencers.a == nil and data.Influencers.new, "recor
 ----------------------------------------------------------------------
 local hits, ROUNDS = {}, 4000
 for _ = 1, ROUNDS do
-	data.Influencers, data.Discovered = { a = rec(10) }, { [top[1]] = true }
+	data.Influencers, data.Discovered = { a = rec(K) }, { [top[1]] = true }
 	clock += 1
-	handler(plr, C, R, { a = 10 })
+	handler(plr, C, R, { a = K })
 	hits[sent.result.Id] = (hits[sent.result.Id] or 0) + 1
 end
 for _, x in top do

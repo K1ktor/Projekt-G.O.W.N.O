@@ -1,17 +1,18 @@
 --!strict
--- Trade-up: Cost influencerów jednej rzadkości z jednej skrzynki -> 1 influencer następnej rzadkości
+-- Trade-up: Cost(skrzynka, rzadkość) influencerów jednej rzadkości z jednej skrzynki -> 1 influencer następnej rzadkości
 -- z tej samej skrzynki. Czysta logika wspólna dla serwera (TradeUpService) i klienta (UI/TradeUp).
 --   * Każda KOPIA liczy się jako jeden influencer (rekord z Copies = 7 to 7 sztuk).
 --   * Domowa skrzynka influencera = pole Crate w Config.InfluencerList.
 --   * Gdy skrzynka nie ma następnej rzadkości, bierzemy najbliższą wyższą, którą ma. Najwyższa = koniec.
 --   * Wynik to czysty los: każdy z puli ma równą szansę (koło fortuny w UI/TradeUpWheel).
---   * Mutacja: 10 sztuk z tą samą mutacją -> wynik też ją ma. Inaczej wynik jest Normal.
+--   * Koszt = połowa liczby influencerów tej rzadkości w tej skrzynce, w górę (7 -> 4), ale minimum MinCost.
+--   * Mutacja: wszystkie sztuki z tą samą mutacją -> wynik też ją ma. Inaczej wynik jest Normal.
 --   * Ulubieni (Favorite) nigdy nie wchodzą do wymiany.
 local Config = require(script.Parent.Config)
 
 local TradeUp = {}
 
-TradeUp.Cost = 10
+TradeUp.MinCost = 2 -- bez tego rzadkości z 1-2 influencerami dawałyby wymianę 1 za 1
 
 export type Picks = { [string]: number } -- uid -> ile kopii
 
@@ -28,6 +29,11 @@ end
 
 function TradeUp.Pool(crateId: string, rarity: string): { string }
 	return pools[crateId] and pools[crateId][rarity] or {}
+end
+
+-- Ile sztuk tej rzadkości kosztuje wymiana w tej skrzynce.
+function TradeUp.Cost(crateId: string, rarity: string): number
+	return math.max(TradeUp.MinCost, math.ceil(#TradeUp.Pool(crateId, rarity) / 2))
 end
 
 -- Rzadkości, które ma skrzynka, od najniższej.
@@ -86,7 +92,7 @@ function TradeUp.Count(influencers: any, crateId: string, rarity: string): numbe
 	return n
 end
 
--- Podpowiedź 10 sztuk, które bolą najmniej: najpierw kopie, które nie zabierają gwiazdki, potem kopie
+-- Podpowiedź sztuk, które bolą najmniej: najpierw kopie, które nie zabierają gwiazdki, potem kopie
 -- za gwiazdki, na końcu ostatnie sztuki; w każdej grupie od najmniejszego dochodu.
 -- Mutacji nie rusza nigdy - gracz może je dodać tylko ręcznie.
 function TradeUp.AutoPick(influencers: any, crateId: string, rarity: string): Picks
@@ -116,7 +122,7 @@ function TradeUp.AutoPick(influencers: any, crateId: string, rarity: string): Pi
 		return a.Copy > b.Copy
 	end)
 	local picks: Picks = {}
-	for i = 1, math.min(TradeUp.Cost, #units) do
+	for i = 1, math.min(TradeUp.Cost(crateId, rarity), #units) do
 		local uid = units[i].Uid
 		picks[uid] = (picks[uid] or 0) + 1
 	end
@@ -132,11 +138,12 @@ function TradeUp.Check(influencers: any, crateId: any, rarity: any, picks: any):
 	if not nextRarity or #TradeUp.Pool(crateId, rarity) == 0 then
 		return nil, "This is the top rarity of this crate."
 	end
+	local cost = TradeUp.Cost(crateId, rarity)
 	local total = 0
 	local mutation: string? = nil
 	local mixed = false
 	for uid, n in picks do
-		if type(uid) ~= "string" or type(n) ~= "number" or n ~= n or n < 1 or n > TradeUp.Cost or n % 1 ~= 0 then
+		if type(uid) ~= "string" or type(n) ~= "number" or n ~= n or n < 1 or n > cost or n % 1 ~= 0 then
 			return nil, "Something went wrong, try again."
 		end
 		local rec = influencers[uid]
@@ -153,8 +160,8 @@ function TradeUp.Check(influencers: any, crateId: any, rarity: any, picks: any):
 		mutation = mutation or m
 		total += n
 	end
-	if total ~= TradeUp.Cost then
-		return nil, string.format("Pick exactly %d influencers.", TradeUp.Cost)
+	if total ~= cost then
+		return nil, string.format("Pick exactly %d influencers.", cost)
 	end
 	return nextRarity, if mixed then "Normal" else mutation or "Normal"
 end
