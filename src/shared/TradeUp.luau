@@ -4,6 +4,7 @@
 --   * Każda KOPIA liczy się jako jeden influencer (rekord z Copies = 7 to 7 sztuk).
 --   * Domowa skrzynka influencera = pole Crate w Config.InfluencerList.
 --   * Gdy skrzynka nie ma następnej rzadkości, bierzemy najbliższą wyższą, którą ma. Najwyższa = koniec.
+--   * Wynik to czysty los: każdy z puli ma równą szansę (koło fortuny w UI/TradeUpWheel).
 --   * Mutacja: 10 sztuk z tą samą mutacją -> wynik też ją ma. Inaczej wynik jest Normal.
 --   * Ulubieni (Favorite) nigdy nie wchodzą do wymiany.
 local Config = require(script.Parent.Config)
@@ -156,35 +157,6 @@ function TradeUp.Check(influencers: any, crateId: any, rarity: any, picks: any):
 		return nil, string.format("Pick exactly %d influencers.", TradeUp.Cost)
 	end
 	return nextRarity, if mixed then "Normal" else mutation or "Normal"
-end
-
--- Kto może wypaść: najpierw tylko ci, których gracz nie ma w Indeksie. Gdy ma wszystkich, losuje z tych,
--- którzy nie są jeszcze MAX★ (z tą mutacją), a dopiero gdy wszyscy są MAX - z całej puli.
-function TradeUp.Results(data: any, crateId: string, rarity: string, mutation: string): { string }
-	local pool = TradeUp.Pool(crateId, rarity)
-	local discovered = type(data.Discovered) == "table" and data.Discovered or {}
-	local missing = {}
-	for _, id in pool do
-		if not discovered[id] then
-			table.insert(missing, id)
-		end
-	end
-	if #missing > 0 then
-		return missing
-	end
-	local maxed = {}
-	for _, rec in data.Influencers or {} do
-		if type(rec) == "table" and (rec.Mutation or "Normal") == mutation and Config.SanitizeCopies(rec.Copies) >= Config.Stars.MaxCopies then
-			maxed[rec.Id] = true
-		end
-	end
-	local open = {}
-	for _, id in pool do
-		if not maxed[id] then
-			table.insert(open, id)
-		end
-	end
-	return if #open > 0 then open else pool
 end
 
 return TradeUp
