@@ -92,7 +92,7 @@ data = {
 
 ### CrownService + MonumentService (hub centre, 2026-12-22)
 - `CrownService` = Crown Clash: every `Config.CrownClash.Interval` (10 min) a crown appears for `Duration` (3 min) in the arena south of the boulevard, opposite the Crate Market (`IslandDecor/CrownArena` -> `workspace.Map.CrownClash.CrownArena`, attributes `Center`, `Radius`, part `CrownSpot`). The wearer earns x`Mult` (5); whoever touches them takes it. Leaving the arena, dying, a vehicle or a Domain Clash returns it to the middle; players carrying stolen loot can't take it. During the event the service owns `WalkSpeed` of everyone in the arena (`RunSpeed` / `HolderSpeed`) and restores it on exit.
-- `GetIncomeMult(player)` is applied only in the InfluencerService income tick and in the snapshot (`IncomePerSecond`, `IncomeMultiplier`), not in `GetIncomePerSecond`, so rewards and cash packs don't scale with the crown. API: `GetHolder()`, `ForceStart()` (dev console "Start Crown Clash"). Attributes: workspace `CrownEndsAt` / `CrownNextAt`, player `HasCrown`.
+- `GetIncomeMult(player)` is applied only in the InfluencerService income tick and in the snapshot (`IncomePerSecond`, `IncomeMultiplier`), not in `GetIncomePerSecond`, so rewards and cash packs don't scale with the crown. API: `GetHolder()`, `ForceStart()` (dev console "Crown Clash"). Attributes: workspace `CrownEndsAt` / `CrownNextAt`, player `HasCrown`.
 - `MonumentService` = statue on the Crate Market roof (`IslandDecor/TopMonument`): avatar of #1 of the global `Earned` leaderboard, "TOP INFLUENCER" + nick. Golden dummy when nobody is ranked or the avatar can't be loaded.
 
 ### PlotService (agent C — tycoon)
@@ -241,27 +241,27 @@ data = {
 - `Config.IceBlocks.Kinds`: 4 small, 3 big and 1 giant block on the island, each with a visible crate inside. They stand on free ground picked live by raycasts (snow or the frozen lake only, never roads or props, away from normal crate spawns). Normal map crates are unchanged.
 - Blocks break by clicking / tapping them, weapons do nothing. `UI/IceBlocks` finds the block under the cursor, shakes it at once and sends `IceClick(model)`; the server checks range (`ClickRange`), knocks and speed (`ClicksPerSecond`, so autoclickers gain nothing). `Health` = number of clicks. Other clients shake the block when its `Hits` attribute changes (`HitBy` = who already saw it).
 - The player with the most clicks gets the crate: `CrateService.SpawnMapCrate` with `Owner` for `OwnerSeconds`, then it is free for all. Equal = the last click wins. No click for `RefreezeAfter` s = full health and everybody's share is cleared.
-- Models are built by the server (`workspace.IceBlocks`, health bar is a BillboardGui). API: `GetBlocks() -> { { Id, CrateId, Position, Health, MaxHealth } }`. Test: `lune run tests/ice_block_test`.
+- Models are built by the server (`workspace.IceBlocks`, health bar is a BillboardGui). API: `GetBlocks() -> { { Id, CrateId, Position, Health, MaxHealth } }`, `ForceSpawn(near?) -> number` (all blocks fresh, the giant close to `near`). Dev console: "Frost: Ice Blocks". Test: `lune run tests/ice_block_test`.
 
 ### CloudClimbService (Cloud Climb: mini-game of the Cloud Kingdom)
 - A spiral of vanishing clouds over the void off the west edge of the `cloud` island, with a chest on top that opens a free `Config.CloudClimb.Reward` crate on the spot, once per `Cooldown` s per player (saved: `data.CloudClimb = { ReadyAt }`). A climb without a fall also pays `PerfectFame` and `PerfectSeconds` of income.
 - Stepping on the dock starts it, each checkpoint cloud = next stage, a fall = back to the checkpoint. The server owns stages, falls, a minimum time per stage and the chest. The vanishing clouds are client-only (`UI/CloudClimb`), each player has their own.
 - Everybody has the same speed and jump on the course: the client sets `Config.CloudClimb.WalkSpeed/JumpPower` and restores `CloudClimbWalk`/`CloudClimbJump` afterwards.
 - Player attributes: `InCloudClimb` (stage, last + 1 = top, nil = not climbing; `true` on the character), `CloudClimbFalls`, `CloudClimbStartAt`, `CloudChestReadyAt`. No knocks, cars, retinue or Domain Clash while climbing. Remote `CloudClimbLeave()`.
-- Geometry and blink timing: `Shared/CloudClimbPlan`. After changing stages run `lune run tests/cloud_climb_test` (jump length, spare time per cloud, stages must get harder). Dev console: "Cloud Climb".
+- Geometry and blink timing: `Shared/CloudClimbPlan`. After changing stages run `lune run tests/cloud_climb_test` (jump length, spare time per cloud, stages must get harder). Dev console: "Cloud: Climb".
 
 ### SandstormService (Neon Desert mini-game: storm uncovers treasure)
 - Every 4-6 min (only while somebody online may enter the desert): warning 20 s -> a wall of sand crosses the island along X in 50 s -> 100 s to dig. Mounds (6 + 2 per player on the island, max 14, plus one Pharaoh's Chest) appear right behind the cloud, on bare sand found by raycast. All numbers and the storm geometry are in `Shared/SandstormPlan.luau`.
 - Digging = hold E on foot, first to finish gets it, a knock breaks it. Cash goes straight to the player, a crate pops out through `CrateService.SpawnMapCrate` and has to be carried home. The regular crate spawns are untouched.
 - The server has only the prompt parts (`workspace.SandstormTreasure`) and `ReplicatedStorage.SandstormState` (attributes + one child per uncovered mound, see file header). `UI/Sandstorm` draws the wall, haze, flying sand, mounds near the camera, the hot/cold compass over the own head and the chip (only on the island). Wind adds +-6 studs/s, only while walking. It shares the Atmosphere with `UI/ServerMoments` and keeps its hands off while `ServerMomentCC` exists.
-- API: `ForceStart() -> boolean`. Dev console: "Desert Sandstorm". Test: `lune run tests/sandstorm_test`.
+- API: `ForceStart() -> boolean`. Dev console: "Desert: Sandstorm". Test: `lune run tests/sandstorm_test`.
 
 ### VolcanoService (Lava Rift eruption: crates rain over the island)
 - Idle -> Warning (60 s, banner for everybody who may enter, note with the needed level for the rest) -> Erupting (40 s) -> Idle for 8-12 min. Skipped while nobody online may enter `lava`. Rules in `Shared/VolcanoPlan.luau`, numbers in `Config.Volcano`; the normal island crates don't change.
 - Crates: 6 + 2 per player on the island (max 20), pool slightly weaker than `BiomeCrates.lava`, the last one is always the jackpot (`void`). They land on `MapService.GetCrateSpawnPoints` and become normal map crates there: `CrateService.SpawnMapCrate(id, position, true)` (third argument = already landed: exact place, no sky drop, attribute `NoDrones` keeps base drones away).
 - Lava bombs every 1.2 s, half of them near players: red circle for the whole flight, then `CombatService.Knock` for everybody inside. Standing in the crater at the blast does the same.
 - `ReplicatedStorage.VolcanoState` attributes `Phase`, `EruptAt`, `EndsAt`, `Crater`, `ZoneName`, `MinLevel`; remote `VolcanoThrow` for everything in the air, drawn by `UI/Volcano` (chip, beam, crater effects). The crater is found by its part name `Crater` in `workspace.Map`.
-- API: `ForceStart(warningSeconds?) -> boolean`. Dev console: "Volcano Eruption" (10 s warning). Test: `lune run tests/volcano_test`.
+- API: `ForceStart(warningSeconds?) -> boolean`. Dev console: "Lava: Volcano" (10 s warning). Test: `lune run tests/volcano_test`.
 
 ### HomeService (BASE button: back to your own plot)
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
@@ -336,7 +336,7 @@ data = {
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.
-- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `Volcano`, `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart).
+- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `Volcano`, `Sandstorm`, `IceBlocks`, `CloudClimb`, `CrownClash`, `BlackMarket`, `ServerEvent(name)` (`EventService.ForceEvent`), `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart). Every event has a button in the console section "EVENTS (START NOW)" (`events` table in `UI/DevConsole`); add new events there.
 
 ### Client (`src/client/`)
 - `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened` (`crateId, result, reelIds?, padPos?`), `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` + `` ` `` (DevConsole) hotkeys.

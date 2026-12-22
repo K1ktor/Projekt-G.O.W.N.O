@@ -2,7 +2,7 @@
 -- players smash them by clicking / tapping and the one who clicked the most gets the crate.
 -- Numbers and crates: Config.IceBlocks. Clicks come from UI/IceBlocks through the IceClick remote and are checked here
 -- (range, speed, knocked). Model attributes for the shake: Radius, Height, Hits (counter), HitBy (UserId).
--- API: GetBlocks() -> { { Id, CrateId, Position, Health, MaxHealth } }
+-- API: GetBlocks() -> { { Id, CrateId, Position, Health, MaxHealth } }, ForceSpawn(near?) -> number (dev console)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -29,6 +29,7 @@ local CRATE_GAP = 16 -- to the normal crate spawn points
 local BLOCK_GAP = 45 -- between two blocks
 local PLAYER_GAP = 12
 local SPOT_TRIES = 40
+local NEAR_MIN, NEAR_MAX = 28, 80 -- ForceSpawn: how far from the player the giant may land
 local RANGE_SLACK = 6 -- the client may be a bit ahead of the server
 local CLICK_BURST = 4 -- clicks that may arrive bunched up by lag
 
@@ -171,7 +172,7 @@ local function isClear(at: Vector3, radius: number, crates: { Vector3 }): boolea
 	return true
 end
 
-local function findSpot(radius: number): Vector3?
+local function findSpot(radius: number, near: Vector3?): Vector3?
 	local zone
 	for _, z in call("MapService", "GetZones") or {} do
 		if z.Id == S.ZoneId then
@@ -192,6 +193,14 @@ local function findSpot(radius: number): Vector3?
 			0,
 			rng:NextNumber(EDGE - zone.HalfZ, zone.HalfZ - EDGE)
 		)
+		if near then
+			local a, dist = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(NEAR_MIN, NEAR_MAX)
+			at = Vector3.new(
+				math.clamp(near.X + math.cos(a) * dist, zone.Center.X + EDGE - zone.HalfX, zone.Center.X + zone.HalfX - EDGE),
+				zone.Center.Y,
+				math.clamp(near.Z + math.sin(a) * dist, zone.Center.Z + EDGE - zone.HalfZ, zone.Center.Z + zone.HalfZ - EDGE)
+			)
+		end
 		if isClear(at, radius, crates) then
 			local ground = groundFor(at, radius, params)
 			if ground then
@@ -378,9 +387,9 @@ end
 ----------------------------------------------------------------------
 -- Life of a block
 ----------------------------------------------------------------------
-local function spawnBlock(slot: Slot): boolean
+local function spawnBlock(slot: Slot, near: Vector3?): boolean
 	local kind = slot.Kind
-	local position = findSpot(kind.Radius)
+	local position = (near and findSpot(kind.Radius, near)) or findSpot(kind.Radius)
 	if not position then
 		return false
 	end
@@ -542,6 +551,39 @@ function IceBlockService.GetBlocks(...: any): { any }
 		end
 	end
 	return out
+end
+
+-- dev console: a full fresh set of blocks right now, the giant one close to `near` if that is on the island.
+-- Returns how many blocks stand; the ones without a free place come back on their own.
+function IceBlockService.ForceSpawn(a: any, b: any): number
+	local near = if a == IceBlockService then b else a
+	if not S.Enabled then
+		return 0
+	end
+	if typeof(near) == "Vector3" then
+		local zone = call("MapService", "GetZoneAt", near)
+		if not zone or zone.Id ~= S.ZoneId then
+			near = nil
+		end
+	else
+		near = nil
+	end
+	for _, slot in slots do
+		if slot.Block then
+			slot.Block.Model:Destroy()
+			slot.Block = nil
+		end
+		slot.NextAt = 0
+	end
+	-- biggest first, so the small ones don't take its place
+	local count = 0
+	for i = #slots, 1, -1 do
+		local slot = slots[i]
+		if spawnBlock(slot, if slot.Kind.Announce then near else nil) then
+			count += 1
+		end
+	end
+	return count
 end
 
 function IceBlockService:Init()

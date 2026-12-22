@@ -323,6 +323,25 @@ run(10)
 check(find("giant") and find("giant").Position.X < wall - 12, "comes back on the free half")
 check(string.find(toasts[ann][#toasts[ann]], "GIANT", 1, true), "players on the island hear about the giant")
 
+-- dev console: a full fresh set right now, the giant next to whoever asked
+wall = nil
+for _ = 1, 20 do
+	local me = CENTER + V3.new(math.random(-480, 480), 3, math.random(-340, 340))
+	local old = find("giant").Position
+	stand(ann, old + V3.new(12, 0, 0))
+	click(ann, old, 3)
+	check(find("giant").Health < find("giant").MaxHealth, "giant is damaged before the reset")
+	stand(ann, me)
+	check(Svc.ForceSpawn(me) == 8 and #Svc.GetBlocks() == 8, "ForceSpawn gives all 8 blocks")
+	for _, b in Svc.GetBlocks() do
+		check(b.Health == b.MaxHealth, "fresh blocks are whole")
+	end
+	local g = find("giant").Position
+	check(math.abs(g.X - CENTER.X) <= 492.1 and math.abs(g.Z) <= 352.1, "forced giant stays on the island")
+	check((V3.new(g.X, 0, g.Z) - V3.new(me.X, 0, me.Z)).Magnitude <= 80.1, "forced giant is close")
+end
+check(Svc:ForceSpawn(V3.new(0, 16, 0)) == 8, "works from another island and with ':'")
+
 if failed > 0 then
 	print(failed .. " checks failed")
 	process.exit(1)
