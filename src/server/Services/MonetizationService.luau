@@ -394,6 +394,10 @@ local function applyProduct(player: Player, key: string)
 		local luckService = Registry.LuckService
 		assert(luckService and luckService.StartLuckEvent, "LuckService missing")
 		luckService.StartLuckEvent(product.Seconds or 600, player.Name)
+	elseif product.Kind == "ServerBar" then
+		local crateEvents = Registry.CrateEventService
+		assert(crateEvents and crateEvents.FillBar, "CrateEventService missing")
+		crateEvents.FillBar(player)
 	elseif product.Kind == "TowerContinue" then
 		local tower = Registry.TowerService
 		assert(tower and tower.GrantContinue, "TowerService missing")

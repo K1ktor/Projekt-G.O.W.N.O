@@ -185,6 +185,11 @@ data = {
 - API: `GetLuck(player)`, `GetBreakdown(player)`, `AddPotion(player, seconds)`, `StartLuckEvent(seconds, byName?)`, `Refresh(player)`. Player attributes `Luck`, `LuckBase`, `LuckPass`, `LuckPotionUntil`; Workspace `LuckEventUntil`, `LuckEventMult`.
 - Luck multiplies rarity weights from Epic up (`Config.LuckWeightMult`); CrateService rolls with it and sends `Luck` in the `CrateOpened` result so the client "1 in N" matches; CrateShop odds read the `Luck` attribute.
 
+### CrateEventService (server-wide moments from crates)
+- Server luck bar: every opened crate (`CrateOpened(player)`, called by CrateService for scene opens and Unboxing Machine opens) adds `1 / (Config.ServerBar.CratesPerPlayer * players)`, with a per-player token bucket against spam. Full = `LuckService.StartMegaLuck(300)` (x5, multiplies, total still capped at `Config.Luck.Max`); the bar stands still while it runs. Product `ServerBar` -> `FillBar(player)`: same effect at once (extends a running one) and everyone sees the buyer. Workspace attributes `ServerBar` (0..1), `MegaLuckBy` (buyer name or ""), `MegaLuckUntil`, `MegaLuckMult`.
+- Server stop: `SecretPulled(player, infId, mutation, crateId) -> boolean` when a crate gives a Secret. CrateService calls it only after the opener's scene is over (`CrateCutsceneDone`), instead of the `Announce` banner. `false` = queue full, caller sends the normal banner. Trade-ups and purchases from the dealer do not trigger it.
+- Moments are queued on the server and sent one at a time through the `ServerMoment` remote. `UI/ServerMoments` shows them: black sky + muted music + the nick across half the screen (Secret), or the MEGA LUCK banner; it also draws the bar in the HUD `StatusRow`. A client that is inside its own crate scene sees the moment after leaving it.
+
 ### EventService (Mapa)
 - Every 5 min rotating server event: `"Supply Drop"` (`gold`/`neon`/`diamond` sky drop via `CrateService.SpawnMapCrate`), `"Viral Hour"` (x2 server income for 2 min), `"Crate Rain"` (20 `cardboard`/`basic` crates).
 - `StartServerBoost(seconds, byName?)`, `GetServerBoostMult() -> number`, `GetServerBoostUntil() -> number`, `GetNextEvent() -> (name, os.time)`.

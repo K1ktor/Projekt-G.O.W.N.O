@@ -2603,7 +2603,7 @@ local function runSession(firstEntry: Entry)
 			-- the new CrateOpened lands in the queue while we stay in the scene
 			pendingAgain = true
 			if ctx and type(ctx.Fire) == "function" then
-				ctx.Fire("CrateCutsceneDone")
+				ctx.Fire("CrateCutsceneDone", tostring(result.Uid)) -- only this reveal: queued ones stay unspoiled
 				ctx.Fire("BuyCrate", againCrate.Id)
 			end
 		end
