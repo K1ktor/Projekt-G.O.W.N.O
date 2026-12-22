@@ -20,14 +20,14 @@ local BattlePass = {}
 local GOLD = Color3.fromRGB(255, 205, 50)
 local GREEN = Color3.fromRGB(70, 225, 95)
 local WHITE = Color3.new(1, 1, 1)
-local INK = Color3.fromRGB(22, 18, 38)
+local INK = Theme.Ink
 local FREE_BG = Color3.fromRGB(58, 74, 140)
 local PAID_BG = Color3.fromRGB(150, 84, 20)
 local GREY_NODE = Color3.fromRGB(70, 60, 105)
 local COL_W = 122
 local COL_GAP = 8
 local HEAD_H = 72
-local TABS_H = 44
+local TABS_H = 50
 
 local ctx: any
 local panel: any
@@ -105,23 +105,19 @@ local function longTime(sec: number): string
 	return string.format("%dh %dm", h, m % 60)
 end
 
-local function outline(lbl: Instance, thickness: number?)
-	Theme.new("UIStroke", {
-		Color = INK,
-		Thickness = thickness or 2,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
-		LineJoinMode = Enum.LineJoinMode.Round,
-		Parent = lbl,
-	})
+-- Darker bottom over the instance's own colour (the colour can still change later, unlike with Theme.Gradient).
+local function shade(inst: Instance, bottom: Color3)
+	Theme.new("UIGradient", { Color = ColorSequence.new(WHITE, bottom), Rotation = 90, Parent = inst })
 end
 
 -- White text with a thick outline, scaled into its box.
 local function fatLabel(props: { [string]: any }, max: number, thickness: number?): TextLabel
 	props.TextScaled = true
 	props.TextStrokeTransparency = 1
+	props.Font = props.Font or Theme.FontTitle
 	local lbl = Theme.Label(props)
 	Theme.new("UITextSizeConstraint", { MaxTextSize = max, MinTextSize = 8, Parent = lbl })
-	outline(lbl, thickness)
+	Theme.Outline(lbl, thickness)
 	return lbl
 end
 
@@ -157,7 +153,7 @@ local function crateArt(parent: Instance, color: Color3)
 	local body = f({ BackgroundColor3 = color, Position = UDim2.fromScale(0.12, 0.36), Size = UDim2.fromScale(0.76, 0.56) })
 	Theme.Corner(body, 6)
 	Theme.Stroke(body, INK, 2)
-	Theme.Gradient(body, WHITE, Color3.fromRGB(150, 150, 165), 90)
+	shade(body, Color3.fromRGB(150, 150, 165))
 	local lid = f({ BackgroundColor3 = Theme.Lighten(color, 0.25), Position = UDim2.fromScale(0.06, 0.12), Size = UDim2.fromScale(0.88, 0.28), ZIndex = 2 })
 	Theme.Corner(lid, 6)
 	Theme.Stroke(lid, INK, 2)
@@ -199,7 +195,7 @@ local function cosmeticArt(parent: Instance, c: any)
 		Theme.Stroke(plate, c.Colors[#c.Colors], 2)
 		local lbl = Theme.Label({
 			Text = c.Name,
-			Font = Enum.Font.LuckiestGuy,
+			Font = Theme.FontTitle,
 			TextScaled = true,
 			TextStrokeTransparency = 1,
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -305,13 +301,13 @@ local function showInfo(r: any, status: string)
 	})
 	Theme.Corner(box, 20)
 	Theme.Stroke(box, GOLD, 4)
-	Theme.Gradient(box, Theme.Lighten(Theme.Colors.CardLight, 0.4), WHITE, 90)
+	Theme.Gradient(box, Theme.Colors.CardLight, Theme.Colors.Card, 90)
 	rewardArt(box, r, UDim2.new(0, 104, 0.4, 0), UDim2.fromOffset(130, 130))
 	fatLabel({ Text = Pass.RewardText(r, income()), TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(204, 22), Size = UDim2.new(1, -228, 0, 44), Parent = box }, 34, 2.5)
 	fatLabel({ Text = status, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(204, 68), Size = UDim2.new(1, -228, 0, 24), Parent = box }, 20)
 	Theme.Label({
 		Text = describe(r),
-		TextSize = 18,
+		TextSize = 21,
 		Font = Theme.FontBody,
 		TextStrokeTransparency = 1,
 		TextColor3 = WHITE,
@@ -375,6 +371,12 @@ end
 ----------------------------------------------------------------------
 -- Reward track
 ----------------------------------------------------------------------
+-- The picture of a title already shows its name.
+local function cardText(r: any): string
+	local c = r.Kind == "Cosmetic" and Pass.Cosmetics[r.Id]
+	return if c and c.Slot == "Title" then "New title" else Pass.RewardText(r, income())
+end
+
 local function makeCard(parent: Instance, r: any, paid: boolean, y: UDim, h: UDim, onClick: (any) -> ()): any
 	local base = if paid then PAID_BG else FREE_BG
 	local btn: TextButton = Theme.new("TextButton", {
@@ -388,10 +390,10 @@ local function makeCard(parent: Instance, r: any, paid: boolean, y: UDim, h: UDi
 	})
 	Theme.Corner(btn, 14)
 	local stroke = Theme.Stroke(btn, Theme.Lighten(base, 0.25), 3)
-	Theme.Gradient(btn, WHITE, Color3.fromRGB(120, 120, 135), 90)
-	local art = rewardArt(btn, r, UDim2.fromScale(0.5, 0.34), UDim2.fromScale(0.62, 0.5))
+	shade(btn, Color3.fromRGB(120, 120, 135))
+	local art = rewardArt(btn, r, UDim2.fromScale(0.5, 0.34), UDim2.fromScale(0.62, 0.46))
 	local text = fatLabel({
-		Text = Pass.RewardText(r, income()),
+		Text = cardText(r),
 		Position = UDim2.new(0, 5, 0.62, 0),
 		Size = UDim2.new(1, -10, 0.35, 0),
 		ZIndex = 3,
@@ -440,15 +442,18 @@ local function setCard(card: any, state: string)
 	card.Dim.Visible = state == "claimed"
 	card.Stroke.Color = if state == "ready" then GREEN else card.Edge
 	card.Stroke.Thickness = if state == "ready" then 4 else 3
-	card.Text.Text = Pass.RewardText(card.Reward, income())
-	-- the CLAIM strip takes the bottom of the card
-	card.Text.Size = UDim2.new(1, -10, if state == "ready" then 0.17 else 0.35, 0)
+	card.Text.Text = cardText(card.Reward)
+	-- the CLAIM strip takes the bottom of the card, the rest moves up
+	local ready = state == "ready"
+	card.Art.Position = UDim2.fromScale(0.5, if ready then 0.28 else 0.34)
+	card.Text.Position = UDim2.new(0, 5, if ready then 0.52 else 0.62, 0)
+	card.Text.Size = UDim2.new(1, -10, if ready then 0.24 else 0.35, 0)
 end
 
 local function sideTag(text: string, color: Color3, y: UDim, h: UDim, parent: Instance)
 	local tag = Theme.new("Frame", { BackgroundColor3 = color, Position = UDim2.new(UDim.new(0, 0), y), Size = UDim2.new(UDim.new(0, 34), h), Parent = parent })
 	Theme.Corner(tag, 12)
-	Theme.Gradient(tag, WHITE, Color3.fromRGB(170, 170, 180), 90)
+	shade(tag, Color3.fromRGB(170, 170, 180))
 	fatLabel({ Text = text, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(110, 28), Rotation = -90, Parent = tag }, 22)
 end
 
@@ -464,7 +469,7 @@ local function buildShowcase(parent: Instance)
 	})
 	Theme.Corner(box, 18)
 	Theme.Stroke(box, GOLD, 4)
-	Theme.Gradient(box, WHITE, Color3.fromRGB(70, 50, 110), 90)
+	shade(box, Color3.fromRGB(70, 50, 110))
 	local shown = pcall(function()
 		local ModelLibrary = require(Shared.Models.ModelLibrary)
 		local view: ViewportFrame = Theme.new("ViewportFrame", {
@@ -735,8 +740,10 @@ local function setTab(name: string)
 end
 
 local function scrollToLevel(level: number)
-	local target = math.clamp(level - 1, 0, Pass.MaxLevel)
-	track.CanvasPosition = Vector2.new(math.max(0, target * (COL_W + COL_GAP) - COL_W), 0)
+	-- CanvasPosition is in real pixels, the columns are in panel units
+	local sc = panel.Holder:FindFirstChildOfClass("UIScale")
+	local x = math.max(0, math.clamp(level - 1, 0, Pass.MaxLevel) * (COL_W + COL_GAP) - COL_W * 0.6)
+	track.CanvasPosition = Vector2.new(x * (if sc then sc.Scale else 1), 0)
 end
 
 local function build()
@@ -747,7 +754,7 @@ local function build()
 	local badge = Theme.new("Frame", { BackgroundColor3 = season.Color, Size = UDim2.fromOffset(72, HEAD_H - 4), Parent = content })
 	Theme.Corner(badge, 18)
 	Theme.Stroke(badge, GOLD, 4)
-	Theme.Gradient(badge, WHITE, Color3.fromRGB(150, 150, 165), 90)
+	shade(badge, Color3.fromRGB(150, 150, 165))
 	fatLabel({ Text = "LEVEL", Position = UDim2.fromOffset(4, 6), Size = UDim2.new(1, -8, 0, 16), Parent = badge }, 15)
 	levelText = fatLabel({ Text = "0", Position = UDim2.fromOffset(4, 22), Size = UDim2.new(1, -8, 0, 40), Parent = badge }, 40, 3)
 
@@ -758,7 +765,7 @@ local function build()
 	Theme.Stroke(bar, INK, 3)
 	barFill = Theme.new("Frame", { BackgroundColor3 = season.Color, Size = UDim2.fromScale(0, 1), Parent = bar })
 	Theme.Corner(barFill, 18)
-	Theme.Gradient(barFill, WHITE, Color3.fromRGB(190, 190, 200), 90)
+	shade(barFill, Color3.fromRGB(190, 190, 200))
 	barText = fatLabel({ Text = "", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -16, 0, 26), ZIndex = 3, Parent = bar }, 23)
 
 	local buy = Theme.new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(360, HEAD_H), Parent = content })
@@ -779,7 +786,7 @@ local function build()
 	premiumTag = Theme.new("Frame", { BackgroundColor3 = GOLD, Size = UDim2.fromOffset(196, HEAD_H - 4), Visible = false, Parent = buy })
 	Theme.Corner(premiumTag, 16)
 	Theme.Stroke(premiumTag, INK, 3)
-	Theme.Gradient(premiumTag, WHITE, Color3.fromRGB(200, 170, 120), 90)
+	shade(premiumTag, Color3.fromRGB(200, 170, 120))
 	fatLabel({ Text = "👑 PREMIUM", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -16, 0, 34), Parent = premiumTag }, 28, 2.5)
 
 	local function levelButton(x: number, text: string, key: string): TextButton
@@ -1016,12 +1023,12 @@ local function buildHud()
 	hudBtn = btn
 	Theme.Corner(btn, 14)
 	Theme.Stroke(btn, WHITE, 3)
-	Theme.Gradient(btn, WHITE, Color3.fromRGB(150, 130, 190), 90)
+	shade(btn, Color3.fromRGB(150, 130, 190))
 	local star = image(btn, "Crown", "👑", 1)
 	star.AnchorPoint = Vector2.new(0, 0.5)
 	star.Position = UDim2.new(0, 4, 0.5, 0)
 	star.Size = UDim2.fromOffset(42, 42)
-	hudText = fatLabel({ Text = "PASS LV 0", Font = Enum.Font.LuckiestGuy, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(50, 4), Size = UDim2.new(1, -84, 0, 22), Parent = btn }, 22)
+	hudText = fatLabel({ Text = "PASS LV 0", Font = Theme.FontTitle, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(50, 4), Size = UDim2.new(1, -84, 0, 22), Parent = btn }, 22)
 	local bar = Theme.new("Frame", { BackgroundColor3 = INK, Position = UDim2.new(0, 50, 1, -17), Size = UDim2.new(1, -62, 0, 11), Parent = btn })
 	Theme.Corner(bar, 6)
 	hudFill = Theme.new("Frame", { BackgroundColor3 = GOLD, Size = UDim2.fromScale(0, 1), Parent = bar })
@@ -1048,7 +1055,7 @@ local function onEvent(e: any)
 	local busy = ctx.IsOpeningCrate and ctx.IsOpeningCrate()
 	if hudBtn and not busy then
 		local at = hudBtn.AbsolutePosition + hudBtn.AbsoluteSize * Vector2.new(1.1, 0.5)
-		juice.Pop(string.format("+%d CLOUT", tonumber(e.Points) or 0), Theme.Lighten(season.Color, 0.35), { Size = 28, Pos = at, Life = 1.6, Font = Enum.Font.LuckiestGuy })
+		juice.Pop(string.format("+%d CLOUT", tonumber(e.Points) or 0), Theme.Lighten(season.Color, 0.35), { Size = 28, Pos = at, Life = 1.6, Font = Theme.FontTitle })
 	end
 	local level = tonumber(e.Level) or 0
 	if level > (tonumber(e.Before) or 0) then

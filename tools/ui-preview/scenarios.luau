@@ -87,7 +87,56 @@ local function panel(name: string, profile: string?)
 	end }
 end
 
+-- Battle Pass: level 12 with Premium by default; tab = text of the tab button to press
+local function pass(tab: string?, edit: ((any, any) -> ())?, after: ((any) -> ())?)
+	return { Profile = "mid", Snapshot = function(s, api)
+		local st = { Season = "s1", Points = 2_530, Premium = true, Free = {}, Paid = {}, Bonus = 0, Day = api.Now // 86400, DayPlays = 7, Tasks = {
+			w1_open = { T = 25, P = 25, D = true }, w1_deliver = { T = 10, P = 6 }, w1_drive = { T = 3_000, P = 1_240 },
+			w1_earn = { T = 360_000, P = 360_000, D = true }, w1_play = { T = 60, P = 45 },
+		} }
+		for i = 1, 10 do
+			st.Free[tostring(i)], st.Paid[tostring(i)] = true, true
+		end
+		s.BaseIncome, s.BattlePass = s.IncomePerSecond, st
+		s.Cosmetics = { Owned = { trail_pixel = true, trail_fire = true }, Trail = "trail_fire" }
+		if edit then
+			edit(s, st)
+		end
+	end, Run = function(api)
+		api.ctx.OpenPanel("BattlePass")
+		local content = api.ctx.Panels.BattlePass.Content
+		for _, b in content:GetChildren() do
+			if tab and b:IsA("TextButton") and b.Text == tab then
+				b.Activated:Fire()
+			end
+		end
+		if after then
+			after(content)
+		end
+	end }
+end
+
 M.Scenarios = {
+	pass = pass(), pass_challenges = pass("CHALLENGES"), pass_style = pass("MY STYLE"),
+	pass_new = pass(nil, function(s, st)
+		st.Points, st.Premium, st.Free, st.Paid, st.Tasks, s.Cosmetics = 0, false, {}, {}, {}, nil
+	end),
+	pass_free = pass(nil, function(_, st)
+		st.Premium, st.Paid = false, {}
+	end),
+	pass_max = pass(nil, function(_, st)
+		st.Points = 10_450
+		for i = 1, 47 do
+			st.Free[tostring(i)], st.Paid[tostring(i)] = true, true
+		end
+	end),
+	pass_info = pass(nil, nil, function(content)
+		for _, d in content:GetDescendants() do
+			if d.Name == "Level14" then
+				d:FindFirstChildOfClass("TextButton").Activated:Fire()
+			end
+		end
+	end),
 	hud = { Profile = "mid" },
 	hud_new = { Profile = "new" },
 	hud_rich = { Profile = "rich" },
