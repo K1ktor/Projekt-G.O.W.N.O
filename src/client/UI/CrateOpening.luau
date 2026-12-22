@@ -348,6 +348,102 @@ local function flashBall(cf: CFrame, color: Color3, size: number, dur: number)
 	Debris:AddItem(ball, dur + 0.1)
 end
 
+----------------------------------------------------------------------
+-- Per-rarity reveal effects
+----------------------------------------------------------------------
+local function lightningBolt(from: Vector3, to: Vector3, color: Color3)
+	local segs = 7
+	local prev = from
+	local dir = to - from
+	for i = 1, segs do
+		local pt = if i == segs then to else from + dir * (i / segs) + Vector3.new((math.random() - 0.5) * 2.6, 0, (math.random() - 0.5) * 2.6)
+		local len = (pt - prev).Magnitude
+		if len > 0.05 then
+			local part = makePart(dynFolder, "Bolt", Enum.PartType.Block, Vector3.new(0.24, 0.24, len), CFrame.lookAt((prev + pt) / 2, pt), color, Enum.Material.Neon, 0)
+			TweenService:Create(part, TweenInfo.new(0.35), { Transparency = 1 }):Play()
+			Debris:AddItem(part, 0.4)
+		end
+		prev = pt
+	end
+end
+
+local function lightPillar(pos: Vector3, color: Color3, height: number, width: number, dur: number)
+	local pl = makePart(dynFolder, "Pillar", Enum.PartType.Cylinder, Vector3.new(height, 0.3, 0.3), CFrame.new(pos + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)), color, Enum.Material.Neon, 0.25)
+	TweenService:Create(pl, TweenInfo.new(dur * 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(height, width, width) }):Play()
+	TweenService:Create(pl, TweenInfo.new(dur * 0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, dur * 0.25), { Transparency = 1 }):Play()
+	Debris:AddItem(pl, dur + 0.1)
+end
+
+-- spinning rays behind a point (Godly)
+local function sunburst(center: CFrame, color: Color3, n: number, length: number, dur: number)
+	local rays: { BasePart } = {}
+	for i = 1, n do
+		rays[i] = makePart(dynFolder, "Ray", Enum.PartType.Block, Vector3.new(0.5, length, 0.05), center, color, Enum.Material.Neon, 0.35)
+	end
+	local t0 = os.clock()
+	local conn: RBXScriptConnection
+	conn = RunService.Heartbeat:Connect(function()
+		local t = os.clock() - t0
+		local alpha = math.clamp(t / dur, 0, 1)
+		for i, r in rays do
+			if r.Parent then
+				local a = (i / n) * math.pi * 2 + t * 0.9
+				r.CFrame = center * CFrame.Angles(0, 0, a) * CFrame.new(0, length / 2 + 1.5, 0)
+				r.Transparency = 0.35 + 0.65 * alpha * alpha
+			end
+		end
+		if alpha >= 1 then
+			conn:Disconnect()
+			for _, r in rays do
+				r:Destroy()
+			end
+		end
+	end)
+end
+
+-- ring of fireballs on the floor (Mythic)
+local function ringOfFire(center: CFrame, radius: number)
+	local cols = { Color3.fromRGB(255, 70, 40), Color3.fromRGB(255, 150, 40), Color3.fromRGB(255, 220, 90) }
+	for i = 1, 12 do
+		local a = i / 12 * math.pi * 2
+		local cf = center * CFrame.new(math.cos(a) * radius, 0.5, math.sin(a) * radius)
+		flashBall(cf, cols[(i % 3) + 1], 3.2, 0.7)
+		burstParticles(cf, cols[((i + 1) % 3) + 1], 10, 12)
+	end
+end
+
+-- everything gets sucked into a black dot (Secret)
+local function implosion(cf: CFrame, color: Color3, size: number, dur: number)
+	local ball = makePart(dynFolder, "Void", Enum.PartType.Ball, Vector3.new(size, size, size), cf, Color3.new(0, 0, 0), Enum.Material.SmoothPlastic, 0.7)
+	TweenService:Create(ball, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = Vector3.new(0.3, 0.3, 0.3), Transparency = 0 }):Play()
+	local ring = makePart(dynFolder, "VoidRing", Enum.PartType.Cylinder, Vector3.new(0.18, size * 1.4, size * 1.4), cf * CFrame.Angles(0, math.rad(90), 0), color, Enum.Material.Neon, 0.15)
+	TweenService:Create(ring, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = Vector3.new(0.18, 0.4, 0.4) }):Play()
+	Debris:AddItem(ball, dur + 0.05)
+	Debris:AddItem(ring, dur + 0.05)
+end
+
+-- the lowest rarity a crate can drop (bait for the fake drop)
+local function lowestRarity(crate: any): any
+	if not crate or type(crate.Odds) ~= "table" then
+		return nil
+	end
+	local best = nil
+	for name, w in crate.Odds do
+		local r = Config.Rarities[name]
+		if r and type(w) == "number" and w > 0 then
+			local okPool, pool = pcall(Config.CratePool, crate.Id, name)
+			if okPool and type(pool) == "table" and #pool > 0 and (not best or (r.Order or 1) < (best.Order or 1)) then
+				best = r
+			end
+		end
+	end
+	return best
+end
+
+-- fake drop: roughly every 5th big drop (client-side, purely visual)
+local bigDropCount = 0
+local nextFakeAt = math.random(4, 6)
+
 local function setModelTransparency(model: Instance, alpha: number)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
@@ -1572,6 +1668,7 @@ local function runSession(firstEntry: Entry)
 	local camCF: CFrame = prevCamCF
 	local camGoal: CFrame = prevCamCF
 	local camSnap = true
+	local sceneWarmed = false -- first shot of the session waits longer for the lights
 
 	local function restoreAndCleanup()
 		if cleaned then
@@ -1967,6 +2064,17 @@ local function runSession(firstEntry: Entry)
 		end
 		camGoal = crateShot() * CFrame.new(0, 2, 6)
 		camSnap = true
+		-- the screen is still black here: give the engine a few frames to light the (far away) room and the
+		-- tier folders that were just parented, so the player never sees the scene unlit
+		do
+			local warm = if sceneWarmed then 0.15 else 0.5
+			sceneWarmed = true
+			local frames, wt = 0, os.clock()
+			while (frames < 6 or os.clock() - wt < warm) and not abortSession do
+				RunService.RenderStepped:Wait()
+				frames += 1
+			end
+		end
 		fadeTo(1, 0.3)
 		camGoal = crateShot()
 
@@ -2230,9 +2338,146 @@ local function runSession(firstEntry: Entry)
 		end)
 		hammer:Destroy()
 
-		-- 3) SUSPENSE (Legendary+): dim, hum, drumroll, words slam in and fall out
+		-- 2b) FAKE DROP (about every 5th big drop): looks like the crate's worst rarity, everything goes
+		-- silent and dark, then the lid slams shut and the crate fights back. Never fakes a mutation.
+		local fakeBait: any = nil
 		if bigCutscene then
-			setRoomDim(0.25, 0.6)
+			bigDropCount += 1
+			if bigDropCount >= nextFakeAt then
+				local bait = lowestRarity(finalCrate)
+				if bait and (bait.Order or 1) < order then
+					fakeBait = bait
+					bigDropCount = 0
+					nextFakeAt = math.random(4, 6)
+				end
+			end
+		end
+		if fakeBait then
+			local bc = rarityColor(fakeBait)
+			local baitOrder = fakeBait.Order or 1
+			local topFake = at(0, PEDESTAL_TOP + crateHeight * 0.8, 0)
+			setAccent(bc)
+			animate(0.3, function(u)
+				lidAngle = math.rad(70) * easeOutBack(u)
+			end)
+			burstParticles(topFake, bc, 24, 14)
+			shockwave(at(0, PEDESTAL_TOP + 0.1, 0), bc, 10, 0.5)
+			playRevealSound(baitOrder, 0.6)
+			Theme.PlaySound("CrateOpen", 0.6, 1.0)
+			titleLabel.Visible = true
+			titleLabel.Text = string.upper(fakeBait.Name or "COMMON")
+			titleLabel.TextColor3 = bc
+			local meh = slamWord(string.upper(fakeBait.Name or "COMMON") .. "...", bc, 40, 0.3, true)
+			if not waitFor(1.4) then
+				return
+			end
+			-- silence: the lights die
+			Theme.PlaySound("Denied", 0.5, 0.55)
+			setRoomDim(0.02, 0.08)
+			titleLabel.Visible = false
+			dropWord(meh)
+			if not waitFor(0.9) then
+				return
+			end
+			-- BANG: the lid slams shut, the crate cracks and shakes, it's not over
+			animate(0.1, function(u)
+				lidAngle = math.rad(70) * (1 - u)
+			end)
+			lidAngle = 0
+			jolt = 1
+			jitter = 0.35
+			addCrack(2)
+			flashBall(topFake, COL_GOLD, 9, 0.35)
+			Theme.PlaySound("HeavyHit", 0.9, 0.6)
+			Theme.PlaySound("Boom", 0.8, 0.5)
+			if ctx and ctx.Effects and ctx.Effects.Shake then
+				ctx.Effects.Shake(0.35, 2.2)
+			end
+			local waitWord = slamWord("WAIT...!", COL_GOLD, 64, 0.42)
+			if not waitFor(0.9) then
+				return
+			end
+			dropWord(waitWord)
+			jitter = 0.12
+		end
+
+		-- 2c) small rarities: each one gets its own little opener
+		if not bigCutscene then
+			if order <= 1 then
+				-- Common: a lazy wobble, nothing special
+				animate(0.45, function(u)
+					crateYaw = math.sin(u * math.pi * 3) * 0.12 * (1 - u)
+				end)
+				crateYaw = 0
+			elseif order == 2 then
+				-- Uncommon: two happy hops
+				for hop = 1, 2 do
+					animate(0.28, function(u)
+						crateY = math.sin(u * math.pi) * 1.3
+					end)
+					crateY = 0
+					jolt = 0.6
+					burstParticles(at(0, PEDESTAL_TOP + 0.2, 0), rc, 14, 10)
+					Theme.PlaySound("Land", 0.4, 1.2 + hop * 0.15)
+				end
+			elseif order == 3 then
+				-- Rare: blue beam, the crate floats up and spins once
+				lightPillar(at(0, PEDESTAL_TOP, 0).Position, rc, 44, 5, 1.3)
+				Theme.PlaySound("Whoosh", 0.5, 1.2)
+				animate(0.6, function(u)
+					crateY = math.sin(u * math.pi) * 2.2
+					crateYaw = easeOutCubic(u) * math.pi * 2
+				end)
+				crateY = 0
+				crateYaw = 0
+				jolt = 1
+				shockwave(at(0, PEDESTAL_TOP + 0.1, 0), rc, 9, 0.45)
+			else
+				-- Epic: lights drop, three lightning strikes into the crate
+				setRoomDim(0.45, 0.2)
+				jitter = 0.12
+				Theme.PlaySound("BeamCharge", 0.5)
+				for b = 1, 3 do
+					if not waitFor(0.24) then
+						return
+					end
+					lightningBolt(at((math.random() - 0.5) * 10, 44, (math.random() - 0.5) * 6).Position, at(0, PEDESTAL_TOP + crateHeight, 0).Position, rc)
+					Theme.PlaySound("Zap", 0.6, 0.9 + b * 0.1)
+					if ctx and ctx.Effects and ctx.Effects.Flash then
+						ctx.Effects.Flash(rc, 0.2, 0.15)
+					end
+					jolt = 0.8
+				end
+				jitter = 0
+				setRoomDim(1, 0.2)
+			end
+		end
+
+		-- 3) SUSPENSE (Legendary+): dim, hum, drumroll, words slam in and fall out.
+		-- Every big rarity has its own mood: Legendary gold pillars + drumroll, Mythic red alarm + heartbeat,
+		-- Godly heavenly rays + floating crate + rising chimes, Secret total blackout + glitches.
+		local godRays: Folder? = nil
+		if bigCutscene then
+			setRoomDim(if order >= 8 then 0.02 elseif order == 7 then 0.4 elseif order == 6 then 0.12 else 0.25, 0.6)
+			if order == 5 then
+				for _, off in { { -4, -3 }, { 4, -3 }, { -4, 3 }, { 4, 3 } } do
+					lightPillar(at(off[1], PEDESTAL_TOP, off[2]).Position, COL_GOLD, 44, 1.4, 3)
+				end
+			elseif order == 7 then
+				local f = Instance.new("Folder")
+				f.Name = "GodRays"
+				f.Parent = dynFolder
+				godRays = f
+				local target = at(0, PEDESTAL_TOP + 2, 0).Position
+				for i = 1, 7 do
+					local a = i / 7 * math.pi * 2
+					local top = at(math.cos(a) * 9, 44, math.sin(a) * 6 + 2).Position
+					local len = (top - target).Magnitude
+					local ray = makePart(f, "GodRay", Enum.PartType.Block, Vector3.new(1.6, 0.1, len), CFrame.lookAt((top + target) / 2, target), Color3.fromRGB(255, 246, 200), Enum.Material.Neon, 1)
+					TweenService:Create(ray, TweenInfo.new(1.2), { Transparency = 0.72 }):Play()
+				end
+				Theme.PlaySound("Summon", 0.5, 1.1)
+			end
 			titleLabel.Visible = false
 			local hum = SoundsLib.Play("CrateHum", { Volume = 0.55, Pitch = 0.55, Duration = 9 })
 			if typeof(hum) == "Instance" and hum:IsA("Sound") then
@@ -2252,9 +2497,30 @@ local function runSession(firstEntry: Entry)
 				local i = 0
 				while not rollStop and not abortSession do
 					i += 1
-					Theme.PlaySound("Tick", 0.35, 0.8 + math.min(i, 40) * 0.02)
-					task.wait(gap)
-					gap = math.max(0.05, gap * 0.95)
+					if order == 6 then
+						-- Mythic: heartbeat that speeds up + red alarm blink
+						Theme.PlaySound("HeavyHit", 0.5, 0.45)
+						task.wait(0.14)
+						Theme.PlaySound("HeavyHit", 0.4, 0.4)
+						setAccent(if i % 2 == 0 then rc else Color3.fromRGB(60, 0, 10))
+						if i % 3 == 0 then
+							Theme.PlaySound("AlarmBeep", 0.25, 0.8)
+						end
+						task.wait(math.max(0.25, 0.75 - i * 0.03))
+					elseif order == 7 then
+						-- Godly: rising chimes
+						Theme.PlaySound("Notify", 0.3, 0.7 + (i % 12) * 0.06)
+						task.wait(0.3)
+					elseif order >= 8 then
+						-- Secret: no drumroll, just glitches in the dark
+						Theme.PlaySound("Zap", 0.3, 0.5 + math.random() * 0.6)
+						setRoomDim(math.random() * 0.12, 0)
+						task.wait(0.18 + math.random() * 0.35)
+					else
+						Theme.PlaySound("Tick", 0.35, 0.8 + math.min(i, 40) * 0.02)
+						task.wait(gap)
+						gap = math.max(0.05, gap * 0.95)
+					end
 				end
 			end)
 			if not waitFor(0.7) then
@@ -2266,7 +2532,32 @@ local function runSession(firstEntry: Entry)
 					dropWord(prev)
 				end
 				local col = HYPE_COLORS[((i - 1) % #HYPE_COLORS) + 1]
+				if order >= 8 then
+					col = if i % 2 == 0 then Color3.new(1, 1, 1) else rc
+				elseif order == 6 then
+					col = Color3.fromRGB(255, 60 + i * 25, 60)
+				end
 				prev = slamWord(w, col, 64 + i * 4, 0.42)
+				if order >= 8 and prev then
+					-- glitch: the word jumps around for a moment
+					local wl = prev :: TextLabel
+					task.spawn(function()
+						for _ = 1, 4 do
+							if not wl.Parent then
+								break
+							end
+							wl.Position = UDim2.fromScale(0.5 + (math.random() - 0.5) * 0.06, 0.42 + (math.random() - 0.5) * 0.04)
+							wl.TextTransparency = if math.random() < 0.3 then 0.6 else 0
+							task.wait(0.05)
+						end
+						if wl.Parent then
+							wl.Position = UDim2.fromScale(0.5, 0.42)
+							wl.TextTransparency = 0
+						end
+					end)
+				elseif order == 7 then
+					crateY = 0.5 * i -- the crate floats up toward the light
+				end
 				jitter = 0.08 + i * 0.05
 				jolt = 0.6
 				if glow then
@@ -2391,7 +2682,53 @@ local function runSession(firstEntry: Entry)
 				end
 			end
 			jitter = 0
+			crateY = 0
+			if godRays then
+				(godRays :: Folder):Destroy()
+				godRays = nil
+			end
+			if order >= 8 then
+				implosion(at(0, PEDESTAL_TOP + crateHeight * 0.5, 0), rc, 26, 0.45)
+				Theme.PlaySound("BeamCharge", 0.6, 0.6)
+				waitFor(0.45)
+			end
 			setRoomDim(1, 0.25)
+		end
+
+		-- per-rarity flourish: small rarities at the open, big ones when the silhouette transforms
+		local function rarityFlourish(center: Vector3)
+			if order <= 1 then
+				burstParticles(CFrame.new(center), Color3.fromRGB(170, 160, 145), 22, 6)
+			elseif order == 2 then
+				task.delay(0.12, function()
+					if not abortSession and dynFolder.Parent then
+						shockwave(at(0, PEDESTAL_TOP + 0.15, 0), rc, 11, 0.5)
+					end
+				end)
+			elseif order == 3 then
+				lightPillar(at(0, PEDESTAL_TOP, -2.2).Position, rc, 44, 4, 1.4)
+			elseif order == 4 then
+				for _ = 1, 2 do
+					lightningBolt(at((math.random() - 0.5) * 12, 44, (math.random() - 0.5) * 6).Position, center, rc)
+				end
+				Theme.PlaySound("Zap", 0.6, 1.1)
+			elseif order == 5 then
+				confetti3D(CFrame.new(center), 80, { COL_GOLD, Color3.fromRGB(255, 240, 160), Color3.fromRGB(255, 170, 30) })
+				for _, off in { { -5, -4 }, { 5, -4 }, { -5, 2 }, { 5, 2 } } do
+					lightPillar(at(off[1], PEDESTAL_TOP, off[2]).Position, COL_GOLD, 44, 1.6, 2)
+				end
+				Theme.PlaySound("Coins", 0.6, 1.0)
+			elseif order == 6 then
+				ringOfFire(at(0, PEDESTAL_TOP, -2.2), 6)
+				Theme.PlaySound("Explosion", 0.5, 0.9)
+			elseif order == 7 then
+				sunburst(at(0, PEDESTAL_TOP + 4, 1.5), Color3.fromRGB(255, 240, 170), 14, 16, 2.6)
+				Theme.PlaySound("LevelUp", 0.5, 1.0)
+			else
+				sunburst(at(0, PEDESTAL_TOP + 4, 1.5), rc, 10, 18, 2.2)
+				shockwave(at(0, PEDESTAL_TOP + 0.2, -2.2), Color3.new(1, 1, 1), 30, 0.9)
+				Theme.PlaySound("Explosion", 0.7, 0.7)
+			end
 		end
 
 		-- 4) OPEN + REVEAL
@@ -2426,6 +2763,9 @@ local function runSession(firstEntry: Entry)
 			playRevealSound(order, 0.75)
 		end
 		Theme.PlaySound("CrateOpen", 0.6, 1.0)
+		if not bigCutscene then
+			rarityFlourish(topCF.Position)
+		end
 
 		-- wait (briefly) for the figure model
 		local waited = 0
@@ -2526,6 +2866,7 @@ local function runSession(firstEntry: Entry)
 			end
 			playRevealSound(order, 0.8)
 			Theme.PlaySound("Firework", 0.6)
+			rarityFlourish(figCF.Position)
 			for _, lbl in line:GetChildren() do
 				if lbl:IsA("TextLabel") then
 					Theme.Tween(lbl, 0.4, { TextTransparency = 1 })
