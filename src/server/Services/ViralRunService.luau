@@ -332,9 +332,9 @@ local function buildStage(i: number)
 	for _, sx in { -1, 1 } do
 		P(f, "FloorEdge", Vector3.new(0.8, 0.1, L), at(sx * (hw - 1.2), 0.45, mid), col, Enum.Material.Neon, ghost())
 	end
-	for k = 0, 7 do
+	for k = 0, 3 do
 		for _, sx in { -1, 1 } do
-			P(f, "Chevron", Vector3.new(14, 0.08, 2), at(sx * 4.6, 0.44, s0 + 16 + k * 86) * CFrame.Angles(0, sx * math.rad(35), 0), col:Lerp(WHITE, 0.2), Enum.Material.Neon, ghost({ Transparency = 0.35 }))
+			P(f, "Chevron", Vector3.new(14, 0.08, 2), at(sx * 4.6, 0.44, s0 + 16 + k * 90) * CFrame.Angles(0, sx * math.rad(35), 0), col:Lerp(WHITE, 0.2), Enum.Material.Neon, ghost({ Transparency = 0.35 }))
 		end
 	end
 
@@ -345,9 +345,9 @@ local function buildStage(i: number)
 		P(f, "SideWallNeon", Vector3.new(1.6, 0.5, L), at(sx * (hw + 0.7), 5.2, mid), col, Enum.Material.Neon, ghost())
 		P(f, "SideWallNeon", Vector3.new(1.6, 0.5, SL), at(sx * (hw + 0.7), 5.2, s0 + L + SL / 2), GREEN, Enum.Material.Neon, ghost())
 		P(f, "SideBlock", Vector3.new(1.4, 60, full), at(sx * (hw + 0.7), 30, s0 + full / 2), WHITE, nil, { Transparency = 1, CanQuery = false, CastShadow = false })
-		for k = 0, 4 do
-			phone(f, sx, s0 + 70 + k * 135, col, PHONE_TEXT[(i * 5 + k * 3 + (if sx > 0 then 7 else 2)) % #PHONE_TEXT + 1])
-			local p = at(sx * (hw + 62), 8 + (k % 3) * 11, s0 + 20 + k * 150)
+		for k = 0, 2 do
+			phone(f, sx, s0 + 40 + k * 125, col, PHONE_TEXT[(i * 5 + k * 3 + (if sx > 0 then 7 else 2)) % #PHONE_TEXT + 1])
+			local p = at(sx * (hw + 62), 8 + (k % 3) * 11, s0 + 90 + k * 110)
 			P(f, "FloatCube", Vector3.new(12, 12, 12), p * CFrame.Angles(k, k * 2 + i, 0.6), if k % 2 == 1 then WHITE else col, Enum.Material.Neon, ghost({ Transparency = 0.35 }))
 		end
 	end
@@ -409,8 +409,8 @@ local function buildStage(i: number)
 	portal(f, "ExitPortal", at(Plan.ExitX, 0.4, zm + 2), GREEN, "🚪 EXIT\nKEEP YOUR LOOT")
 	if i < Plan.Count then
 		local nx = V.Stages[i + 1]
-		local board = P(f, "NextBoard", Vector3.new(30, 15, 0.8), at(48, 10, zm + 14), DARK, Enum.Material.Metal)
-		P(f, "NextBoardLeg", Vector3.new(1.4, 3, 1.4), at(48, 1.5, zm + 14), METAL, Enum.Material.Metal)
+		local board = P(f, "NextBoard", Vector3.new(26, 13, 0.8), at(23, 9, zm + 14), DARK, Enum.Material.Metal)
+		P(f, "NextBoardLeg", Vector3.new(1.4, 3, 1.4), at(23, 1.5, zm + 14), METAL, Enum.Material.Metal)
 		label(board, Enum.NormalId.Front, string.format("NEXT: %s\n%s\nBETTER LOOT ➜ FAME LEVEL %d", string.upper(nx.Name), nx.Tip, nx.Level), nx.Color)
 		if nx.Level > 1 then
 			-- open on the server; ViralRun.client makes it solid for players below the level
@@ -421,9 +421,9 @@ local function buildStage(i: number)
 	else
 		-- finale: a golden stage behind the last safe zone
 		P(f, "EndWall", Vector3.new(hw * 2 + 3, 60, 1.4), at(0, 30, z0 + SL + 0.7), WHITE, nil, { Transparency = 1, CanQuery = false })
-		P(f, "Finale", Vector3.new(90, 3, 34), at(0, 1.5, z0 + SL + 22), GOLD, Enum.Material.Foil, ghost())
-		P(f, "FinaleTop", Vector3.new(64, 3, 24), at(0, 4.5, z0 + SL + 22), Color3.fromRGB(255, 240, 180), Enum.Material.Foil, ghost())
-		local big = P(f, "FinaleBoard", Vector3.new(90, 26, 1.2), at(0, 40, z0 + SL + 34), DARK, Enum.Material.Metal, ghost())
+		P(f, "Finale", Vector3.new(66, 3, 34), at(0, 1.5, z0 + SL + 22), GOLD, Enum.Material.Foil, ghost())
+		P(f, "FinaleTop", Vector3.new(48, 3, 24), at(0, 4.5, z0 + SL + 22), Color3.fromRGB(255, 240, 180), Enum.Material.Foil, ghost())
+		local big = P(f, "FinaleBoard", Vector3.new(76, 22, 1.2), at(0, 40, z0 + SL + 34), DARK, Enum.Material.Metal, ghost())
 		label(big, Enum.NormalId.Front, "🏆 YOU WENT VIRAL! 🏆", GOLD)
 	end
 
@@ -459,15 +459,15 @@ local function buildLobby()
 	-- the paid gate: solid for everybody, a paid run starts with a teleport to the other side
 	P(f, "StartGate", Vector3.new(hw * 2, 60, 2), at(0, 30, 0), WHITE, nil, { Transparency = 1, CanQuery = false })
 	P(f, "StartGateField", Vector3.new(hw * 2, 14, 0.4), at(0, 7, 0), PINK, Enum.Material.ForceField, ghost({ Transparency = 0.4 }))
-	for _, x in { -40, 0, 40 } do
+	for _, x in { -26, 0, 26 } do
 		P(f, "TicketPad", Vector3.new(0.3, 13, 13), at(x, 0.5, -9) * CFrame.Angles(0, 0, math.pi / 2), GREEN, Enum.Material.Neon, ghost({ Shape = Enum.PartType.Cylinder, Transparency = 0.35 }))
 		local s1 = P(f, "TicketSign", Vector3.new(18, 5, 0.6), at(x, 10, -1), DARK, Enum.Material.Metal, ghost())
 		label(s1, Enum.NormalId.Front, "🎟️ PLAY HERE", GREEN)
 	end
 	P(f, "StartLine", Vector3.new(hw * 2, 0.12, 2), at(0, 0.45, 0), WHITE, Enum.Material.Neon, ghost())
 
-	local board = P(f, "RulesBoard", Vector3.new(30, 18, 1), at(92, 12, -22) * CFrame.Angles(0, math.rad(-25), 0), DARK, Enum.Material.Metal)
-	P(f, "RulesLeg", Vector3.new(1.4, 4, 1.4), at(92, 2, -22), METAL, Enum.Material.Metal)
+	local board = P(f, "RulesBoard", Vector3.new(30, 18, 1), at(68, 12, -20) * CFrame.Angles(0, math.rad(-25), 0), DARK, Enum.Material.Metal)
+	P(f, "RulesLeg", Vector3.new(1.4, 4, 1.4), at(68, 2, -20), METAL, Enum.Material.Metal)
 	label(board, Enum.NormalId.Front, "HOW TO GO VIRAL\n1. PAY the entry fee and RUN!\n2. GRAB crates & influencers\n3. SAFE ZONE: EXIT or risk the next stage\n4. EXIT sends all loot to your base\nMORE FAME = MORE SPEED", WHITE)
 
 	portal(f, "HubPortal", at(-52, 0.35, -36) * CFrame.Angles(0, math.rad(-90), 0), CYAN, "🌀 BACK TO\nCRATE MARKET")

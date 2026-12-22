@@ -3,7 +3,9 @@
 -- through the real moving hazards (12% slower than perfect, waits when something is in the way, a
 -- small cost per jump), at several moments of the hazards' cycles. "lead" = seconds left before the
 -- hater wave would catch them; getting hit once costs about HIT seconds.
--- Fails if a stage can't be beaten with one hit to spare, is too easy, or a layout is broken.
+-- "spare" = how many hits a runner can take and still make it; it has to fall from stage to stage
+-- (mega easy -> mega hard).
+-- Fails if a stage can't be beaten with one hit to spare, the ramp is broken, or a layout is broken.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
@@ -25,7 +27,7 @@ local Config = load("Config")
 local Plan = load("ViralRunPlan")
 
 local SKILL, JUMP_COST, HIT = 1.12, 0.12, 1.3
-local GX, GS, COLS = 4, 2, 19 -- x = -76..76
+local GX, GS, COLS = 3, 2, 12 -- x = -36..36
 local STARTS = { 1000.3, 1003.9, 1010.1, 1017.7 }
 local failed = false
 local function check(ok: boolean, msg: string)
@@ -96,7 +98,7 @@ local function lead(i: number, speed: number, start: number, visit: { any }): (n
 			local belt = Plan.OnBelt(x, s)
 			local v = speed * (if Plan.OnMud(x, s) then Config.ViralRun.MudMult else 1) + (if belt then belt.V.Z else 0)
 			local t: number? = nil
-			for d = -2, 2 do
+			for d = -3, 3 do
 				local from = cost[c + d]
 				if from then
 					local at = from + math.sqrt((d * GX) ^ 2 + GS * GS) / v * SKILL
@@ -152,11 +154,12 @@ local function lead(i: number, speed: number, start: number, visit: { any }): (n
 	return worst, final
 end
 
+local spare: { number } = {}
 for i, st in Config.ViralRun.Stages do
 	local speed = Plan.RunSpeed(st.Level, 0)
 	local line = {}
 	local spots = Plan.Loot[i]
-	for k, visit in { {}, { spots[1] }, { spots[3] }, spots } do
+	for k, visit in { {}, { spots[1] }, { spots[2] }, spots } do
 		local name = ({ "no loot", "crate", "influencer", "all loot" })[k]
 		local low, finish = math.huge, math.huge
 		for _, start in STARTS do
@@ -166,13 +169,13 @@ for i, st in Config.ViralRun.Stages do
 		end
 		table.insert(line, string.format("%s %+.1fs (end %+.1fs)", name, low, finish))
 		if k == 1 then
+			spare[i] = finish / HIT
 			check(low > HIT, string.format("stage %d is too hard: lead %.2f", i, low))
-			check(finish < 5 * HIT, string.format("stage %d is too easy: lead %.2f at the end", i, finish))
 		elseif k < 4 then
 			check(low > 0.5, string.format("stage %d, %s: lead %.2f", i, name, low))
 		end
 	end
-	print(string.format("stage %2d lv%2d speed %.1f wave %.1f, %2d hazards | %s", i, st.Level, speed, Plan.WaveSpeed(i, speed), #Plan.Hazards[i], table.concat(line, ", ")))
+	print(string.format("stage %2d spare %.1f lv%2d speed %.1f wave %.1f, %2d hazards | %s", i, spare[i], st.Level, speed, Plan.WaveSpeed(i, speed), #Plan.Hazards[i], table.concat(line, ", ")))
 	local s0 = Plan.StageStart(i)
 	for _, spot in spots do
 		check(spot.S > s0 and spot.S < s0 + Plan.StageLen - 6, "loot outside stage " .. i)
@@ -215,6 +218,10 @@ for i, st in Config.ViralRun.Stages do
 	local prev = Config.ViralRun.Stages[i - 1]
 	check(not prev or (st.Level > prev.Level and st.WaveSpeed > prev.WaveSpeed), "stages must get harder: " .. i)
 end
+for i = 2, #spare do
+	check(spare[i] < spare[i - 1], string.format("stage %d is not harder than stage %d", i, i - 1))
+end
+check(spare[1] >= 7 and spare[#spare] <= 2, "stage 1 must be mega easy and the last one mega hard")
 for s = 0, Plan.Length - 1, 0.5 do
 	local i, safe = Plan.Locate(s)
 	local rel = s - Plan.StageStart(i)
