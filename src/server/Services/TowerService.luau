@@ -113,7 +113,7 @@ local function towerData(player: Player): (any, any)
 		cleaned[t] = true
 		t.Tokens = count(t.Tokens, 999)
 		t.BoostRuns = count(t.BoostRuns, 999)
-		t.Speed = if t.Speed == 2 then 2 else 1
+		t.Speed = if table.find(T.Speeds, t.Speed) then t.Speed else 1
 		local ups = {}
 		for _, u in T.Upgrades do
 			ups[u.Key] = count(type(t.Upgrades) == "table" and t.Upgrades[u.Key], u.Max)
@@ -143,6 +143,17 @@ end
 
 local function best(data: any): number
 	return count(data.Stats and data.Stats.TowerBest, 1e6)
+end
+
+-- the saved speed, or the fastest free one while the pass is missing (or not loaded yet)
+local function speedOf(player: Player, t: any): number
+	if t.Speed > T.FreeSpeed then
+		local ok, has = svc("MonetizationService", "HasPass", player, T.SpeedPass)
+		if not ok or has ~= true then
+			return T.FreeSpeed
+		end
+	end
+	return t.Speed
 end
 
 local function newSeed(): number
@@ -256,7 +267,7 @@ local function send(player: Player, phase: string, extra: { [string]: any }?)
 			Checkpoint = Config.TowerCheckpoint(best(data)),
 			Tokens = t.Tokens,
 			BoostRuns = t.BoostRuns,
-			Speed = t.Speed,
+			Speed = speedOf(player, t),
 			Upgrades = table.clone(t.Upgrades),
 			Run = if run then { Uid = run.Uid, Id = run.Id, Mutation = run.Mutation, Copies = run.Copies, Floor = run.Floor, Lost = run.Lost == true } else nil,
 		},
@@ -307,13 +318,14 @@ local function flushCrates(player: Player, t: any)
 	end
 end
 
-local function rewardFloor(player: Player, t: any, data: any, floor: number): any
+local function rewardFloor(player: Player, t: any, data: any, floor: number, speed: number): any
 	local first = floor > best(data)
 	local r = if first then T.Reward.First else T.Reward.Repeat
 	local _, ips = svc("InfluencerService", "GetIncomePerSecond", player)
 	ips = if finite(ips) then ips else 0
-	local cash = math.floor(math.max(r.Min * floor, ips * r.Seconds))
-	local fame = r.Fame + r.FamePerFloor * floor
+	local share = if first then 1 else math.min(1, T.FreeSpeed / speed)
+	local cash = math.floor(math.max(r.Min * floor, ips * r.Seconds) * share)
+	local fame = math.max(1, math.round((r.Fame + r.FamePerFloor * floor) * share))
 	local crate: string? = nil
 	if first then
 		data.Stats.TowerBest = floor
@@ -346,7 +358,7 @@ end
 
 local startFight
 
-local function finishFight(player: Player, id: number, result: any)
+local function finishFight(player: Player, id: number, result: any, speed: number)
 	if fightId[player] ~= id then
 		return -- left, or a newer fight is running
 	end
@@ -364,7 +376,7 @@ local function finishFight(player: Player, id: number, result: any)
 		sendLost(player)
 		return
 	end
-	local cleared = rewardFloor(player, t, data, run.Floor)
+	local cleared = rewardFloor(player, t, data, run.Floor, speed)
 	run.Cash += cleared.Cash
 	run.Fame += cleared.Fame
 	run.HP = math.min(1, result.HP + TowerStats.HealFraction(t.Upgrades))
@@ -395,13 +407,14 @@ function startFight(player: Player, cleared: any?)
 		end
 		opts.Power *= 1.15
 	end
+	local speed = speedOf(player, t)
 	fightCounter += 1
 	local id = fightCounter
 	fightId[player] = id
 	send(player, "Fight", {
 		Fight = {
 			Floor = run.Floor,
-			Speed = t.Speed,
+			Speed = speed,
 			Me = me,
 			Foe = foe,
 			HP = run.HP,
@@ -412,7 +425,7 @@ function startFight(player: Player, cleared: any?)
 		},
 		Cleared = cleared,
 	})
-	task.delay(T.IntroSeconds + result.Duration / t.Speed + T.OutroSeconds, finishFight, player, id, result)
+	task.delay((T.IntroSeconds + result.Duration + T.OutroSeconds) / speed, finishFight, player, id, result, speed)
 end
 
 local function startRun(player: Player, uid: any, fromOne: any)
@@ -550,8 +563,8 @@ function onAction(player: Player, action: any, a: any, b: any)
 		buyUpgrade(player, a)
 	elseif action == "Speed" then
 		local t = towerData(player)
-		if t then
-			t.Speed = if a == 2 then 2 else 1 -- from the next floor on
+		if t and table.find(T.Speeds, a) then
+			t.Speed = a -- from the next floor on; speedOf() checks the pass
 		end
 	end
 end

@@ -491,6 +491,13 @@ local function nextHitOf(p: any, by: number, from: number): number?
 	return nil
 end
 
+-- calmer camera at high speed: hits and knock-outs follow each other too quickly to settle
+local function addShake(p: any, amount: number)
+	shake = math.max(shake, if p.Speed > 2 then amount * 0.3 else amount)
+end
+
+local lastHitSound = 0
+
 local function onHit(p: any, index: number)
 	local hit = p.Hits[index]
 	local attacker, target = p.Sides[hit.By], p.Sides[3 - hit.By]
@@ -504,8 +511,13 @@ local function onHit(p: any, index: number)
 	if hit.Special then
 		ring(target.Pos + Vector3.new(0, 0.4, 0), color, 14)
 	end
-	shake = math.max(shake, if hit.Special then 0.7 elseif hit.Crit then 0.5 else 0.15)
-	Theme.PlaySound(if hit.Special then "BattleSpecial" elseif hit.Crit then "BattleCrit" else "BattleHit", 0.5)
+	addShake(p, if hit.Special then 0.7 elseif hit.Crit then 0.5 else 0.15)
+	-- at 5x / 10x the hits come faster than their sounds can play
+	local now = os.clock()
+	if now - lastHitSound >= 0.09 then
+		lastHitSound = now
+		Theme.PlaySound(if hit.Special then "BattleSpecial" elseif hit.Crit then "BattleCrit" else "BattleHit", 0.5)
+	end
 	p.OnHit(hit)
 end
 
@@ -515,7 +527,7 @@ local function step(dt: number)
 		return
 	end
 	local now = os.clock()
-	local t = now - p.StartedAt
+	local t = (now - p.StartedAt) * p.Speed -- the speed runs the whole floor: fly-in, fight and knock-out
 
 	-- the deck rides up after a win
 	if p.RiseFrom then
@@ -529,17 +541,17 @@ local function step(dt: number)
 	local center = p.Tower.Roof * CFrame.new(0, deckY(p.Tower.Shown), 0)
 
 	-- hits
-	local ft = (t - T.IntroSeconds) * p.Speed
+	local ft = t - T.IntroSeconds
 	while p.HitIndex <= #p.Hits and ft >= p.Hits[p.HitIndex].T do
 		onHit(p, p.HitIndex)
 		p.HitIndex += 1
 	end
-	local koTime = (t - T.IntroSeconds) - p.Duration / p.Speed
+	local koTime = ft - p.Duration
 	if koTime >= 0 and not p.KoDone then
 		p.KoDone = true
 		local loser = p.Sides[if p.Win then 2 else 1]
 		burst(loser.Pos + Vector3.new(0, 3, 0), Color3.fromRGB(255, 230, 120), 60, 45)
-		shake = 1
+		addShake(p, 1)
 		Theme.PlaySound("BattleFaint", 0.6)
 	end
 
@@ -561,7 +573,7 @@ local function step(dt: number)
 			s.Landed = true
 			ring(s.Pos + Vector3.new(0, 0.3, 0), ArenaStats.Types[s.F.Type].Color, if s.F.Boss then 22 else 12)
 			Theme.PlaySound("Summon", 0.4)
-			shake = math.max(shake, if s.F.Boss then 0.9 else 0.3)
+			addShake(p, if s.F.Boss then 0.9 else 0.3)
 		end
 		if lost then
 			-- knocked off the tower
@@ -571,7 +583,7 @@ local function step(dt: number)
 		else
 			local hop = math.abs(math.sin(now * 5 + i)) * 0.25
 			local lunge = if ft > -0.2 then lungeAt(s, ft) else 0
-			local hurt = if s.HurtAt then math.exp(-(now - s.HurtAt) * 9) else 0
+			local hurt = if s.HurtAt then math.exp(-(now - s.HurtAt) * 9 * p.Speed) else 0
 			cf += Vector3.new(dir * (lunge * (SIDE_X * 2 - 3.4) - hurt * 1.1), hop + lunge * (1 - lunge) * 5, 0)
 			cf *= CFrame.Angles(-lunge * 0.35 + hurt * 0.3, 0, 0)
 		end
