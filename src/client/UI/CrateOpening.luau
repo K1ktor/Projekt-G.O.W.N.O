@@ -440,6 +440,27 @@ local function lowestRarity(crate: any): any
 	return best
 end
 
+-- Hard cut of the soundtrack for the fake drop: an equalizer on the Music group (own instance, so it never
+-- fights the volume / mute / duck state of Music.client or the server-moment cut).
+local fakeCutEq: EqualizerSoundEffect? = nil
+local function setFakeMusicCut(on: boolean)
+	if not fakeCutEq then
+		local group = game:GetService("SoundService"):FindFirstChild("Music")
+		if not group then
+			return
+		end
+		local eq = Instance.new("EqualizerSoundEffect")
+		eq.Name = "CrateFakeDropCut"
+		eq.LowGain = -80
+		eq.MidGain = -80
+		eq.HighGain = -80
+		eq.Enabled = false
+		eq.Parent = group
+		fakeCutEq = eq
+	end
+	(fakeCutEq :: EqualizerSoundEffect).Enabled = on
+end
+
 -- fake drop: roughly every 5th big drop (client-side, purely visual)
 local bigDropCount = 0
 local nextFakeAt = math.random(4, 6)
@@ -1675,6 +1696,7 @@ local function runSession(firstEntry: Entry)
 			return
 		end
 		cleaned = true
+		setFakeMusicCut(false)
 		abortSession = true
 		acceptTaps = false
 		acceptContinue = false
@@ -2371,8 +2393,9 @@ local function runSession(firstEntry: Entry)
 			if not waitFor(1.4) then
 				return
 			end
-			-- silence: the lights die
+			-- silence: the music and the lights die
 			Theme.PlaySound("Denied", 0.5, 0.55)
+			setFakeMusicCut(true)
 			setRoomDim(0.02, 0.08)
 			titleLabel.Visible = false
 			dropWord(meh)
@@ -2384,6 +2407,7 @@ local function runSession(firstEntry: Entry)
 				lidAngle = math.rad(70) * (1 - u)
 			end)
 			lidAngle = 0
+			setFakeMusicCut(false)
 			jolt = 1
 			jitter = 0.35
 			addCrack(2)
@@ -2944,7 +2968,7 @@ local function runSession(firstEntry: Entry)
 			-- the new CrateOpened lands in the queue while we stay in the scene
 			pendingAgain = true
 			if ctx and type(ctx.Fire) == "function" then
-				ctx.Fire("CrateCutsceneDone")
+				ctx.Fire("CrateCutsceneDone", tostring(result.Uid)) -- only this reveal: queued ones stay unspoiled
 				ctx.Fire("BuyCrate", againCrate.Id)
 			end
 		end

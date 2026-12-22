@@ -35,7 +35,7 @@ local REEL_WIN_INDEX = 25
 local BUY_RATE_MAX = 4
 local BUY_RATE_WINDOW = 1
 local RARE_ORDER = 4
-local ANNOUNCE_MAX_DELAY = 40 -- announce fires when the opener's scene ends (or after this)
+local ANNOUNCE_MAX_DELAY = 150 -- announce fires when the opener's scene ends (or after this; an AFK opener needs ~60 s + cutscene)
 local DELIVERY_INTERVAL = 0.35
 local PAD_TICK_INTERVAL = 1.0
 local TOAST_COOLDOWN = 2.5
@@ -91,7 +91,7 @@ local toastCooldowns: { [Player]: { [string]: number } } = {}
 local buyLog: { [Player]: { number } } = {}
 local buyBusy: { [Player]: boolean } = {}
 local openingUntil: { [Player]: number } = {}
-type PendingAnnounce = { Text: string, Color: Color3, Sent: boolean }
+type PendingAnnounce = { Uid: string, Send: () -> (), Sent: boolean }
 local pendingAnnounce: { [Player]: { PendingAnnounce } } = {}
 local leaving: { [Player]: boolean } = {}
 local defaultRimColors: { [BasePart]: Color3 } = setmetatable({}, { __mode = "k" }) :: any
@@ -476,18 +476,39 @@ local function rollUpgrades(crateId: string, data: any?): (string, { { Hit: numb
 	return cur, ups
 end
 
-local function flushAnnounces(player: Player)
+local function sendAnnounce(a: PendingAnnounce)
+	if not a.Sent then
+		a.Sent = true
+		a.Send()
+	end
+end
+
+-- onlyUid: the opener finished this reveal but stays in the scene (OPEN AGAIN), so keep the queued ones secret
+local function flushAnnounces(player: Player, onlyUid: string?)
 	local list = pendingAnnounce[player]
-	pendingAnnounce[player] = nil
 	if not list then
 		return
 	end
+	local keep: { PendingAnnounce } = {}
 	for _, a in list do
-		if not a.Sent then
-			a.Sent = true
-			Remotes.Event("Announce"):FireAllClients(a.Text, a.Color)
+		if onlyUid and a.Uid ~= onlyUid then
+			table.insert(keep, a)
+		else
+			sendAnnounce(a)
 		end
 	end
+	pendingAnnounce[player] = if #keep > 0 then keep else nil
+end
+
+-- Legendary+ banner for everyone. A Secret stops the whole server instead (CrateEventService).
+local function announcePull(player: Player, infId: string, mutation: string?, crateId: string, text: string, color: Color3)
+	if Config.Influencers[infId].Rarity == "Secret" then
+		local ok, shown = tryCall("CrateEventService", "SecretPulled", player, infId, mutation, crateId)
+		if ok and shown == true then
+			return
+		end
+	end
+	Remotes.Event("Announce"):FireAllClients(text, color)
 end
 
 local function roll(crateId: string, player: Player?, luckOverride: number?): (string?, string?)
@@ -549,6 +570,8 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		notify(player, "Crate opening failed, try again!", COL_ERR)
 		return nil
 	end
+
+	tryCall("CrateEventService", "CrateOpened", player) -- shared server luck bar
 
 	-- Reel: 30 ids, winner at index 25
 	local reelIds = table.create(REEL_LENGTH)
@@ -618,16 +641,17 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 			color = Color3.fromRGB(255, 0, 255)
 		end
 		-- Don't spoil the opener's suspense cutscene: fire when their scene ends (CrateCutsceneDone)
-		local pa: PendingAnnounce = { Text = text, Color = color, Sent = false }
+		local pa: PendingAnnounce = {
+			Uid = tostring(record.Uid),
+			Sent = false,
+			Send = function()
+				announcePull(player, infId, mutation, finalCrateId, text, color)
+			end,
+		}
 		local list = pendingAnnounce[player] or {}
 		pendingAnnounce[player] = list
 		table.insert(list, pa)
-		task.delay(ANNOUNCE_MAX_DELAY, function()
-			if not pa.Sent then
-				pa.Sent = true
-				Remotes.Event("Announce"):FireAllClients(pa.Text, pa.Color)
-			end
-		end)
+		task.delay(ANNOUNCE_MAX_DELAY, sendAnnounce, pa)
 	end
 
 	return record
@@ -2542,6 +2566,7 @@ function CrateService.AutoOpenReady(a: any, b: any): { any }
 			end
 			clearPadVisual(player, i)
 			data.Stats.CratesOpened = (tonumber(data.Stats.CratesOpened) or 0) + 1
+			tryCall("CrateEventService", "CrateOpened", player) -- shared server luck bar
 			table.insert(opened, {
 				Id = record.Id or infId,
 				Mutation = record.Mutation or mutation or "Normal",
@@ -2554,7 +2579,11 @@ function CrateService.AutoOpenReady(a: any, b: any): { any }
 			if inf and rarity and rarity.Order >= Config.Game.AnnounceRarityOrder then
 				local mutText = if mutation and mutation ~= "Normal" then mutation .. " " else ""
 				local color = if rarity.Name == "Secret" then Color3.fromRGB(255, 0, 255) else rarity.Color
-				Remotes.Event("Announce"):FireAllClients(
+				announcePull(
+					player,
+					infId,
+					mutation,
+					entry.CrateId,
 					string.format("%s's Unboxing Machine pulled %s %s%s from %s!", player.Name, string.upper(rarity.Name), mutText, inf.Name, crate.Name),
 					color
 				)
@@ -2674,10 +2703,10 @@ function CrateService:Init()
 		end
 	end)
 
-	Remotes.Event("CrateCutsceneDone").OnServerEvent:Connect(function(player)
+	Remotes.Event("CrateCutsceneDone").OnServerEvent:Connect(function(player, uid)
 		if typeof(player) == "Instance" and player:IsA("Player") then
 			openingUntil[player] = nil
-			flushAnnounces(player)
+			flushAnnounces(player, if type(uid) == "string" then uid else nil)
 		end
 	end)
 

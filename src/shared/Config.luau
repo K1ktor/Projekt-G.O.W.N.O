@@ -725,6 +725,7 @@ Config.Products = {
 	ViralHour = { Id = 0, Name = "Server Viral Hour (x2 for everyone)", Price = 199, Kind = "ServerBoost", Seconds = 600 },
 	LuckPotion = { Id = 0, Name = "x2 Luck Potion (15 min)", Price = 49, Kind = "LuckPotion", Seconds = 900 },
 	ServerLuck = { Id = 0, Name = "Server Lucky Hour (x2 luck for everyone)", Price = 149, Kind = "ServerLuck", Seconds = 600 },
+	ServerBar = { Id = 0, Name = "Fill the Server Luck Bar", Price = 199, Kind = "ServerBar", Description = "MEGA LUCK x5 for EVERYONE for 5 minutes, right now! The whole server sees your name." },
 	-- Wieża Fame (TowerService). HideInStore = kupowane tylko w UI wieży, nie w sklepie.
 	TowerContinue = { Id = 0, Name = "Fame Tower: Continue", Price = 29, Kind = "TowerContinue", HideInStore = true },
 	-- Viral Run (ViralRunService): boosty na kilka biegów, kupowane przy bramce / w okienku z ofertą
@@ -749,6 +750,18 @@ Config.Luck = {
 	EventMult = 2,
 	EventSeconds = 180, -- darmowy event "Lucky Hour" w rotacji EventService
 }
+
+-- Pasek serwera (CrateEventService): każda otwarta skrzynka dokłada 1 / (CratesPerPlayer * liczba graczy).
+-- Pełny = mega szczęście dla wszystkich; produkt ServerBar ładuje go od razu. W trakcie mega szczęścia pasek stoi.
+Config.ServerBar = {
+	CratesPerPlayer = 60,
+	LuckMult = 5, -- mnoży się z resztą szczęścia, suma i tak ograniczona do Config.Luck.Max
+	Seconds = 300,
+	Burst = 10, -- limit na gracza: tyle skrzynek naraz liczy się do paska...
+	RefillSeconds = 3, -- ...potem jedna na tyle sekund (spam tanimi skrzynkami nie nabije paska)
+}
+-- Zatrzymanie serwera po dropie Secret z skrzynki (CrateEventService + UI/ServerMoments), w sekundach
+Config.SecretMoment = { Seconds = 7, MegaSeconds = 4.5, Gap = 2, MaxQueue = 4 }
 Config.LuckPassMult = Config.Luck.PassMult -- stara nazwa (zgodność)
 
 -- mnożnik wagi rzadkości o danym Order przy danym szczęściu
