@@ -1867,6 +1867,72 @@ L.fametower = function(c0, _lvl)
 	cyl(c, "TowerRoof", 0, 11.4, 0, 12, roof - 11.4, K.Metal, METALM)
 end
 
+-- Airship (tag "Airship"): hovers in front of the HQ roof, right of the main path. X -2.5..41, Z -13..1,
+-- Y 61..80. It must stay clear of the Fame Tower: that deck ends at X -7 and passes every height as
+-- the tower grows. PlotService writes the texts (AirshipName / AirshipStatus) on both boards,
+-- Airships.client makes it bob around HomeCF. Nothing on it collides.
+L.airship = function(c0, _lvl)
+	local c = sub(c0, 20, -6, FACE_PZ, 72)
+	local m = c.Model
+	m.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- visible from every island
+	m:SetAttribute("HomeCF", at(c, 0, 0, 0))
+
+	local function egg(name: string, x: number, y: number, sx: number, sy: number, sz: number, color: Color3, mat: Enum.Material?): BasePart
+		local p = ghost(part(c, name, Vector3.new(sx, sy, sz), at(c, x, y, 0), color, mat))
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
+		return p
+	end
+	-- hull along X, nose to the right
+	egg("Hull", 0, 0, 40, 13, 13, K.White)
+	egg("HullNose", 15.6, 0, 10, 8.6, 8.6, K.Pink)
+	egg("HullTail", -15.6, 0, 10, 8.6, 8.6, K.Pink)
+	-- glowing hoops around the hull (radius follows the ellipsoid)
+	for _, x in { -12.5, 12.5 } do
+		local r = 6.5 * math.sqrt(1 - (x / 20) ^ 2)
+		ghost(cylX(c, "HullHoop", x, 0, 0, r * 2 + 0.5, 0.5, K.Cyan, NEON))
+	end
+	-- tail fins
+	for i = 0, 3 do
+		local cf = at(c, -18, 0, 0) * CFrame.Angles(i * math.pi / 2, 0, 0)
+		ghost(part(c, "Fin", Vector3.new(6, 4, 0.5), cf * cn(0, 4, 0), K.Purple))
+		ghost(part(c, "FinGlow", Vector3.new(6.2, 0.35, 0.7), cf * cn(0, 6.1, 0), K.Pink, NEON))
+	end
+	-- cabin with windows and two engines
+	ghost(bx(c, "Cabin", -5, -9.4, -2, 5, -6, 2, K.Body2, METALM))
+	nb(c, -5.1, -8.2, -2.1, 5.1, -7.2, 2.1, K.Gold)
+	nb(c, -4.6, -9.6, -1.6, 4.6, -9.3, 1.6, K.Cyan)
+	for _, sz in { -1, 1 } do
+		ghost(bx(c, "EngineArm", -3.4, -8, sz * 2, -2.6, -7.5, sz * 3.6, K.Metal, METALM))
+		ghost(cylX(c, "Engine", -3, -7.75, sz * 4, 1.6, 3, K.Metal, METALM))
+		ghost(bx(c, "Propeller", -4.8, -9.75, sz * 4 - 0.25, -4.6, -5.75, sz * 4 + 0.25, K.White))
+	end
+	-- boards on both sides, tilted a little towards people on the ground
+	for side = 0, 1 do
+		local cf = at(c, 0, 0, 0) * CFrame.Angles(0, side * math.pi, 0) * CFrame.Angles(math.rad(8), 0, 0) * cn(0, -0.3, 6.3)
+		ghost(part(c, "AirshipFrame", Vector3.new(23, 8.4, 0.6), cf, K.Gold, NEON))
+		local screen = ghost(part(c, "AirshipBoard", Vector3.new(22.2, 7.6, 0.6), cf * cn(0, 0, 0.12), K.Dark))
+		local name = surfaceText(screen, FRONT, string.upper(c.Owner), K.White)
+		name.Name = "AirshipName"
+		name.Position = UDim2.fromScale(0.03, 0.05)
+		name.Size = UDim2.fromScale(0.94, 0.52)
+		local gui = name.Parent :: SurfaceGui
+		gui.MaxDistance = 4000
+		local status = name:Clone()
+		status.Name = "AirshipStatus"
+		status.Text = ""
+		status.TextColor3 = K.Gold
+		status.Position = UDim2.fromScale(0.03, 0.59)
+		status.Size = UDim2.fromScale(0.94, 0.34)
+		status.Parent = gui
+	end
+	for _, x in { -17, 0, 17 } do
+		ghost(ball(c, "Beacon", x, if x == 0 then 6.8 else 4.6, 0, 0.9, K.Red, NEON))
+	end
+	m:AddTag("Airship")
+end
+
 -- Lucky Clover shrine (right of the fountain, centre (14, -5), footprint X 11..17, Z -8..-2)
 -- a neon four-leaf clover hologram that grows with every level of crate luck
 local function clover(c: Ctx, x: number, y: number, z: number, size: number, color: Color3)

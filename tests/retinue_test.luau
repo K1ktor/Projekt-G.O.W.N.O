@@ -145,7 +145,7 @@ local ModelLibrary = env.require(modelsFolder.ModelLibrary)
 -- Shared part
 ----------------------------------------------------------------------
 local recs = {}
-for i, id in { "the_algorithm", "crypto_chad", "rizz_lord", "sad_streamer" } do
+for i, id in { "the_algorithm", "crypto_chad", "tung_tung_tung_sahur", "sad_streamer" } do
 	recs[i] = { Id = id, Mutation = if i == 2 then "Gold" else "Normal", Copies = i }
 end
 local text = Retinue.Encode(recs)

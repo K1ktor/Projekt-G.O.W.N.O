@@ -75,7 +75,7 @@ for _, inf in Config.InfluencerList do
 			check(p.size[i] > 0 and p.size[i] < 12 and p.p[i] == p.p[i], `{inf.Id}: {p.n} size/position`)
 		end
 	end
-	check(groups.head and groups.armR and groups.set, `{inf.Id}: needs head, armR and set groups`)
+	check(groups.head and groups.set and (groups.armR or look.meme), `{inf.Id}: needs head, armR and set groups`)
 	local n = #spec.parts - groups.set
 	figure += n
 	total += #spec.parts
@@ -86,6 +86,9 @@ for _, inf in Config.InfluencerList do
 end
 for id in Looks.List do
 	check(Config.Influencers[id], `look for unknown influencer {id}`)
+end
+for old, new in Config.ReplacedInfluencers do -- saves swap old ids for new ones
+	check(not Config.Influencers[old] and Config.Influencers[new], `replaced influencer {old} -> {new}`)
 end
 check(Config.Influencers.ishowspeedo and Config.Influencers.ishowspeedo.Name == "iShow Slowness", "the renamed parody keeps its old id, saves use it")
 print(`parts: figure average {figure // #dump}, most {most} ({mostId}); with podium average {total // #dump}`)
