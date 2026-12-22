@@ -1099,6 +1099,121 @@ local function buildRoom()
 	pe.Parent = dust
 end
 
+-- GACHA: the beam blows the studio apart. Floor, pedestal and everything else lying low stay as the stage.
+-- blastRoom(u) places every piece u seconds after the blast, restoreRoom() puts the studio back together.
+type Debris3D = { Part: BasePart, CF: CFrame, Vel: Vector3, Spin: Vector3, Mine: boolean }
+local blasted: { Debris3D }? = nil
+local blastBeams: { Beam } = {}
+local blastCleared = false
+local floorWas: { Size: Vector3, CF: CFrame, Color: Color3 }? = nil
+
+local function restoreRoom()
+	for _, d in blasted or {} do
+		if d.Mine then
+			d.Part:Destroy()
+		else
+			d.Part.CFrame = d.CF
+		end
+	end
+	for _, b in blastBeams do
+		b.Enabled = true
+	end
+	table.clear(blastBeams)
+	if floorWas and shell.Floor then
+		shell.Floor.Size, shell.Floor.CFrame, shell.Floor.Color = floorWas.Size, floorWas.CF, floorWas.Color
+	end
+	floorWas = nil
+	blasted = nil
+	blastCleared = false
+end
+
+local function blastRoom(u: number)
+	if u < 0 or not sceneRoom then
+		return
+	end
+	if not blasted then
+		local rnd = Random.new(11)
+		local list: { Debris3D } = {}
+		blasted = list
+		local function add(part: BasePart, mine: boolean)
+			local pos = STAGE_CF:PointToObjectSpace(part.CFrame.Position)
+			local flat = Vector3.new(pos.X, 0, pos.Z)
+			local dir = if flat.Magnitude > 1 then flat.Unit else Vector3.new(0, 0, 1)
+			local speed = 45 + rnd:NextNumber() * 55
+			table.insert(list, {
+				Part = part,
+				CF = part.CFrame,
+				Vel = dir * speed + Vector3.new(0, 12 + rnd:NextNumber() * 40, 0),
+				Spin = Vector3.new(rnd:NextNumber() - 0.5, rnd:NextNumber() - 0.5, rnd:NextNumber() - 0.5) * 9,
+				Mine = mine,
+			})
+		end
+		for _, d in sceneRoom:GetDescendants() do
+			if d:IsA("Beam") and d.Enabled then
+				d.Enabled = false
+				table.insert(blastBeams, d)
+			elseif d:IsA("BasePart") and d.Transparency < 1 then
+				local y = STAGE_CF:PointToObjectSpace(d.CFrame.Position).Y
+				if y > PEDESTAL_TOP then
+					add(d, false)
+					local s = d.Size
+					if math.max(s.X, s.Y, s.Z) > 30 then
+						list[#list].Vel = Vector3.new(0, 0, 1e6) -- walls and long bars: gone at once, the chunks take over
+					end
+				end
+			end
+		end
+		local wall = if shell.BackWall then shell.BackWall.Color else COL_WALL
+		local function chunk(x: number, y: number, z: number, size: Vector3)
+			local c = makePart(dynFolder, "Chunk", Enum.PartType.Block, size, at(x, y, z), wall:Lerp(Color3.new(1, 1, 1), rnd:NextNumber() * 0.18), Enum.Material.SmoothPlastic)
+			add(c, true)
+		end
+		-- the floor breaks off along the walls, torn stumps of them stay standing on its edge
+		local floor = shell.Floor
+		if floor then
+			floorWas = { Size = floor.Size, CF = floor.CFrame, Color = floor.Color }
+			floor.Size = Vector3.new(86, 1, 86)
+			floor.CFrame = at(0, -0.5, -18)
+			floor.Color = floor.Color:Lerp(Color3.fromRGB(90, 66, 150), 0.45)
+		end
+		for i = 0, 20 do
+			for side = 0, 3 do
+				local h = 0.6 + rnd:NextNumber() ^ 2 * 5
+				local along = -40 + i * 4
+				local cf = if side == 0 then at(along, h / 2, 24) elseif side == 1 then at(along, h / 2, -60) else at(if side == 2 then 42 else -42, h / 2, -18 + along)
+				makePart(dynFolder, "Stump", Enum.PartType.Block, if side < 2 then Vector3.new(4, h, 1) else Vector3.new(1, h, 4), cf, wall:Lerp(Color3.fromRGB(120, 90, 190), 0.25 + rnd:NextNumber() * 0.15), Enum.Material.SmoothPlastic)
+			end
+		end
+		for i = 0, 5 do
+			for k = 0, 2 do
+				local y = 7 + k * 15
+				chunk(-35 + i * 14, y, 24, Vector3.new(12, 13, 1))
+				chunk(-35 + i * 14, y, -60, Vector3.new(12, 13, 1))
+				chunk(42, y, -53 + i * 14, Vector3.new(1, 13, 12))
+				chunk(-42, y, -53 + i * 14, Vector3.new(1, 13, 12))
+			end
+			for k = 0, 5 do
+				local x, z = -35 + i * 14, -53 + k * 14
+				if x * x + z * z > 300 then -- the beam burns a hole in the middle of the ceiling
+					chunk(x, 45, z, Vector3.new(12, 1, 12))
+				end
+			end
+		end
+	end
+	if blastCleared then
+		return
+	end
+	blastCleared = u > 1.6
+	for _, d in blasted :: { Debris3D } do
+		if blastCleared or d.Vel.Z > 1e5 then
+			d.Part.CFrame = d.CF + Vector3.new(0, 0, 20000)
+		else
+			local e = u * (1.25 - 0.15 * u)
+			d.Part.CFrame = CFrame.new(d.CF.Position + STAGE_CF:VectorToWorldSpace(d.Vel * e - Vector3.new(0, 22 * u * u, 0))) * CFrame.Angles(d.Spin.X * u, d.Spin.Y * u, d.Spin.Z * u) * d.CF.Rotation
+		end
+	end
+end
+
 local function setAccent(color: Color3)
 	for _, g in ledGradients do
 		if g.Parent then
@@ -1699,6 +1814,7 @@ local function runSession(firstEntry: Entry)
 		end
 		cleaned = true
 		setFakeMusicCut(false)
+		restoreRoom()
 		abortSession = true
 		acceptTaps = false
 		acceptContinue = false
@@ -1941,6 +2057,26 @@ local function runSession(firstEntry: Entry)
 		local bigCutscene = order >= cutsceneFrom
 		-- showroom test crate only: rare drops turn into the gacha cutscene, the others just pop out
 		local withGacha = result.Gacha == true
+		local gachaHost: any = nil
+		if withGacha and bigCutscene then
+			-- built now, while the screen is still black, so the beam starts without a hitch
+			local words = {}
+			for i, w in HYPE_WORDS[math.clamp(order, 5, 8)] or HYPE_WORDS[5] do
+				words[i] = { Text = w, Color = HYPE_COLORS[((i - 1) % #HYPE_COLORS) + 1] }
+			end
+			local chance = CrateOpening.Chance(finalCrate, result.Id or "", result.Mutation, tonumber(result.Luck))
+			gachaHost = {
+				Origin = at(0, PEDESTAL_TOP, 0),
+				Parent = dynFolder,
+				Words = words,
+				Odds = if chance > 0 then string.upper(CrateOpening.OddsText(chance) .. " in " .. (finalCrate.Name or "this crate")) else nil,
+			}
+			local okPrep, errPrep = pcall(GachaScene.Prepare, tostring(result.Id), gachaHost)
+			if not okPrep then
+				warn("[CrateOpening] gacha stage failed:", errPrep)
+				gachaHost = nil
+			end
+		end
 
 		-- influencer model (server puts it in ReplicatedStorage.CrateReveals[uid]); fetched in the background
 		local figure: Model? = nil
@@ -2364,44 +2500,63 @@ local function runSession(firstEntry: Entry)
 		end)
 		hammer:Destroy()
 
-		-- 2a) GACHA: the cracked crate charges up, everything goes white and it wakes up on the gacha altar.
-		-- That scene has its own reveal, name and stars, so nothing else is shown after it.
-		if withGacha and bigCutscene then
-			setRoomDim(0.15, 0.5)
+		-- 2a) GACHA: the beam shoots out of this very crate, blows the studio apart and the camera follows it.
+		-- That scene has its own words, reveal, name and stars, so nothing else is shown after it.
+		if gachaHost then
 			titleLabel.Visible = false
-			Theme.PlaySound("BeamCharge", 0.7, 1)
 			addCrack(4)
-			animate(1, function(u)
-				crateY = 1.6 * easeOutCubic(u)
-				jitter = 0.08 + u * 0.5
-				if glow then
-					glow.Color = accent:Lerp(Color3.new(1, 1, 1), u)
-					glow.Brightness = 4 + u * 12
+			local cracksOn: { BasePart } = {}
+			for _, d in built:GetDescendants() do
+				if d:IsA("BasePart") and d:GetAttribute("Crack") then
+					table.insert(cracksOn, d)
 				end
-			end)
-			if abortSession then
-				return
 			end
-			-- building the altar takes a moment, the white screen hides it
-			fader.BackgroundColor3 = Color3.new(1, 1, 1)
-			fadeTo(0, 0.22)
-			local played = not abortSession and GachaScene.Play(tostring(result.Id), curCrate.Id)
-			fader.BackgroundColor3 = Color3.new(0, 0, 0)
-			while GachaScene.IsPlaying() do
-				RunService.RenderStepped:Wait()
+			local TT = GachaScene.Times
+			gachaHost.Cam, gachaHost.Fov = camCF, FOV
+			local opened = false
+			local roomColor: Color3? = nil
+			gachaHost.OnFrame = function(t: number, magic: Color3)
+				local charge = math.clamp((t - TT.CHARGE) / (TT.LAUNCH - TT.CHARGE), 0, 1)
+				local launched = t >= TT.LAUNCH
+				crateY = 0.5 * charge
+				jitter = if launched then 0.12 else 0.05 + charge * 0.35
+				lidAngle = if launched then math.rad(125) * easeOutBack(math.clamp((t - TT.LAUNCH) / 0.25, 0, 1)) else 0
+				-- the whole room takes the colour of the magic
+				local col = accent:Lerp(magic, math.clamp((t - TT.CHARGE) / 0.4, 0, 1))
+				if col ~= roomColor then
+					roomColor = col
+					setAccent(col)
+				end
+				for _, p in cracksOn do
+					p.Color = magic:Lerp(Color3.new(1, 1, 1), 0.35)
+				end
+				if glow then
+					glow.Color = magic
+					glow.Brightness = 3 + charge * 9
+				end
+				if launched and not opened then
+					opened = true
+					CrateModels.ShowInner(built)
+				end
+				if t >= TT.IMPACT and built.Parent then
+					built.Parent = nil -- the influencer lands where the crate stood
+				end
+				blastRoom(t - TT.LAUNCH)
 			end
-			jitter = 0
-			crateY = 0
-			if abortSession then
-				return
-			end
-			if played then
+			if GachaScene.Play(tostring(result.Id), gachaHost) then
+				setRoomDim(0.45, 1.5)
+				fader.BackgroundTransparency = 0 -- hidden with the rest of the screen until the cutscene ends
+				while GachaScene.IsPlaying() do
+					RunService.RenderStepped:Wait()
+				end
+				restoreRoom()
+				built:Destroy()
 				poseConn:Disconnect()
-				return -- the screen stays black until the session ends or the next crate starts
+				return -- black until the session ends or the next crate starts
 			end
 			-- the cutscene can't run right now (e.g. a server moment): the normal reveal takes over
-			titleLabel.Visible = true
-			fadeTo(1, 0.2)
+			jitter = 0
+			crateY = 0
 		end
 
 		-- 2b) FAKE DROP (about every 5th big drop): looks like the crate's worst rarity, everything goes

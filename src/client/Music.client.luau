@@ -257,7 +257,10 @@ local duckToken = 0
 task.spawn(function()
 	local ok, ev = pcall(Remotes.Event, "CrateOpened")
 	if ok and ev then
-		ev.OnClientEvent:Connect(function()
+		ev.OnClientEvent:Connect(function(_, result)
+			if type(result) == "table" and result.Gacha then
+				return -- the music plays on through the gacha scene
+			end
 			duckToken += 1
 			local my = duckToken
 			duckMult = MusicConfig.CrateDuck
