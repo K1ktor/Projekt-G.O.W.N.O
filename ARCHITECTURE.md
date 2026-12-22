@@ -228,6 +228,13 @@ data = {
 - The server only has a prompt part and `ReplicatedStorage.SwellCrateState` (attributes, see file header); each client draws the model (`UI/SwellCrate`, chip in the StatusRow, beam). Player attributes: `CarryingSwellCrate` (Vector3 = own plot spawn), `SwellCrateLocked`.
 - API: `ForceSpawn(position?, speed?) -> boolean`, `GetCarrier() -> Player?`. Dev console: "Swelling Crate" (10x growth). Test: `lune run tests/swell_crate_test`.
 
+### CloudClimbService (Cloud Climb: mini-game of the Cloud Kingdom)
+- A spiral of vanishing clouds over the void off the west edge of the `cloud` island, with a chest on top that opens a free `Config.CloudClimb.Reward` crate on the spot, once per `Cooldown` s per player (saved: `data.CloudClimb = { ReadyAt }`). A climb without a fall also pays `PerfectFame` and `PerfectSeconds` of income.
+- Stepping on the dock starts it, each checkpoint cloud = next stage, a fall = back to the checkpoint. The server owns stages, falls, a minimum time per stage and the chest. The vanishing clouds are client-only (`UI/CloudClimb`), each player has their own.
+- Everybody has the same speed and jump on the course: the client sets `Config.CloudClimb.WalkSpeed/JumpPower` and restores `CloudClimbWalk`/`CloudClimbJump` afterwards.
+- Player attributes: `InCloudClimb` (stage, last + 1 = top, nil = not climbing; `true` on the character), `CloudClimbFalls`, `CloudClimbStartAt`, `CloudChestReadyAt`. No knocks, cars, retinue or Domain Clash while climbing. Remote `CloudClimbLeave()`.
+- Geometry and blink timing: `Shared/CloudClimbPlan`. After changing stages run `lune run tests/cloud_climb_test` (jump length, spare time per cloud, stages must get harder). Dev console: "Cloud Climb".
+
 ### HomeService (BASE button: back to your own plot)
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
 - Blocked: knocked, pinned, Domain Clash, Viral Run in progress, arena battle, tower fight. With loot (stolen influencer, crates in hands or trunk) or in a car: no teleport, the server answers `GoHome("Guide", basePos)` and `UI/HomeButton` draws a path to the plot. A new way of carrying loot must be added to `mustTravel` in `HomeService`.

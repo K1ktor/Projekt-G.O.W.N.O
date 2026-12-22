@@ -221,6 +221,7 @@ end
 local function allowed(p: Player, root: BasePart, hum: Humanoid): boolean
 	return not hum.SeatPart
 		and not p:GetAttribute("InViralRun")
+		and not p:GetAttribute("InCloudClimb")
 		and not p:GetAttribute("InDomainClash")
 		and p:GetAttribute("CarryingInfluencer") == nil
 		and not inOwnBase(p, root.Position)

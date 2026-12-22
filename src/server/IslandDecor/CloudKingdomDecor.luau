@@ -2,6 +2,7 @@
 -- Cloud Kingdom decorations: landmarks at fixed spots + clustered props on the empty ground.
 -- The island top is almost white, so props use pastel colours + gold to stand out from it.
 local Kit = require(script.Parent.LavaCloudKit)
+local Plan = require(game:GetService("ReplicatedStorage").Shared.CloudClimbPlan)
 
 local rgb = Color3.fromRGB
 local v3 = Vector3.new
@@ -424,6 +425,10 @@ local CloudKingdomDecor = {}
 
 function CloudKingdomDecor.Reserve(ctx: any)
 	Kit.reserve(ctx, LANDMARKS)
+	-- dock of the Cloud Climb (CloudClimbService) at the west edge and the way up to it
+	local dock = ctx.Zone.Center + Vector3.new(-ctx.Zone.HalfX, 0, Plan.OffsetZ)
+	ctx.Block(dock + Vector3.new(8, 0, 0), 16)
+	ctx.Block(dock + Vector3.new(28, 0, 0), 14)
 end
 
 function CloudKingdomDecor.Build(ctx: any)

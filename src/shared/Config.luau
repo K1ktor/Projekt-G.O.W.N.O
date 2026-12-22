@@ -1275,6 +1275,32 @@ Config.SwellCrate = {
 }
 
 ----------------------------------------------------------------------
+-- Cloud Climb (CloudClimbService, UI/CloudClimb, trasa w Shared/CloudClimbPlan)
+-- Minigierka Cloud Kingdom: spirala znikających chmur nad przepaścią, na szczycie skrzynia.
+-- Każdy gracz ma własne chmury (rysuje je i chowa jego klient), więc nikt nikomu nie psuje skoków.
+-- Na trasie wszyscy mają tę samą prędkość i skok, ulepszenia bazy tu nie działają.
+----------------------------------------------------------------------
+Config.CloudClimb = {
+	Enabled = true,
+	WalkSpeed = 20,
+	JumpPower = 50,
+	Reward = "void", -- otwiera się od razu na szczycie
+	Cooldown = 600, -- s między skrzyniami (na gracza, zapisywane)
+	Fame = 150,
+	PerfectFame = 150, -- dodatkowo za wejście bez ani jednego upadku
+	PerfectSeconds = 180, -- + tyle sekund dochodu w kasie
+	BackSeconds = 2.5, -- s po zniknięciu chmura wraca
+	-- Count = chmury na etapie, R = promień, Gap = przerwa między krawędziami, Up = o ile wyżej jest następna,
+	-- Side = zygzak na boki, Life = ile s stoi po wejściu na nią. On/Off/Wave = migające (co trzecia jest złota i stała).
+	Stages = {
+		{ Name = "Fluffy Start", Count = 8, R = 5, Gap = 4.5, Up = 1.4, Side = 0, Life = 2.4, Color = C(255, 170, 210) },
+		{ Name = "Thin Air", Count = 9, R = 4.2, Gap = 5.5, Up = 1.8, Side = 4, Life = 1.6, Color = C(150, 210, 255) },
+		{ Name = "Blinking Stars", Count = 9, R = 4.2, Gap = 5.8, Up = 1.8, Side = 3, On = 2.6, Off = 1.2, Wave = 0.8, Color = C(200, 170, 255) },
+		{ Name = "Last Breath", Count = 9, R = 3.3, Gap = 6.5, Up = 2, Side = 3, Life = 0.9, Color = C(255, 120, 120) },
+	},
+}
+
+----------------------------------------------------------------------
 -- Czarny rynek (BlackMarketService): co jakiś czas pojawia się tajemniczy dealer,
 -- który sprzedaje kilku konkretnych influencerów za cash. Cena zależy od STATUSU
 -- (dochodu $/s influencera), nie od etykiety rzadkości:
