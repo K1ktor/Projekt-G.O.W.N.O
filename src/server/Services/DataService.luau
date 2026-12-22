@@ -947,6 +947,9 @@ function DataService.BuildSnapshot(player: Player): any
 
 	local ok, v = safeGet("InfluencerService", "GetIncomePerSecond", player)
 	snap.IncomePerSecond = (ok and isFiniteNumber(v)) and v or 0
+	local okCrown, crownMult = safeGet("CrownService", "GetIncomeMult", player)
+	crownMult = (okCrown and isFiniteNumber(crownMult)) and crownMult or 1
+	snap.IncomePerSecond *= crownMult
 
 	ok, v = safeGet("PlotService", "GetSlotCount", player)
 	snap.SlotCount = (ok and type(v) == "number") and v or Config.Game.BaseSlots
@@ -1000,7 +1003,7 @@ function DataService.BuildSnapshot(player: Player): any
 	snap.RebirthCost = rebirthCost(data)
 
 	ok, v = safeGet("MonetizationService", "GetIncomeMultiplier", player)
-	snap.IncomeMultiplier = (ok and isFiniteNumber(v)) and v or 1
+	snap.IncomeMultiplier = ((ok and isFiniteNumber(v)) and v or 1) * crownMult
 
 	ok, v = safeGet("InfluencerService", "GetIndexBonus", player)
 	snap.IndexBonus = (ok and isFiniteNumber(v)) and v or 0

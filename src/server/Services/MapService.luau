@@ -1561,7 +1561,8 @@ local function buildPlaza()
 	end
 
 	-- park south of the boulevard (140 wide to keep inner plot wings clear).
-	-- Its trees and fountain come from IslandDecor/HubDecor, the tower leaderboard from Config.Leaderboards.
+	-- The Crown Clash arena stands on it (IslandDecor/CrownArena); trees come from IslandDecor/HubDecor,
+	-- the tower leaderboard from Config.Leaderboards.
 	local PK = Vector3.new(0, 0, -105)
 	P(f, Vector3.new(140, 0.6, 140), CFrame.new(PK + Vector3.new(0, 0.05, 0)), rgb(95, 185, 90), { Name = "Park", Material = Enum.Material.Grass })
 	block(PK, 60)
@@ -1927,6 +1928,9 @@ local function buildMarket()
 	P(mall, Vector3.new(78, 0.6, 2.4), at(0, H + 3.7, hd - 4), CYBER_PINK, decorOpts({ Name = "MarqueeBotNeon", Material = Enum.Material.Neon }))
 	surfaceText(marquee, Enum.NormalId.Back, "📦 CRATE MEGA STORE", CYBER_CYAN, rgb(14, 14, 28), 14)
 	surfaceText(marquee, Enum.NormalId.Front, "📦 CRATE MEGA STORE", CYBER_PINK, rgb(14, 14, 28), 14)
+
+	-- monument of the richest player on the roof, just behind the marquee (statue: MonumentService)
+	require(script.Parent.Parent.IslandDecor.TopMonument).Build(f, at(0, H + 2.2, 27) * CFrame.Angles(0, math.pi, 0), 20)
 
 	-- Raised VIP back display stage for Tier 4 crates (Orders 11..15)
 	P(mall, Vector3.new(74, 1.0, 14), at(0, 0.5, -24), rgb(34, 30, 52), { Name = "VipStage", Material = Enum.Material.Marble })
@@ -3155,6 +3159,8 @@ local function buildWorld()
 				registerBreakable(m, folders.Breakables)
 			end,
 		}
+		require(decor.CrownArena).Build(folder("CrownClash", map))
+		block(require(decor.CrownArena).CENTER, require(decor.CrownArena).OUTER)
 		require(decor.HubDecor).Build(ctx, isInsidePlot)
 		require(decor.ArenaDecor).Build(ctx, zoneById.arena.Center)
 	end)

@@ -287,7 +287,7 @@ function DevConsole.Init(ctx: any)
 	end
 
 	-- 4. Tools Section
-	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 162)
+	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 196)
 	local toolsRow1 = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -356,6 +356,18 @@ function DevConsole.Init(ctx: any)
 	end)
 	makeChip(toolsRow4, "Server Luck Bar 95%", Theme.Colors.Green, 225, 2, function()
 		ctx.Fire("DevCommand", "ServerMoment", "Bar")
+	end)
+
+	local toolsRow5 = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 152),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = toolsCard,
+	})
+	Theme.List(toolsRow5, 6, true, Enum.HorizontalAlignment.Left)
+	makeChip(toolsRow5, "Start Crown Clash", Theme.Colors.Yellow, 225, 1, function()
+		ctx.Fire("DevCommand", "CrownClash")
+		panel:Close()
 	end)
 
 	-- 5. Crate hammer upgrade chance (server-side override for testing, resets on server restart)

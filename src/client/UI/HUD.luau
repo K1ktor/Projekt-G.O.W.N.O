@@ -74,6 +74,8 @@ local pendingLabel: TextLabel
 local collectBtn: TextButton
 local boostPill: Frame
 local boostLabel: TextLabel
+local crownPill: Frame
+local crownLabel: TextLabel
 local shieldPill: Frame
 local shieldLabel: TextLabel
 local lockBtn: TextButton
@@ -711,6 +713,7 @@ function HUD.Init(c: any)
 	statusList.VerticalAlignment = Enum.VerticalAlignment.Center
 	eventPill, eventLabel = statusPill(statusRow, ACCENT_REBIRTH, 0, "Clock", 34)
 	boostPill, boostLabel = statusPill(statusRow, ACCENT_CRATES, 1, "Lightning")
+	crownPill, crownLabel = statusPill(statusRow, ACCENT_GOLD, 0, "Crown")
 	shieldPill, shieldLabel = statusPill(statusRow, ACCENT_GARAGE, 2, "Shield")
 	trunkPill, trunkLabel = statusPill(statusRow, ACCENT_GARAGE, 4)
 	unboxPill, unboxLabel = statusPill(statusRow, ACCENT_CRATES, 5)
@@ -1199,6 +1202,14 @@ function HUD.Init(c: any)
 			if s then
 				local now = Theme.Now()
 				updateLuckChip(now)
+				-- Crown Clash (CrownService)
+				local crownLeft = (tonumber(workspace:GetAttribute("CrownEndsAt")) or 0) - now
+				crownPill.Visible = crownLeft > 0
+				if crownLeft > 0 then
+					local mine = Players.LocalPlayer:GetAttribute("HasCrown") == true
+					crownLabel.TextColor3 = if mine then ACCENT_GOLD else WHITE
+					crownLabel.Text = (if mine then string.format("YOU'RE KING! x%d CASH ", Config.CrownClash.Mult) else "CROWN CLASH ") .. Theme.Time(crownLeft)
+				end
 				-- server boost
 				local boostLeft = (s.ServerBoostUntil or 0) - now
 				if boostLeft > 0 then

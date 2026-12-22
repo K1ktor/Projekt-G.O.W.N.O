@@ -1453,6 +1453,10 @@ local function incomeTick(dt: number)
 		local data = getData(player)
 		if data then
 			local ips = InfluencerService.GetIncomePerSecond(player)
+			local okCrown, crownMult = svcCall("CrownService", "GetIncomeMult", 1, player)
+			if okCrown and type(crownMult) == "number" then
+				ips *= crownMult
+			end
 			if ips > 0 then
 				local exact = ips * dt + (incomeRemainder[player] or 0)
 				local amount = math.floor(exact)

@@ -1066,6 +1066,22 @@ end
 -- Log = wartość zapisywana logarytmicznie (kasa może przekroczyć zakres int64).
 -- Pos = środek tablicy (podstawa, Y = 0), Face = punkt, w który patrzy przód tablicy.
 ----------------------------------------------------------------------
+-- Crown Clash (CrownService): crown event in the arena opposite the Crate Market. All times in seconds.
+-- FirstDelay is half an EventService slot, so it never starts together with the 5-minute server events.
+Config.CrownClash = {
+	Interval = 600, -- from one start to the next
+	FirstDelay = 150,
+	Duration = 180,
+	Warning = 30,
+	Mult = 5, -- income of the wearer
+	RunSpeed = 26, -- everybody in the arena during the event
+	HolderSpeed = 24,
+	TouchRadius = 5, -- between root parts
+	StandRadius = 7, -- to grab it from the stand
+	StealImmunity = 1.5, -- a fresh wearer can't be touched
+	ReturnDelay = 2, -- back on the stand -> can be taken again
+}
+
 Config.Leaderboards = {
 	TopN = 10,
 	WriteEvery = 90, -- s: zapis statystyk graczy online do OrderedDataStore
@@ -1080,7 +1096,7 @@ Config.Leaderboards = {
 		{ Id = "Steals", Title = "🦹 TOP THIEVES", Stat = "Stats.Steals", Color = Color3.fromRGB(255, 80, 110), Pos = Vector3.new(-56.6, 0.5, 202.6), Face = Vector3.new(-113.2, 0.5, 265.2) },
 		{ Id = "Crates", Title = "📦 CRATES OPENED", Stat = "Stats.CratesOpened", Color = Color3.fromRGB(120, 200, 255), Pos = Vector3.new(56.6, 0.5, 202.6), Face = Vector3.new(113.2, 0.5, 265.2) },
 		-- park south of the boulevard (the towers themselves stand in the players' bases)
-		{ Id = "Tower", Title = "🗼 TOWER CLIMBERS", Stat = "Stats.TowerBest", Color = Color3.fromRGB(255, 120, 220), Pos = Vector3.new(0, 0.5, -72), Face = Vector3.new(0, 0.5, 0) },
+		{ Id = "Tower", Title = "🗼 TOWER CLIMBERS", Stat = "Stats.TowerBest", Color = Color3.fromRGB(255, 120, 220), Pos = Vector3.new(-66, 0.5, -40), Face = Vector3.new(-66, 0.5, 0) },
 	},
 }
 
