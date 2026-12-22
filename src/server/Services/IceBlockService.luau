@@ -1,6 +1,7 @@
 -- IceBlockService: the Frost Peaks mini-game. Ice blocks with a crate frozen inside stand on the island,
--- players smash them with any weapon and the one who took the most ice gets the crate.
--- Numbers and crates: Config.IceBlocks. Hits come from CombatService.WeaponFired (already validated there).
+-- players smash them by clicking / tapping and the one who clicked the most gets the crate.
+-- Numbers and crates: Config.IceBlocks. Clicks come from UI/IceBlocks through the IceClick remote and are checked here
+-- (range, speed, knocked). Model attributes for the shake: Radius, Height, Hits (counter), HitBy (UserId).
 -- API: GetBlocks() -> { { Id, CrateId, Position, Health, MaxHealth } }
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,8 +29,8 @@ local CRATE_GAP = 16 -- to the normal crate spawn points
 local BLOCK_GAP = 45 -- between two blocks
 local PLAYER_GAP = 12
 local SPOT_TRIES = 40
-local MELEE_SLACK = 1.5
-local PROJECTILE_SPEED = { Explosive = 70, Rocket = 130, Homing = 55 } -- same as in CombatService
+local RANGE_SLACK = 6 -- the client may be a bit ahead of the server
+local CLICK_BURST = 4 -- clicks that may arrive bunched up by lag
 
 type Block = {
 	Kind: any,
@@ -50,6 +51,7 @@ type Slot = { Kind: any, Block: Block?, NextAt: number }
 local slots: { Slot } = {}
 local folder: Folder
 local hinted: { [Player]: boolean } = {}
+local clicks: { [Player]: { Left: number, At: number } } = {}
 local rng = Random.new()
 
 ----------------------------------------------------------------------
@@ -104,15 +106,15 @@ local function pickCrate(kind: any): string
 	return ids[#ids]
 end
 
--- rays go through players, cars, crates and weapon effects
-local function rayParams(withBlocks: boolean): RaycastParams
+-- rays go through players, cars, crates, weapon effects and other ice
+local function rayParams(): RaycastParams
 	local ignore: { Instance } = {}
 	for _, p in Players:GetPlayers() do
 		if p.Character then
 			table.insert(ignore, p.Character)
 		end
 	end
-	for _, name in { "Vehicles", "MapCrates", "CombatFX", if withBlocks then "" else "IceBlocks" } do
+	for _, name in { "Vehicles", "MapCrates", "CombatFX", "IceBlocks" } do
 		local inst = workspace:FindFirstChild(name)
 		if inst then
 			table.insert(ignore, inst)
@@ -183,7 +185,7 @@ local function findSpot(radius: number): Vector3?
 	for _, m in call("CrateService", "GetActiveCrates") or {} do
 		table.insert(crates, m:GetPivot().Position)
 	end
-	local params = rayParams(false)
+	local params = rayParams()
 	for _ = 1, SPOT_TRIES do
 		local at = zone.Center + Vector3.new(
 			rng:NextNumber(EDGE - zone.HalfX, zone.HalfX - EDGE),
@@ -263,7 +265,7 @@ local function buildLabel(body: BasePart, kind: any, crateId: string, color: Col
 		stroke.Parent = l
 	end
 	label(crateName(crateId), 0, 0.42, color)
-	label("🧊 SMASH THE " .. string.upper(kind.Name) .. "!", 0.42, 0.3, SNOW)
+	label("👆 CLICK THE " .. string.upper(kind.Name) .. "!", 0.42, 0.3, SNOW)
 	local back = Instance.new("Frame")
 	back.BackgroundColor3 = Color3.fromRGB(15, 25, 45)
 	back.BorderSizePixel = 0
@@ -286,6 +288,9 @@ local function buildModel(b: Block)
 	local color = CrateModels.AccentColor(b.CrateId)
 	local m = Instance.new("Model")
 	m.Name = "IceBlock_" .. kind.Id
+	m:SetAttribute("Radius", r)
+	m:SetAttribute("Height", h)
+	m:SetAttribute("Hits", 0)
 
 	local wide = r * 1.45
 	local body = icePart(m, "Ice", Vector3.new(wide, h, wide), base * CFrame.new(0, h / 2, 0), ICE, Enum.Material.SmoothPlastic, 0.55, true)
@@ -394,7 +399,7 @@ local function spawnBlock(slot: Slot): boolean
 	if kind.Announce then
 		for _, player in Players:GetPlayers() do
 			if player:GetAttribute("Zone") == S.ZoneId then
-				notify(player, ("🧊 A GIANT ice block with a %s inside! Smash it together, most damage takes it!"):format(crateName(b.CrateId)))
+				notify(player, ("🧊 A GIANT ice block with a %s inside! Click it together, most clicks take it!"):format(crateName(b.CrateId)))
 			end
 		end
 	end
@@ -407,7 +412,7 @@ local function shatter(slot: Slot, b: Block, lastHitter: Player)
 
 	local winner, best = lastHitter, b.Damage[lastHitter] or 0
 	for player, damage in b.Damage do
-		if player.Parent == Players and damage > best + 0.01 then
+		if player.Parent == Players and damage > best then
 			winner, best = player, damage
 		end
 	end
@@ -433,21 +438,19 @@ local function shatter(slot: Slot, b: Block, lastHitter: Player)
 	end
 end
 
-local function damageBlock(slot: Slot, b: Block, player: Player, power: number)
-	if slot.Block ~= b or player.Parent ~= Players then
-		return -- a flying projectile was too late
-	end
-	local dealt = math.min(power, b.Health)
-	b.Damage[player] = (b.Damage[player] or 0) + dealt
-	b.Health -= dealt
+local function hitBlock(slot: Slot, b: Block, player: Player)
+	b.Damage[player] = (b.Damage[player] or 0) + 1
+	b.Health -= 1
 	b.LastHit = os.clock()
-	if b.Health < 0.01 then
+	if b.Health <= 0 then
 		shatter(slot, b, player)
 		return
 	end
 	local frac = b.Health / b.Kind.Health
 	b.Bar.Size = UDim2.fromScale(frac, 1)
 	b.Dust:Emit(14)
+	b.Model:SetAttribute("HitBy", player.UserId)
+	b.Model:SetAttribute("Hits", b.Model:GetAttribute("Hits") + 1) -- everybody else's client shakes it
 	b.Body.Color = SNOW
 	TweenService:Create(b.Body, TweenInfo.new(0.25), { Color = ICE }):Play()
 	local stage = math.floor((1 - frac) * 3)
@@ -469,65 +472,45 @@ local function refreeze(b: Block)
 end
 
 ----------------------------------------------------------------------
--- Weapons
+-- Clicks
 ----------------------------------------------------------------------
-local function surfaceDist(b: Block, p: Vector3): number
-	local side = math.max(0, flatDist(b.Position, p) - b.Kind.Radius)
-	local up = math.max(0, p.Y - b.Position.Y - b.Kind.Height, b.Position.Y - p.Y)
-	return math.sqrt(side * side + up * up)
-end
-
-local function meleeHits(b: Block, w: any, root: BasePart, look: Vector3): boolean
-	local dist = surfaceDist(b, root.Position)
-	if w.Radius and dist <= w.Radius then
-		return true
+-- at most ClicksPerSecond on average, so an autoclicker is no faster than quick fingers
+local function spendClick(player: Player): boolean
+	local now = os.clock()
+	local c = clicks[player] or { Left = CLICK_BURST, At = now }
+	c.Left = math.min(CLICK_BURST, c.Left + (now - c.At) * S.ClicksPerSecond)
+	c.At = now
+	clicks[player] = c
+	if c.Left < 1 then
+		return false
 	end
-	local to = Vector3.new(b.Position.X - root.Position.X, 0, b.Position.Z - root.Position.Z)
-	return dist <= w.Range + MELEE_SLACK and (to.Magnitude < 0.5 or to.Unit:Dot(look) > 0.3)
+	c.Left -= 1
+	return true
 end
 
-local function onWeaponFired(player: Player, w: any, targetPos: Vector3)
+local function onClick(player: Player, model: any)
 	local root = rootOf(player)
-	if not root or w.Type == "Trap" then
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if typeof(model) ~= "Instance" or not root or not hum or hum.Health <= 0 then
 		return
 	end
-	local zone = call("MapService", "GetZoneAt", root.Position)
-	if not zone or zone.Id ~= S.ZoneId then
-		return
-	end
-	local power = w.Cooldown or 1
-	if w.Type == "Melee" then
-		local aim = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z)
-		local look = if aim.Magnitude > 0.1 then aim.Unit else root.CFrame.LookVector
-		for _, slot in slots do
-			local b = slot.Block
-			if b and meleeHits(b, w, root, look) then
-				damageBlock(slot, b, player, power * S.MeleeMult)
-			end
-		end
-		return
-	end
-
-	local head = player.Character and player.Character:FindFirstChild("Head")
-	local origin = if head and head:IsA("BasePart") then head.Position else root.Position
-	local aim = targetPos - origin
-	if aim.Magnitude < 0.1 then
-		return
-	end
-	local speed = PROJECTILE_SPEED[w.Type]
-	-- a lobbed bomb lands on the target point, everything else flies to the end of its range
-	local reach = if w.Type == "Explosive" then math.min(aim.Magnitude + 1, w.Range) else w.Range
-	local hit = workspace:Raycast(origin, aim.Unit * reach, rayParams(true))
-	local point = if hit then hit.Position else origin + aim.Unit * reach
-	local delay = if speed then (point - origin).Magnitude / speed else w.ChargeTime or 0
 	for _, slot in slots do
 		local b = slot.Block
-		if b and ((hit and hit.Instance:IsDescendantOf(b.Model)) or (speed and surfaceDist(b, point) <= (w.Radius or 0))) then
-			if delay > 0 then
-				task.delay(delay, damageBlock, slot, b, player, power)
-			else
-				damageBlock(slot, b, player, power)
+		if b and b.Model == model then
+			if flatDist(b.Position, root.Position) > b.Kind.Radius + S.ClickRange + RANGE_SLACK then
+				return
 			end
+			if math.abs(root.Position.Y - b.Position.Y) > b.Kind.Height + S.ClickRange then
+				return
+			end
+			if char:GetAttribute("InDomainClash") or call("CombatService", "IsKnocked", player) == true then
+				return
+			end
+			if spendClick(player) then
+				hitBlock(slot, b, player)
+			end
+			return
 		end
 	end
 end
@@ -576,12 +559,12 @@ function IceBlockService:Start()
 	if not S.Enabled then
 		return
 	end
-	Registry.CombatService.WeaponFired:Connect(onWeaponFired)
+	Remotes.Event("IceClick").OnServerEvent:Connect(onClick)
 	local function onPlayer(player: Player)
 		player:GetAttributeChangedSignal("Zone"):Connect(function()
 			if player:GetAttribute("Zone") == S.ZoneId and not hinted[player] then
 				hinted[player] = true
-				notify(player, "🧊 Crates are frozen in the ice here! Smash the blocks with any weapon!")
+				notify(player, "🧊 Crates are frozen in the ice here! Click the blocks to smash them!")
 			end
 		end)
 	end
@@ -591,6 +574,7 @@ function IceBlockService:Start()
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(function(player)
 		hinted[player] = nil
+		clicks[player] = nil
 	end)
 	while true do
 		local ok, err = pcall(step)
