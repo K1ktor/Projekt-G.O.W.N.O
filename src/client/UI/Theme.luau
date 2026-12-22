@@ -11,15 +11,17 @@ local Theme = {}
 Theme.Font = Enum.Font.FredokaOne
 Theme.FontBold = Enum.Font.GothamBlack
 Theme.FontBody = Enum.Font.GothamBold
+Theme.FontTitle = Enum.Font.LuckiestGuy -- cartoon caps, same as the HUD: panel titles, big buttons
+Theme.Ink = Color3.fromRGB(22, 18, 38) -- outline of cartoon text
 
 Theme.Colors = {
-	Bg = Color3.fromRGB(28, 22, 48),
-	BgLight = Color3.fromRGB(48, 38, 82),
-	Card = Color3.fromRGB(60, 48, 104),
-	CardLight = Color3.fromRGB(82, 66, 140),
+	Bg = Color3.fromRGB(34, 32, 92),
+	BgLight = Color3.fromRGB(58, 66, 158),
+	Card = Color3.fromRGB(50, 50, 128),
+	CardLight = Color3.fromRGB(76, 84, 184),
 	White = Color3.fromRGB(255, 255, 255),
 	Text = Color3.fromRGB(255, 255, 255),
-	SubText = Color3.fromRGB(200, 190, 235),
+	SubText = Color3.fromRGB(206, 214, 255),
 	Dark = Color3.fromRGB(15, 10, 28),
 	Green = Color3.fromRGB(60, 220, 90),
 	GreenDark = Color3.fromRGB(20, 140, 50),
@@ -31,7 +33,7 @@ Theme.Colors = {
 	Purple = Color3.fromRGB(150, 80, 255),
 	Blue = Color3.fromRGB(60, 160, 255),
 	Cyan = Color3.fromRGB(40, 230, 255),
-	Grey = Color3.fromRGB(120, 115, 140),
+	Grey = Color3.fromRGB(124, 126, 164),
 	Robux = Color3.fromRGB(0, 200, 110),
 }
 
@@ -76,11 +78,28 @@ function Theme.Stroke(parent: Instance, color: Color3?, thickness: number?, tran
 	})
 end
 
+-- Roblox multiplies a gradient with BackgroundColor3, so the background goes white here: the two colours show as given.
+-- To recolour later, change the gradient, not BackgroundColor3.
 function Theme.Gradient(parent: Instance, c1: Color3, c2: Color3, rotation: number?): UIGradient
+	if parent:IsA("GuiObject") then
+		parent.BackgroundColor3 = Color3.new(1, 1, 1)
+	end
 	return Theme.new("UIGradient", {
 		Color = ColorSequence.new(c1, c2),
 		Rotation = rotation or 90,
 		Parent = parent,
+	})
+end
+
+-- Fat dark outline that follows the glyphs (cartoon text).
+function Theme.Outline(label: Instance, thickness: number?): UIStroke
+	return Theme.new("UIStroke", {
+		Name = "Outline",
+		Color = Theme.Ink,
+		Thickness = thickness or 2,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+		LineJoinMode = Enum.LineJoinMode.Round,
+		Parent = label,
 	})
 end
 
@@ -369,11 +388,10 @@ function Theme.Button(p: ButtonProps): TextButton
 		Position = p.Position or UDim2.new(),
 		AnchorPoint = p.AnchorPoint or Vector2.new(),
 		Text = p.Text or "",
-		Font = p.Font or Theme.Font,
+		Font = p.Font or Theme.FontTitle,
 		TextSize = p.TextSize or 22,
 		TextColor3 = p.TextColor or Theme.Colors.White,
-		TextStrokeTransparency = 0.4,
-		TextStrokeColor3 = Theme.Colors.Dark,
+		TextStrokeTransparency = 1,
 		TextWrapped = true,
 		LayoutOrder = p.LayoutOrder or 0,
 		ZIndex = p.ZIndex or 1,
@@ -381,8 +399,12 @@ function Theme.Button(p: ButtonProps): TextButton
 	Theme.Corner(btn, p.Radius or 12)
 	local stroke = Theme.Stroke(btn, Theme.Darken(color, 0.55), p.StrokeThickness or 3)
 	stroke.Name = "Stroke"
+	Theme.Outline(btn, if (p.TextSize or 22) >= 20 then 2 else 1.5)
+	if btn.Font == Theme.FontTitle then -- this font sits high in its line
+		Theme.new("UIPadding", { PaddingTop = UDim.new(0, math.ceil((p.TextSize or 22) * 0.1)), Parent = btn })
+	end
 	local grad = Theme.new("UIGradient", {
-		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190)),
+		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)),
 		Rotation = 90,
 		Parent = btn,
 	})
@@ -434,6 +456,10 @@ function Theme.SetButtonEnabled(btn: TextButton, enabled: boolean)
 	btn:SetAttribute("Disabled", not enabled)
 	btn.BackgroundTransparency = if enabled then 0 else 0.35
 	btn.TextTransparency = if enabled then 0 else 0.3
+	local outline = btn:FindFirstChild("Outline") :: UIStroke?
+	if outline then
+		outline.Transparency = if enabled then 0 else 0.5
+	end
 end
 
 ----------------------------------------------------------------------
@@ -562,8 +588,107 @@ function Theme.Avatar(parent: Instance, influencerId: string, size: UDim2?, muta
 end
 
 ----------------------------------------------------------------------
+-- Reward tile: every crate gets a tile in its own colour (a Gold Crate must not look like a Cardboard one)
+----------------------------------------------------------------------
+-- reward = { Kind = "Crate"|"Cash", CrateId? , Text? }. The crate is found by id or, failing that, by its name in Text.
+local crateByName: { [string]: any } = {}
+for _, crate in Config.CrateList do
+	crateByName[crate.Name] = crate
+end
+
+function Theme.RewardCrate(reward: any): any
+	if type(reward) ~= "table" or reward.Kind ~= "Crate" then
+		return nil
+	end
+	return (reward.CrateId and Config.Crates[reward.CrateId]) or crateByName[tostring(reward.Text or "")]
+end
+
+-- Paints (or repaints) the tile; returns it. Icon = emoji label, swapped for the pack icon by IconSwap.
+function Theme.RewardTile(parent: Instance, size: number): Frame
+	local tile: Frame = Theme.new("Frame", {
+		Name = "RewardTile",
+		Size = UDim2.fromOffset(size, size),
+		Parent = parent,
+	})
+	Theme.Corner(tile, math.floor(size * 0.26))
+	Theme.Stroke(tile, Theme.Ink, 2.5).Name = "Stroke"
+	Theme.Gradient(tile, Theme.Colors.CardLight, Theme.Colors.Card, 90).Name = "Fill"
+	Theme.new("Frame", { -- glossy top
+		Name = "Gloss",
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.75,
+		BorderSizePixel = 0,
+		Position = UDim2.fromScale(0.1, 0.07),
+		Size = UDim2.fromScale(0.8, 0.26),
+		Parent = tile,
+	}, { Theme.new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	Theme.Label({
+		Name = "Icon",
+		Text = "🎁",
+		TextSize = math.floor(size * 0.66),
+		TextStrokeTransparency = 1,
+		TextWrapped = false,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Parent = tile,
+	})
+	return tile
+end
+
+function Theme.SetRewardTile(tile: Frame, reward: any, faded: boolean?)
+	local kind = type(reward) == "table" and reward.Kind or nil
+	local crate = Theme.RewardCrate(reward)
+	local color = if crate then crate.Color elseif kind == "Cash" then Theme.Colors.Green else Theme.Colors.Purple
+	local fill = tile:FindFirstChild("Fill") :: UIGradient
+	fill.Color = ColorSequence.new(Theme.Lighten(color, 0.45), Theme.Darken(color, 0.15))
+	local icon = tile:FindFirstChild("Icon") :: TextLabel
+	icon.Text = if kind == "Crate" then "📦" elseif kind == "Cash" then "💵" else "🎁"
+	icon.TextTransparency = if faded then 0.55 else 0
+	tile.BackgroundTransparency = if faded then 0.55 else 0
+end
+
+----------------------------------------------------------------------
 -- Panels (modal windows)
 ----------------------------------------------------------------------
+-- One dark sheet behind whichever panel is open: the HUD steps back, and a tap next to the panel closes it.
+local backdrop: TextButton? = nil
+local openPanel: any = nil
+
+local function setBackdrop(gui: Instance, panel: any, open: boolean)
+	if not backdrop or not backdrop.Parent then
+		backdrop = Theme.new("TextButton", {
+			Name = "PanelBackdrop",
+			AutoButtonColor = false,
+			Text = "",
+			BackgroundColor3 = Color3.fromRGB(12, 10, 40),
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Visible = false,
+			ZIndex = 19,
+			Parent = gui,
+		})
+		local b = backdrop :: TextButton
+		b.Activated:Connect(function()
+			if openPanel then
+				openPanel:Close()
+			end
+		end)
+	end
+	local b = backdrop :: TextButton
+	if open then
+		openPanel = panel
+		b.Visible = true
+		Theme.Tween(b, 0.2, { BackgroundTransparency = 0.3 })
+	elseif openPanel == panel then
+		openPanel = nil
+		Theme.Tween(b, 0.15, { BackgroundTransparency = 1 }).Completed:Connect(function()
+			if not openPanel then
+				b.Visible = false
+			end
+		end)
+	end
+end
+
 export type Panel = {
 	Holder: Frame,
 	Frame: Frame,
@@ -573,9 +698,10 @@ export type Panel = {
 	Open: (self: Panel) -> (),
 	Close: (self: Panel) -> (),
 	OnOpen: { (() -> ()) },
+	CashLabel: TextLabel?,
 }
 
-function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width: number?, Height: number? }): Panel
+function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width: number?, Height: number?, ShowCash: boolean?, NoBackdrop: boolean? }): Panel
 	local w = opts.Width or 860
 	local h = opts.Height or 580
 	local accent = opts.Color or Theme.Colors.Purple
@@ -603,7 +729,9 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		else
 			holder.Size = UDim2.fromOffset(w, h)
 			holder.Position = UDim2.fromScale(0.5, 0.52)
-			sc.Scale = math.min(Theme.BaseScale(), vp.X * 0.96 / w, vp.Y * 0.9 / (h + 40))
+			-- tablets: fill the screen (small text is the main complaint there), desktop keeps the calmer size
+			local want = if Theme.IsTouch() then 1.3 else Theme.BaseScale()
+			sc.Scale = math.min(want, vp.X * 0.94 / w, vp.Y * 0.9 / (h + 20))
 		end
 	end)
 
@@ -616,7 +744,7 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		Parent = holder,
 	})
 	Theme.Corner(frame, 22)
-	Theme.Stroke(frame, Theme.Colors.Dark, 5)
+	Theme.Stroke(frame, Color3.new(1, 1, 1), 4)
 	Theme.Gradient(frame, Theme.Colors.BgLight, Theme.Colors.Bg, 90)
 	local pop = Theme.new("UIScale", { Name = "Pop", Parent = frame })
 
@@ -628,7 +756,7 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		Parent = frame,
 	})
 	Theme.Corner(header, 22)
-	Theme.Gradient(header, Theme.Lighten(accent, 0.25), Theme.Darken(accent, 0.15), 90)
+	Theme.Gradient(header, Theme.Lighten(accent, 0.25), Theme.Darken(accent, 0.1), 90)
 	-- square off the bottom of the header
 	local fill = Theme.new("Frame", {
 		BackgroundColor3 = accent,
@@ -637,18 +765,52 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		Size = UDim2.new(1, 0, 0, 22),
 		Parent = header,
 	})
-	Theme.Gradient(fill, Theme.Darken(accent, 0.1), Theme.Darken(accent, 0.15), 90)
+	-- continues the header's own gradient (its last 22 of 64 px)
+	Theme.Gradient(fill, Theme.Lighten(accent, 0.25):Lerp(Theme.Darken(accent, 0.1), 42 / 64), Theme.Darken(accent, 0.1), 90)
 
 	local title = Theme.Label({
 		Text = opts.Title,
+		Font = Theme.FontTitle,
 		TextSize = 38,
-		TextStrokeTransparency = 0,
+		TextStrokeTransparency = 1,
+		TextWrapped = false,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(24, 0),
-		Size = UDim2.new(1, -120, 1, 0),
+		Position = UDim2.fromOffset(24, 2),
+		Size = UDim2.new(1, if opts.ShowCash then -290 else -100, 1, 0),
 		ZIndex = 2,
 		Parent = header,
 	})
+	Theme.Outline(title, 2.5)
+
+	-- wallet in the header: the HUD's cash is behind the dark sheet while you shop (HUD fills it in)
+	local cashLabel: TextLabel? = nil
+	if opts.ShowCash then
+		local chip = Theme.new("Frame", {
+			Name = "Wallet",
+			BackgroundColor3 = Theme.Ink,
+			BackgroundTransparency = 0.45,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -74, 0.5, 0),
+			Size = UDim2.fromOffset(184, 44),
+			ZIndex = 2,
+			Parent = header,
+		})
+		Theme.Corner(chip, 22)
+		cashLabel = Theme.Label({
+			Name = "Cash",
+			Text = "💵 $0",
+			Font = Theme.FontTitle,
+			TextSize = 26,
+			TextColor3 = Theme.Colors.Cash,
+			TextStrokeTransparency = 1,
+			TextWrapped = false,
+			Position = UDim2.fromOffset(8, 1),
+			Size = UDim2.new(1, -16, 1, 0),
+			ZIndex = 3,
+			Parent = chip,
+		})
+		Theme.Outline(cashLabel :: TextLabel, 2)
+	end
 
 	local panel: Panel
 	local close = Theme.Button({
@@ -657,7 +819,8 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		Size = UDim2.fromOffset(52, 52),
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -10, 0.5, 0),
-		TextSize = 30,
+		Font = Theme.Font,
+		TextSize = 32,
 		Radius = 14,
 		ZIndex = 3,
 		Parent = header,
@@ -682,6 +845,7 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		Title = title,
 		IsOpen = false,
 		OnOpen = {},
+		CashLabel = cashLabel,
 	} :: any
 
 	function panel.Open(self: Panel)
@@ -690,6 +854,9 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		end
 		self.IsOpen = true
 		holder.Visible = true
+		if not opts.NoBackdrop then
+			setBackdrop(gui, self, true)
+		end
 		pop.Scale = 0.7
 		Theme.Tween(pop, 0.28, { Scale = 1 }, Enum.EasingStyle.Back)
 		Theme.PlaySound("Swoosh", 0.3, 1.3)
@@ -703,6 +870,9 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 			return
 		end
 		self.IsOpen = false
+		if not opts.NoBackdrop then
+			setBackdrop(gui, self, false)
+		end
 		local t = Theme.Tween(pop, 0.15, { Scale = 0.75 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		t.Completed:Connect(function()
 			if not self.IsOpen then

@@ -358,7 +358,7 @@ local function codesRow(parent: Instance, order: number)
 		TextColor3 = Theme.Colors.White,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Position = UDim2.fromOffset(18, 48),
-		Size = UDim2.new(1, -184, 0, 44),
+		Size = UDim2.new(1, -196, 0, 44),
 		Parent = row,
 	}) :: TextBox
 	Theme.Corner(box, 12)
@@ -444,12 +444,14 @@ function Settings.Init(c: any)
 		sfxVol = clampVol(sg.Volume)
 	end
 
-	local panel = Theme.Panel(ctx.Gui, { Title = "SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 640 })
+	local panel = Theme.Panel(ctx.Gui, { Title = "⚙️ SETTINGS", Color = Theme.Colors.Grey, Width = 560, Height = 640 })
 	ctx.RegisterPanel("Settings", panel)
-	Theme.List(panel.Content, 12)
+	-- scrolls on phones, where the four rows are taller than the screen
+	local rows = Theme.Scroller(panel.Content)
+	Theme.List(rows, 12)
 
 	audioRow(
-		panel.Content,
+		rows,
 		1,
 		"🎵 Music",
 		Theme.Colors.Pink,
@@ -470,7 +472,7 @@ function Settings.Init(c: any)
 	)
 
 	audioRow(
-		panel.Content,
+		rows,
 		2,
 		"🔊 Sound Effects",
 		Theme.Colors.Cyan,
@@ -490,8 +492,8 @@ function Settings.Init(c: any)
 		end
 	)
 
-	effectsRow(panel.Content, 3)
-	codesRow(panel.Content, 4)
+	effectsRow(rows, 3)
+	codesRow(rows, 4)
 
 	-- Keep UI synced if Music.client.luau top-right widget updates SoundService.Music attributes
 	local function syncFromMusicGroup()

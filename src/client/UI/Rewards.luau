@@ -20,18 +20,6 @@ local function now(): number
 	return Theme.Now()
 end
 
-local function rewardEmoji(r: any): string
-	if type(r) ~= "table" then
-		return "🎁"
-	end
-	if r.Kind == "Crate" then
-		return "📦"
-	elseif r.Kind == "Cash" then
-		return "💵"
-	end
-	return "🎁"
-end
-
 local function sectionHeader(parent: Instance, text: string, order: number): (Frame, TextLabel)
 	local f = Theme.new("Frame", {
 		BackgroundTransparency = 1,
@@ -43,7 +31,8 @@ local function sectionHeader(parent: Instance, text: string, order: number): (Fr
 	Theme.List(f, 8)
 	Theme.Label({
 		Text = text,
-		TextSize = 26,
+		TextSize = 28,
+		Font = Theme.FontTitle,
 		TextStrokeTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Size = UDim2.new(1, 0, 0, 32),
@@ -64,7 +53,8 @@ local function sectionHeader(parent: Instance, text: string, order: number): (Fr
 	return f, info
 end
 
-local function grid(parent: Instance, cell: Vector2, order: number): Frame
+-- columns fill the panel width, so all 7 days stay in one row on every screen
+local function grid(parent: Instance, columns: number, height: number, order: number): Frame
 	local g = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 0),
@@ -73,8 +63,8 @@ local function grid(parent: Instance, cell: Vector2, order: number): Frame
 		Parent = parent,
 	})
 	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(cell.X, cell.Y),
-		CellPadding = UDim2.fromOffset(10, 10),
+		CellSize = UDim2.new(1 / columns, -9, 0, height),
+		CellPadding = UDim2.fromOffset(9, 9),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		Parent = g,
@@ -82,62 +72,72 @@ local function grid(parent: Instance, cell: Vector2, order: number): Frame
 	return g
 end
 
--- one reward card: title on top, emoji, reward text, and a status/claim button at the bottom
+local CARD_COLORS = {
+	ready = { Color3.fromRGB(255, 226, 90), Color3.fromRGB(240, 150, 20) },
+	claimed = { Color3.fromRGB(60, 150, 96), Color3.fromRGB(36, 96, 70) },
+	locked = { Theme.Colors.CardLight, Theme.Colors.Card },
+	next = { Color3.fromRGB(150, 96, 240), Color3.fromRGB(92, 48, 176) },
+}
+
+-- one reward card: title on top, reward tile, reward text, and a status/claim button at the bottom
 local function makeCard(parent: Instance, order: number, title: string, onClaim: () -> ()): any
-	local card = Theme.new("Frame", {
-		BackgroundColor3 = Theme.Colors.Card,
-		LayoutOrder = order,
-		Parent = parent,
-	})
+	local card = Theme.new("Frame", { LayoutOrder = order, Parent = parent })
 	Theme.Corner(card, 16)
-	local stroke = Theme.Stroke(card, Theme.Colors.Dark, 3)
-	Theme.Gradient(card, Theme.Colors.CardLight, Theme.Colors.Bg, 90)
-	local titleLbl = Theme.Label({ Text = title, TextSize = 18, TextStrokeTransparency = 0, Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 0, 22), Parent = card })
-	local emoji = Theme.Label({ Text = "🎁", TextSize = 40, TextStrokeTransparency = 1, Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 46), Parent = card })
-	local reward = Theme.Label({
+	local stroke = Theme.Stroke(card, Theme.Ink, 3)
+	local fill = Theme.Gradient(card, Theme.Colors.CardLight, Theme.Colors.Card, 90)
+	local function text(props: { [string]: any }, max: number): TextLabel
+		props.Font = Theme.FontTitle
+		props.TextStrokeTransparency = 1
+		props.TextScaled = true
+		props.Parent = card
+		local l = Theme.Label(props)
+		Theme.Outline(l, 1.8)
+		Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = max, Parent = l })
+		return l
+	end
+	local titleLbl = text({ Text = title, Position = UDim2.fromOffset(2, 6), Size = UDim2.new(1, -4, 0, 22) }, 21)
+	local tile = Theme.RewardTile(card, 58)
+	tile.AnchorPoint = Vector2.new(0.5, 0)
+	tile.Position = UDim2.new(0.5, 0, 0, 32)
+	local reward = text({ Text = "", Position = UDim2.fromOffset(3, 93), Size = UDim2.new(1, -6, 0, 34) }, 19)
+	local status = text({
 		Text = "",
-		TextSize = 16,
-		Font = Theme.FontBody,
-		TextWrapped = true,
-		TextStrokeTransparency = 0.3,
-		Position = UDim2.fromOffset(4, 78),
-		Size = UDim2.new(1, -8, 0, 36),
-		Parent = card,
-	})
-	local status = Theme.Label({
-		Text = "",
-		TextSize = 16,
-		TextStrokeTransparency = 0,
+		TextColor3 = Theme.Colors.SubText,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -8),
-		Size = UDim2.new(1, -12, 0, 34),
-		Parent = card,
-	})
+		Size = UDim2.new(1, -8, 0, 26),
+	}, 17)
 	local btn = Theme.Button({
 		Text = "CLAIM!",
 		Color = Theme.Colors.Green,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -8),
-		Size = UDim2.new(1, -14, 0, 36),
-		TextSize = 18,
-		Radius = 10,
+		Size = UDim2.new(1, -12, 0, 40),
+		TextSize = 21,
+		Radius = 12,
 		Parent = card,
-		Callback = onClaim,
+		Callback = function()
+			ctx.Effects.Confetti(24, { Theme.Colors.Yellow, Theme.Colors.Green, Theme.Colors.White })
+			Theme.PlaySound("Win", 0.4, 1.3)
+			onClaim()
+		end,
 	})
 	btn.Visible = false
-	local check = Theme.Label({ Text = "✅", TextSize = 28, TextStrokeTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 4, 0, -8), Size = UDim2.fromOffset(34, 34), Visible = false, ZIndex = 3, Parent = card })
-	return { card = card, stroke = stroke, title = titleLbl, emoji = emoji, reward = reward, status = status, btn = btn, check = check }
+	local check = Theme.Label({ Text = "✅", TextSize = 34, TextStrokeTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40), Size = UDim2.fromOffset(42, 42), Visible = false, ZIndex = 3, Parent = card })
+	return { card = card, fill = fill, stroke = stroke, title = titleLbl, tile = tile, reward = reward, status = status, btn = btn, check = check }
 end
 
-local function setCardState(c: any, state: string, statusText: string?)
-	-- state: "claimed" | "ready" | "locked"
+local function setCardState(c: any, r: any, state: string, statusText: string?)
+	-- state: "claimed" | "ready" | "locked" | "next" (the one to come back for)
 	c.btn.Visible = state == "ready"
 	c.status.Visible = state ~= "ready"
 	c.status.Text = statusText or ""
+	c.status.TextColor3 = if state == "next" then Theme.Colors.Yellow else Theme.Colors.SubText
 	c.check.Visible = state == "claimed"
-	c.card.BackgroundTransparency = if state == "claimed" then 0.45 else 0
-	c.emoji.TextTransparency = if state == "claimed" then 0.5 else 0
-	c.stroke.Color = if state == "ready" then Theme.Colors.Yellow elseif state == "claimed" then Theme.Colors.Green else Theme.Colors.Dark
+	Theme.SetRewardTile(c.tile, r, state == "claimed")
+	local colors = CARD_COLORS[state]
+	c.fill.Color = ColorSequence.new(colors[1], colors[2])
+	c.stroke.Color = if state == "ready" then Theme.Colors.White else Theme.Ink
 	c.stroke.Thickness = if state == "ready" then 4 else 3
 end
 
@@ -199,24 +199,27 @@ local function refreshDaily(s: any)
 		if c then
 			c.card.Visible = r ~= nil
 			if r then
-				c.emoji.Text = rewardEmoji(r)
 				c.reward.Text = tostring(r.Text or "")
 				if i < day or (i == day and not d.CanClaim) then
-					setCardState(c, "claimed", "CLAIMED")
+					setCardState(c, r, "claimed", "GOT IT")
 				elseif i == day and d.CanClaim then
-					setCardState(c, "ready")
+					setCardState(c, r, "ready")
+				elseif i == day + 1 then
+					setCardState(c, r, "next", "TOMORROW")
 				else
-					setCardState(c, "locked", "🔒 DAY " .. i)
+					setCardState(c, r, "locked", if i == 7 then "BIG ONE!" else "")
 				end
 			end
 		end
 	end
 	local streak = tonumber(d.Streak) or 0
+	local days = string.format("🔥 %d day%s in a row", streak, if streak == 1 then "" else "s")
 	if d.CanClaim then
-		dailyInfo.Text = string.format("🔥 Streak: %d day%s. Today's reward is ready!", streak, if streak == 1 then "" else "s")
+		dailyInfo.Text = if streak > 0 then days .. ". Today's reward is ready!" else "Today's reward is ready!"
 	else
 		local left = (tonumber(d.NextClaimAt) or 0) - now()
-		dailyInfo.Text = string.format("🔥 Streak: %d day%s. Next reward in %s. Missed a day? You only lose 1 streak day.", streak, if streak == 1 then "" else "s", Theme.Time(left))
+		local nextReward = d.Rewards[day % 7 + 1]
+		dailyInfo.Text = string.format("%s. Next: %s in %s. Missed a day? You only lose 1.", days, tostring(nextReward and nextReward.Text or "a new reward"), Theme.Time(left))
 	end
 end
 
@@ -230,6 +233,7 @@ local function refreshPlaytime(s: any)
 	playSection.Visible = true
 	playGrid.Visible = true
 	local elapsed = playElapsed(p)
+	local nextShown = false
 	for i, r in p.Rewards do
 		local c = playCards[i]
 		if not c then
@@ -240,15 +244,16 @@ local function refreshPlaytime(s: any)
 			playCards[i] = c
 		end
 		c.title.Text = string.format("%d MIN", tonumber(r.Minutes) or 0)
-		c.emoji.Text = rewardEmoji(r)
 		c.reward.Text = tostring(r.Text or "")
 		local left = (tonumber(r.Minutes) or 0) * 60 - elapsed
 		if isPlayClaimed(p, i) then
-			setCardState(c, "claimed", "CLAIMED")
+			setCardState(c, r, "claimed", "GOT IT")
 		elseif left <= 0 then
-			setCardState(c, "ready")
+			setCardState(c, r, "ready")
 		else
-			setCardState(c, "locked", "⏳ " .. Theme.Time(left))
+			local first = not nextShown -- the gift you are waiting for right now
+			nextShown = true
+			setCardState(c, r, if first then "next" else "locked", Theme.Time(left))
 		end
 	end
 end
@@ -284,6 +289,35 @@ local function refreshBadge(s: any)
 	end
 end
 
+-- Once per visit: a waiting daily reward opens this panel by itself (never during the tutorial, a crate,
+-- the welcome-back screen or over another panel).
+local autoOpenAt: number? = nil
+local autoOpened = false
+local function autoOpen(s: any)
+	if autoOpened then
+		return
+	end
+	local d = s.Daily
+	if type(d) ~= "table" or not d.CanClaim or panel.IsOpen then
+		autoOpened = panel.IsOpen or (type(d) == "table" and not d.CanClaim)
+		return
+	end
+	autoOpenAt = autoOpenAt or os.clock() + 5
+	if os.clock() < (autoOpenAt :: number) or (type(s.Tutorial) == "table" and s.Tutorial.Id) then
+		return
+	end
+	if ctx.Gui:FindFirstChild("WelcomeBack") or (ctx.IsOpeningCrate and ctx.IsOpeningCrate()) then
+		return
+	end
+	for _, p in ctx.Panels do
+		if p.IsOpen then
+			return
+		end
+	end
+	autoOpened = true
+	ctx.OpenPanel("Rewards")
+end
+
 local lastCount = 0
 local function tick()
 	local s = ctx.Snapshot
@@ -291,6 +325,7 @@ local function tick()
 		return
 	end
 	refreshBadge(s)
+	autoOpen(s)
 	local count = Rewards.Status(s)
 	if count > lastCount and lastCount >= 0 then
 		local btn = ctx.MenuButtons and ctx.MenuButtons.Rewards
@@ -319,7 +354,7 @@ function Rewards.Init(c: any)
 	Theme.List(scroller, 10)
 
 	dailySection, dailyInfo = sectionHeader(scroller, "📅 DAILY REWARD", 1)
-	dailyGrid = grid(scroller, Vector2.new(112, 170), 2)
+	dailyGrid = grid(scroller, 7, 176, 2)
 	for i = 1, 7 do
 		dailyCards[i] = makeCard(dailyGrid, i, "DAY " .. i, function()
 			ctx.Fire("ClaimDaily")
@@ -327,8 +362,8 @@ function Rewards.Init(c: any)
 	end
 	local playInfo
 	playSection, playInfo = sectionHeader(scroller, "⏱️ PLAYTIME GIFTS", 3)
-	playInfo.Text = "Free gifts for playing today. Your progress is kept if you leave and come back."
-	playGrid = grid(scroller, Vector2.new(130, 170), 4)
+	playInfo.Text = "Free gifts just for playing today. Leaving does not reset the clock."
+	playGrid = grid(scroller, 6, 176, 4)
 
 	local s0 = ctx.Snapshot
 	if ctx.MenuButtons and ctx.MenuButtons.Rewards then

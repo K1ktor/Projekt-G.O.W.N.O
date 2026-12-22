@@ -328,7 +328,7 @@ local function applyCollapseLayout()
 	track.Visible = true
 	if not inTutorial then
 		textLabel.Position = UDim2.fromOffset(14, 0)
-		textLabel.Size = UDim2.new(1, -62, 1, 0)
+		textLabel.Size = UDim2.new(1, -62, 1, -8)
 		textLabel.TextXAlignment = Enum.TextXAlignment.Center
 	end
 	toggleBtn.Visible = false
@@ -344,6 +344,10 @@ local function showTutorial(t: any)
 	serverTarget = if typeof(t.Target) == "Vector3" then t.Target else nil
 	local def: Step? = defs[id]
 	local text = if type(t.Text) == "string" and t.Text ~= "" then t.Text elseif def then def.Text else id
+	if Theme.IsTouch() then
+		-- no keyboard: "Press [E] on" -> "Tap", drop "(F)" and "(L)"
+		text = text:gsub("Press %[E%] on", "Tap"):gsub(" %(%u%)", "")
+	end
 	stepChip.Visible = true
 	stepLabel.Text = string.format("%d/%d", tonumber(t.Index) or 1, tonumber(t.Total) or 8)
 	local reward = if t.Reward ~= nil then tostring(t.Reward) else ""
@@ -352,7 +356,7 @@ local function showTutorial(t: any)
 	skipBtn.Visible = true
 	textLabel.Text = text
 	textLabel.Position = UDim2.fromOffset(64, 0)
-	textLabel.Size = UDim2.new(1, if reward ~= "" then -230 else -110, 1, 0)
+	textLabel.Size = UDim2.new(1, if reward ~= "" then -190 else -110, 1, -6)
 	textLabel.TextXAlignment = Enum.TextXAlignment.Left
 	local idx, total = tonumber(t.Index) or 1, math.max(1, tonumber(t.Total) or 8)
 	fill.Size = UDim2.fromScale(math.clamp((idx - 1) / total, 0, 1), 1)
@@ -425,7 +429,7 @@ local function showGoal(s: any)
 			local crateName = if crate then crate.Name else "Crate"
 			Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(1, 1) })
 			fillGrad.Color = ColorSequence.new(Theme.Colors.Green, Theme.Colors.GreenDark)
-			textLabel.Text = "🎁 " .. crateName .. " READY at your base! Press [E] to open!"
+			textLabel.Text = "🎁 " .. crateName .. " READY at your base! Go open it!"
 			local padIdx = entry.padIdx
 			setGoalWaypoint("ready:" .. tostring(padIdx), function()
 				return findUnboxPad(padIdx) or crateDropZone()
@@ -477,7 +481,7 @@ local function showGoal(s: any)
 	local p = if price > 0 then math.clamp(cash / price, 0, 1) else 1
 	Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(p, 1) })
 	if cash >= price then
-		textLabel.Text = "✅ READY: " .. title
+		textLabel.Text = "🔨 BUILD NOW: " .. title
 		fillGrad.Color = ColorSequence.new(Theme.Colors.Green, Theme.Colors.GreenDark)
 	else
 		textLabel.Text = string.format("%s / %s  →  %s", Theme.Money(cash), Theme.Money(price), title)
@@ -496,24 +500,6 @@ end
 local hiddenApplied = false
 local hiddenLocally = false
 
--- the bar sits under the status pills; while none is showing it moves up into their row
-local function placeSlot()
-	local slot = ctx.ObjectiveSlot
-	local top = ctx.HudTop
-	local row = top and top:FindFirstChild("StatusRow")
-	if not slot or not row then
-		return
-	end
-	local anyPill = false
-	for _, c in row:GetChildren() do
-		if c:IsA("GuiObject") and c.Visible then
-			anyPill = true
-			break
-		end
-	end
-	slot.Position = UDim2.fromOffset(0, if anyPill then 90 else 50)
-end
-
 local function refresh(s: any)
 	if s.ObjectiveHidden == true or hiddenLocally then
 		if not hiddenApplied then
@@ -526,7 +512,6 @@ local function refresh(s: any)
 		end
 		return
 	end
-	placeSlot()
 	if type(s.Tutorial) == "table" and s.Tutorial.Id then
 		hadTutorial = true
 		showTutorial(s.Tutorial)
@@ -553,8 +538,7 @@ function Objective.Init(c: any)
 
 	bar = Theme.new("Frame", {
 		Name = "Objective",
-		BackgroundColor3 = Color3.fromRGB(11, 14, 24),
-		BackgroundTransparency = 0.18,
+		BackgroundTransparency = 0.05,
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0),
 		Size = UDim2.new(0, BAR_W, 1, 0),
@@ -562,17 +546,18 @@ function Objective.Init(c: any)
 		Parent = slot,
 	})
 	Theme.Corner(bar, 14)
-	Theme.Stroke(bar, Theme.Colors.Yellow, 2, 0.35)
+	Theme.Gradient(bar, Color3.fromRGB(52, 78, 170), Color3.fromRGB(24, 36, 88), 90)
+	Theme.Stroke(bar, Theme.Colors.Yellow, 2.5, 0)
 	Theme.new("UIScale", { Name = "Pop", Parent = bar })
 
 	-- Razor-thin 2px progress hairline along bottom edge
 	track = Theme.new("Frame", {
 		Name = "Track",
 		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.90,
+		BackgroundTransparency = 0.8,
 		BorderSizePixel = 0,
-		Position = UDim2.new(0, 14, 1, -5),
-		Size = UDim2.new(1, -28, 0, 4),
+		Position = UDim2.new(0, 14, 1, -9),
+		Size = UDim2.new(1, -46, 0, 6),
 		ClipsDescendants = true,
 		ZIndex = 2,
 		Parent = bar,
@@ -605,7 +590,7 @@ function Objective.Init(c: any)
 	Theme.Stroke(stepChip, Theme.Colors.Yellow, 1, 0.35)
 	stepLabel = Theme.Label({
 		Text = "1/8",
-		Font = Theme.FontBold,
+		Font = Theme.FontTitle,
 		TextSize = 16,
 		TextColor3 = Color3.fromRGB(255, 224, 102),
 		TextStrokeTransparency = 1,
@@ -617,33 +602,36 @@ function Objective.Init(c: any)
 
 	textLabel = Theme.Label({
 		Text = "",
-		Font = Theme.FontBold,
-		TextSize = 17,
+		Font = Theme.Font, -- Fredoka: long steps stay readable and fit
+		TextSize = 20,
 		TextColor3 = Color3.fromRGB(255, 255, 255),
-		TextStrokeTransparency = 0.4,
-		TextWrapped = false,
-		TextScaled = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextStrokeTransparency = 1,
+		TextScaled = true,
 		ZIndex = 2,
 		Parent = bar,
 	})
 
+	Theme.Outline(textLabel, 1.8)
+	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 20, Parent = textLabel })
+
 	rewardLabel = Theme.Label({
 		Text = "",
-		Font = Theme.FontBold,
+		Font = Theme.FontTitle,
 		TextSize = 15,
 		TextColor3 = Color3.fromRGB(255, 218, 86),
-		TextStrokeTransparency = 0.5,
+		TextStrokeTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -50, 0.5, 0),
-		Size = UDim2.fromOffset(112, 22),
+		Size = UDim2.fromOffset(96, 22),
 		Visible = false,
 		ZIndex = 2,
 		Parent = bar,
 	})
+
+	Theme.Outline(rewardLabel, 1.8)
 
 	skipBtn = Theme.new("TextButton", {
 		Name = "Skip",
@@ -651,10 +639,10 @@ function Objective.Init(c: any)
 		BackgroundColor3 = Theme.Colors.Red,
 		BackgroundTransparency = 0,
 		Text = "✕",
-		Font = Theme.FontBold,
+		Font = Theme.FontTitle,
 		TextSize = 22,
 		TextColor3 = Color3.new(1, 1, 1),
-		TextStrokeTransparency = 0.5,
+		TextStrokeTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, 6, 0.5, 0),
 		Size = UDim2.fromOffset(38, 38),
@@ -685,7 +673,7 @@ function Objective.Init(c: any)
 		AutoButtonColor = false,
 		BackgroundTransparency = 1,
 		Text = "–",
-		Font = Theme.FontBold,
+		Font = Theme.FontTitle,
 		TextSize = 13,
 		TextColor3 = Color3.fromRGB(154, 166, 204),
 		TextStrokeTransparency = 1,

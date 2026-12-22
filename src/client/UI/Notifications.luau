@@ -14,6 +14,7 @@ local stealFrame: Frame
 local stealLabel: TextLabel
 local vignette: Frame
 local confirmHolder: Frame
+local confirmShade: Frame
 
 local announceQueue: { { text: string, color: Color3? } } = {}
 local announcing = false
@@ -34,12 +35,12 @@ function Notifications.Toast(text: string, color: Color3?, duration: number?)
 		BackgroundColor3 = Theme.Colors.Bg,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 0.12,
+		BackgroundTransparency = 0.05,
 		LayoutOrder = nextToastOrder(),
 		Parent = toastHolder,
 	})
-	Theme.Corner(toast, 10)
-	local stroke = Theme.Stroke(toast, accent, 2)
+	Theme.Corner(toast, 14)
+	local stroke = Theme.Stroke(toast, accent, 2.5)
 	local bar = Theme.new("Frame", {
 		BackgroundColor3 = accent,
 		Size = UDim2.new(0, 5, 1, 0),
@@ -49,7 +50,7 @@ function Notifications.Toast(text: string, color: Color3?, duration: number?)
 	Theme.Corner(bar, 3)
 	local lbl = Theme.Label({
 		Text = text,
-		TextSize = 15,
+		TextSize = 19,
 		Font = Theme.Font,
 		TextStrokeTransparency = 0.25,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -273,19 +274,21 @@ function Notifications.Confirm(title: string, text: string, yesText: string?, ye
 		oldBox:Destroy()
 	end
 	confirmHolder.Visible = true
+	confirmShade.Visible = true
 	local box = Theme.new("Frame", {
 		Name = "Box",
 		BackgroundColor3 = Theme.Colors.Bg,
 		Size = UDim2.fromScale(1, 1),
 		Parent = confirmHolder,
 	})
-	Theme.Corner(box, 20)
-	Theme.Stroke(box, Theme.Colors.Dark, 5)
+	Theme.Corner(box, 22)
+	Theme.Stroke(box, Color3.new(1, 1, 1), 4)
 	Theme.Gradient(box, Theme.Colors.BgLight, Theme.Colors.Bg, 90)
 	local pop = Theme.new("UIScale", { Scale = 0.6, Parent = box })
 	Theme.Tween(pop, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
 	Theme.Label({
 		Text = title,
+		Font = Theme.FontTitle,
 		TextSize = 34,
 		TextColor3 = Theme.Colors.Yellow,
 		TextStrokeTransparency = 0,
@@ -304,6 +307,7 @@ function Notifications.Confirm(title: string, text: string, yesText: string?, ye
 	})
 	local function close()
 		confirmHolder.Visible = false
+		confirmShade.Visible = false
 		box:Destroy()
 	end
 	Theme.Button({
@@ -349,15 +353,11 @@ function Notifications.Init(c: any)
 	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
 	-- Anchored bottom-center above the hotbar without creeping into screen center.
 	Theme.CustomScale(toastHolder, function(sc, vp)
-		local s = math.min(Theme.HudBaseScale(), vp.X * 0.92 / 320)
-		sc.Scale = s
-		if vp.Y < 600 then
-			toastHolder.Position = UDim2.new(0.5, 0, 1, -math.max(82, math.floor(vp.Y * 0.2)))
-			toastHolder.Size = UDim2.fromOffset(320, 160)
-		else
-			toastHolder.Position = UDim2.new(0.5, 0, 1, -92)
-			toastHolder.Size = UDim2.fromOffset(320, 220)
-		end
+		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.92 / 380)
+		-- just above the action buttons (HUD ActionBar: 98 px high at min(HUD scale, 20% of the screen), 6 px off the edge)
+		local buttons = 98 * math.min(Theme.HudBaseScale(), vp.Y * 0.2 / 98) + 6
+		toastHolder.Position = UDim2.new(0.5, 0, 1, -math.ceil(buttons + 10))
+		toastHolder.Size = UDim2.fromOffset(380, if vp.Y < 600 then 160 else 240)
 	end)
 
 	bannerHolder = Theme.new("Frame", {
@@ -428,6 +428,17 @@ function Notifications.Init(c: any)
 		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateTopBannerPositions)
 	end)
 
+	-- dims the game and swallows taps while a question is open
+	confirmShade = Theme.new("Frame", {
+		Name = "ConfirmShade",
+		BackgroundColor3 = Color3.fromRGB(12, 10, 40),
+		BackgroundTransparency = 0.35,
+		Size = UDim2.fromScale(1, 1),
+		Active = true,
+		Visible = false,
+		ZIndex = 84,
+		Parent = gui,
+	})
 	confirmHolder = Theme.new("Frame", {
 		Name = "Confirm",
 		BackgroundTransparency = 1,

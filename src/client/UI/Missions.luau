@@ -53,10 +53,6 @@ local function count(s: any): number
 	return n
 end
 
-local function rewardEmoji(r: any): string
-	return if type(r) == "table" and r.Kind == "Crate" then "📦" else "💵"
-end
-
 local function makeRow(parent: Instance, order: number, onClaim: () -> ()): any
 	local row = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Colors.Card,
@@ -66,37 +62,33 @@ local function makeRow(parent: Instance, order: number, onClaim: () -> ()): any
 	})
 	Theme.Corner(row, 14)
 	local stroke = Theme.Stroke(row, Theme.Colors.Dark, 3)
-	local icon = Theme.Label({
-		Text = "🎯",
-		TextSize = 34,
-		Position = UDim2.fromOffset(10, 16),
-		Size = UDim2.fromOffset(56, 56),
-		Parent = row,
-	})
+	local tile = Theme.RewardTile(row, 64)
+	tile.Position = UDim2.fromOffset(12, 14)
+	local check = Theme.Label({ Text = "✅", TextSize = 34, TextStrokeTransparency = 1, Position = UDim2.fromOffset(24, 26), Size = UDim2.fromOffset(40, 40), Visible = false, ZIndex = 4, Parent = row })
 	local title = Theme.Label({
 		Text = "",
 		TextSize = 22,
 		TextStrokeTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(76, 8),
-		Size = UDim2.new(1, -250, 0, 28),
+		Position = UDim2.fromOffset(90, 8),
+		Size = UDim2.new(1, -264, 0, 28),
 		Parent = row,
 	})
 	local reward = Theme.Label({
 		Text = "",
-		TextSize = 17,
-		Font = Theme.FontBody,
+		TextSize = 21,
+		Font = Theme.FontTitle,
 		TextColor3 = GOLD,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(76, 36),
-		Size = UDim2.new(1, -250, 0, 22),
+		Position = UDim2.fromOffset(90, 36),
+		Size = UDim2.new(1, -264, 0, 22),
 		Parent = row,
 	})
 	local track = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Colors.Dark,
-		Position = UDim2.fromOffset(76, 64),
-		Size = UDim2.new(1, -250, 0, 14),
+		Position = UDim2.fromOffset(90, 64),
+		Size = UDim2.new(1, -264, 0, 14),
 		Parent = row,
 	})
 	Theme.Corner(track, 7)
@@ -122,10 +114,10 @@ local function makeRow(parent: Instance, order: number, onClaim: () -> ()): any
 		Callback = onClaim,
 	})
 	btn.Visible = false
-	return { Row = row, Stroke = stroke, Icon = icon, Title = title, Reward = reward, Fill = fill, Progress = progress, Btn = btn }
+	return { Row = row, Stroke = stroke, Tile = tile, Check = check, Order = order, Title = title, Reward = reward, Fill = fill, Progress = progress, Btn = btn }
 end
 
-local function setRow(r: any, m: any, fallbackIcon: string)
+local function setRow(r: any, m: any)
 	if type(m) ~= "table" then
 		r.Row.Visible = false
 		return
@@ -134,20 +126,20 @@ local function setRow(r: any, m: any, fallbackIcon: string)
 	local target = math.max(tonumber(m.Target) or 1, 1)
 	local prog = math.clamp(tonumber(m.Progress) or 0, 0, target)
 	r.Title.Text = tostring(m.Text or "?")
-	r.Reward.Text = rewardEmoji(m.Reward) .. " Reward: " .. tostring(m.RewardText or "?")
+	r.Reward.Text = tostring(m.RewardText or "?")
+	Theme.SetRewardTile(r.Tile, { Kind = m.Reward and m.Reward.Kind, CrateId = m.Reward and m.Reward.CrateId, Text = m.RewardText }, m.Claimed == true)
+	r.Check.Visible = m.Claimed == true
 	r.Fill.Size = UDim2.fromScale(prog / target, 1)
 	local ready = m.Done and not m.Claimed
 	r.Btn.Visible = ready == true
 	r.Progress.Visible = not ready
 	if m.Claimed then
-		r.Icon.Text = "✅"
 		r.Progress.Text = "DONE"
 		r.Progress.TextColor3 = Theme.Colors.Green
 		r.Fill.BackgroundColor3 = Theme.Colors.Green
 		r.Stroke.Color = Theme.Colors.Green
 		r.Row.BackgroundTransparency = 0.45
 	else
-		r.Icon.Text = if ready then "🎁" else fallbackIcon
 		r.Progress.Text = Config.FormatNumber(math.floor(prog)) .. " / " .. Config.FormatNumber(target)
 		r.Progress.TextColor3 = Theme.Colors.SubText
 		r.Fill.BackgroundColor3 = if ready then GOLD else Theme.Colors.Cyan
@@ -183,7 +175,7 @@ local function refreshTimer()
 	end
 	local now = os.time() + serverOffset
 	local left = DAY - (now % DAY)
-	dailyHead.Text = "📅 DAILY MISSIONS · new ones in " .. Theme.Time(left)
+	dailyHead.Text = "📅 DAILY MISSIONS  -  new ones in " .. Theme.Time(left)
 end
 
 local function refresh()
@@ -211,7 +203,7 @@ local function refresh()
 	for i, r in pendingRows do
 		local p = pending[i]
 		if p then
-			setRow(r, { Text = p.Text, Target = 1, Progress = 1, Reward = p.Reward, RewardText = p.RewardText, Done = true, Claimed = false }, "🎁")
+			setRow(r, { Text = p.Text, Target = 1, Progress = 1, Reward = p.Reward, RewardText = p.RewardText, Done = true, Claimed = false })
 		else
 			r.Row.Visible = false
 		end
@@ -219,7 +211,7 @@ local function refresh()
 	local daily = if type(m.Daily) == "table" then m.Daily else {}
 	local allDone = #daily > 0
 	for i, r in dailyRows do
-		setRow(r, daily[i], "🎯")
+		setRow(r, daily[i])
 		if daily[i] and not daily[i].Done then
 			allDone = false
 		end
@@ -232,20 +224,20 @@ local function refresh()
 			end
 		end
 		setRow(bonusRow, {
-			Text = "Finish all daily missions",
+			Text = string.format("Finish all %d", #daily),
 			Target = math.max(#daily, 1),
 			Progress = done,
 			Reward = m.Bonus.Reward,
 			RewardText = m.Bonus.RewardText,
 			Done = allDone,
 			Claimed = m.Bonus.Claimed,
-		}, "🎉")
+		})
 	else
 		bonusRow.Row.Visible = false
 	end
 	local st = m.Story
 	storyHead.Text = if type(st) == "table" and st.Step then string.format("⭐ STORY MISSION #%d", st.Step) else "⭐ STORY MISSION"
-	setRow(storyRow, st, "⭐")
+	setRow(storyRow, st)
 end
 
 function Missions.Init(c: any)

@@ -15,6 +15,8 @@ local Icons = require(script.Parent.Icons)
 
 local HUD = {}
 
+local STATUS_W = 620 -- timer pills: this wide, then the next row
+
 -- Top bar geometry (read by Notifications/Arena to stack cleanly under it).
 HUD.TOP_W = 500
 HUD.TOP_Y = 6
@@ -286,7 +288,7 @@ local function iconButton(parent: Instance, iconName: string, label: string, key
 		TextScaled = true,
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, 0),
-		Size = UDim2.new(1, 14, 0, 20),
+		Size = UDim2.new(1, if w < 90 then 0 else 14, 0, 20),
 		ZIndex = 5,
 		Parent = b,
 	}, 2)
@@ -509,7 +511,7 @@ local function updateLuckChip(now: number)
 	local mult = tonumber(workspace:GetAttribute("LuckEventMult")) or 2
 	if eventLeft > 0 then
 		luckChip.Visible = true
-		luckChipLabel.Text = string.format("x%g LUCKY HOUR %s", mult, Theme.Time(eventLeft))
+		luckChipLabel.Text = string.format("x%g LUCK %s", mult, Theme.Time(eventLeft))
 		if potionLeft > 0 then
 			luckChipLabel.Text ..= " + POTION"
 		end
@@ -543,35 +545,6 @@ function HUD.ToggleLock()
 		return
 	end
 	ctx.Fire("ToggleLock")
-end
-
-function HUD.Rebirth()
-	local s = snapshot()
-	if not s then
-		return
-	end
-	local rebirths = s.Rebirths or 0
-	local cost = s.RebirthCost or Config.Game.RebirthBaseCost * (rebirths + 1)
-	if (s.Cash or 0) < cost then
-		ctx.Toast("♻️ You need " .. Theme.Money(cost) .. " to Rebirth!", Theme.Colors.Orange)
-		return
-	end
-	local newMult = 1 + (rebirths + 1) * Config.Game.RebirthMultiplierStep
-	local newMultStr = string.format("%.2f", newMult):gsub("%.?0+$", "")
-	ctx.Confirm(
-		"REBIRTH?",
-		string.format(
-			"Costs %s. Resets Cash, Base & FAME.\nInfluencers, Index, Cars & Weapons STAY!\nAll islands & Viral Run stages: OPEN FOREVER!\nPERMANENT: x%s income%s",
-			Theme.Money(cost),
-			newMultStr,
-			if rebirths < Config.Rebirth.BonusCap then " + speed, Fame & BIGGER aura!" else "!"
-		),
-		"REBIRTH!",
-		Theme.Colors.Pink,
-		function()
-			ctx.Fire("Rebirth")
-		end
-	)
 end
 
 function HUD.Collect()
@@ -691,26 +664,31 @@ function HUD.Init(c: any)
 		Parent = capsule,
 	}, 1.5)
 
-	-- Objective slot (tutorial / next goal), filled by Objective.luau. Sits BELOW the status pills;
-	-- Objective.luau moves it up to the pills' row while no pill is showing.
+	-- Objective slot (tutorial / next goal), filled by Objective.luau. Last item of StatusRow: always right under
+	-- the pills, however many rows they take, and at the very top when there are none.
 	ctx.ObjectiveSlot = Theme.new("Frame", {
 		Name = "ObjectiveSlot",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 90),
-		Size = UDim2.new(1, 0, 0, 40),
-		Parent = top,
+		Size = UDim2.fromOffset(STATUS_W, 40), -- as wide as the pill row, so it always gets a row of its own
+		LayoutOrder = 1000,
+		-- parented to StatusRow below
 	})
 
 	-- Timer / status pills (only while active). The next event pill is the big one with a stopwatch.
 	local statusRow = Theme.new("Frame", {
 		Name = "StatusRow",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 50),
-		Size = UDim2.new(1, 0, 0, 34),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 50),
+		Size = UDim2.fromOffset(STATUS_W, 34),
+		AutomaticSize = Enum.AutomaticSize.Y,
 		Parent = top,
 	})
+	-- wraps into a second row when a lot is going on (it used to run off both screen edges)
 	local statusList = Theme.List(statusRow, 6, true, Enum.HorizontalAlignment.Center)
-	statusList.VerticalAlignment = Enum.VerticalAlignment.Center
+	statusList.VerticalAlignment = Enum.VerticalAlignment.Top
+	statusList.Wraps = true
+	ctx.ObjectiveSlot.Parent = statusRow
 	eventPill, eventLabel = statusPill(statusRow, ACCENT_REBIRTH, 0, "Clock", 34)
 	boostPill, boostLabel = statusPill(statusRow, ACCENT_CRATES, 1, "Lightning")
 	crownPill, crownLabel = statusPill(statusRow, ACCENT_GOLD, 0, "Crown")
@@ -932,10 +910,7 @@ function HUD.Init(c: any)
 	rightList.VerticalAlignment = Enum.VerticalAlignment.Bottom
 
 	iconButton(right, "Store", "Store", nil, 1, openFromMenu("Store"))
-	rebirthBtn = iconButton(right, "Rebirth", "Rebirth", nil, 2, function()
-		setMoreOpen(false)
-		HUD.Rebirth()
-	end)
+	rebirthBtn = iconButton(right, "Rebirth", "Rebirth", nil, 2, openFromMenu("Rebirth"))
 	local tradeBtn = iconButton(right, "Trade", "Trade", nil, 3, openFromMenu("Trade"))
 	local weaponsBtn = iconButton(right, "Weapons", "Weapons", nil, 4, openFromMenu("Weapons"))
 
@@ -1160,11 +1135,25 @@ function HUD.Init(c: any)
 		end
 		local cost = s.RebirthCost or Config.Game.RebirthBaseCost * ((s.Rebirths or 0) + 1)
 		local ready = (s.Cash or 0) >= cost
-		-- Rebirth: caption shows the cost; gold caption + red "!" once it is affordable
+		-- Rebirth: caption shows the way there in %; gold caption + red "!" once it is affordable
 		local cap = rebirthBtn:FindFirstChild("Caption") :: TextLabel?
 		if cap then
-			cap.Text = if ready then "Rebirth!" else Theme.Money(cost)
+			local percent = math.floor((s.Cash or 0) / math.max(cost, 1) * 100)
+			cap.Text = if ready then "Rebirth!" elseif percent >= 10 then string.format("Rebirth %d%%", percent) else "Rebirth"
 			cap.TextColor3 = if ready then ACCENT_GOLD else WHITE
+		end
+		-- first minutes: only what the tutorial needs. Trade and Rebirth pop in once it is done.
+		local learning = type(s.Tutorial) == "table" and s.Tutorial.Id ~= nil and s.ObjectiveHidden ~= true
+		for _, name in { "Trade", "Rebirth" } do
+			local b = ctx.MenuButtons[name] :: TextButton
+			if b.Visible == learning then
+				b.Visible = not learning
+				if not learning and lastLevel then
+					local sc = b:FindFirstChild("PressScale") :: UIScale
+					sc.Scale = 0.3
+					Theme.Tween(sc, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+				end
+			end
 		end
 		if ready ~= lastRebirthReady then
 			lastRebirthReady = ready
@@ -1193,6 +1182,16 @@ function HUD.Init(c: any)
 			end
 			cashLabel.Text = Config.FormatNumber(math.floor(displayedCash + 0.5))
 		end
+		-- wallet chip of the open panel (Theme.Panel, ShowCash)
+		for _, p in ctx.Panels do
+			if p.IsOpen and p.CashLabel then
+				local text = "💵 " .. Theme.Money(math.floor(displayedCash + 0.5))
+				if p.WalletText ~= text then
+					p.WalletText = text
+					p.CashLabel.Text = text
+				end
+			end
+		end
 	end)
 
 	-- timers (4x per second)
@@ -1208,7 +1207,7 @@ function HUD.Init(c: any)
 				if crownLeft > 0 then
 					local mine = Players.LocalPlayer:GetAttribute("HasCrown") == true
 					crownLabel.TextColor3 = if mine then ACCENT_GOLD else WHITE
-					crownLabel.Text = (if mine then string.format("YOU'RE KING! x%d CASH ", Config.CrownClash.Mult) else "CROWN CLASH ") .. Theme.Time(crownLeft)
+					crownLabel.Text = (if mine then string.format("KING! x%d CASH ", Config.CrownClash.Mult) else "CROWN ") .. Theme.Time(crownLeft)
 				end
 				-- server boost
 				local boostLeft = (s.ServerBoostUntil or 0) - now
@@ -1224,7 +1223,7 @@ function HUD.Init(c: any)
 				local evLeft = if type(evAt) == "number" then evAt - now else -1
 				if evLeft > 0 and evLeft < 3600 and type(evName) == "string" and evName ~= "" and boostLeft <= 0 then
 					eventPill.Visible = true
-					eventLabel.Text = string.format("NEXT %s IN %s", string.upper(evName), Theme.Time(evLeft))
+					eventLabel.Text = string.format("%s IN %s", string.upper(evName), Theme.Time(evLeft))
 				else
 					eventPill.Visible = false
 				end
@@ -1245,7 +1244,7 @@ function HUD.Init(c: any)
 					if carriedCount >= carriedMax then
 						recolorPill(trunkPill, ACCENT_CASH)
 						trunkLabel.TextColor3 = ACCENT_GOLD
-						trunkLabel.Text = string.format("FULL %d/%d → BASE", carriedCount, carriedMax)
+						trunkLabel.Text = string.format("TRUNK FULL %d/%d", carriedCount, carriedMax)
 					else
 						recolorPill(trunkPill, ACCENT_GARAGE)
 						trunkLabel.TextColor3 = WHITE
@@ -1277,7 +1276,7 @@ function HUD.Init(c: any)
 					unboxPill.Visible = true
 					if readyCount > 0 then
 						recolorPill(unboxPill, ACCENT_CASH)
-						unboxLabel.Text = tostring(readyCount) .. " READY AT BASE"
+						unboxLabel.Text = tostring(readyCount) .. " READY"
 					else
 						recolorPill(unboxPill, ACCENT_CRATES)
 						local rem = if minRemaining < math.huge then minRemaining else 0

@@ -141,7 +141,7 @@ local function showcase(parent: Instance, crate: any, order: number, howText: st
 	})
 	Theme.Corner(box, 12)
 	Theme.Stroke(box, Theme.Colors.White, 3)
-	Theme.Label({ Text = if crate.Id == "ultra_squad" then "👑" else "🤝", TextSize = 34, TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = box })
+	Theme.Label({ Text = if crate.Id == "ultra_squad" then "👑" else "👥", TextSize = 34, TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = box })
 	Theme.Label({
 		Text = string.upper(crate.Name),
 		TextSize = 20,
@@ -240,7 +240,7 @@ local function refresh()
 		return
 	end
 	local friends = tonumber(iv.Friends) or 0
-	statsLabel.Text = string.format("🤝 Friends brought: %d   •   Can still count today: %d", friends, tonumber(iv.DailyLeft) or 0)
+	statsLabel.Text = string.format("👥 Friends brought: %d   •   Can still count today: %d", friends, tonumber(iv.DailyLeft) or 0)
 	if iv.Invited then
 		local left = math.max(0, (cfg().PlayMinutes or 10) * 60 - (tonumber(iv.RefSeconds) or 0))
 		invitedBanner.Text = string.format("🎁 A friend invited you! Play %s more and they get a SQUAD CRATE. Then invite YOUR friends!", Theme.Time(left))
@@ -284,7 +284,7 @@ end
 ----------------------------------------------------------------------
 function Invite.Init(c: any)
 	ctx = c
-	panel = Theme.Panel(ctx.Gui, { Title = "🤝 INVITE FRIENDS", Color = SQUAD_BLUE, Width = 920, Height = 620 })
+	panel = Theme.Panel(ctx.Gui, { Title = "👥 INVITE FRIENDS", Color = SQUAD_BLUE, Width = 920, Height = 620 })
 	ctx.RegisterPanel("Invite", panel)
 
 	local scroller = Theme.Scroller(panel.Content)
