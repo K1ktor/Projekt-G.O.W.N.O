@@ -21,8 +21,8 @@ local GOLD = Color3.fromRGB(255, 205, 50)
 local GREEN = Color3.fromRGB(70, 225, 95)
 local WHITE = Color3.new(1, 1, 1)
 local INK = Theme.Ink
-local FREE_BG = Color3.fromRGB(58, 74, 140)
-local PAID_BG = Color3.fromRGB(150, 84, 20)
+local FREE_BG = Color3.fromRGB(72, 96, 200)
+local PAID_BG = Color3.fromRGB(222, 138, 24)
 local GREY_NODE = Color3.fromRGB(70, 60, 105)
 local COL_W = 122
 local COL_GAP = 8
@@ -390,7 +390,7 @@ local function makeCard(parent: Instance, r: any, paid: boolean, y: UDim, h: UDi
 	})
 	Theme.Corner(btn, 14)
 	local stroke = Theme.Stroke(btn, Theme.Lighten(base, 0.25), 3)
-	shade(btn, Color3.fromRGB(120, 120, 135))
+	shade(btn, Color3.fromRGB(165, 155, 170))
 	local art = rewardArt(btn, r, UDim2.fromScale(0.5, 0.34), UDim2.fromScale(0.62, 0.46))
 	local text = fatLabel({
 		Text = cardText(r),
@@ -611,7 +611,7 @@ local function header(parent: Instance, order: number, text: string, color: Colo
 	fatLabel({ Text = text, TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 32), LayoutOrder = order, Parent = parent }, 24)
 end
 
-local function progressRow(parent: Instance, order: number, text: string, prog: number, target: number, done: boolean, reward: string)
+local function progressRow(parent: Instance, order: number, text: string, prog: number, target: number, done: boolean, reward: string, unit: string?)
 	local row = Theme.new("Frame", { BackgroundColor3 = if done then Color3.fromRGB(34, 96, 60) else Theme.Colors.Card, Size = UDim2.new(1, 0, 0, 62), LayoutOrder = order, Parent = parent })
 	Theme.Corner(row, 14)
 	Theme.Stroke(row, if done then GREEN else Theme.Colors.Dark, 3)
@@ -621,7 +621,7 @@ local function progressRow(parent: Instance, order: number, text: string, prog: 
 	local fill = Theme.new("Frame", { BackgroundColor3 = if done then GREEN else Theme.Colors.Cyan, Size = UDim2.fromScale(math.clamp(prog / target, 0, 1), 1), Parent = bar })
 	Theme.Corner(fill, 8)
 	fatLabel({
-		Text = Config.FormatNumber(math.floor(prog)) .. " / " .. Config.FormatNumber(target),
+		Text = Config.FormatNumber(math.floor(prog)) .. " / " .. Config.FormatNumber(target) .. (unit or ""),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.new(1, 0, 0, 18),
@@ -646,7 +646,7 @@ local function refreshChallenges(st: any)
 	order += 1
 	local today = now() // 86400
 	local plays = if st.Day == today then (tonumber(st.DayPlays) or 0) else 0
-	progressRow(challengeScroll, order, string.format("Just play! First %d minutes: +%d, then +%d each", Pass.PlayMinutes, Pass.FirstPlayPoints, Pass.PlayPoints), plays * Pass.PlayMinutes, Pass.PlayPerDay * Pass.PlayMinutes, plays >= Pass.PlayPerDay, "MINUTES")
+	progressRow(challengeScroll, order, string.format("Just play! First %d minutes: +%d, then +%d each", Pass.PlayMinutes, Pass.FirstPlayPoints, Pass.PlayPoints), plays * Pass.PlayMinutes, Pass.PlayPerDay * Pass.PlayMinutes, plays >= Pass.PlayPerDay, string.format("+%d CLOUT", if plays == 0 then Pass.FirstPlayPoints else Pass.PlayPoints), " MIN")
 	order += 1
 	local missions = Theme.Button({
 		Text = string.format("🎯 MISSIONS: +%d EACH, +%d FOR ALL 3   ➜", Pass.MissionPoints.Daily, Pass.MissionPoints.DailyBonus),
@@ -783,11 +783,11 @@ local function build()
 	fatLabel({ Name = "Main", Text = "GET PREMIUM", Position = UDim2.fromOffset(8, 5), Size = UDim2.new(1, -16, 0, 26), ZIndex = 3, Parent = premiumBtn }, 24, 2.5)
 	fatLabel({ Name = "Price", Text = "", Position = UDim2.fromOffset(8, 29), Size = UDim2.new(1, -16, 0, 20), ZIndex = 3, Parent = premiumBtn }, 19)
 	premiumNote = fatLabel({ Name = "Note", Text = "", TextColor3 = Color3.fromRGB(205, 255, 205), Position = UDim2.fromOffset(8, 49), Size = UDim2.new(1, -16, 0, 15), ZIndex = 3, Parent = premiumBtn }, 15)
-	premiumTag = Theme.new("Frame", { BackgroundColor3 = GOLD, Size = UDim2.fromOffset(196, HEAD_H - 4), Visible = false, Parent = buy })
+	-- already bought: a flat label, so nobody tries to press it
+	premiumTag = Theme.new("Frame", { BackgroundColor3 = Theme.Colors.Card, Size = UDim2.fromOffset(196, HEAD_H - 4), Visible = false, Parent = buy })
 	Theme.Corner(premiumTag, 16)
-	Theme.Stroke(premiumTag, INK, 3)
-	shade(premiumTag, Color3.fromRGB(200, 170, 120))
-	fatLabel({ Text = "👑 PREMIUM", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -16, 0, 34), Parent = premiumTag }, 28, 2.5)
+	Theme.Stroke(premiumTag, GOLD, 3)
+	fatLabel({ Text = "👑 PREMIUM", TextColor3 = GOLD, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -16, 0, 30), Parent = premiumTag }, 25, 2.5)
 
 	local function levelButton(x: number, text: string, key: string): TextButton
 		local btn = Theme.Button({
@@ -801,9 +801,8 @@ local function build()
 				ctx.Fire("PromptPurchase", "Product", key)
 			end,
 		})
-		fatLabel({ Text = text, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 0, 26), ZIndex = 3, Parent = btn }, 24)
-		fatLabel({ Text = "LEVEL" .. (if text == "+1" then "" else "S"), Position = UDim2.fromOffset(4, 28), Size = UDim2.new(1, -8, 0, 15), ZIndex = 3, Parent = btn }, 14)
-		fatLabel({ Name = "Price", Text = "", Position = UDim2.fromOffset(4, 45), Size = UDim2.new(1, -8, 0, 18), ZIndex = 3, Parent = btn }, 16)
+		fatLabel({ Text = text .. " LV", Position = UDim2.fromOffset(4, 8), Size = UDim2.new(1, -8, 0, 28), ZIndex = 3, Parent = btn }, 23)
+		fatLabel({ Name = "Price", Text = "", Position = UDim2.fromOffset(4, 37), Size = UDim2.new(1, -8, 0, 22), ZIndex = 3, Parent = btn }, 19)
 		return btn
 	end
 	plusOne = levelButton(204, "+1", "BattlePassLevel")
@@ -913,7 +912,7 @@ function BattlePass.Refresh()
 	local level, into, need = Pass.Progress(tonumber(st.Points) or 0)
 	levelText.Text = tostring(level)
 	barText.Text = string.format("%d / %d CLOUT", into, need)
-	barFill.Size = UDim2.fromScale(math.clamp(into / need, 0.03, 1), 1)
+	barFill.Size = UDim2.fromScale(if into > 0 then math.clamp(into / need, 0.05, 1) else 0, 1)
 	refreshTime()
 
 	local count = Pass.ClaimCount(st)
