@@ -26,6 +26,7 @@ local ModelSpec = require(Models:WaitForChild("ModelSpec"))
 local GachaCapsule = require(Models:WaitForChild("GachaCapsule"))
 local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
 local Theme = require(script.Parent.Theme)
+local Sounds = require(Shared:WaitForChild("Sounds"))
 
 local GachaScene = {}
 
@@ -75,7 +76,6 @@ local SOUNDS = {
 	{ T.CLOSE + CLOSE_LEN, "HeavyHit", 0.7, 0.95 },
 	{ T.CLOSE + 2 * CLOSE_LEN, "HeavyHit", 0.8, 1.1 },
 	{ T.CLOSE + 2 * CLOSE_LEN + 0.12, "Unlock", 0.5, 1.6 },
-	{ T.REVEAL, "WinLegendary", 0.9, 1 },
 	{ T.REVEAL + 0.02, "Explosion", 0.6, 1 },
 	{ T.REVEAL + 0.55, "Whoosh", 0.7, 1.1 },
 	{ T.REVEAL + 0.85, "Boom", 0.7, 1 },
@@ -1376,6 +1376,8 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 		end)
 
 		local sounds = table.clone(SOUNDS)
+		-- the win jingle follows the rarity of the drop
+		table.insert(sounds, { T.REVEAL, Sounds.DropKey(stage.Rarity.Order) or "WinRare", 0.9, 1 })
 		for i = 1, stage.Stars do
 			table.insert(sounds, { T.REVEAL + STAR_AT + 0.2 + i * 0.13, "Coins", 0.45, 0.9 + i * 0.12 })
 		end
