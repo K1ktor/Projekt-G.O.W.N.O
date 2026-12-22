@@ -2,7 +2,8 @@
 --  * Left: crates (with how many trade-ups are ready). Top: rarities of that crate.
 --  * Grid: your influencers that fit. Tap a card = add one copy (tap again for more, after the last copy
 --    it goes back to 0). AUTO FILL takes spare duplicates first and never mutated ones.
---  * TRADE UP asks for confirmation and says who you lose for good, then shows the result.
+--  * TRADE UP closes this window and opens the wheel of fortune (UI/TradeUpWheel), which says who you
+--    lose for good. Its SPIN button sends the trade.
 -- Rules live in Shared/TradeUp, the server checks everything again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,6 +12,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Rules = require(Shared:WaitForChild("TradeUp"))
 local Theme = require(script.Parent.Theme)
+local Wheel = require(script.Parent.TradeUpWheel)
 
 local TradeUp = {}
 
@@ -26,12 +28,10 @@ local grid: ScrollingFrame
 local emptyLabel: TextLabel
 local autoBtn: TextButton
 local goBtn: TextButton
-local reveal: Frame
 
 local crateId: string? = nil
 local rarity: string? = nil
 local picks: { [string]: number } = {}
-local waiting = false
 local lastKey = ""
 
 local render: () -> ()
@@ -184,8 +184,8 @@ local function renderInfo()
 		end
 	end
 	local tail = if missing > 0
-		then string.format("Guaranteed NEW for your Index! (%d of %d missing, equal chance)", missing, #pool)
-		else "You found them all, so you get a duplicate for stars."
+		then string.format("Spin the wheel: %d of %d are NEW for your Index!", missing, #pool)
+		else "Spin the wheel: you found them all, so you get a duplicate for stars."
 	local same: string? = nil
 	for uid in picks do
 		local rec = owned()[uid]
@@ -246,9 +246,6 @@ local function makeCard(rec: any, order: number)
 		Parent = f,
 	})
 	f.Activated:Connect(function()
-		if waiting then
-			return
-		end
 		if rec.Favorite then
 			Theme.PlaySound("Error", 0.3)
 			ctx.Toast("Favorites are protected. Unstar it in the Inventory first.", Theme.Colors.Orange)
@@ -304,9 +301,9 @@ function render()
 	renderInfo()
 	renderGrid()
 	local n = pickedCount()
-	goBtn.Text = if waiting then "TRADING..." else string.format("TRADE UP  %d/%d", n, Rules.Cost)
-	Theme.SetButtonEnabled(goBtn, n == Rules.Cost and not waiting)
-	Theme.SetButtonEnabled(autoBtn, not waiting and rarity ~= nil)
+	goBtn.Text = string.format("TRADE UP  %d/%d", n, Rules.Cost)
+	Theme.SetButtonEnabled(goBtn, n == Rules.Cost)
+	Theme.SetButtonEnabled(autoBtn, rarity ~= nil)
 end
 
 ----------------------------------------------------------------------
@@ -329,9 +326,9 @@ local function autoFill()
 	render()
 end
 
-local function confirm()
+local function openWheel()
 	local id, r = crateId, rarity
-	if waiting or not id or not r or pickedCount() ~= Rules.Cost then
+	if not id or not r or pickedCount() ~= Rules.Cost then
 		return
 	end
 	-- who disappears completely and who loses a star
@@ -349,9 +346,9 @@ local function confirm()
 		end
 	end
 	table.sort(gone)
-	local lines = { string.format("%d %s for 1 %s.", Rules.Cost, r, Rules.NextRarity(id, r) :: string) }
+	local lines = {}
 	if #gone > 0 then
-		table.insert(lines, "You lose: " .. table.concat(gone, ", ", 1, math.min(3, #gone)) .. (if #gone > 3 then string.format(" +%d more", #gone - 3) else ""))
+		table.insert(lines, "You lose: " .. table.concat(gone, ", ", 1, math.min(6, #gone)) .. (if #gone > 6 then string.format(" +%d more", #gone - 6) else ""))
 	end
 	if starsLost > 0 then
 		table.insert(lines, string.format("%d drop%s in stars.", starsLost, if starsLost == 1 then "s" else ""))
@@ -360,89 +357,24 @@ local function confirm()
 		table.insert(lines, string.format("%d of them mutated!", mutated))
 	end
 	table.insert(lines, "Your Index stays.")
+	local nextRarity = Rules.NextRarity(id, r) :: string
+	local pool = Rules.Pool(id, nextRarity)
+	table.insert(lines, if #pool > 1 then string.format("Pure luck: everyone has a 1 in %d chance.", #pool) else "Only one influencer here: a sure win!")
 	local send = table.clone(picks)
-	ctx.Confirm("TRADE UP?", table.concat(lines, "\n"), "TRADE UP", Theme.Colors.Green, function()
-		if waiting then
-			return
-		end
-		waiting = true
-		render()
-		ctx.Fire("TradeUp", id, r, send)
-		task.delay(6, function() -- no answer: unlock the button
-			if waiting then
-				waiting = false
-				render()
-			end
-		end)
-	end)
-end
-
-local function showResult(result: any)
-	local inf = Config.Influencers[result.Id]
-	if not inf then
-		return
-	end
-	clear(reveal)
-	reveal.Visible = true
-	local color = Theme.RarityColor(result.Rarity)
-	local box = Theme.new("Frame", {
-		BackgroundColor3 = Theme.Colors.Bg,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(400, 360),
-		ZIndex = 31,
-		Parent = reveal,
-	})
-	Theme.Corner(box, 20)
-	Theme.Stroke(box, color, 5)
-	Theme.Gradient(box, Theme.Darken(Theme.RarityBg(result.Rarity), 0.6), Theme.Colors.Bg, 90)
-	local pop = Theme.new("UIScale", { Scale = 0.4, Parent = box })
-	Theme.Tween(pop, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
-	local mut = if result.Mutation ~= "Normal" then result.Mutation .. " " else ""
-	Theme.Label({
-		Text = if result.IsNew then "NEW IN INDEX!" elseif result.StarUp then string.format("UPGRADED TO %d★!", result.Stars) else "DUPLICATE!",
-		TextSize = 28,
-		TextColor3 = if result.IsNew then Theme.Colors.Cyan else Config.Stars.Color,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(0, 14),
-		Size = UDim2.new(1, 0, 0, 36),
-		Parent = box,
-	})
-	local av = Theme.Avatar(box, result.Id, UDim2.fromOffset(120, 140), result.Mutation)
-	av.AnchorPoint = Vector2.new(0.5, 0)
-	av.Position = UDim2.new(0.5, 0, 0, 58)
-	Theme.Label({
-		Text = mut .. inf.Name,
-		TextSize = 30,
-		TextWrapped = true,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(10, 202),
-		Size = UDim2.new(1, -20, 0, 44),
-		Parent = box,
-	})
-	Theme.Label({
-		Text = string.upper(result.Rarity) .. "   " .. Config.StarText(result.Stars),
-		TextSize = 20,
-		TextColor3 = color,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(0, 248),
-		Size = UDim2.new(1, 0, 0, 28),
-		Parent = box,
-	})
-	Theme.Button({
-		Text = "NICE!",
-		Color = Theme.Colors.Green,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -16),
-		Size = UDim2.fromOffset(200, 52),
-		TextSize = 24,
-		Parent = box,
-		Callback = function()
-			reveal.Visible = false
+	panel:Close()
+	Wheel.Open({
+		Rarity = nextRarity,
+		Pool = pool,
+		Known = table.clone(discovered()),
+		Title = string.format("%d %s\nfor 1 %s", Rules.Cost, string.upper(r), string.upper(nextRarity)),
+		Lines = lines,
+		OnSpin = function()
+			ctx.Fire("TradeUp", id, r, send)
+		end,
+		OnClose = function()
+			ctx.OpenPanel("TradeUp")
 		end,
 	})
-	local order = Theme.RarityOrder(result.Rarity)
-	Theme.PlaySound(if order >= 5 then "WinLegendary" elseif order >= 4 then "WinEpic" else "WinRare")
 end
 
 ----------------------------------------------------------------------
@@ -450,6 +382,7 @@ end
 ----------------------------------------------------------------------
 function TradeUp.Init(c: any)
 	ctx = c
+	Wheel.Init(c)
 	panel = Theme.Panel(ctx.Gui, { Title = "TRADE UP", Color = ACCENT, Width = 920, Height = 640 })
 	ctx.RegisterPanel("TradeUp", panel)
 	local content = panel.Content
@@ -539,24 +472,10 @@ function TradeUp.Init(c: any)
 		Size = UDim2.new(1, -296, 0, 54),
 		TextSize = 24,
 		Parent = right,
-		Callback = confirm,
+		Callback = openWheel,
 	})
-
-	-- covers the whole window and swallows clicks while the result is shown
-	reveal = Theme.new("TextButton", {
-		Text = "",
-		AutoButtonColor = false,
-		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.35,
-		Size = UDim2.fromScale(1, 1),
-		Visible = false,
-		ZIndex = 30,
-		Parent = panel.Frame,
-	})
-	Theme.Corner(reveal, 22)
 
 	table.insert(panel.OnOpen, function()
-		reveal.Visible = false
 		-- open on the crate with the most ready trade-ups
 		local best, bestReady = nil, -1
 		for _, crate in Rules.Crates() do
@@ -592,16 +511,10 @@ function TradeUp.Init(c: any)
 
 	task.spawn(function()
 		Remotes.Event("TradeUp").OnClientEvent:Connect(function(result: any)
-			waiting = false
 			if type(result) == "table" then
 				picks = {}
 			end
-			if panel.IsOpen then
-				render()
-				if type(result) == "table" then
-					showResult(result)
-				end
-			end
+			Wheel.Answer(result)
 		end)
 	end)
 end

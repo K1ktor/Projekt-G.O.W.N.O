@@ -21,6 +21,7 @@ local C = Theme.Colors
 local HUD_FRAMES = { "TopBar", "Menu", "RightButtons", "ActionBar" }
 
 local ctx: any
+local shownSpeed = 1 -- speed in the selector (may be a locked one)
 local meta: any = { Best = 0, Checkpoint = 1, Tokens = 0, BoostRuns = 0, Speed = 1, Upgrades = {} }
 local selected: string? = nil
 local fromOne = false
@@ -55,15 +56,17 @@ local function openingCrate(): boolean
 	return ctx.IsOpeningCrate ~= nil and ctx.IsOpeningCrate() == true
 end
 
-local function price(key: string): string
+local function price(key: string, isPass: boolean?): string
 	local s = ctx.Snapshot
-	local live = s and type(s.LivePrices) == "table" and type(s.LivePrices.Products) == "table" and s.LivePrices.Products[key]
-	return "R$ " .. tostring(if type(live) == "number" and live > 0 then live else Config.Products[key].Price)
+	local prices = s and type(s.LivePrices) == "table" and s.LivePrices[if isPass then "Passes" else "Products"]
+	local live = type(prices) == "table" and prices[key]
+	local def = if isPass then Config.GamePasses[key] else Config.Products[key]
+	return "R$ " .. tostring(if type(live) == "number" and live > 0 then live else def.Price)
 end
 
--- products without an id can only be "bought" in Studio (simulated)
-local function sellable(key: string): boolean
-	return Config.Products[key].Id > 0 or RunService:IsStudio()
+-- products / passes without an id can only be "bought" in Studio (simulated)
+local function sellable(key: string, isPass: boolean?): boolean
+	return (if isPass then Config.GamePasses[key] else Config.Products[key]).Id > 0 or RunService:IsStudio()
 end
 
 local function level(): number
@@ -416,9 +419,38 @@ local function setBar(bar: any, hp: number, instant: boolean?)
 	bar.Num.Text = Config.FormatNumber(math.ceil(hp)) .. " / " .. Config.FormatNumber(bar.Max)
 end
 
+-- Speed selector: arrows step through Config.Tower.Speeds. A locked speed can be looked at (that shows
+-- the offer), but the climb keeps its real speed (meta.Speed) until the pass is owned.
+local function ownsSpeed(speed: number): boolean
+	local s = ctx.Snapshot
+	return speed <= T.FreeSpeed or (s ~= nil and type(s.Passes) == "table" and s.Passes[T.SpeedPass] == true)
+end
+
 local function speedText()
-	hud.Speed.Text = if meta.Speed == 2 then "⏩ x2" else "▶ x1"
-	Theme.SetButtonColor(hud.Speed, if meta.Speed == 2 then C.Orange else C.Blue)
+	local index = table.find(T.Speeds, shownSpeed) or 1
+	local locked = not ownsSpeed(shownSpeed)
+	hud.Speed.Text = string.format(if locked then "🔒 %dx" else "%dx", shownSpeed)
+	hud.Speed.TextColor3 = if locked then C.SubText elseif shownSpeed > T.FreeSpeed then C.Yellow else C.White
+	hud.Slower.Visible = index > 1
+	hud.Faster.Visible = index < #T.Speeds
+	hud.Offer.Visible = locked
+	if locked then
+		hud.OfferBuy.Text = if sellable(T.SpeedPass, true) then "UNLOCK  " .. price(T.SpeedPass, true) else "SOON"
+	end
+end
+
+local function pickSpeed(speed: number)
+	shownSpeed = speed
+	if ownsSpeed(speed) and speed ~= meta.Speed then
+		meta.Speed = speed
+		ctx.Fire("TowerAction", "Speed", speed)
+	end
+	speedText()
+end
+
+local function stepSpeed(by: number)
+	local index = (table.find(T.Speeds, shownSpeed) or 1) + by
+	pickSpeed(T.Speeds[math.clamp(index, 1, #T.Speeds)])
 end
 
 local function buildHud()
@@ -442,26 +474,50 @@ local function buildHud()
 	hud.Sub = Theme.Label({ Text = "FLOOR", TextSize = 18, TextStrokeTransparency = 0, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(150, 20), Parent = top })
 	hud.Reward = Theme.Label({ Text = "", TextSize = 24, TextStrokeTransparency = 0, TextColor3 = C.Cash, TextTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 96), Size = UDim2.fromOffset(700, 30), Parent = top })
 
-	local bottom = Theme.new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.fromOffset(320, 54), Parent = hud.Root })
-	Theme.AutoScale(bottom, 320, nil)
-	hud.Speed = Theme.Button({
+	local bottom = Theme.new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.fromOffset(400, 54), Parent = hud.Root })
+	Theme.AutoScale(bottom, 400, nil)
+	for _, arrow in { { "Slower", "◀", 0, -1 }, { "Faster", "▶", 166, 1 } } do
+		hud[arrow[1]] = Theme.Button({
+			Text = arrow[2],
+			Color = C.Blue,
+			Size = UDim2.fromOffset(50, 50),
+			Position = UDim2.fromOffset(arrow[3], 0),
+			TextSize = 24,
+			Parent = bottom,
+			Callback = function()
+				stepSpeed(arrow[4])
+			end,
+		})
+	end
+	local speedBox = Theme.new("Frame", { BackgroundColor3 = C.Card, Position = UDim2.fromOffset(56, 0), Size = UDim2.fromOffset(104, 50), Parent = bottom })
+	Theme.Corner(speedBox, 12)
+	Theme.Stroke(speedBox, C.Blue, 3)
+	hud.Speed = Theme.Label({ Text = "", TextSize = 28, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, 1), Parent = speedBox })
+	-- shown only while a locked speed is selected
+	hud.Offer = Theme.new("Frame", { BackgroundColor3 = C.Card, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -10), Size = UDim2.fromOffset(400, 104), Visible = false, Parent = bottom })
+	Theme.Corner(hud.Offer, 14)
+	Theme.Stroke(hud.Offer, C.Robux, 3)
+	Theme.Label({ Text = "⏩ 5x + 10x SPEED, FOREVER", TextSize = 19, TextStrokeTransparency = 0, Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -16, 0, 24), Parent = hud.Offer })
+	Theme.Label({ Text = "New floors pay in full, old floors pay less at 5x and 10x", TextSize = 13, Font = Theme.FontBody, TextColor3 = C.SubText, Position = UDim2.fromOffset(8, 28), Size = UDim2.new(1, -16, 0, 18), Parent = hud.Offer })
+	hud.OfferBuy = Theme.Button({
 		Text = "",
-		Color = C.Blue,
-		Size = UDim2.fromOffset(130, 50),
-		TextSize = 22,
-		Parent = bottom,
+		Color = C.Robux,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -8),
+		Size = UDim2.fromOffset(250, 44),
+		TextSize = 21,
+		Parent = hud.Offer,
 		Callback = function()
-			meta.Speed = if meta.Speed == 2 then 1 else 2
-			speedText()
-			ctx.Fire("TowerAction", "Speed", meta.Speed)
-			ctx.Toast(string.format("Speed x%d from the next floor", meta.Speed), C.Blue, 2)
+			if sellable(T.SpeedPass, true) then
+				ctx.Fire("PromptPurchase", "Pass", T.SpeedPass)
+			end
 		end,
 	})
 	Theme.Button({
 		Text = "🚪 LEAVE",
 		Color = C.Red,
 		Size = UDim2.fromOffset(170, 50),
-		Position = UDim2.fromOffset(146, 0),
+		Position = UDim2.fromOffset(230, 0),
 		TextSize = 22,
 		Parent = bottom,
 		Callback = function()
@@ -640,6 +696,9 @@ local function showFight(state: any)
 	lost.Shade.Visible = false
 	hud.Gui.Enabled = true
 	hud.Bottom.Visible = true
+	if ownsSpeed(shownSpeed) then
+		shownSpeed = meta.Speed
+	end
 	speedText()
 	for i, side in { { hud.Me, fight.Me, fight.HP }, { hud.Foe, fight.Foe, fight.FoeHP } } do
 		local bar, f, hp = side[1], side[2], side[3]
@@ -709,6 +768,9 @@ function Tower.Init(c: any)
 
 	local lastKey = ""
 	ctx.SnapshotChanged:Connect(function(s: any)
+		if hud.Offer.Visible then
+			pickSpeed(shownSpeed) -- just bought: the locked speed on the selector starts to count
+		end
 		if lost.Shade.Visible then
 			refreshTraining()
 		elseif panel.IsOpen then

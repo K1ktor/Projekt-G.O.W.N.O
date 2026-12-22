@@ -144,7 +144,7 @@ local function buildWave(conf: Instance)
 		Conf = conf, Mine = mine, Folder = folder, Figures = {}, Hidden = true,
 		Fog = part(folder, Vector3.new(Plan.HalfWidth * 2, 18, 5), RED, if mine then 0.3 else 0.8, Enum.Material.ForceField),
 	}
-	local count = if not mine then 4 elseif lowFx() then 14 else 26
+	local count = if not mine then 4 elseif lowFx() then 8 else 15
 	local perRow = if mine then math.ceil(count / 2) else count
 	for k = 0, count - 1 do
 		local col, row = k % perRow, k // perRow
