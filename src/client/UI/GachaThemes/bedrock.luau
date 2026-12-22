@@ -27,7 +27,7 @@ local Theme = {
 	DiscGlow = rgb(255, 130, 40),
 	Back = { rgb(150, 60, 24), rgb(255, 170, 60) },
 	Confetti = { rgb(90, 240, 255), rgb(255, 170, 60), rgb(200, 90, 255) },
-	Mist = { rgb(60, 26, 20), rgb(84, 34, 22), rgb(112, 44, 24) },
+	Use = { Mist = false }, -- it would lie across the shaft
 	Magic = { rgb(160, 160, 170), rgb(90, 240, 255), rgb(255, 130, 40) },
 	Shakes = { { T.LAUNCH, 1.2, 0.8 }, { T.LAUNCH + 1.2, 0.5, 0.4 }, { T.LAUNCH + 1.9, 0.6, 0.4 }, { T.LAUNCH + 2.5, 0.8, 0.4 }, { T.APEX, 2.2, 0.8 }, { T.RAYS, 1.2, 1.6 } },
 	Sounds = {

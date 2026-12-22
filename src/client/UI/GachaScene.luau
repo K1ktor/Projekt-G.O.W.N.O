@@ -226,6 +226,11 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 		roof.Part.Size = Vector3.new(850, 1750, 1)
 		roof.Part.CFrame = ORIGIN * CFrame.new(0, 1090, 0) * turn * CFrame.new(0, 0, 1550) * CFrame.Angles(math.rad(-62), 0, 0) * CFrame.new(0, 870, 0)
 	end
+	for x = -1, 1, 2 do -- and a bottom, for the scenes that look down from high above
+		for z = -1, 1, 2 do
+			solid("SkyFloor", "Block", Vector3.new(1700, 1, 1700), CFrame.new(x * 850, -790, z * 850), wallColors[#wallColors], Enum.Material.Neon)
+		end
+	end
 	-- nebulae: big round lights in front of the panels
 	local tints = look.Nebula or { Color3.fromRGB(255, 90, 200), Color3.fromRGB(90, 120, 255), Color3.fromRGB(150, 70, 255), Color3.fromRGB(70, 210, 255) }
 	for i = 1, if use.Nebula then 16 else 0 do
@@ -404,7 +409,7 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 		area += a
 		bright += a * (0.3 * c.R + 0.6 * c.G + 0.1 * c.B)
 	end
-	self.HeroLight = lerp(1.1, 0.6, bright / math.max(area, 0.01))
+	self.HeroLight = lerp(0.9, 0.45, bright / math.max(area, 0.01))
 	for _, f in self.Figure do -- feet on the altar
 		f.Rel = CFrame.new(-(lo.X + hi.X) / 2, -lo.Y, 0) * f.Rel
 	end
@@ -1144,13 +1149,15 @@ local function setNight(look: any): ((number) -> (), () -> (), ColorCorrectionEf
 		end
 		Lighting.Ambient = ambient:Lerp(NIGHT, u)
 		Lighting.OutdoorAmbient = outdoor:Lerp(NIGHT_OUT, u)
-		Lighting.Brightness = lerp(bright, 0.8, u)
+		Lighting.Brightness = lerp(bright, look.Sun or 2, u)
 		if u < 1 then
 			return
 		end
 		dark = true
-		set(Lighting, { ClockTime = 0, GlobalShadows = false })
-		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0.12, Haze = 0, Glare = 0, Color = NIGHT, Decay = NIGHT:Lerp(BLACK, 0.5) })
+		-- The sun stays up: our own sky hides the real one, and at night the moon is too weak to light the scenery.
+		-- No haze either, it washes the colours out of everything a few hundred studs away.
+		set(Lighting, { ClockTime = 14.5, GlobalShadows = false })
+		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0, Haze = 0, Glare = 0 })
 		set(Lighting:FindFirstChildOfClass("BloomEffect"), { Intensity = 0.4, Size = 18, Threshold = 2 })
 		set(Workspace.Terrain:FindFirstChildOfClass("Clouds"), { Enabled = false })
 		for _, inst in Lighting:GetChildren() do
