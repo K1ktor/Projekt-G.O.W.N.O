@@ -28,6 +28,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local CrateModels = require(Shared:WaitForChild("CrateModels"))
 local SoundsLib = require(Shared:WaitForChild("Sounds"))
+local GachaScene = require(script.Parent.GachaScene)
 local Theme = require(script.Parent.Theme)
 
 local CrateOpening = {}
@@ -1938,6 +1939,8 @@ local function runSession(firstEntry: Entry)
 			else not (snap and type(snap.Discovered) == "table" and snap.Discovered[result.Id])
 		local cutsceneFrom = (Config.CrateUpgrade and Config.CrateUpgrade.CutsceneFromOrder) or 5
 		local bigCutscene = order >= cutsceneFrom
+		-- showroom test crate only: rare drops turn into the gacha cutscene, the others just pop out
+		local withGacha = result.Gacha == true
 
 		-- influencer model (server puts it in ReplicatedStorage.CrateReveals[uid]); fetched in the background
 		local figure: Model? = nil
@@ -2361,10 +2364,50 @@ local function runSession(firstEntry: Entry)
 		end)
 		hammer:Destroy()
 
+		-- 2a) GACHA: the cracked crate charges up, everything goes white and it wakes up on the gacha altar.
+		-- That scene has its own reveal, name and stars, so nothing else is shown after it.
+		if withGacha and bigCutscene then
+			setRoomDim(0.15, 0.5)
+			titleLabel.Visible = false
+			Theme.PlaySound("BeamCharge", 0.7, 1)
+			addCrack(4)
+			animate(1, function(u)
+				crateY = 1.6 * easeOutCubic(u)
+				jitter = 0.08 + u * 0.5
+				if glow then
+					glow.Color = accent:Lerp(Color3.new(1, 1, 1), u)
+					glow.Brightness = 4 + u * 12
+				end
+			end)
+			if abortSession then
+				return
+			end
+			-- building the altar takes a moment, the white screen hides it
+			fader.BackgroundColor3 = Color3.new(1, 1, 1)
+			fadeTo(0, 0.22)
+			local played = not abortSession and GachaScene.Play(tostring(result.Id), curCrate.Id)
+			fader.BackgroundColor3 = Color3.new(0, 0, 0)
+			while GachaScene.IsPlaying() do
+				RunService.RenderStepped:Wait()
+			end
+			jitter = 0
+			crateY = 0
+			if abortSession then
+				return
+			end
+			if played then
+				poseConn:Disconnect()
+				return -- the screen stays black until the session ends or the next crate starts
+			end
+			-- the cutscene can't run right now (e.g. a server moment): the normal reveal takes over
+			titleLabel.Visible = true
+			fadeTo(1, 0.2)
+		end
+
 		-- 2b) FAKE DROP (about every 5th big drop): looks like the crate's worst rarity, everything goes
 		-- silent and dark, then the lid slams shut and the crate fights back. Never fakes a mutation.
 		local fakeBait: any = nil
-		if bigCutscene then
+		if bigCutscene and not withGacha then
 			bigDropCount += 1
 			if bigDropCount >= nextFakeAt then
 				local bait = lowestRarity(finalCrate)
@@ -2427,7 +2470,7 @@ local function runSession(firstEntry: Entry)
 		end
 
 		-- 2c) small rarities: each one gets its own little opener
-		if not bigCutscene then
+		if not bigCutscene and not withGacha then
 			if order <= 1 then
 				-- Common: a lazy wobble, nothing special
 				animate(0.45, function(u)

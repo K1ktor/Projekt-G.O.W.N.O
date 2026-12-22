@@ -109,6 +109,18 @@ end
 local who = server:match('GACHA_INFLUENCER = "([%w_]+)"')
 check(Config.Influencers[who], "gacha influencer does not exist")
 
+-- hammer + gacha crate: every rarity of its cycle exists in it, and every second one goes to the gacha scene
+local mix = server:match('MIX_CRATE = "([%w_]+)"')
+local cycle = {}
+for rarity in server:match("MIX_ORDER = {(.-)}"):gmatch('"(%w+)"') do
+	table.insert(cycle, rarity)
+end
+check(#cycle > 0, "no cycle for the hammer + gacha crate")
+for i, rarity in cycle do
+	check(#Config.CratePool(mix, rarity) > 0 and (Config.Crates[mix].Odds[rarity] or 0) > 0, mix .. " has nobody for " .. rarity)
+	check((Config.Rarities[rarity].Order >= Config.CrateUpgrade.CutsceneFromOrder) == (i % 2 == 0), "hammer + gacha crate: wrong ending for no. " .. i)
+end
+
 -- 2) gacha scene
 cache["src/client/UI/Theme"] = { IsTouch = function() return true end }
 local Scene = req(node("src/client/UI/GachaScene"))
@@ -157,6 +169,31 @@ for _, id in ids do
 				end
 			end
 		end
+	end
+end
+
+-- the same scene started by a smashed crate: every crate fits on the altar and is gone after the impact
+for _, crate in Config.CrateList do
+	local st = Scene.NewStage(who, roblox.Instance.new("ScreenGui"), crate.Id)
+	local parts = {}
+	for _, c in st.Capsule do
+		if c.Group ~= "base" then
+			table.insert(parts, c.Part)
+		end
+	end
+	check(#parts > 9, crate.Id .. ": no crate on the altar")
+	for _, t in { st.From, 2.4, 3.3, Scene.Times.LAUNCH, 3.6, Scene.Times.IMPACT } do
+		frames += 1
+		st:Update(t, 1.78)
+		local seenParts = 0
+		for _, p in parts do
+			if p.Transparency < 1 then
+				seenParts += 1
+				local v = p.CFrame.Position - roblox.Vector3.new(9000, 1500, -9000)
+				check(finite(v.X) and v.Magnitude < 16, string.format("%s: part %s far from the altar at %.2f", crate.Id, p.Name, t))
+			end
+		end
+		check((seenParts > 0) == (t < Scene.Times.IMPACT), string.format("%s: wrong visibility at %.2f", crate.Id, t))
 	end
 end
 
