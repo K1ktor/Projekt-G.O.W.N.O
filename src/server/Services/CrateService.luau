@@ -60,6 +60,15 @@ type CrateInfo = {
 	Claimed: boolean,
 	Position: Vector3,
 	Tweens: { Tween },
+	Owner: Player?, -- only this player may load it until OwnerUntil (os.clock)
+	OwnerUntil: number?,
+}
+
+type SpawnOpts = {
+	FromSky: boolean?, -- default true when a position is given
+	Hint: string?, -- second line of the label
+	Owner: Player?,
+	OwnerSeconds: number?,
 }
 
 type CarriedCrate = {
@@ -1674,6 +1683,7 @@ local function buildCrateModel(crate: any, isEvent: boolean, startCF: CFrame): (
 	stroke.Parent = nameLbl
 
 	local subLbl = Instance.new("TextLabel")
+	subLbl.Name = "Hint"
 	subLbl.BackgroundTransparency = 1
 	subLbl.Position = UDim2.fromScale(0, 0.44)
 	subLbl.Size = UDim2.fromScale(1, 0.30)
@@ -1972,6 +1982,10 @@ local function resolveTouch(hit: BasePart): (Player?, boolean)
 	return nil, false
 end
 
+local function isReserved(info: CrateInfo): boolean
+	return info.OwnerUntil ~= nil and os.clock() < info.OwnerUntil
+end
+
 local function onCrateTouched(info: CrateInfo, hit: BasePart)
 	if info.Claimed or not info.Landed then
 		return
@@ -1986,6 +2000,10 @@ local function onCrateTouched(info: CrateInfo, hit: BasePart)
 	end
 	local crate = Config.Crates[info.CrateId]
 	if not crate then
+		return
+	end
+	if isReserved(info) and info.Owner ~= player then
+		notifyRateLimited(player, "crate_reserved", "🔒 Not yours yet! Free for everyone in a few seconds.", COL_AMBER, 2.5)
 		return
 	end
 
@@ -2172,7 +2190,7 @@ local function pickMapCrateId(pos: Vector3?): string
 	return weightedPick(entries) or "cardboard"
 end
 
-local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, fromSky: boolean): Model?
+local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, fromSky: boolean, opts: SpawnOpts?): Model?
 	local crate = Config.Crates[crateId]
 	if not crate then
 		return nil
@@ -2202,6 +2220,28 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		Position = ground,
 		Tweens = {},
 	}
+
+	local hint = model:FindFirstChild("Hint", true) :: TextLabel?
+	local freeHint = opts and opts.Hint or (hint and hint.Text) or ""
+	if hint then
+		hint.Text = freeHint
+	end
+	if opts and opts.Owner and opts.OwnerSeconds then
+		info.Owner = opts.Owner
+		info.OwnerUntil = os.clock() + opts.OwnerSeconds
+		if hint then
+			hint.Text = ("🔒 %s first!"):format(opts.Owner.DisplayName)
+		end
+		task.delay(opts.OwnerSeconds + 0.05, function()
+			if info.Claimed or not model.Parent then
+				return
+			end
+			if hint then
+				hint.Text = freeHint
+			end
+			checkOverlap(info) -- somebody may already be standing in it
+		end)
+	end
 
 	model.Parent = cratesFolder
 	active[model] = info
@@ -2442,10 +2482,10 @@ function CrateService.Roll(a: any, b: any, c: any): (string?, string?)
 	return roll(a, b)
 end
 
-function CrateService.SpawnMapCrate(a: any, b: any, c: any): Model?
-	local crateId, position = a, b
+function CrateService.SpawnMapCrate(a: any, b: any, c: any, d: any): Model?
+	local crateId, position, opts = a, b, c
 	if a == CrateService then
-		crateId, position = b, c
+		crateId, position, opts = b, c, d
 	end
 	if type(crateId) ~= "string" or not Config.Crates[crateId] then
 		warn("[CrateService] SpawnMapCrate: unknown crate", crateId)
@@ -2459,7 +2499,7 @@ function CrateService.SpawnMapCrate(a: any, b: any, c: any): Model?
 		if not chosen then
 			return nil
 		end
-		return spawnCrate(crateId, chosen, true, true)
+		return spawnCrate(crateId, chosen, true, not (opts and opts.FromSky == false), opts)
 	end
 	local p = findSpawnPoint()
 	if not p then
@@ -2603,7 +2643,7 @@ end
 function CrateService.ListMapCrates(...: any): { any }
 	local out = {}
 	for m, info in active do
-		if info.Landed and not info.Claimed and m.Parent then
+		if info.Landed and not info.Claimed and m.Parent and not isReserved(info) then
 			local root = m.PrimaryPart
 			table.insert(out, { Model = m, CrateId = info.CrateId, Position = if root then root.Position else info.Position })
 		end
@@ -2615,7 +2655,7 @@ end
 function CrateService.ClaimMapCrate(a: any, b: any): string?
 	local model = if a == CrateService then b else a
 	local info = active[model]
-	if not info or info.Claimed or not info.Landed then
+	if not info or info.Claimed or not info.Landed or isReserved(info) then
 		return nil
 	end
 	info.Claimed = true

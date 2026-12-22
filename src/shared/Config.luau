@@ -1275,6 +1275,26 @@ Config.SwellCrate = {
 }
 
 ----------------------------------------------------------------------
+-- Bryły lodu na Frost Peaks (IceBlockService): w środku zamarznięta skrzynka, lód rozbija się bronią.
+-- Uderzenie zabiera tyle "Health", ile sekund trwa Cooldown broni (wręcz x MeleeMult), więc każda broń
+-- kruszy w podobnym tempie. Selfie Stick: mała = 5 uderzeń, średnia = 12, wielka = 40.
+-- Skrzynkę dostaje ten, kto zabrał najwięcej lodu (ma OwnerSeconds pierwszeństwa, potem może wziąć każdy).
+----------------------------------------------------------------------
+Config.IceBlocks = {
+	Enabled = true,
+	ZoneId = "frost",
+	MeleeMult = 1.5,
+	OwnerSeconds = 10,
+	RefreezeAfter = 25, -- s bez uderzenia: lód zarasta, a wkład graczy się zeruje
+	Kinds = {
+		-- Count = ile naraz na wyspie, Radius/Height w studach, Respawn = s od rozbicia do nowej, Crates = wagi losowania
+		{ Id = "small", Name = "Ice Block", Count = 4, Radius = 4.5, Height = 9, Health = 6, Respawn = 90, Crates = { bedrock = 40, diamond = 60 } },
+		{ Id = "big", Name = "Big Ice Block", Count = 3, Radius = 6.5, Height = 13, Health = 14.4, Respawn = 150, Crates = { diamond = 50, galaxy = 50 } },
+		{ Id = "giant", Name = "GIANT Ice Block", Count = 1, Radius = 10, Height = 20, Health = 48, Respawn = 420, Crates = { galaxy = 60, influencer = 40 }, Announce = true },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
 -- Czarny rynek (BlackMarketService): co jakiś czas pojawia się tajemniczy dealer,
 -- który sprzedaje kilku konkretnych influencerów za cash. Cena zależy od STATUSU
 -- (dochodu $/s influencera), nie od etykiety rzadkości:
