@@ -430,6 +430,7 @@ camera.WorldToViewportPoint = function()
 end
 camera.WorldToScreenPoint = camera.WorldToViewportPoint
 workspaceInst.CurrentCamera = camera
+newInst("Folder", "IceBlocks", workspaceInst)
 
 local Players = service("Players")
 local lp = newInst("Player", "Kid123", Players)
