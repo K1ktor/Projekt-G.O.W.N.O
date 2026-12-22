@@ -22,6 +22,7 @@ Remotes.EventNames = {
 	"AuraFarmTick", -- (fame: number, mult: number, tired: boolean) serwer -> klient: wypłata Fame za aura farming (AuraFarmService)
 	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
 	"ViralRunState", -- (state: { Kind: "Gate"|"GateClose"|"Start"|"Stage"|"Safe"|"Loot"|"Caught"|"Secured"|"Cancel"|"Boost", ... }) wydarzenia Viral Run dla biegnącego gracza (ViralRunService)
+	"CloudClimbLeave", -- klient -> serwer: () przerwij Cloud Climb i wróć na wyspę (CloudClimbService)
 	"ViralRunAction", -- klient -> serwer: (action: "Enter") zapłać za wejście i zacznij Viral Run (ViralRunService)
 	"ServerMoment", -- (moment: { Kind: "Secret"|"MegaLuck", Seconds, UserId?, Name?, Id?, Mutation?, CrateId?, Mult?, LuckSeconds? }) chwila dla całego serwera (CrateEventService -> UI/ServerMoments)
 	"VolcanoThrow", -- (throw: { Kind: "Crate"|"Bomb", From: Vector3, To: Vector3, At: number, Land: number (server time), CrateId? }) coś wyleciało z wulkanu (VolcanoService -> UI/Volcano)

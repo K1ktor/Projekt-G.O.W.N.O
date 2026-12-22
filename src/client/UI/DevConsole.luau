@@ -287,7 +287,7 @@ function DevConsole.Init(ctx: any)
 	end
 
 	-- 4. Tools Section
-	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 196)
+	local toolsCard = makeSection(scroller, "TOOLS", Theme.Colors.Yellow, 5, 230)
 	local toolsRow1 = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -375,6 +375,18 @@ function DevConsole.Init(ctx: any)
 	end)
 	makeChip(toolsRow5, "Volcano Eruption", Color3.fromRGB(230, 80, 20), 148, 3, function()
 		ctx.Fire("DevCommand", "Volcano")
+		panel:Close()
+	end)
+
+	local toolsRow6 = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 186),
+		Size = UDim2.new(1, 0, 0, 30),
+		Parent = toolsCard,
+	})
+	Theme.List(toolsRow6, 6, true, Enum.HorizontalAlignment.Left)
+	makeChip(toolsRow6, "Cloud Climb", Theme.Colors.Blue, 148, 1, function()
+		ctx.Fire("DevCommand", "CloudClimb")
 		panel:Close()
 	end)
 
