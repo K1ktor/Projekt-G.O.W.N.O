@@ -471,7 +471,7 @@ end
 function TradeUp.Init(c: any)
 	ctx = c
 	Wheel.Init(c)
-	panel = Theme.Panel(ctx.Gui, { Title = "TRADE UP", Color = ACCENT, Width = 920, Height = 640 })
+	panel = Theme.Panel(ctx.Gui, { Title = "🔄 TRADE UP", Color = ACCENT, Width = 920, Height = 640 })
 	ctx.RegisterPanel("TradeUp", panel)
 	-- leaving the window ends test mode
 	local close = panel.Close

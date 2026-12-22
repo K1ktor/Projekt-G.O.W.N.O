@@ -63,15 +63,15 @@ function OfflineEarnings.Show(amount: number, seconds: number, cap: number)
 	Theme.AutoScale(holder, 560, 410, if Theme.IsCompact() then 1.15 else 1)
 	local card = Theme.new("Frame", { BackgroundColor3 = Theme.Colors.Bg, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), Parent = holder })
 	Theme.Corner(card, 24)
-	Theme.Stroke(card, Theme.Colors.Green, 6)
+	Theme.Stroke(card, Theme.Colors.Yellow, 6)
 	Theme.Gradient(card, Theme.Colors.BgLight, Theme.Colors.Bg, 90)
 	local pop = Theme.new("UIScale", { Scale = 0.4, Parent = card })
 	Theme.Tween(pop, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
 
-	Theme.Label({ Text = "👋 WELCOME BACK!", TextSize = 40, TextStrokeTransparency = 0, Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 48), Parent = card })
+	Theme.Label({ Text = "WELCOME BACK!", Font = Theme.FontTitle, TextSize = 46, TextColor3 = Theme.Colors.Yellow, TextStrokeTransparency = 0, Position = UDim2.fromOffset(0, 16), Size = UDim2.new(1, 0, 0, 48), Parent = card })
 	Theme.Label({
-		Text = string.format("Your influencers kept recording for %s and earned", duration(seconds)),
-		TextSize = 19,
+		Text = string.format("Your influencers worked for %s and made you", duration(seconds)),
+		TextSize = 21,
 		Font = Theme.FontBody,
 		TextColor3 = Theme.Colors.SubText,
 		TextWrapped = true,
@@ -79,7 +79,7 @@ function OfflineEarnings.Show(amount: number, seconds: number, cap: number)
 		Size = UDim2.new(1, -40, 0, 46),
 		Parent = card,
 	})
-	local amountLbl = Theme.Label({ Text = "$0", TextSize = 62, TextColor3 = Theme.Colors.Cash, TextStrokeTransparency = 0, Position = UDim2.fromOffset(0, 118), Size = UDim2.new(1, 0, 0, 70), Parent = card })
+	local amountLbl = Theme.Label({ Text = "$0", Font = Theme.FontTitle, TextSize = 78, TextColor3 = Theme.Colors.Cash, TextStrokeTransparency = 0, Position = UDim2.fromOffset(0, 118), Size = UDim2.new(1, 0, 0, 70), Parent = card })
 	task.spawn(function()
 		local t0 = os.clock()
 		while amountLbl.Parent do
@@ -101,9 +101,9 @@ function OfflineEarnings.Show(amount: number, seconds: number, cap: number)
 	Theme.Tween(fill, 0.8, { Size = UDim2.fromScale(if cap > 0 then math.clamp(seconds / cap, 0, 1) else 1, 1) })
 	Theme.Label({
 		Text = if capped
-			then string.format("Offline limit reached (%s). Build Cloud Backup at your base to earn longer!", duration(cap))
-			else string.format("Offline limit: %s", duration(cap)),
-		TextSize = 16,
+			then string.format("Full! They stop after %s. Cloud Backup in your base makes them work longer.", duration(cap))
+			else string.format("They keep working for up to %s while you are away", duration(cap)),
+		TextSize = 18,
 		Font = Theme.FontBody,
 		TextColor3 = if capped then Theme.Colors.Yellow else Theme.Colors.SubText,
 		TextWrapped = true,
@@ -133,6 +133,7 @@ function OfflineEarnings.Show(amount: number, seconds: number, cap: number)
 			end)
 		end,
 	})
+	Theme.Outline(amountLbl, 3)
 	Theme.PlaySound("Win", 0.4, 1.2)
 end
 

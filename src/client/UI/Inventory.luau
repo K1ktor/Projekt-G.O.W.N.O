@@ -12,6 +12,7 @@ local panel: any
 local summary: TextLabel
 local scroller: ScrollingFrame
 local emptyLabel: TextLabel
+local emptyBtn: TextButton
 local filter = "All"
 local tabButtons: { [string]: TextButton } = {}
 local tradeUpBtn: TextButton
@@ -154,26 +155,27 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 
 	Theme.Label({
 		Text = "+" .. Theme.Money(Theme.RecordIncome(rec)) .. "/s",
-		TextSize = 26,
-		TextColor3 = if entry.placed then Theme.Colors.Cash else Theme.Colors.Grey,
+		Font = Theme.FontTitle,
+		TextSize = 28,
+		TextColor3 = if entry.placed then Theme.Colors.Cash else Theme.Colors.SubText,
 		TextStrokeTransparency = 0,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0.45, 0, 0.5, 0),
-		Size = UDim2.new(0.2, 0, 0, 34),
+		Size = UDim2.new(0.55, -266, 0, 34),
 		Parent = row,
 	})
 
 	local badge = Theme.new("Frame", {
 		BackgroundColor3 = if entry.placed then Theme.Colors.Red else Theme.Colors.Grey,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0.66, 0, 0.5, 0),
-		Size = UDim2.fromOffset(120, 36),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -146, 0.5, 0),
+		Size = UDim2.fromOffset(112, 34),
 		Parent = row,
 	})
 	Theme.Corner(badge, 10)
 	Theme.Stroke(badge, Theme.Colors.Dark, 2)
 	Theme.Label({
-		Text = if entry.placed then "🔴 ON AIR" else "📦 STORED",
+		Text = if entry.placed then "ON AIR" else "STORED",
 		TextSize = 17,
 		Font = Theme.FontBold,
 		TextStrokeTransparency = 0.3,
@@ -183,12 +185,12 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 
 	local value = sellValue(rec)
 	Theme.Button({
-		Text = "SELL " .. Theme.Money(value),
-		Color = Theme.Colors.Orange,
+		Text = "SELL\n" .. Theme.Money(value),
+		Color = Theme.Colors.Grey, -- quiet on purpose: this panel is for showing off, not for selling by accident
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -12, 0.5, 0),
-		Size = UDim2.fromOffset(150, 56),
-		TextSize = 19,
+		Size = UDim2.fromOffset(118, 58),
+		TextSize = 18,
 		Parent = row,
 		Callback = function()
 			ctx.Confirm(
@@ -247,8 +249,9 @@ local function rebuild()
 		end
 	end
 	emptyLabel.Visible = shown == 0
+	emptyBtn.Visible = #sorted == 0
 	if #sorted == 0 then
-		emptyLabel.Text = "No influencers yet!\nOpen crates" .. Theme.KeyHint("C") .. " or grab free crates around the map 📦"
+		emptyLabel.Text = "No influencers yet!\nGrab a free crate on the road or buy your first one."
 	elseif shown == 0 then
 		emptyLabel.Text = "Nothing here."
 	end
@@ -259,7 +262,7 @@ end
 
 function Inventory.Init(c: any)
 	ctx = c
-	panel = Theme.Panel(ctx.Gui, { Title = "🎒 INVENTORY", Color = Theme.Colors.Blue, Width = 920, Height = 620 })
+	panel = Theme.Panel(ctx.Gui, { Title = "🎒 INVENTORY", Color = Theme.Colors.Blue, Width = 920, Height = 620, ShowCash = true })
 	ctx.RegisterPanel("Inventory", panel)
 
 	summary = Theme.Label({
@@ -320,6 +323,20 @@ function Inventory.Init(c: any)
 		Visible = false,
 		Parent = listHolder,
 	})
+
+	emptyBtn = Theme.Button({
+		Text = "📦 GET A CRATE",
+		Color = Theme.Colors.Green,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 220),
+		Size = UDim2.fromOffset(320, 76),
+		TextSize = 30,
+		Parent = listHolder,
+		Callback = function()
+			ctx.OpenPanel("Crates")
+		end,
+	})
+	emptyBtn.Visible = false
 
 	table.insert(panel.OnOpen, rebuild)
 	ctx.SnapshotChanged:Connect(function()

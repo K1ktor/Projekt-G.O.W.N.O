@@ -144,12 +144,26 @@ local function refreshPlayers()
 	end
 	if n == 0 then
 		Theme.Label({
-			Text = "No other players on this server yet.",
-			TextSize = 22,
+			Text = "Nobody else is here yet. Bring a friend and trade!",
+			TextSize = 26,
 			Font = Theme.FontBody,
 			TextColor3 = Theme.Colors.SubText,
 			Size = UDim2.new(1, 0, 0, 60),
+			LayoutOrder = 1,
 			Parent = playerList,
+		})
+		local slot = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 90), LayoutOrder = 2, Parent = playerList })
+		Theme.Button({
+			Text = "👥 INVITE FRIENDS",
+			Color = Theme.Colors.Green,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(320, 68),
+			TextSize = 26,
+			Parent = slot,
+			Callback = function()
+				ctx.OpenPanel("Invite")
+			end,
 		})
 	end
 end

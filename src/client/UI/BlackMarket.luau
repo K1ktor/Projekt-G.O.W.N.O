@@ -228,7 +228,7 @@ local function refreshPanel()
 end
 
 local function buildPanel()
-	panel = Theme.Panel(ctx.Gui, { Title = "🕶️ BLACK MARKET", Color = PURPLE, Width = 860, Height = 540 })
+	panel = Theme.Panel(ctx.Gui, { Title = "🕶️ BLACK MARKET", Color = PURPLE, Width = 860, Height = 540, ShowCash = true })
 	ctx.RegisterPanel("BlackMarket", panel)
 	local content = panel.Content
 	timerLabel = Theme.Label({

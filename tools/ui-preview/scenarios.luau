@@ -1,0 +1,145 @@
+-- Fake player states + "what to open" for tools/ui-preview. Add a scenario here to look at another screen.
+local M = {}
+
+local function crateReward(id)
+	return { Kind = "Crate", CrateId = id }
+end
+
+-- profile: "new" = first minute of the tutorial, "mid" = an hour or two in, "rich" = has seen it all
+function M.Snapshot(api, profile: string)
+	local C, now = api.Config, api.Now
+	local new, rich = profile == "new", profile == "rich"
+	local s = {
+		Cash = if new then 250 elseif rich then 48_200_000 else 38_450,
+		TotalEarned = if new then 0 elseif rich then 2_400_000_000 else 620_000,
+		Pending = if new then 0 else 4_210,
+		IncomePerSecond = if new then 0 elseif rich then 84_000 else 312,
+		IncomeMultiplier = if new then 1 else 1.5,
+		Rebirths = if rich then 3 else 0,
+		RebirthCost = C.Game.RebirthBaseCost,
+		Influencers = {}, Discovered = {}, DiscoveredMutations = {},
+		BaseCrates = {}, CrateStash = {},
+		Buildings = {}, Base = {}, BaseVersion = 2,
+		Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
+		Stats = { CratesOpened = if new then 0 else 64, CratesDelivered = 20, Steals = if new then 0 else 3, TimesRobbed = 1, ArenaWins = 0, ArenaLosses = 0, ArenaRating = 1000, TowerBest = 6 },
+		Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
+		ShieldUntil = 0, LuckPotionUntil = 0,
+		SlotCount = 8, UnboxPadCount = 4,
+		CarriedCrates = { Count = 0, Max = 1, Items = {} },
+		Passes = {}, LivePrices = { Passes = {}, Products = {} },
+		LockedUntil = 0, LockReadyAt = 0, ServerBoostUntil = 0,
+		IndexBonus = 0, IndexBonuses = {}, FavoriteLimit = 1, FriendBonus = 0, FriendsOnline = 0,
+		Achievements = if new then { welcome = now } else { welcome = now, first_crate = now, index_10 = now, first_steal = now },
+		Level = if new then 1 elseif rich then 52 else 12, XP = if new then 0 else 740, XPToNext = if new then 60 else 1_150,
+		Title = if new then "Nobody" else "Micro Influencer", TitleColor = api.Roblox.Color3.fromRGB(120, 220, 255),
+		ServerTime = now,
+		Invite = { Friends = 1, Crates = {}, Milestones = {}, FirstInviteDone = true, DailyLeft = 4, Invited = false, RefSeconds = 0 },
+	}
+	if new then
+		s.Tutorial = { Id = "pickup_crate", Index = 1, Total = 8, Text = "Grab a free crate on the road!", Reward = "$50" }
+	else
+		local rarities = if rich then C.RarityList else { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+		local want = if rich then 40 else 14
+		for i, inf in C.InfluencerList do
+			if want > 0 and i % (if rich then 5 else 11) == 1 and table.find(rarities, inf.Rarity) then
+				want -= 1
+				s.Influencers["u" .. i] = { Id = inf.Id, Mutation = if i % 4 == 0 then "Gold" else "Normal", Copies = 1 + i % 5, Slot = if want > 6 then want - 6 else nil }
+				s.Discovered[inf.Id] = true
+			end
+		end
+		for _, b in C.BuildingList do
+			if b.Kind == "Lock" or b.Kind == "Garage" or b.Kind == "Armory" then
+				s.Buildings[b.Id], s.Base[b.Id] = true, 1
+			end
+		end
+		s.Vehicles.hatchback = true
+		s.Weapons.clapback_glove = true
+		s.BaseCrates = { ["1"] = { Uid = "c1", CrateId = "gold", PlacedAt = now, UnlockAt = now + 45 } }
+	end
+	local texts = { "$93.6K", "$187K", "Silver Crate", "$374K", "Gold Crate", "$562K", "Neon Crate" }
+	local daily = {}
+	for i, d in C.Rewards.Daily do
+		daily[i] = { Kind = d.Kind, CrateId = d.CrateId, Text = texts[i] }
+	end
+	s.Daily = { Day = if new then 1 else 3, Streak = if new then 0 else 2, CanClaim = true, NextClaimAt = now, Rewards = daily }
+	local play, ptexts = {}, { "$56K", "Basic Crate", "$187K", "Silver Crate", "$374K", "Gold Crate" }
+	for i, d in C.Rewards.Playtime do
+		play[i] = { Kind = d.Kind, CrateId = d.CrateId, Minutes = d.Minutes, Text = ptexts[i] }
+	end
+	local played = if new then 20 else 760
+	s.Playtime = { JoinedAt = now - played, Seconds = played, Claimed = if new then {} else { true }, Rewards = play }
+	s.Missions = {
+		DailyDay = 1, Pending = {},
+		Daily = {
+			{ Text = "Open 5 crates", Target = 5, Progress = if new then 0 else 5, Reward = { Kind = "Cash" }, RewardText = "$93.6K", Done = not new, Claimed = false },
+			{ Text = "Deliver 8 crates to your base", Target = 8, Progress = if new then 0 else 3, Reward = crateReward("silver"), RewardText = "Silver Crate", Done = false, Claimed = false },
+			{ Text = "Drive 800 m in any vehicle", Target = 800, Progress = if new then 0 else 512, Reward = { Kind = "Cash" }, RewardText = "$93.6K", Done = false, Claimed = false },
+		},
+		Bonus = { Reward = crateReward("gold"), RewardText = "Gold Crate", Claimed = false },
+		Story = { Text = "Buy 10 base upgrades", Target = 10, Progress = if new then 0 else 6, Reward = { Kind = "Cash" }, RewardText = "$187K", Done = false, Claimed = false, Step = if new then 1 else 9 },
+	}
+	return s
+end
+
+local function panel(name: string, profile: string?)
+	return { Profile = profile or "mid", Run = function(api)
+		api.ctx.OpenPanel(name)
+	end }
+end
+
+M.Scenarios = {
+	hud = { Profile = "mid" },
+	hud_new = { Profile = "new" },
+	hud_rich = { Profile = "rich" },
+	hud_busy = { -- everything at once: event timer, boost, shield, cargo, crates, lucky hour, toasts
+		Profile = "mid",
+		Snapshot = function(s, api)
+			s.ServerBoostUntil, s.ShieldUntil = api.Now + 300, api.Now + 600
+			s.CarriedCrates = { Count = 2, Max = 2, Items = {} }
+			s.Cash = 5_000_000
+		end,
+		Run = function(api)
+			api.Workspace:SetAttribute("CrownEndsAt", api.Now + 90)
+			api.Workspace:SetAttribute("LuckEventUntil", api.Now + 200)
+			api.Player:SetAttribute("Luck", 4)
+			for _, t in { "📦 Silver Crate delivered!", "💵 +$4.2K collected", "🎯 Mission done: Open 5 crates" } do
+				api.ctx.Toast(t)
+			end
+		end,
+	},
+	hud_menu = { Profile = "mid", Run = function(api)
+		api.ctx.MenuButtons.Rewards.Parent.Menu.Activated:Fire()
+	end },
+	offline = { Profile = "mid", Run = function(api)
+		api.Remotes.OfflineEarnings.OnClientEvent:Fire(842_000, 30_000, 14_400)
+	end },
+	rebirth = panel("Rebirth"), rebirth_ready = panel("Rebirth", "rich"),
+	confirm = { Profile = "mid", Run = function(api)
+		api.ctx.Confirm("SELL INFLUENCER?", "Sell Alan Walkerr for $54K?\nThis cannot be undone!", "SELL", nil, function() end)
+	end },
+	rewards_claimed = { Profile = "mid", Snapshot = function(s)
+		s.Daily.CanClaim, s.Daily.Day, s.Daily.Streak = false, 3, 3
+		s.Daily.NextClaimAt += 40_000
+	end, Run = function(api)
+		api.ctx.OpenPanel("Rewards")
+	end },
+	crates_cash = { Profile = "mid", Run = function(api)
+		api.ctx.OpenPanel("Crates")
+		api.ctx.Panels.Crates.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, 400)
+	end },
+	steal = { Profile = "mid", Run = function(api)
+		api.Remotes.StealAlert.OnClientEvent:Fire("xX_Thief_Xx", "Gym Bro Brody", 2)
+	end },
+	crates = panel("Crates"), inventory = panel("Inventory"), garage = panel("Garage"), weapons = panel("Weapons"),
+	store = panel("Store"), rewards = panel("Rewards"), missions = panel("Missions"), index = panel("Index"),
+	achievements = panel("Achievements"), settings = panel("Settings"), invite = panel("Invite"), trade = panel("Trade"),
+	tradeup = panel("TradeUp"), tower = panel("Tower"), arena = panel("Arena"),
+	market = { Profile = "mid", Run = function(api)
+		local now, offers = api.Now, {}
+		for i, id in { api.Config.InfluencerList[9].Id, api.Config.InfluencerList[60].Id, api.Config.InfluencerList[120].Id } do
+			offers[i] = { Slot = i, Id = id, Price = 20_000 * 10 ^ i, Stock = 1, MaxStock = 2, Bought = false }
+		end
+		api.Remotes.BlackMarketState.OnClientEvent:Fire({ Active = true, EndsAt = now + 200, NextAt = now + 900, Mood = "Normal", Offers = offers }, true)
+	end }, inventory_new = panel("Inventory", "new"), index_new = panel("Index", "new"), inventory_rich = panel("Inventory", "rich"),
+}
+return M
