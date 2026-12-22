@@ -1,6 +1,6 @@
 --!nonstrict
 -- Dev button: teleports you to the car showroom platform and back (server: Showroom.server.luau).
--- While you are there, two more buttons lead to the other parts: cars, influencer styles, test drops.
+-- While you are there, more buttons lead to the other parts: cars, influencer styles, test drops, gachas.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -42,6 +42,7 @@ local PLACES = {
 	{ Id = "showroom", Text = "🚗 CARS" },
 	{ Id = "styles", Text = "🕺 STYLES" },
 	{ Id = "tests", Text = "🎁 TEST DROPS" },
+	{ Id = "gacha", Text = "🎬 CRATE GACHAS" },
 }
 local current: string? = nil -- where in the showroom, nil = on the map
 local buttons: { [string]: TextButton } = {}

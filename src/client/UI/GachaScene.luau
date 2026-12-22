@@ -825,7 +825,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 
 	-- magic circle on the altar; after the reveal it stands up behind the influencer
 	local spin = t * 0.5 + charge * charge * 6
-	placeCircle(self.Ground, ORIGIN * CFrame.new(0, 0.12, 0), GROUND_R * (0.75 + 0.25 * smooth(charge)), spin, magic, if use.Circle and (not self.Theme or not launched or landed) then (0.35 + 0.6 * math.max(charge, if landed then 1 else 0)) * intro else 0)
+	placeCircle(self.Ground, ORIGIN * CFrame.new(0, 0.12, 0), GROUND_R * (0.75 + 0.25 * smooth(charge)), spin, magic, if use.Circle and (not self.Theme or not launched or landed) then (0.35 + 0.6 * (if landed then 0.3 else charge)) * intro else 0)
 	local skyIn = outBack(span(t, T.APEX, T.APEX + 0.7))
 	if reveal >= 0 then
 		local r = self.FigSize.Y * 0.95 * outBack(span(reveal, 0, 0.5))

@@ -3,7 +3,7 @@
 -- on one platform, side by side, each with a name label. Wiktor inspects them and decides which stay.
 -- Next to the bot arena: the 10 influencer styles (Shared.Models.InfluencerStyles), same 3 characters in each.
 -- On the other side of the bot arena: test drops (gacha capsule, one crate per rarity, trade-up). They give nothing.
--- Get there: type showroom (or /showroom) in chat, styles for the influencer styles, tests for the test drops, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
+-- Get there: type showroom (or /showroom) in chat, styles for the influencer styles, tests for the test drops, gacha for the gacha animation of every crate, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
 -- In front of the cars: Domain Clash test arena with two bots to clash solo (see the bottom of this file).
 -- Turn off by setting ENABLED = false.
 local Players = game:GetService("Players")
@@ -27,6 +27,7 @@ remote.Parent = ReplicatedStorage
 local spawnPos = SHOWROOM_ORIGIN + Vector3.new(0, 0, -40) -- updated once the platform is built
 local stylesPos = nil -- set once the influencer style gallery is built
 local testsPos = nil -- set once the test drops are built
+local gachaPos = nil -- the row with one gacha crate per crate type
 do -- safety floor under the teleport point, in case the platform build below fails
 	local f = Instance.new("Part")
 	f.Name = "ShowroomSafetyFloor"
@@ -49,15 +50,15 @@ local function teleport(player, where)
 		hum.Sit = false
 		task.wait(0.1)
 	end
-	if where == "showroom" or where == "styles" or where == "tests" then
-		local pos = if where == "styles" and stylesPos then stylesPos elseif where == "tests" and testsPos then testsPos else spawnPos
+	if where == "showroom" or where == "styles" or where == "tests" or where == "gacha" then
+		local pos = (where == "styles" and stylesPos) or (where == "tests" and testsPos) or (where == "gacha" and gachaPos) or spawnPos
 		char:PivotTo(CFrame.lookAt(pos + Vector3.new(0, 4, 0), pos + Vector3.new(0, 4, 10)))
 	elseif where == "back" then
 		char:PivotTo(backCF)
 	end
 end
 remote.OnServerEvent:Connect(function(player, where)
-	if where == "showroom" or where == "styles" or where == "tests" or where == "back" then
+	if where == "showroom" or where == "styles" or where == "tests" or where == "gacha" or where == "back" then
 		teleport(player, where)
 	end
 end)
@@ -428,7 +429,8 @@ local function testDrop(player, def)
 		Upgrades = {},
 		Luck = 1,
 		Copies = 1,
-		Gacha = def.gacha,
+		Gacha = true, -- like CrateService
+		Test = true, -- the scene says that nothing is added to the collection
 	})
 end
 
@@ -453,11 +455,10 @@ local function buildTests()
 	spawn.CanCollide = false
 
 	-- the visitor looks along +Z, so their left is +X
-	local function stand(i, color, name, sub, action)
-		local x = cx + (6 - i) * SPACING + (if i <= 2 then 5 elseif i == 11 then -5 else 0)
+	local function standAt(x, rowZ, boardCF, color, name, sub, action)
 		local plinth = newPart(pad, "Plinth", Vector3.new(9, 1.2, 9), CFrame.new(x, y + 0.6, rowZ), dark)
 		newPart(pad, "PlinthRim", Vector3.new(9.4, 0.25, 9.4), CFrame.new(x, y + 1, rowZ), color, Enum.Material.Neon).CanCollide = false
-		local board = newPart(pad, "Sign", Vector3.new(SPACING - 1, 3.6, 0.4), CFrame.new(x, y + 13, back - 1.2), dark)
+		local board = newPart(pad, "Sign", Vector3.new(SPACING - 1, 3.6, 0.4), boardCF, dark)
 		boardText(board, name, color, 0.58, 0.04)
 		boardText(board, sub, Color3.new(1, 1, 1), 0.3, 0.64)
 		local prompt = Instance.new("ProximityPrompt")
@@ -469,6 +470,10 @@ local function buildTests()
 		prompt.Parent = plinth
 		return CFrame.new(x, y + 1.2, rowZ), prompt
 	end
+	local function stand(i, color, name, sub, action)
+		local x = cx + (6 - i) * SPACING + (if i <= 2 then 5 elseif i == 11 then -5 else 0)
+		return standAt(x, rowZ, CFrame.new(x, y + 13, back - 1.2), color, name, sub, action)
+	end
 
 	local cf, prompt = stand(1, Color3.fromRGB(255, 90, 230), "GACHA", "always " .. Config.Influencers[GACHA_INFLUENCER].Name, "Summon")
 	ModelSpec.Build(GachaCapsule.build(), { origin = cf, anchored = true, parent = pad })
@@ -479,9 +484,8 @@ local function buildTests()
 	Players.PlayerRemoving:Connect(function(player)
 		lastDrop[player] = nil
 	end)
-	-- nextDef(player) -> { rarity, crate, gacha? } decides what comes out
-	local function crateStand(i, color, name, sub, crateId, nextDef)
-		local at, open = stand(i, color, name, sub, "Open")
+	-- nextDef(player) -> { rarity, crate } decides what comes out
+	local function fillStand(at, open, crateId, nextDef)
 		local crate = CrateModels.Build(crateId, 5)
 		crate:PivotTo(at)
 		crate.Parent = pad
@@ -494,6 +498,10 @@ local function buildTests()
 			testDrop(player, nextDef(player))
 		end)
 	end
+	local function crateStand(i, color, name, sub, crateId, nextDef)
+		local at, open = stand(i, color, name, sub, "Open")
+		fillStand(at, open, crateId, nextDef)
+	end
 
 	local mixCount = {}
 	Players.PlayerRemoving:Connect(function(player)
@@ -502,7 +510,7 @@ local function buildTests()
 	crateStand(2, Color3.fromRGB(255, 140, 60), "HAMMER + GACHA", "every 2nd: Legendary+", MIX_CRATE, function(player)
 		local n = (mixCount[player] or 0) % #MIX_ORDER + 1
 		mixCount[player] = n
-		return { rarity = MIX_ORDER[n], crate = MIX_CRATE, gacha = true }
+		return { rarity = MIX_ORDER[n], crate = MIX_CRATE }
 	end)
 	for i, def in ipairs(TEST_CRATES) do
 		local color = Config.Rarities[def.rarity].Color
@@ -528,9 +536,33 @@ local function buildTests()
 	hub.Shape = Enum.PartType.Cylinder
 	trade:SetAttribute("ShowroomTest", "tradeup")
 
+	-- in front of it: every crate of the game with a drop big enough for its own gacha animation
+	local PER_ROW, STEP, DEPTH = 10, 15, 62
+	local south = back - PAD_D - DEPTH
+	newPart(pad, "GachaFloor", Vector3.new(PAD_W, 3, DEPTH), CFrame.new(cx, y - 1.5, south + DEPTH / 2), Color3.fromRGB(46, 38, 74), Enum.Material.Concrete)
+	local gachaSpawn = newPart(pad, "GachaSpawn", Vector3.new(6, 0.2, 6), CFrame.new(cx, y + 0.1, south + 6), yellow, Enum.Material.Neon)
+	gachaSpawn.CanCollide = false
+	for i, crate in ipairs(Config.CrateList) do
+		local rarities = {}
+		for _, rarity in ipairs(Config.RarityList) do
+			if (crate.Odds[rarity] or 0) > 0 and Config.IsGachaDrop(crate.Id, Config.Rarities[rarity].Order) then
+				table.insert(rarities, rarity)
+			end
+		end
+		local row = math.floor((i - 1) / PER_ROW)
+		local x, z = cx + (PER_ROW / 2 - 0.5 - (i - 1) % PER_ROW) * STEP, south + 24 + row * 26
+		local color = crate.Color:Lerp(Color3.new(1, 1, 1), 0.3)
+		local at, open = standAt(x, z, CFrame.new(x, y + 9.5 + row * 5, z + 5), color, string.upper(crate.Name), "always its gacha", "Open")
+		local count = 0
+		fillStand(at, open, crate.Id, function()
+			count += 1
+			return { rarity = rarities[(count - 1) % #rarities + 1], crate = crate.Id }
+		end)
+	end
+
 	pad.Parent = workspace
-	testsPos = spawn.Position
-	print("[Showroom] test drops ready. Chat /tests to go there.")
+	testsPos, gachaPos = spawn.Position, gachaSpawn.Position
+	print("[Showroom] test drops ready. Chat /tests or /gacha to go there.")
 end
 do
 	local ok, err = pcall(buildTests)

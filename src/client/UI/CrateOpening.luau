@@ -1202,8 +1202,8 @@ local function blastRoom(u: number)
 				if y > PEDESTAL_TOP then
 					add(d, false)
 					local s = d.Size
-					if math.max(s.X, s.Y, s.Z) > 30 then
-						list[#list].Vel = Vector3.new(0, 0, 1e6) -- walls and long bars: gone at once, the chunks take over
+					if math.max(s.X, s.Y, s.Z) > 20 then
+						list[#list].Vel = Vector3.new(0, 0, 1e6) -- walls, halo and long bars: gone at once, the chunks take over
 					end
 				end
 			end
@@ -1248,12 +1248,12 @@ local function blastRoom(u: number)
 	if blastCleared then
 		return
 	end
-	blastCleared = u > 1.6
+	blastCleared = u > 0.9
 	for _, d in blasted :: { Debris3D } do
 		if blastCleared or d.Vel.Z > 1e5 then
 			d.Part.CFrame = d.CF + Vector3.new(0, 0, 20000)
 		else
-			local e = u * (1.25 - 0.15 * u)
+			local e = u * (1.25 - 0.15 * u) + 9 * math.max(0, u - 0.4) ^ 2 -- speeds up, so nothing tumbles around in front of the camera
 			d.Part.CFrame = CFrame.new(d.CF.Position + STAGE_CF:VectorToWorldSpace(d.Vel * e - Vector3.new(0, 22 * u * u, 0))) * CFrame.Angles(d.Spin.X * u, d.Spin.Y * u, d.Spin.Z * u) * d.CF.Rotation
 		end
 	end
@@ -2733,6 +2733,8 @@ local function runSession(firstEntry: Entry)
 				return -- black until the session ends or the next crate starts
 			end
 			-- the cutscene can't run right now (e.g. a server moment): the normal reveal takes over
+			gachaHost.Stage.Folder:Destroy()
+			gachaHost.Gui:Destroy()
 			jitter = 0
 			crateY = 0
 		end
