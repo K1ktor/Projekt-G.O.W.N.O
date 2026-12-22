@@ -379,6 +379,7 @@ end
 
 -- Test drops: a pad right of the bot arena (seen from the visitor side). Nothing here touches player data.
 --   * gacha capsule -> prompt handled on the client (UI/ShowroomTests -> UI/GachaScene)
+--   * hammer + gacha crate -> the same scene with result.Gacha: Legendary+ goes on in UI/GachaScene, the rest pops out
 --   * 8 crates, each always drops its rarity -> the normal CrateOpened scene with a made-up result
 --   * trade-up stand -> prompt handled on the client (UI/TradeUp.OpenTest)
 local TEST_CRATES = { -- crate that really has this rarity and shows its odds
@@ -392,6 +393,10 @@ local TEST_CRATES = { -- crate that really has this rarity and shows its odds
 	{ rarity = "Secret", crate = "celebrity" },
 }
 local GACHA_INFLUENCER = "galaxy_creator" -- who always drops from the test capsule
+
+-- every second opening is a big one, so both endings are easy to see
+local MIX_CRATE = "bedrock"
+local MIX_ORDER = { "Uncommon", "Legendary", "Rare", "Mythic", "Epic", "Godly", "Uncommon", "Secret" }
 
 local function testDrop(player, def)
 	local Config = require(Shared:WaitForChild("Config"))
@@ -423,6 +428,7 @@ local function testDrop(player, def)
 		Upgrades = {},
 		Luck = 1,
 		Copies = 1,
+		Gacha = def.gacha,
 	})
 end
 
@@ -430,7 +436,7 @@ local function buildTests()
 	local Config = require(Shared:WaitForChild("Config"))
 	local CrateModels = require(Shared:WaitForChild("CrateModels"))
 	local GachaCapsule = require(Models:WaitForChild("GachaCapsule"))
-	local SPACING, PAD_W, PAD_D = 12, 140, 50
+	local SPACING, PAD_W, PAD_D = 12, 152, 50
 	local cx = SHOWROOM_ORIGIN.X + arenaW / 2 + 1 + PAD_W / 2
 	local y = SHOWROOM_ORIGIN.Y
 	local back = frontEdge - 18 -- room behind the wall for the camera of someone looking at the cars
@@ -448,7 +454,7 @@ local function buildTests()
 
 	-- the visitor looks along +Z, so their left is +X
 	local function stand(i, color, name, sub, action)
-		local x = cx + (4.5 - (i - 1)) * SPACING + (if i == 1 then 5 elseif i == 10 then -5 else 0)
+		local x = cx + (6 - i) * SPACING + (if i <= 2 then 5 elseif i == 11 then -5 else 0)
 		local plinth = newPart(pad, "Plinth", Vector3.new(9, 1.2, 9), CFrame.new(x, y + 0.6, rowZ), dark)
 		newPart(pad, "PlinthRim", Vector3.new(9.4, 0.25, 9.4), CFrame.new(x, y + 1, rowZ), color, Enum.Material.Neon).CanCollide = false
 		local board = newPart(pad, "Sign", Vector3.new(SPACING - 1, 3.6, 0.4), CFrame.new(x, y + 13, back - 1.2), dark)
@@ -473,13 +479,10 @@ local function buildTests()
 	Players.PlayerRemoving:Connect(function(player)
 		lastDrop[player] = nil
 	end)
-	for i, def in ipairs(TEST_CRATES) do
-		local color = Config.Rarities[def.rarity].Color
-		if def.rarity == "Secret" then
-			color = Color3.fromRGB(255, 0, 255) -- the real one is almost black
-		end
-		local at, open = stand(i + 1, color, string.upper(def.rarity), "100% " .. def.rarity, "Open")
-		local crate = CrateModels.Build(def.crate, 5)
+	-- nextDef(player) -> { rarity, crate, gacha? } decides what comes out
+	local function crateStand(i, color, name, sub, crateId, nextDef)
+		local at, open = stand(i, color, name, sub, "Open")
+		local crate = CrateModels.Build(crateId, 5)
 		crate:PivotTo(at)
 		crate.Parent = pad
 		open.Triggered:Connect(function(player)
@@ -488,11 +491,30 @@ local function buildTests()
 				return
 			end
 			lastDrop[player] = now
-			testDrop(player, def)
+			testDrop(player, nextDef(player))
 		end)
 	end
 
-	local tcf, trade = stand(10, Color3.fromRGB(150, 80, 255), "TRADE-UP", "fake inventory", "Try it")
+	local mixCount = {}
+	Players.PlayerRemoving:Connect(function(player)
+		mixCount[player] = nil
+	end)
+	crateStand(2, Color3.fromRGB(255, 140, 60), "HAMMER + GACHA", "every 2nd: Legendary+", MIX_CRATE, function(player)
+		local n = (mixCount[player] or 0) % #MIX_ORDER + 1
+		mixCount[player] = n
+		return { rarity = MIX_ORDER[n], crate = MIX_CRATE, gacha = true }
+	end)
+	for i, def in ipairs(TEST_CRATES) do
+		local color = Config.Rarities[def.rarity].Color
+		if def.rarity == "Secret" then
+			color = Color3.fromRGB(255, 0, 255) -- the real one is almost black
+		end
+		crateStand(i + 2, color, string.upper(def.rarity), "100% " .. def.rarity, def.crate, function()
+			return def
+		end)
+	end
+
+	local tcf, trade = stand(11, Color3.fromRGB(150, 80, 255), "TRADE-UP", "fake inventory", "Try it")
 	local colors = { Color3.fromRGB(70, 150, 255), Color3.fromRGB(180, 80, 255), Color3.fromRGB(255, 180, 30), Color3.fromRGB(255, 60, 90) }
 	newPart(pad, "WheelStand", Vector3.new(1, 4, 1), tcf * CFrame.new(0, 2, 1), Color3.fromRGB(90, 94, 112))
 	for ring, d in ipairs({ 7, 6.2 }) do

@@ -24,6 +24,7 @@ local Models = Shared:WaitForChild("Models")
 local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
 local ModelSpec = require(Models:WaitForChild("ModelSpec"))
 local GachaCapsule = require(Models:WaitForChild("GachaCapsule"))
+local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
 local Theme = require(script.Parent.Theme)
 
 local GachaScene = {}
@@ -34,6 +35,8 @@ local GachaScene = {}
 local T = { CHARGE = 1.6, PURPLE = 2.2, GOLD = 2.8, LAUNCH = 3.4, APEX = 6.5, RAYS = 7.9, IMPACT = 9.8, CLOSE = 10.6, REVEAL = 12.2 }
 GachaScene.Times = T
 local STAR_AT = 1.15 -- first star after the reveal
+local CRATE_FROM = 0.9 -- a smashed crate skips the slow approach
+local CRATE_SIZE, CRATE_Y = 4.4, 1.65 -- the crate stands on the golden cup of the altar
 local CLOSE_LEN = (T.REVEAL - T.CLOSE) / 3
 
 local ORIGIN = CFrame.new(9000, 1500, -9000) -- far from the map; stage top at y = 0, camera looks along +Z
@@ -316,8 +319,10 @@ local function placeBeam(p: any, x: number, z: number, y0: number, y1: number, w
 	p.Transparency = 1 - alpha
 end
 
-function GachaScene.NewStage(influencerId: string, gui: any): any
+-- crateId: the crate that was just smashed stands on the altar instead of the capsule
+function GachaScene.NewStage(influencerId: string, gui: any, crateId: string?): any
 	local self = setmetatable({}, Stage) :: any
+	self.From = if crateId then CRATE_FROM else 0
 	local inf = Config.Influencers[influencerId]
 	local rarity = Config.Rarities[inf.Rarity]
 	self.Inf, self.Rarity = inf, rarity
@@ -451,8 +456,15 @@ function GachaScene.NewStage(influencerId: string, gui: any): any
 	self.Capsule = {}
 	for g, list in groups do
 		for _, p in list do
-			table.insert(self.Capsule, { Part = p, Group = g, Rel = ORIGIN:ToObjectSpace(p.CFrame), Transparency = p.Transparency })
+			if crateId and (g ~= "base" or p.Name == "Claw") then
+				p:Destroy()
+			else
+				table.insert(self.Capsule, { Part = p, Group = g, Rel = ORIGIN:ToObjectSpace(p.CFrame), Transparency = p.Transparency })
+			end
 		end
+	end
+	if crateId then
+		self:AddCrate(crateId)
 	end
 	self.Shards = {}
 	for i = 1, 16 do
@@ -651,7 +663,7 @@ function Stage.UpdateUI(self: any, t: number, aspect: number)
 	local s = t - T.REVEAL
 
 	local flash = math.max(
-		1 - span(t, 0, 0.7),
+		1 - span(t, self.From, self.From + 0.7),
 		0.85 * (1 - span(t, T.LAUNCH, T.LAUNCH + 0.35)) * (if t >= T.LAUNCH then 1 else 0),
 		0.6 * (1 - span(t, T.APEX, T.APEX + 0.5)) * (if t >= T.APEX then 1 else 0),
 		if t >= T.IMPACT then 1 - span(t, T.IMPACT + 0.08, T.IMPACT + 0.6) else smooth(span(t, T.IMPACT - 0.22, T.IMPACT)),
@@ -659,7 +671,7 @@ function Stage.UpdateUI(self: any, t: number, aspect: number)
 	)
 	showFrame(ui.Flash, 0.5, 0.5, 1.02, 1.02, flash)
 
-	local bars = 0.085 * smooth(span(t, 0.3, 1)) * (1 - 0.35 * smooth(span(s, 0, 0.4)))
+	local bars = 0.085 * smooth(span(t, self.From + 0.3, self.From + 1)) * (1 - 0.35 * smooth(span(s, 0, 0.4)))
 	showFrame(ui.Top, 0.5, bars / 2, 1.02, bars, 1)
 	showFrame(ui.Bottom, 0.5, 1 - bars / 2, 1.02, bars, 1)
 
@@ -704,6 +716,49 @@ end
 ----------------------------------------------------------------------
 -- 3D
 ----------------------------------------------------------------------
+-- The smashed crate: same parts as in the hammer scene, scaled to the altar, with glowing cracks.
+function Stage.AddCrate(self: any, crateId: string)
+	local model, groups = ModelLibrary.Crate(crateId, { origin = CFrame.new(), anchored = true })
+	model.Name = "Crate"
+	local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	local all = {}
+	for g, list in groups do
+		if type(list) == "table" then
+			for _, p in list do
+				table.insert(all, { Part = p, Group = g })
+				if g ~= "float" then
+					local h = p.Size / 2
+					for i = 0, 7 do
+						local c = p.CFrame * Vector3.new(if i % 2 == 0 then h.X else -h.X, if i % 4 < 2 then h.Y else -h.Y, if i < 4 then h.Z else -h.Z)
+						lo, hi = lo:Min(c), hi:Max(c)
+					end
+				end
+			end
+		end
+	end
+	local k = CRATE_SIZE / math.max(hi.X - lo.X, hi.Z - lo.Z, 0.1)
+	local move = Vector3.new(-(lo.X + hi.X) / 2, -lo.Y, -(lo.Z + hi.Z) / 2) * k + Vector3.new(0, CRATE_Y, 0)
+	local hinge = groups.lidHinge
+	self.Hinge = CFrame.new(hinge.Position * k + move)
+	for _, c in all do
+		local p = c.Part
+		p.Size *= k
+		p.CastShadow = false
+		c.Rel = CFrame.new(p.CFrame.Position * k + move) * p.CFrame.Rotation
+		c.Group = if c.Group == "lid" or c.Group == "inner" then c.Group else "shell"
+		c.Transparency = p.Transparency
+		table.insert(self.Capsule, c)
+	end
+	model.Parent = self.Folder
+	local front, height = (lo.Z - (lo.Z + hi.Z) / 2) * k, (hi.Y - lo.Y) * k
+	for i = 1, 9 do
+		local p = newPart(self.Folder, "Crack", "Block", WHITE)
+		p.Size = Vector3.new(0.13, 0.9 + hash(i, 96) * 1.3, 0.06)
+		local at = CFrame.new((hash(i, 97) - 0.5) * CRATE_SIZE * 0.75, CRATE_Y + height * (0.2 + hash(i, 98) * 0.45), front - 0.04)
+		table.insert(self.Capsule, { Part = p, Group = "core", Rel = at * CFrame.Angles(0, 0, math.rad(hash(i, 99) * 150 - 75)), Transparency = 0 })
+	end
+end
+
 function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 	local pos, look, fov
 	local roll = 0
@@ -810,6 +865,12 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 		else
 			p.CFrame = ORIGIN * (if c.Group == "base" then CFrame.identity else shakeCF) * c.Rel
 			p.Transparency = c.Transparency
+			if c.Group == "lid" then -- a crate: the lid is blown open by the beam
+				local open = CFrame.Angles(math.rad(125) * outBack(span(t, T.LAUNCH, T.LAUNCH + 0.25)), 0, 0)
+				p.CFrame = ORIGIN * shakeCF * self.Hinge * open * self.Hinge:Inverse() * c.Rel
+			elseif c.Group == "inner" and not launched then
+				hide(p)
+			end
 			if c.Group == "core" then
 				p.Color = magic:Lerp(WHITE, 0.35)
 			end
@@ -1208,13 +1269,18 @@ local function setControls(on: boolean)
 end
 
 -- Plays the whole scene. Returns false when something else owns the camera or the sky right now.
-function GachaScene.Play(influencerId: string): boolean
+-- crateId: called by UI/CrateOpening in the middle of its own scene, which gets the camera back at the end.
+function GachaScene.Play(influencerId: string, crateId: string?): boolean
+	local embedded = crateId ~= nil
+	local function taken(): boolean
+		return not embedded and otherBusy ~= nil and otherBusy() == true
+	end
 	local player = Players.LocalPlayer
 	local playerGui = player:FindFirstChildOfClass("PlayerGui")
 	if running or not playerGui or not Config.Influencers[influencerId] or not player.Character then
 		return false
 	end
-	if otherBusy and otherBusy() or Lighting:FindFirstChild("ServerMomentCC") then
+	if taken() or Lighting:FindFirstChild("ServerMomentCC") then
 		return false
 	end
 	running = true
@@ -1259,7 +1325,7 @@ function GachaScene.Play(influencerId: string): boolean
 			end
 		end
 
-		local stage = GachaScene.NewStage(influencerId, gui)
+		local stage = GachaScene.NewStage(influencerId, gui, crateId)
 		table.insert(undo, function()
 			stage.Folder:Destroy()
 		end)
@@ -1290,10 +1356,13 @@ function GachaScene.Play(influencerId: string): boolean
 		for i = 1, stage.Stars do
 			table.insert(sounds, { T.REVEAL + STAR_AT + 0.2 + i * 0.13, "Coins", 0.45, 0.9 + i * 0.12 })
 		end
-		local t, cue = 0, 1
+		local t, cue = stage.From, 1
+		while sounds[cue] and sounds[cue][1] < t do
+			cue += 1
+		end
 		local function tap()
 			if t < T.REVEAL then
-				if t > 0.5 then -- skip
+				if t > stage.From + 0.5 then -- skip
 					t = T.REVEAL
 					while sounds[cue] and sounds[cue][1] < T.REVEAL do
 						cue += 1
@@ -1341,7 +1410,7 @@ function GachaScene.Play(influencerId: string): boolean
 		end)
 
 		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Camera.Value + 5, function(dt: number)
-			if otherBusy and otherBusy() then
+			if taken() then
 				finish()
 				return
 			end
