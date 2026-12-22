@@ -2,7 +2,8 @@
 -- Car showroom (dev only, not wired into the shop): builds every generator in ReplicatedStorage.Shared.Models.Cars
 -- on one platform, side by side, each with a name label. Wiktor inspects them and decides which stay.
 -- Next to the bot arena: the 10 influencer styles (Shared.Models.InfluencerStyles), same 3 characters in each.
--- Get there: type showroom (or /showroom) in chat, styles for the influencer styles, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
+-- On the other side of the bot arena: test drops (gacha capsule, one crate per rarity, trade-up). They give nothing.
+-- Get there: type showroom (or /showroom) in chat, styles for the influencer styles, tests for the test drops, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
 -- In front of the cars: Domain Clash test arena with two bots to clash solo (see the bottom of this file).
 -- Turn off by setting ENABLED = false.
 local Players = game:GetService("Players")
@@ -25,6 +26,7 @@ remote.Parent = ReplicatedStorage
 
 local spawnPos = SHOWROOM_ORIGIN + Vector3.new(0, 0, -40) -- updated once the platform is built
 local stylesPos = nil -- set once the influencer style gallery is built
+local testsPos = nil -- set once the test drops are built
 do -- safety floor under the teleport point, in case the platform build below fails
 	local f = Instance.new("Part")
 	f.Name = "ShowroomSafetyFloor"
@@ -47,15 +49,15 @@ local function teleport(player, where)
 		hum.Sit = false
 		task.wait(0.1)
 	end
-	if where == "showroom" or where == "styles" then
-		local pos = if where == "styles" and stylesPos then stylesPos else spawnPos
+	if where == "showroom" or where == "styles" or where == "tests" then
+		local pos = if where == "styles" and stylesPos then stylesPos elseif where == "tests" and testsPos then testsPos else spawnPos
 		char:PivotTo(CFrame.lookAt(pos + Vector3.new(0, 4, 0), pos + Vector3.new(0, 4, 10)))
 	elseif where == "back" then
 		char:PivotTo(backCF)
 	end
 end
 remote.OnServerEvent:Connect(function(player, where)
-	if where == "showroom" or where == "styles" or where == "back" then
+	if where == "showroom" or where == "styles" or where == "tests" or where == "back" then
 		teleport(player, where)
 	end
 end)
@@ -372,6 +374,146 @@ do
 	local ok, err = pcall(buildStyleGallery)
 	if not ok then
 		warn("[Showroom] influencer style gallery failed: " .. tostring(err))
+	end
+end
+
+-- Test drops: a pad right of the bot arena (seen from the visitor side). Nothing here touches player data.
+--   * gacha capsule -> prompt handled on the client (UI/ShowroomTests -> UI/GachaScene)
+--   * 8 crates, each always drops its rarity -> the normal CrateOpened scene with a made-up result
+--   * trade-up stand -> prompt handled on the client (UI/TradeUp.OpenTest)
+local TEST_CRATES = { -- crate that really has this rarity and shows its odds
+	{ rarity = "Common", crate = "cardboard" },
+	{ rarity = "Uncommon", crate = "basic" },
+	{ rarity = "Rare", crate = "silver" },
+	{ rarity = "Epic", crate = "neon" },
+	{ rarity = "Legendary", crate = "diamond" },
+	{ rarity = "Mythic", crate = "galaxy" },
+	{ rarity = "Godly", crate = "void" },
+	{ rarity = "Secret", crate = "celebrity" },
+}
+local GACHA_INFLUENCER = "galaxy_creator" -- who always drops from the test capsule
+
+local function testDrop(player, def)
+	local Config = require(Shared:WaitForChild("Config"))
+	local influencers = require(script.Parent:WaitForChild("Registry")).InfluencerService
+	local pool = Config.CratePool(def.crate, def.rarity)
+	if not influencers or #pool == 0 then
+		warn("[Showroom] no test drop for " .. def.rarity)
+		return
+	end
+	local id = pool[math.random(1, #pool)].Id
+	local uid = "showroom_" .. game:GetService("HttpService"):GenerateGUID(false)
+	-- the scene looks for the model in ReplicatedStorage.CrateReveals[uid], like after a real opening
+	local folder = ReplicatedStorage:FindFirstChild("CrateReveals")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "CrateReveals"
+		folder.Parent = ReplicatedStorage
+	end
+	local model = influencers.BuildInfluencerModel(id, "Normal")
+	model.Name = uid
+	model.Parent = folder
+	game:GetService("Debris"):AddItem(model, 120)
+	require(Shared:WaitForChild("Remotes")).Event("CrateOpened"):FireClient(player, def.crate, {
+		Uid = uid,
+		Id = id,
+		Mutation = "Normal",
+		IsNew = false,
+		CrateId = def.crate,
+		Upgrades = {},
+		Luck = 1,
+		Copies = 1,
+	})
+end
+
+local function buildTests()
+	local Config = require(Shared:WaitForChild("Config"))
+	local CrateModels = require(Shared:WaitForChild("CrateModels"))
+	local GachaCapsule = require(Models:WaitForChild("GachaCapsule"))
+	local SPACING, PAD_W, PAD_D = 12, 140, 50
+	local cx = SHOWROOM_ORIGIN.X + arenaW / 2 + 1 + PAD_W / 2
+	local y = SHOWROOM_ORIGIN.Y
+	local back = frontEdge - 18 -- room behind the wall for the camera of someone looking at the cars
+	local rowZ = back - 10
+	local dark, yellow = Color3.fromRGB(34, 36, 46), Color3.fromRGB(255, 200, 40)
+
+	local pad = Instance.new("Model")
+	pad.Name = "TestDrops"
+	newPart(pad, "Floor", Vector3.new(PAD_W, 3, PAD_D + 16.5), CFrame.new(cx, y - 1.5, back + 8.25 - PAD_D / 2), Color3.fromRGB(58, 61, 74), Enum.Material.Concrete)
+	newPart(pad, "Wall", Vector3.new(PAD_W, 22, 1), CFrame.new(cx, y + 11, back - 0.5), dark)
+	local title = newPart(pad, "Title", Vector3.new(90, 4, 0.4), CFrame.new(cx, y + 18.5, back - 1.2), dark)
+	boardText(title, "TEST DROPS  (you keep nothing)", yellow, 0.9, 0.05)
+	local spawn = newPart(pad, "TestsSpawn", Vector3.new(6, 0.2, 6), CFrame.new(cx, y + 0.1, back - PAD_D + 8), yellow, Enum.Material.Neon)
+	spawn.CanCollide = false
+
+	-- the visitor looks along +Z, so their left is +X
+	local function stand(i, color, name, sub, action)
+		local x = cx + (4.5 - (i - 1)) * SPACING + (if i == 1 then 5 elseif i == 10 then -5 else 0)
+		local plinth = newPart(pad, "Plinth", Vector3.new(9, 1.2, 9), CFrame.new(x, y + 0.6, rowZ), dark)
+		newPart(pad, "PlinthRim", Vector3.new(9.4, 0.25, 9.4), CFrame.new(x, y + 1, rowZ), color, Enum.Material.Neon).CanCollide = false
+		local board = newPart(pad, "Sign", Vector3.new(SPACING - 1, 3.6, 0.4), CFrame.new(x, y + 13, back - 1.2), dark)
+		boardText(board, name, color, 0.58, 0.04)
+		boardText(board, sub, Color3.new(1, 1, 1), 0.3, 0.64)
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = action
+		prompt.ObjectText = name
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = plinth
+		return CFrame.new(x, y + 1.2, rowZ), prompt
+	end
+
+	local cf, prompt = stand(1, Color3.fromRGB(255, 90, 230), "GACHA", "always " .. Config.Influencers[GACHA_INFLUENCER].Name, "Summon")
+	ModelSpec.Build(GachaCapsule.build(), { origin = cf, anchored = true, parent = pad })
+	prompt:SetAttribute("ShowroomTest", "gacha")
+	prompt:SetAttribute("Influencer", GACHA_INFLUENCER)
+
+	local lastDrop = {}
+	Players.PlayerRemoving:Connect(function(player)
+		lastDrop[player] = nil
+	end)
+	for i, def in ipairs(TEST_CRATES) do
+		local color = Config.Rarities[def.rarity].Color
+		if def.rarity == "Secret" then
+			color = Color3.fromRGB(255, 0, 255) -- the real one is almost black
+		end
+		local at, open = stand(i + 1, color, string.upper(def.rarity), "100% " .. def.rarity, "Open")
+		local crate = CrateModels.Build(def.crate, 5)
+		crate:PivotTo(at)
+		crate.Parent = pad
+		open.Triggered:Connect(function(player)
+			local now = os.clock()
+			if now - (lastDrop[player] or -10) < 3 then
+				return
+			end
+			lastDrop[player] = now
+			testDrop(player, def)
+		end)
+	end
+
+	local tcf, trade = stand(10, Color3.fromRGB(150, 80, 255), "TRADE-UP", "fake inventory", "Try it")
+	local colors = { Color3.fromRGB(70, 150, 255), Color3.fromRGB(180, 80, 255), Color3.fromRGB(255, 180, 30), Color3.fromRGB(255, 60, 90) }
+	newPart(pad, "WheelStand", Vector3.new(1, 4, 1), tcf * CFrame.new(0, 2, 1), Color3.fromRGB(90, 94, 112))
+	for ring, d in ipairs({ 7, 6.2 }) do
+		local disc = newPart(pad, "Wheel", Vector3.new(0.4 + ring * 0.1, d, d), tcf * CFrame.new(0, 5, 0) * CFrame.Angles(0, math.rad(90), 0), if ring == 1 then yellow else Color3.fromRGB(44, 34, 80))
+		disc.Shape = Enum.PartType.Cylinder
+	end
+	for i = 0, 7 do
+		newPart(pad, "WheelField", Vector3.new(1.3, 1.3, 0.2), tcf * CFrame.new(0, 5, -0.35) * CFrame.Angles(0, 0, math.rad(i * 45)) * CFrame.new(0, 2.1, 0), colors[i % 4 + 1], Enum.Material.Neon)
+	end
+	local hub = newPart(pad, "WheelHub", Vector3.new(0.9, 1.6, 1.6), tcf * CFrame.new(0, 5, 0) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(70, 220, 90))
+	hub.Shape = Enum.PartType.Cylinder
+	trade:SetAttribute("ShowroomTest", "tradeup")
+
+	pad.Parent = workspace
+	testsPos = spawn.Position
+	print("[Showroom] test drops ready. Chat /tests to go there.")
+end
+do
+	local ok, err = pcall(buildTests)
+	if not ok then
+		warn("[Showroom] test drops failed: " .. tostring(err))
 	end
 end
 
