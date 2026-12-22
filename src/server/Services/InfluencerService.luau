@@ -322,8 +322,17 @@ function InfluencerService.GetDiscoveredCount(...: any): number
 	return n
 end
 
+local notifyNow = notify
 -- Zapisuje odkrycie; zwraca true, gdy to nowy influencer w Indeksie.
-local function discover(player: Player, data: any, id: string, mutation: string): boolean
+-- delay: o ile sekund opóźnić powiadomienia (gdy klient najpierw pokazuje animację z wynikiem).
+local function discover(player: Player, data: any, id: string, mutation: string, delay: number?): boolean
+	local function notify(p: Player, text: string, color: Color3?)
+		if delay then
+			task.delay(delay, notifyNow, p, text, color)
+		else
+			notifyNow(p, text, color)
+		end
+	end
 	if type(data.Discovered) ~= "table" then
 		data.Discovered = {}
 	end
@@ -1146,6 +1155,7 @@ end
 
 -- Nowy influencer (skrzynka, Black Market, nagrody). Duplikat (ten sam Id + mutacja) ulepsza
 -- istniejący rekord zamiast tworzyć nowy. Zwraca (rekord, info) – info.Duplicate, info.Stars itd.
+-- opts.NotifyDelay = sekundy: opóźnia powiadomienie o nowym w Indeksie (koło fortuny trade-upu).
 -- opts.Quiet = true: bez powiadomienia o duplikacie (np. skrzynki pokazują to w scenie otwierania).
 function InfluencerService.AddInfluencer(...: any): (Record?, any)
 	local player, id, mutation, opts = strip(...)
@@ -1158,10 +1168,11 @@ function InfluencerService.AddInfluencer(...: any): (Record?, any)
 		mutation = "Normal"
 	end
 	data.Influencers = data.Influencers or {}
+	local notifyDelay = if type(opts) == "table" then tonumber(opts.NotifyDelay) else nil
 	local target = findMergeTarget(data, id, mutation)
 	if target then
 		local info = mergeInto(player, data, target, 1)
-		discover(player, data, id, mutation)
+		discover(player, data, id, mutation, notifyDelay)
 		if not (type(opts) == "table" and opts.Quiet) then
 			notifyMerge(player, id, mutation, info)
 		end
@@ -1174,7 +1185,7 @@ function InfluencerService.AddInfluencer(...: any): (Record?, any)
 	end
 	local record = { Uid = uid, Id = id, Mutation = mutation, Copies = 1 }
 	data.Influencers[uid] = record
-	discover(player, data, id, mutation)
+	discover(player, data, id, mutation, notifyDelay)
 	afterChange(player)
 	return record, newRecordInfo(record)
 end
