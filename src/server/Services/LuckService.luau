@@ -5,17 +5,20 @@
 --   pass     gamepass "Luck" (x2, forever)
 --   potion   developer product "LuckPotion" (x2 for 15 min, time stacks, saved in data.LuckPotionUntil)
 --   event    server-wide Lucky Hour (x2): free event in the EventService rotation or product "ServerLuck"
+--   mega     server-wide MEGA LUCK (Config.ServerBar.LuckMult): the shared server bar got full (CrateEventService)
 -- Luck multiplies rarity weights from Config.Luck.FromOrder (Epic) up: Config.LuckWeightMult. CrateService
 -- rolls with GetLuck(player); the client shows the same numbers from the player attributes below.
 --
 -- Public API (works with "." and ":" calls):
 --   LuckService.GetLuck(player) -> number
---   LuckService.GetBreakdown(player) -> { Total, Base, Pass, Potion, Event, PotionUntil, EventUntil }
+--   LuckService.GetBreakdown(player) -> { Total, Base, Pass, Potion, Event, Mega, PotionUntil, EventUntil }
 --   LuckService.AddPotion(player, seconds)
 --   LuckService.StartLuckEvent(seconds, byName?)   -- extends a running one
+--   LuckService.StartMegaLuck(seconds) -> until    -- extends a running one; no announcement of its own
+--   LuckService.GetMegaUntil() -> number            -- os.time() when it ends, 0 = not running
 --   LuckService.Refresh(player)
 -- Player attributes: Luck (number), LuckBase (number), LuckPass (bool), LuckPotionUntil (os.time()).
--- Workspace attributes: LuckEventUntil (os.time(), 0 = none), LuckEventMult.
+-- Workspace attributes: LuckEventUntil (os.time(), 0 = none), LuckEventMult, MegaLuckUntil, MegaLuckMult.
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,6 +35,7 @@ local CYAN = Color3.fromRGB(80, 220, 255)
 
 local eventUntil = 0
 local eventToken = 0
+local megaUntil = 0
 
 local function cfg(): any
 	return Config.Luck or {}
@@ -48,6 +52,10 @@ end
 local function getData(player: Player): any?
 	local ok, data = tryCall("DataService", "Get", player)
 	return if ok and type(data) == "table" then data else nil
+end
+
+local function megaMult(): number
+	return (Config.ServerBar and Config.ServerBar.LuckMult) or 5
 end
 
 local function announce(text: string, color: Color3?)
@@ -77,13 +85,15 @@ function LuckService.GetBreakdown(player: Player): any
 	local potionUntil = if data then (finite(data.LuckPotionUntil) or 0) else 0
 	local potion = if potionUntil > now then (c.PotionMult or 2) else 1
 	local event = if eventUntil > now then (c.EventMult or 2) else 1
-	local total = math.clamp(base * pass * potion * event, 1, c.Max or 10)
+	local mega = if megaUntil > now then megaMult() else 1
+	local total = math.clamp(base * pass * potion * event * mega, 1, c.Max or 10)
 	return {
 		Total = math.floor(total * 100 + 0.5) / 100,
 		Base = base,
 		Pass = pass,
 		Potion = potion,
 		Event = event,
+		Mega = mega,
 		PotionUntil = if potionUntil > now then potionUntil else 0,
 		EventUntil = if eventUntil > now then eventUntil else 0,
 	}
@@ -120,6 +130,8 @@ end
 local function refreshAll()
 	setAttr(Workspace, "LuckEventUntil", if eventUntil > os.time() then eventUntil else 0)
 	setAttr(Workspace, "LuckEventMult", cfg().EventMult or 2)
+	setAttr(Workspace, "MegaLuckUntil", LuckService.GetMegaUntil())
+	setAttr(Workspace, "MegaLuckMult", megaMult())
 	for _, p in Players:GetPlayers() do
 		LuckService.Refresh(p)
 	end
@@ -162,6 +174,18 @@ function LuckService.StartLuckEvent(seconds: number, byName: string?)
 	end)
 end
 
+-- MEGA LUCK from the shared server bar. CrateEventService shows the banner, the 1 s sweep below expires it.
+function LuckService.StartMegaLuck(seconds: number): number
+	seconds = math.clamp(math.floor(tonumber(seconds) or 300), 1, 24 * 3600)
+	megaUntil = math.max(megaUntil, os.time()) + seconds
+	refreshAll()
+	return megaUntil
+end
+
+function LuckService.GetMegaUntil(): number
+	return if megaUntil > os.time() then megaUntil else 0
+end
+
 ----------------------------------------------------------------------
 -- Lifecycle
 ----------------------------------------------------------------------
@@ -184,7 +208,7 @@ end
 ----------------------------------------------------------------------
 -- Allow both `.Fn(...)` and `:Fn(...)`.
 ----------------------------------------------------------------------
-for _, name in { "GetLuck", "GetBreakdown", "Refresh", "AddPotion", "StartLuckEvent" } do
+for _, name in { "GetLuck", "GetBreakdown", "Refresh", "AddPotion", "StartLuckEvent", "StartMegaLuck", "GetMegaUntil" } do
 	local impl = LuckService[name]
 	LuckService[name] = function(first, ...)
 		if first == LuckService then
