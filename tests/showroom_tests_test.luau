@@ -172,28 +172,94 @@ for _, id in ids do
 	end
 end
 
--- the same scene started by a smashed crate: every crate fits on the altar and is gone after the impact
-for _, crate in Config.CrateList do
-	local st = Scene.NewStage(who, roblox.Instance.new("ScreenGui"), crate.Id)
-	local parts = {}
-	for _, c in st.Capsule do
-		if c.Group ~= "base" then
-			table.insert(parts, c.Part)
+-- the same scene started from the hammer room (UI/CrateOpening): no cut, words on the screen, the room comes back whole
+env.Random = {
+	new = function(seed: number)
+		local n = seed
+		return {
+			NextNumber = function()
+				n = (n * 16807 + 7) % 2147483647
+				return n / 2147483647
+			end,
+			NextInteger = function(_, a: number, b: number)
+				n = (n * 16807 + 7) % 2147483647
+				return a + n % (b - a + 1)
+			end,
+		}
+	end,
+}
+env.TweenInfo = dummy()
+cache["src/client/UI/Theme"] = setmetatable({ IsTouch = function() return true end }, { __index = function() return dummy() end })
+cache["src/shared/Sounds"] = dummy()
+local source = fs.readFile("src/client/UI/CrateOpening.luau"):gsub("return CrateOpening%s*$", [[
+	return { room = function(f, d) sceneFolder = f; dynFolder = d; buildRoom() end, tier = applySceneTier, blast = blastRoom, restore = restoreRoom, words = HYPE_WORDS, colors = HYPE_COLORS, stage = STAGE_CF }]])
+env.script = node("src/client/UI/CrateOpening")
+local room = luau.load(source, { debugName = "CrateOpening", environment = env, injectGlobals = true })()
+local roomFolder, dyn = roblox.Instance.new("Folder"), roblox.Instance.new("Folder")
+room.room(roomFolder, dyn)
+for tier = 1, 5 do
+	room.tier(tier)
+	local before = {}
+	for _, p in roomFolder:GetDescendants() do
+		if p:IsA("BasePart") then
+			table.insert(before, { Part = p, CF = p.CFrame, Size = p.Size, Color = p.Color })
 		end
 	end
-	check(#parts > 9, crate.Id .. ": no crate on the altar")
-	for _, t in { st.From, 2.4, 3.3, Scene.Times.LAUNCH, 3.6, Scene.Times.IMPACT } do
-		frames += 1
-		st:Update(t, 1.78)
-		local seenParts = 0
-		for _, p in parts do
-			if p.Transparency < 1 then
-				seenParts += 1
-				local v = p.CFrame.Position - roblox.Vector3.new(9000, 1500, -9000)
-				check(finite(v.X) and v.Magnitude < 16, string.format("%s: part %s far from the altar at %.2f", crate.Id, p.Name, t))
+	room.blast(0.4)
+	local moved = 0
+	for _, b in before do
+		moved += if b.Part.CFrame ~= b.CF then 1 else 0
+	end
+	check(moved > 6, "tier " .. tier .. ": the blast moved only " .. moved .. " parts")
+	room.blast(9)
+	for _, b in before do
+		local v = b.Part.CFrame.Position - room.stage.Position
+		check(b.Part.Transparency == 1 or v.Magnitude > 5000 or v.Y <= 0.6, "tier " .. tier .. ": " .. b.Part.Name .. " still hangs in the air")
+	end
+	room.restore()
+	for _, b in before do
+		check(b.Part.CFrame == b.CF and b.Part.Size == b.Size and b.Part.Color == b.Color, "tier " .. tier .. ": " .. b.Part.Name .. " did not come back")
+	end
+end
+for order = 5, 8 do
+	local id
+	for _, inf in Config.InfluencerList do
+		if Config.Rarities[inf.Rarity].Order == order then
+			id = inf.Id
+			break
+		end
+	end
+	local words = {}
+	for i, w in room.words[order] do
+		words[i] = { Text = w, Color = room.colors[i] }
+	end
+	local from = env.CFrame.lookAt((room.stage * roblox.CFrame.new(-1.2, 6, -16)).Position, (room.stage * roblox.CFrame.new(-1.2, 5, 0)).Position)
+	for _, aspect in { 0.5, 1.78 } do
+		local st = Scene.NewStage(id, roblox.Instance.new("ScreenGui"), { Origin = room.stage * roblox.CFrame.new(0, 0.6, 0), Cam = from, Fov = 50, Words = words, Odds = "1 IN 5" })
+		local seenWords, last, lastStep = {}, from, 0
+		for t = Scene.Times.CHARGE, Scene.Times.IMPACT - 0.01, 1 / 30 do
+			frames += 1
+			local cam = st:Update(t, aspect)
+			local step = (cam.Position - last.Position).Magnitude
+			-- fast is fine (the dive), a sudden change of speed is a cut
+			check(math.abs(step - lastStep) < 4, string.format("%s: camera jumps %.1f studs at %.2f", id, step, t))
+			last, lastStep = cam, step
+			for _, list in { st.UI.Words, st.UI.Letters } do
+				for _, l in list do
+					if l.TextTransparency < 0.1 then
+						seenWords[l] = true
+						local x, w = l.Position.X.Scale, l.Size.X.Scale
+						check(list == st.UI.Words or x - w / 3 > 0 and x + w / 3 < 1, string.format("%s: %s off the screen at aspect %.2f", id, l.Text, aspect))
+					end
+				end
 			end
 		end
-		check((seenParts > 0) == (t < Scene.Times.IMPACT), string.format("%s: wrong visibility at %.2f", crate.Id, t))
+		for _, l in st.UI.Words do
+			check(seenWords[l], id .. ": word never shown: " .. l.Text)
+		end
+		for _, l in st.UI.Letters do
+			check(seenWords[l], id .. ": letter never shown: " .. l.Text)
+		end
 	end
 end
 

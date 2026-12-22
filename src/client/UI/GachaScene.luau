@@ -1,5 +1,7 @@
 -- GachaScene: anime "summon" cutscene for a mega drop (for now only the test capsule in the showroom uses it).
 --
+-- With a host (UI/CrateOpening) the same flight starts from the smashed crate in the hammer room, see GachaScene.Play.
+--
 --   IDLE     0.0  the capsule waits on an altar above the clouds
 --   CHARGE   1.6  it shakes, the magic circle spins up, its colour climbs blue -> purple -> gold
 --   LAUNCH   3.4  a giant beam shoots into the sky and the camera flies after its head through the clouds
@@ -15,13 +17,11 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Models = Shared:WaitForChild("Models")
-local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
 local ModelSpec = require(Models:WaitForChild("ModelSpec"))
 local GachaCapsule = require(Models:WaitForChild("GachaCapsule"))
 local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
@@ -35,11 +35,10 @@ local GachaScene = {}
 local T = { CHARGE = 1.6, PURPLE = 2.2, GOLD = 2.8, LAUNCH = 3.4, APEX = 6.5, RAYS = 7.9, IMPACT = 9.8, CLOSE = 10.6, REVEAL = 12.2 }
 GachaScene.Times = T
 local STAR_AT = 1.15 -- first star after the reveal
-local CRATE_FROM = 0.9 -- a smashed crate skips the slow approach
-local CRATE_SIZE, CRATE_Y = 4.4, 1.65 -- the crate stands on the golden cup of the altar
 local CLOSE_LEN = (T.REVEAL - T.CLOSE) / 3
 
-local ORIGIN = CFrame.new(9000, 1500, -9000) -- far from the map; stage top at y = 0, camera looks along +Z
+local FAR_ORIGIN = CFrame.new(9000, 1500, -9000) -- far from the map; stage top at y = 0, camera looks along +Z
+local ORIGIN = FAR_ORIGIN -- of the stage being updated
 local SKY = 700 -- height where the beam bursts
 local SKY_R = 120 -- radius of the circle in the sky
 local GROUND_R = 15
@@ -319,10 +318,13 @@ local function placeBeam(p: any, x: number, z: number, y0: number, y1: number, w
 	p.Transparency = 1 - alpha
 end
 
--- crateId: the crate that was just smashed stands on the altar instead of the capsule
-function GachaScene.NewStage(influencerId: string, gui: any, crateId: string?): any
+-- host = { Origin, Words?, Odds? }: no altar and no capsule, the owner of the room at Origin shows its own crate
+function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 	local self = setmetatable({}, Stage) :: any
-	self.From = if crateId then CRATE_FROM else 0
+	self.From = if host then T.CHARGE else 0
+	self.Origin = if host then host.Origin else FAR_ORIGIN
+	self.Host = host
+	ORIGIN = self.Origin
 	local inf = Config.Influencers[influencerId]
 	local rarity = Config.Rarities[inf.Rarity]
 	self.Inf, self.Rarity = inf, rarity
@@ -340,13 +342,15 @@ function GachaScene.NewStage(influencerId: string, gui: any, crateId: string?): 
 		return p
 	end
 	local stone, stone2, gold = Color3.fromRGB(58, 48, 98), Color3.fromRGB(38, 31, 70), Color3.fromRGB(255, 205, 90)
-	for i, d in { { 1, 40, stone }, { 1.4, 44, stone2 }, { 5, 36, stone2 }, { 7, 25, Color3.fromRGB(30, 24, 56) }, { 9, 12, Color3.fromRGB(24, 19, 46) } } do
+	for i, d in if host then {} else { { 1, 40, stone }, { 1.4, 44, stone2 }, { 5, 36, stone2 }, { 7, 25, Color3.fromRGB(30, 24, 56) }, { 9, 12, Color3.fromRGB(24, 19, 46) } } do
 		local y = ({ -0.5, -1.7, -4.9, -10.9, -18.9 })[i]
 		solid("Altar", "Cylinder", Vector3.new(d[1], d[2], d[2]), CFrame.new(0, y, 0) * UPRIGHT, d[3] :: any)
 	end
-	solid("AltarRim", "Cylinder", Vector3.new(0.25, 41, 41), CFrame.new(0, -0.62, 0) * UPRIGHT, gold, Enum.Material.Neon)
+	if not host then
+		solid("AltarRim", "Cylinder", Vector3.new(0.25, 41, 41), CFrame.new(0, -0.62, 0) * UPRIGHT, gold, Enum.Material.Neon)
+	end
 	self.BackPillars = {} -- out of the picture once the influencer stands there
-	for i = 0, 7 do
+	for i = 0, if host then -1 else 7 do
 		local a = math.rad(22.5 + i * 45)
 		local x, z = math.cos(a) * 18, math.sin(a) * 18
 		local h = 7 + (i % 2) * 3
@@ -358,7 +362,7 @@ function GachaScene.NewStage(influencerId: string, gui: any, crateId: string?): 
 		end
 	end
 	self.Crystals = {}
-	for i = 0, 7 do
+	for i = 0, if host then -1 else 7 do
 		local a = math.rad(22.5 + i * 45)
 		table.insert(self.Crystals, { Part = newPart(folder, "Crystal", "Block", WHITE), X = math.cos(a) * 18, Z = math.sin(a) * 18, Y = 9.4 + (i % 2) * 3, I = i })
 	end
@@ -456,15 +460,12 @@ function GachaScene.NewStage(influencerId: string, gui: any, crateId: string?): 
 	self.Capsule = {}
 	for g, list in groups do
 		for _, p in list do
-			if crateId and (g ~= "base" or p.Name == "Claw") then
+			if host then
 				p:Destroy()
 			else
 				table.insert(self.Capsule, { Part = p, Group = g, Rel = ORIGIN:ToObjectSpace(p.CFrame), Transparency = p.Transparency })
 			end
 		end
-	end
-	if crateId then
-		self:AddCrate(crateId)
 	end
 	self.Shards = {}
 	for i = 1, 16 do
@@ -628,6 +629,17 @@ function Stage.BuildUI(self: any, gui: any)
 	ui.Name = label("InfluencerName", string.upper(self.Inf.Name), WHITE, 7, 4)
 	ui.Rarity = label("Rarity", string.upper(self.Rarity.Name), self.Color:Lerp(WHITE, 0.3), 7, 3)
 	ui.Quote = label("Quote", '"' .. tostring(self.Inf.Quote or "") .. '"', Color3.fromRGB(235, 228, 255), 11, 2)
+	-- suspense words of the crate scene, then the rarity letter by letter when the beam bursts
+	ui.Words, ui.Letters = {}, {}
+	if self.Host and self.Host.Words then
+		for i, w in self.Host.Words do
+			ui.Words[i] = label("Word" .. i, w.Text, w.Color, 9, 5)
+		end
+		for i, ch in string.split(string.upper(self.Rarity.Name) .. "!", "") do
+			ui.Letters[i] = label("Letter" .. i, ch, if ch == "!" then GOLD else self.Color:Lerp(WHITE, 0.15), 9, 5)
+		end
+		ui.Odds = label("Odds", self.Host.Odds or "", GOLD, 9, 3)
+	end
 	for i = 1, self.Stars do
 		ui.Stars[i] = label("Star" .. i, "★", GOLD, 8, 3)
 	end
@@ -658,12 +670,19 @@ local function showFrame(f: any, x: number, y: number, w: number, h: number, alp
 	f.Rotation = rot or 0
 end
 
+-- when word i of n slams in and when it falls out
+function GachaScene.WordTime(i: number, n: number): (number, number)
+	local step = (T.APEX - 0.25 - (T.LAUNCH + 0.3)) / n
+	local at = T.LAUNCH + 0.3 + (i - 1) * step
+	return at, at + step - 0.13
+end
+
 function Stage.UpdateUI(self: any, t: number, aspect: number)
 	local ui = self.UI
 	local s = t - T.REVEAL
 
 	local flash = math.max(
-		1 - span(t, self.From, self.From + 0.7),
+		if self.Host then 0 else 1 - span(t, 0, 0.7),
 		0.85 * (1 - span(t, T.LAUNCH, T.LAUNCH + 0.35)) * (if t >= T.LAUNCH then 1 else 0),
 		0.6 * (1 - span(t, T.APEX, T.APEX + 0.5)) * (if t >= T.APEX then 1 else 0),
 		if t >= T.IMPACT then 1 - span(t, T.IMPACT + 0.08, T.IMPACT + 0.6) else smooth(span(t, T.IMPACT - 0.22, T.IMPACT)),
@@ -692,6 +711,31 @@ function Stage.UpdateUI(self: any, t: number, aspect: number)
 		end
 	end
 
+	-- words: each one slams in while the beam climbs, then falls out of the picture
+	for i, l in ui.Words do
+		local at, out = GachaScene.WordTime(i, #ui.Words)
+		local pop, fall = span(t, at, at + 0.2), span(t, out, out + 0.3)
+		local k = lerp(2.6, 1, outBack(pop)) * (0.85 + 0.15 * i / #ui.Words)
+		local tilt = (hash(i, 101) - 0.5) * 14
+		showLabel(l, 0.5 + (hash(i, 102) - 0.5) * 0.3 * fall, 0.28 + 0.6 * fall * fall, 0.86 * k, 0.21 * k, if t >= at then math.min(1, pop * 3) * (1 - fall * fall) else 0, tilt + fall * (if i % 2 == 0 then 45 else -45))
+	end
+	local letters = #ui.Letters
+	if letters > 0 then
+		local w = math.min(0.085, 0.92 * aspect / letters) -- in screen heights, so it fits on phones
+		local gone = 1 - span(t, T.RAYS + 0.1, T.RAYS + 0.4)
+		for i, l in ui.Letters do
+			local at = T.APEX + 0.1 + (i - 1) * 0.09
+			local pop = span(t, at, at + 0.18)
+			local k = lerp(2.4, 1, outBack(pop))
+			local wave = math.sin(t * 9 - i * 0.7) * 0.012 * pop
+			showLabel(l, 0.5 + (i - (letters + 1) / 2) * w / aspect, 0.72 + wave, w * 1.5 * k / aspect, w * 1.75 * k, math.min(1, pop * 3) * gone, math.sin(t * 7 + i) * 4)
+		end
+		local at = T.APEX + 0.35 + letters * 0.09
+		local pop = span(t, at, at + 0.2)
+		local k = lerp(2, 1, outCubic(pop))
+		showLabel(ui.Odds, 0.5, 0.72 + w * 1.5, 0.86 * k, 0.045 * k, pop * gone)
+	end
+
 	-- name plate
 	local slide = outCubic(span(s, 0.55, 0.9))
 	local on = if s >= 0.55 then 1 else 0
@@ -716,49 +760,6 @@ end
 ----------------------------------------------------------------------
 -- 3D
 ----------------------------------------------------------------------
--- The smashed crate: same parts as in the hammer scene, scaled to the altar, with glowing cracks.
-function Stage.AddCrate(self: any, crateId: string)
-	local model, groups = ModelLibrary.Crate(crateId, { origin = CFrame.new(), anchored = true })
-	model.Name = "Crate"
-	local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
-	local all = {}
-	for g, list in groups do
-		if type(list) == "table" then
-			for _, p in list do
-				table.insert(all, { Part = p, Group = g })
-				if g ~= "float" then
-					local h = p.Size / 2
-					for i = 0, 7 do
-						local c = p.CFrame * Vector3.new(if i % 2 == 0 then h.X else -h.X, if i % 4 < 2 then h.Y else -h.Y, if i < 4 then h.Z else -h.Z)
-						lo, hi = lo:Min(c), hi:Max(c)
-					end
-				end
-			end
-		end
-	end
-	local k = CRATE_SIZE / math.max(hi.X - lo.X, hi.Z - lo.Z, 0.1)
-	local move = Vector3.new(-(lo.X + hi.X) / 2, -lo.Y, -(lo.Z + hi.Z) / 2) * k + Vector3.new(0, CRATE_Y, 0)
-	local hinge = groups.lidHinge
-	self.Hinge = CFrame.new(hinge.Position * k + move)
-	for _, c in all do
-		local p = c.Part
-		p.Size *= k
-		p.CastShadow = false
-		c.Rel = CFrame.new(p.CFrame.Position * k + move) * p.CFrame.Rotation
-		c.Group = if c.Group == "lid" or c.Group == "inner" then c.Group else "shell"
-		c.Transparency = p.Transparency
-		table.insert(self.Capsule, c)
-	end
-	model.Parent = self.Folder
-	local front, height = (lo.Z - (lo.Z + hi.Z) / 2) * k, (hi.Y - lo.Y) * k
-	for i = 1, 9 do
-		local p = newPart(self.Folder, "Crack", "Block", WHITE)
-		p.Size = Vector3.new(0.13, 0.9 + hash(i, 96) * 1.3, 0.06)
-		local at = CFrame.new((hash(i, 97) - 0.5) * CRATE_SIZE * 0.75, CRATE_Y + height * (0.2 + hash(i, 98) * 0.45), front - 0.04)
-		table.insert(self.Capsule, { Part = p, Group = "core", Rel = at * CFrame.Angles(0, 0, math.rad(hash(i, 99) * 150 - 75)), Transparency = 0 })
-	end
-end
-
 function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 	local pos, look, fov
 	local roll = 0
@@ -834,7 +835,14 @@ function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 	local jx = (math.sin(t * 71) + math.sin(t * 113 + 1)) * 0.5 * shake
 	local jy = (math.sin(t * 83 + 2) + math.sin(t * 131)) * 0.5 * shake
 	local cf = CFrame.lookAt((ORIGIN * CFrame.new(pos)).Position, (ORIGIN * CFrame.new(look)).Position)
-	return cf * CFrame.new(jx * 0.5, jy * 0.5, 0) * CFrame.Angles(math.rad(jy), math.rad(jx), roll), fov
+	cf = cf * CFrame.new(jx * 0.5, jy * 0.5, 0) * CFrame.Angles(math.rad(jy), math.rad(jx), roll)
+	-- the host's camera glides into ours, no cut
+	local host = self.Host
+	if host and host.Cam and t < self.From + 1.2 then
+		local u = smooth(span(t, self.From, self.From + 1.2))
+		return host.Cam:Lerp(cf, u), lerp(host.Fov, fov, u)
+	end
+	return cf, fov
 end
 
 -- colour of the magic at time t
@@ -848,6 +856,9 @@ function Stage.Magic(self: any, t: number): Color3
 end
 
 function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
+	ORIGIN = self.Origin
+	-- in a host's room our things fade in instead of popping up
+	local intro = if self.Host then span(t, self.From, self.From + 0.5) else 1
 	local camCF, fov = self:Camera(t, aspect)
 	local magic = self:Magic(t)
 	local charge = span(t, T.CHARGE, T.LAUNCH)
@@ -865,12 +876,6 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 		else
 			p.CFrame = ORIGIN * (if c.Group == "base" then CFrame.identity else shakeCF) * c.Rel
 			p.Transparency = c.Transparency
-			if c.Group == "lid" then -- a crate: the lid is blown open by the beam
-				local open = CFrame.Angles(math.rad(125) * outBack(span(t, T.LAUNCH, T.LAUNCH + 0.25)), 0, 0)
-				p.CFrame = ORIGIN * shakeCF * self.Hinge * open * self.Hinge:Inverse() * c.Rel
-			elseif c.Group == "inner" and not launched then
-				hide(p)
-			end
 			if c.Group == "core" then
 				p.Color = magic:Lerp(WHITE, 0.35)
 			end
@@ -899,7 +904,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 
 	-- magic circle on the altar; after the reveal it stands up behind the influencer
 	local spin = t * 0.5 + charge * charge * 6
-	placeCircle(self.Ground, ORIGIN * CFrame.new(0, 0.12, 0), GROUND_R * (0.75 + 0.25 * smooth(charge)), spin, magic, 0.35 + 0.6 * math.max(charge, if landed then 1 else 0))
+	placeCircle(self.Ground, ORIGIN * CFrame.new(0, 0.12, 0), GROUND_R * (0.75 + 0.25 * smooth(charge)), spin, magic, (0.35 + 0.6 * math.max(charge, if landed then 1 else 0)) * intro)
 	local skyIn = outBack(span(t, T.APEX, T.APEX + 0.7))
 	if reveal >= 0 then
 		local r = self.FigSize.Y * 0.95 * outBack(span(reveal, 0, 0.5))
@@ -1029,7 +1034,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 			p.Size = Vector3.new(s, s, s)
 			p.CFrame = ORIGIN * CFrame.new(math.cos(a) * r, y, math.sin(a) * r)
 			p.Color = magic:Lerp(WHITE, 0.4)
-			p.Transparency = 1 - math.sin(life * math.pi) * 0.95
+			p.Transparency = 1 - math.sin(life * math.pi) * 0.95 * intro
 		elseif t >= T.IMPACT then
 			local life = (t * 0.22 + hash(i, 51)) % 1
 			local a, r = hash(i, 52) * math.pi * 2, 4 + hash(i, 53) * 10
@@ -1163,7 +1168,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 	self.Silhouette.FillTransparency = open
 	self.Silhouette.OutlineTransparency = open
 	self.Light.Color = if reveal >= 0 then Color3.fromRGB(255, 244, 230) else magic
-	self.Light.Brightness = if reveal >= 0 then 2.2 else 0.6 + charge * 2
+	self.Light.Brightness = if reveal >= 0 then 2.2 else (0.6 + charge * 2) * intro
 
 	-- impact frames: two instants of hard black and white right before the big flashes
 	self.Grade = t >= T.LAUNCH - 0.09 and not launched or t >= T.REVEAL - 0.09 and reveal < 0
@@ -1175,7 +1180,8 @@ end
 ----------------------------------------------------------------------
 -- Night sky while the scene runs (client only, everything is put back)
 ----------------------------------------------------------------------
-local function setNight(): (() -> (), ColorCorrectionEffect)
+-- night(u): u < 1 fades the ambient light towards the night (a host's room is still closed), 1 swaps the sky too
+local function setNight(): ((number) -> (), () -> (), ColorCorrectionEffect)
 	local saved: { { any } } = {}
 	local temp: { Instance } = {}
 	local parked: { Instance } = {}
@@ -1188,30 +1194,40 @@ local function setNight(): (() -> (), ColorCorrectionEffect)
 			inst[k] = v
 		end
 	end
-	set(Lighting, {
-		ClockTime = 0,
-		Brightness = 1.4,
-		Ambient = Color3.fromRGB(128, 112, 170),
-		OutdoorAmbient = Color3.fromRGB(120, 104, 168),
-		GlobalShadows = false,
-	})
-	set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0.12, Haze = 0, Glare = 0, Color = Color3.fromRGB(120, 90, 200), Decay = Color3.fromRGB(60, 40, 120) })
-	set(Lighting:FindFirstChildOfClass("BloomEffect"), { Intensity = 0.9, Size = 30, Threshold = 1.1 })
-	set(Workspace.Terrain:FindFirstChildOfClass("Clouds"), { Enabled = false })
-	for _, inst in Lighting:GetChildren() do
-		if inst:IsA("Sky") then
-			inst.Parent = nil
-			table.insert(parked, inst)
-		end
-	end
-	local sky = Instance.new("Sky")
-	sky.Name = "GachaSky"
-	sky.StarCount = 5000
-	sky.CelestialBodiesShown = false
-	sky.Parent = Lighting
-	table.insert(temp, sky)
-
+	local ambient, outdoor, bright = Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness
+	local NIGHT, NIGHT_OUT = Color3.fromRGB(128, 112, 170), Color3.fromRGB(120, 104, 168)
+	set(Lighting, { Ambient = ambient, OutdoorAmbient = outdoor, Brightness = bright }) -- remembers them
 	local impact = Instance.new("ColorCorrectionEffect")
+	local dark = false
+	local function night(u: number)
+		if dark then
+			return
+		end
+		Lighting.Ambient = ambient:Lerp(NIGHT, u)
+		Lighting.OutdoorAmbient = outdoor:Lerp(NIGHT_OUT, u)
+		Lighting.Brightness = lerp(bright, 1.4, u)
+		if u < 1 then
+			return
+		end
+		dark = true
+		set(Lighting, { ClockTime = 0, GlobalShadows = false })
+		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0.12, Haze = 0, Glare = 0, Color = Color3.fromRGB(120, 90, 200), Decay = Color3.fromRGB(60, 40, 120) })
+		set(Lighting:FindFirstChildOfClass("BloomEffect"), { Intensity = 0.9, Size = 30, Threshold = 1.1 })
+		set(Workspace.Terrain:FindFirstChildOfClass("Clouds"), { Enabled = false })
+		for _, inst in Lighting:GetChildren() do
+			if inst:IsA("Sky") then
+				inst.Parent = nil
+				table.insert(parked, inst)
+			end
+		end
+		local sky = Instance.new("Sky")
+		sky.Name = "GachaSky"
+		sky.StarCount = 5000
+		sky.CelestialBodiesShown = false
+		sky.Parent = Lighting
+		table.insert(temp, sky)
+	end
+
 	impact.Name = "GachaImpactFrame"
 	impact.Saturation = -1
 	impact.Contrast = 1
@@ -1219,15 +1235,7 @@ local function setNight(): (() -> (), ColorCorrectionEffect)
 	impact.Parent = Lighting
 	table.insert(temp, impact)
 
-	local music = SoundService:FindFirstChild("Music")
-	if music then -- same way as the other scenes: an own equalizer, the volume belongs to Music.client
-		local eq = Instance.new("EqualizerSoundEffect")
-		eq.Name = "GachaSceneCut"
-		eq.LowGain, eq.MidGain, eq.HighGain = -80, -80, -80
-		eq.Parent = music
-		table.insert(temp, eq)
-	end
-	return function()
+	return night, function()
 		for i = #saved, 1, -1 do
 			local s = saved[i]
 			pcall(function()
@@ -1269,9 +1277,19 @@ local function setControls(on: boolean)
 end
 
 -- Plays the whole scene. Returns false when something else owns the camera or the sky right now.
--- crateId: called by UI/CrateOpening in the middle of its own scene, which gets the camera back at the end.
-function GachaScene.Play(influencerId: string, crateId: string?): boolean
-	local embedded = crateId ~= nil
+-- host (UI/CrateOpening): { Origin, Cam, Fov, Words?, Odds?, Parent, OnFrame(t, magic) }. The beam then starts from
+-- the host's own crate, in its room and from its camera; the host gets the camera back at the end. OnFrame moves the
+-- crate and the room and has to depend on t only. Call GachaScene.Prepare(id, host) early to avoid a hitch.
+function GachaScene.Prepare(influencerId: string, host: any)
+	local gui = Instance.new("ScreenGui")
+	host.Gui = gui
+	host.Stage = GachaScene.NewStage(influencerId, gui, host)
+	host.Stage:Update(host.Stage.From, 1.78) -- everything that is not on yet hides itself
+	host.Stage.Folder.Parent = host.Parent
+end
+
+function GachaScene.Play(influencerId: string, host: any?): boolean
+	local embedded = host ~= nil
 	local function taken(): boolean
 		return not embedded and otherBusy ~= nil and otherBusy() == true
 	end
@@ -1301,7 +1319,10 @@ function GachaScene.Play(influencerId: string, crateId: string?): boolean
 	end
 
 	local ok, err = pcall(function()
-		local gui = Instance.new("ScreenGui")
+		if host and not host.Stage then
+			GachaScene.Prepare(influencerId, host)
+		end
+		local gui = if host then host.Gui else Instance.new("ScreenGui")
 		gui.Name = "GachaSceneUI"
 		gui.IgnoreGuiInset = true
 		gui.ResetOnSpawn = false
@@ -1325,13 +1346,15 @@ function GachaScene.Play(influencerId: string, crateId: string?): boolean
 			end
 		end
 
-		local stage = GachaScene.NewStage(influencerId, gui, crateId)
+		local stage = if host then host.Stage else GachaScene.NewStage(influencerId, gui)
 		table.insert(undo, function()
 			stage.Folder:Destroy()
 		end)
-		stage.Folder.Parent = Workspace
+		if not host then
+			stage.Folder.Parent = Workspace
+		end
 		gui.Parent = playerGui
-		local day, impact = setNight()
+		local night, day, impact = setNight()
 		table.insert(undo, day)
 
 		local cam = Workspace.CurrentCamera
@@ -1356,6 +1379,17 @@ function GachaScene.Play(influencerId: string, crateId: string?): boolean
 		for i = 1, stage.Stars do
 			table.insert(sounds, { T.REVEAL + STAR_AT + 0.2 + i * 0.13, "Coins", 0.45, 0.9 + i * 0.12 })
 		end
+		for i, w in if host and host.Words then host.Words else {} do
+			local at = GachaScene.WordTime(i, #host.Words)
+			table.insert(sounds, { at, "Boom", 0.6, 0.9 + i * 0.05 })
+			table.insert(sounds, { at, "HeavyHit", 0.5, 1.2 + i * 0.06 })
+		end
+		for i = 1, #stage.UI.Letters do
+			table.insert(sounds, { T.APEX + 0.1 + (i - 1) * 0.09, "Notify", 0.4, 0.8 * 2 ^ ((i - 1) * 2 / 12) })
+		end
+		table.sort(sounds, function(a, b)
+			return a[1] < b[1]
+		end)
 		local t, cue = stage.From, 1
 		while sounds[cue] and sounds[cue][1] < t do
 			cue += 1
@@ -1422,7 +1456,14 @@ function GachaScene.Play(influencerId: string, crateId: string?): boolean
 			end
 			local c = Workspace.CurrentCamera
 			local vp = c.ViewportSize
-			local okFrame, cf, fov = pcall(stage.Update, stage, t, math.max(vp.X, 1) / math.max(vp.Y, 1))
+			local okFrame, cf, fov = pcall(function()
+				local a, b = stage:Update(t, math.max(vp.X, 1) / math.max(vp.Y, 1))
+				if host then
+					host.OnFrame(t, stage:Magic(t))
+				end
+				return a, b
+			end)
+			night(if host then span(t, stage.From, T.LAUNCH) else 1)
 			if not okFrame then
 				warn("[GachaScene] frame failed:", cf)
 				finish()
