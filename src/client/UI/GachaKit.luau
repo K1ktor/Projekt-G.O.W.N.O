@@ -76,6 +76,7 @@ local function newCard(parent: Instance, kind: string, brightness: number, color
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
 	sg.LightInfluence = 0
+	sg.MaxDistance = 0 -- no limit: the default stops drawing at 1000 studs, and the sky stands farther away
 	sg.Brightness = brightness
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	sg.CanvasSize = Vector2.new(128, 128)
@@ -313,6 +314,7 @@ local function newText(parent: Instance, text: string, color: Color3, outline: C
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
 	sg.LightInfluence = 0
+	sg.MaxDistance = 0 -- no limit: the default stops drawing at 1000 studs, and the sky stands farther away
 	sg.Brightness = 1.5
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
 	sg.CanvasSize = Vector2.new(math.clamp(#text * 60, 100, 800), 100)

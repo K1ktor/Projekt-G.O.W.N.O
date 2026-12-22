@@ -139,6 +139,9 @@ for _, crateId in crates do
 			Words = {},
 			Info = { Stars = 1, MaxStars = 5, Stickers = {}, Income = "+$1/s" },
 		})
+		for _, d in st.Folder:GetDescendants() do
+			check(not d:IsA("SurfaceGui") or d.MaxDistance == 0, crateId, "light or sky that stops drawing far away")
+		end
 		local own, count = {}, 0
 		for _, p in st.ThemeFolder:GetDescendants() do
 			if p:IsA("BasePart") then

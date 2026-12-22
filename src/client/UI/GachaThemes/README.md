@@ -28,7 +28,7 @@ local Theme = {
 	Use = { Stars = true }, -- ready-made things. Off by default: Beam SkyCircle Rays Streaks Clouds Sea Stars Nebula Moon.
 	                    -- On by default: Circle Motes Mist Pillar Halo Back Confetti (landing and hero shot)
 	SkyWall = { 6 colours, top to bottom }, SkyRoof = { 3 colours, zenith first },
-	Ambient = colour, Mist = { 3 }, Sea = { dark, light }, Cloud = { dark, light }, Nebula = { colours },
+	Ambient = colour (keep it near 140), Sun = 2 (strength of the sunlight), Mist = { 3 }, Sea = { dark, light }, Cloud = { dark, light }, Nebula = { colours },
 	Disc = dark colour right behind the influencer, DiscGlow = colour, Back = { 2 colours of the rays behind },
 	Confetti = { colours }, HaloColor = colour,
 	Magic = { 3 colours of the charge steps },
