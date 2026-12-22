@@ -29,6 +29,8 @@ local Achievements = require(UI:WaitForChild("Achievements"))
 local Missions = require(UI:WaitForChild("Missions"))
 local Trade = require(UI:WaitForChild("Trade"))
 local TradeUp = require(UI:WaitForChild("TradeUp"))
+local GachaScene = require(UI:WaitForChild("GachaScene"))
+local ShowroomTests = require(UI:WaitForChild("ShowroomTests"))
 local Settings = require(UI:WaitForChild("Settings"))
 local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
 local ZoneLock = require(UI:WaitForChild("ZoneLock"))
@@ -168,6 +170,8 @@ local modules = {
 	{ "Missions", Missions },
 	{ "Trade", Trade },
 	{ "TradeUp", TradeUp },
+	{ "GachaScene", GachaScene }, -- after TradeUp: wraps ctx.IsOpeningCrate
+	{ "ShowroomTests", ShowroomTests },
 	{ "Settings", Settings },
 	{ "OfflineEarnings", OfflineEarnings },
 	{ "ZoneLock", ZoneLock },
