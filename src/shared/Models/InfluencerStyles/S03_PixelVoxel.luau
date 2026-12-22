@@ -1,5 +1,5 @@
 --!nonstrict
--- Influencer style candidate: extruded pixel art, everything snapped to one cube grid.
+-- Influencer style: extruded pixel art, everything snapped to one cube grid.
 local K = require(script.Parent.StyleKit)
 local G = {}
 G.info = { order = 3, name = "PIXEL VOXEL", note = "pixel art made of cubes" }
@@ -73,10 +73,14 @@ local function merge(rows, emit)
 	end
 end
 
+G.shoulder = { 1.7, 3.2, 0 } -- the raised arm swings around this point
+local SKIP = { "PixelShade", "Blush" } -- details left out in the game (P.lite)
+
 function G.build(P)
 	local b = K.new("Plastic")
-	local pal = { s = P.skin, h = P.hair, c = P.color, d = K.dark(P.color, 0.25), p = P.pants, o = P.shoe, w = K.WHITE, k = K.BLACK, a = P.accent, x = P.hatColor, y = K.dark(P.hatColor, 0.25), g = K.GOLD, m = "#7A2230", q = P.hatColor }
-	local top = HATS[P.hat] or HAIR
+	local pal = { s = P.skin, h = if P.hairStyle == "bald" then P.skin else P.hair, c = P.color, d = K.dark(P.color, 0.25), p = P.pants, o = P.shoe, w = K.WHITE, k = if P.eyes == "white" then K.WHITE else K.BLACK, a = P.accent, x = P.hatColor, y = K.dark(P.hatColor, 0.25), g = K.GOLD, m = "#7A2230", q = P.hatColor }
+	local own = K.ownHair(P)
+	local top = if P.hat == "Horns" and not own then {} else HATS[P.hat] or (if own then HAIR else {})
 	local rows = {}
 	for _, r in ipairs(top) do
 		table.insert(rows, r)
@@ -94,7 +98,7 @@ function G.build(P)
 	end)
 	local front = {}
 	for r = 1, #BODY do
-		front[r] = FACE[r] or ".............."
+		front[r] = if r >= 7 and r <= 9 and P.top then ".............." elseif r == 1 and P.hairStyle == "bald" then "....kk..kk...." else FACE[r] or ".............."
 	end
 	merge(front, function(ch, c1, c2, r1, r2)
 		local z = -(if r1 <= 5 then 2 else 1.5) * U
@@ -102,7 +106,9 @@ function G.build(P)
 	end)
 	-- checker pixels: skin and shirt shading, like a hand-made texture
 	local y0 = (n - #top) * U
-	b:box("HairBack", { 8 * U, 3 * U, U }, { 0, y0 - 1.5 * U, 2 * U }, P.hair, { g = "head" })
+	if own or P.hat == "Cap" then
+		b:box("HairBack", { 8 * U, 3 * U, U }, { 0, y0 - 1.5 * U, 2 * U }, P.hair, { g = "head" })
+	end
 	b:box("Blush", { U, U, 0.2 }, { 3.5 * U, y0 - 3.5 * U, -2 * U }, K.mix(P.skin, "#FF5A5A", 0.35), { g = "head" })
 	b:box("Blush", { U, U, 0.2 }, { -3.5 * U, y0 - 3.5 * U, -2 * U }, K.mix(P.skin, "#FF5A5A", 0.35), { g = "head" })
 	b:box("PixelShade", { U, U, 0.18 }, { 2.5 * U, y0 - 10.5 * U, -1.5 * U }, pal.d)
@@ -117,13 +123,20 @@ function G.build(P)
 	b:box("HandR", { 2 * U, 2 * U, U }, { 5 * U, y0 - 8 * U, -5.5 * U }, P.skin, { g = "armR" })
 	b:box("Phone", { 2 * U, 4 * U, U / 2 }, { 5 * U, y0 - 5 * U, -5.75 * U }, K.BLACK, { g = "armR" })
 	b:box("PhoneScreen", { 1.6 * U, 3.4 * U, 0.08 }, { 5 * U, y0 - 5 * U, -5.45 * U }, P.accent, { g = "armR", m = "Neon" })
+	b.snap = U / 2
+	b:chest(P, { y = y0 - 8.5 * U, z = -1.5 * U, w = 6 * U, h = 5 * U })
+	b:traits(P, { y = y0 - 2.5 * U, w = 8 * U, h = 5 * U, d = 4 * U, top = y0, eye = y0 - 2 * U, mouth = y0 - 4.5 * U, ex = 1.5 * U, fz = -2 * U - 0.08 })
+	if P.prop ~= "dumbbell" then
+		b:prop(P, { -5 * U, y0 - 11.5 * U, -0.2 }, { scale = 1.1 })
+	end
+	b.snap = nil
 	if P.prop == "dumbbell" then
 		local dy = y0 - 12.5 * U
 		b:box("Bar", { 5 * U, U, U }, { -5 * U, dy, 0 }, "#B9BEC6")
 		b:box("Plate", { U, 3 * U, 3 * U }, { -3.4 * U, dy, 0 }, "#2A2C33")
 		b:box("Plate", { U, 3 * U, 3 * U }, { -6.9 * U, dy, 0 }, "#2A2C33")
 	end
-	return K.finish(b, P, "voxel")
+	return K.finish(b, P, "voxel", SKIP)
 end
 
 G.samples = K.Characters

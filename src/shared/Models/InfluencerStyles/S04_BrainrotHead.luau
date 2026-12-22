@@ -1,8 +1,11 @@
 --!nonstrict
--- Influencer style candidate: one giant cursed head on tiny legs.
+-- Influencer style: one giant cursed head on tiny legs.
 local K = require(script.Parent.StyleKit)
 local G = {}
 G.info = { order = 4, name = "BRAINROT HEAD", note = "giant cursed head on tiny legs" }
+
+G.shoulder = { 1.7, 2.7, 0 } -- the raised arm swings around this point
+local SKIP = { "EyeBag", "ShoeSole", "Sock", "PhoneCam" } -- details left out in the game (P.lite)
 
 function G.build(P)
 	local b = K.new()
@@ -50,17 +53,16 @@ function G.build(P)
 	b:tube("ArmR", { 1.7, 2.7, -0.1 }, { 2.4, 2.75, -0.9 }, 0.32, P.skin, { g = "armR" })
 	b:ball("HandR", 0.55, { 2.45, 2.85, -1.0 }, P.skin, { g = "armR" })
 	b:phone({ 2.45, 3.5, -1.1 }, P.accent)
-	if P.prop == "dumbbell" then
-		b:dumbbell({ -2.6, 2.1, -0.4 }, { scale = 0.9 })
-	end
-	if P.hat ~= "Cap" then
+	b:prop(P, { -2.6, 2.1, -0.4 }, { scale = 0.9 })
+	if K.ownHair(P) and P.hat ~= "Cap" then
 		b:ell("Hair", { 3.2, 1.5, 3.0 }, { 0, 5.5, 0.25 }, P.hair, H)
 		for i, q in ipairs({ { -0.9, -1.5 }, { 0, 0.3 }, { 0.8, 1.6 } }) do
 			b:limb("Ellipsoid", "HairTuft" .. i, { q[1], 5.9, -0.2 }, { q[2], 6.75, -0.1 }, 0.4, 0.4, P.hair, { g = "head", extra = 0.3 })
 		end
 	end
+	b:traits(P, { y = 3.9, w = 3.4, h = 3.8, d = 3.1, top = 5.75, eye = 4.45, mouth = 2.75, ex = 0.75, fz = -1.9, mz = -1.7, round = true })
 	b:hat(P, { y = 5.95, w = 2.7, d = 2.7, round = true })
-	return K.finish(b, P, "brainrot")
+	return K.finish(b, P, "brainrot", SKIP)
 end
 
 G.samples = K.Characters

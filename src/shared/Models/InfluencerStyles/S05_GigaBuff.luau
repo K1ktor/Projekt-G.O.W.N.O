@@ -1,8 +1,11 @@
 --!nonstrict
--- Influencer style candidate: gigachad caricature: monster torso, tiny legs, huge jaw.
+-- Influencer style: gigachad caricature: monster torso, tiny legs, huge jaw.
 local K = require(script.Parent.StyleKit)
 local G = {}
 G.info = { order = 5, name = "GIGA BUFF", note = "monster torso, tiny legs, huge jaw" }
+
+G.shoulder = { 1.95, 4.7, 0 } -- the raised arm swings around this point
+local SKIP = { "WristL", "WristR", "PhoneCam", "BrowRidge" } -- details left out in the game (P.lite)
 
 function G.build(P)
 	local b = K.new()
@@ -25,7 +28,9 @@ function G.build(P)
 			b:ell("Ab" .. i .. r, { 0.5, 0.38, 0.2 }, { sx * 0.27, 3.15 - r * 0.42, -0.66 }, K.light(P.color, 0.15))
 		end
 	end
+	if not b:chest(P, { y = 4.3, z = -0.98, w = 2.5, h = 1.0 }) then
 	b:box("ShirtPrint", { 0.5, 0.5, 0.3 }, { 0, 4.3, -0.98 }, P.accent, { r = { 0, 0, 45 } })
+	end
 	-- left arm hangs heavy, right arm flexes with a tiny phone
 	b:limb("Ellipsoid", "BicepL", { -2.15, 4.7, 0 }, { -2.6, 3.0, -0.1 }, 1.2, 1.25, P.skin)
 	b:limb("Ellipsoid", "ForearmL", { -2.6, 3.35, -0.1 }, { -2.55, 1.9, -0.35 }, 1.05, 1.05, P.skin)
@@ -36,14 +41,12 @@ function G.build(P)
 	b:box("WristR", { 0.7, 0.26, 0.7 }, { 3.05, 5.5, -0.42 }, P.accent, { g = "armR" })
 	b:box("FistR", { 0.9, 0.78, 0.9 }, { 3.05, 5.98, -0.45 }, skinD, { g = "armR" })
 	b:phone({ 3.05, 6.6, -0.6 }, P.accent, { scale = 0.75 })
-	if P.prop == "dumbbell" then
-		b:dumbbell({ -2.55, 1.55, -0.4 }, { scale = 1.6 })
-	end
+	b:prop(P, { -2.55, 1.55, -0.4 }, { scale = 1.6 })
 	-- small head, enormous jaw
 	b:cyl("Neck", "y", 0.7, 1.05, { 0, 5.25, 0 }, P.skin)
 	b:box("Skull", { 1.15, 1.0, 1.15 }, { 0, 6.15, -0.05 }, P.skin, { g = "head" })
-	b:box("Jaw", { 1.32, 0.62, 1.25 }, { 0, 5.62, -0.12 }, P.skin, { g = "head" })
-	b:box("Chin", { 0.62, 0.36, 0.3 }, { 0, 5.44, -0.78 }, P.skin, { g = "head" })
+	b:box("Jaw", { 1.32, 0.62, 1.25 }, { 0, 5.62, -0.12 }, K.jaw(P), { g = "head" })
+	b:box("Chin", { 0.62, 0.36, 0.3 }, { 0, 5.44, -0.78 }, K.jaw(P), { g = "head" })
 	b:box("BrowRidge", { 1.1, 0.18, 0.2 }, { 0, 6.34, -0.66 }, skinD, { g = "head" })
 	for i, sx in ipairs({ -1, 1 }) do
 		b:box("Brow" .. i, { 0.42, 0.13, 0.12 }, { sx * 0.29, 6.4, -0.74 }, P.hair, { g = "head", r = { 0, 0, sx * 12 } })
@@ -52,12 +55,13 @@ function G.build(P)
 	end
 	b:box("Nose", { 0.24, 0.38, 0.22 }, { 0, 6.02, -0.7 }, skinD, { g = "head" })
 	b:box("Smirk", { 0.5, 0.1, 0.08 }, { 0.06, 5.7, -0.76 }, "#7A2A2A", { g = "head", r = { 0, 0, 8 } })
-	if P.hat ~= "Cap" then
+	if K.ownHair(P) and P.hat ~= "Cap" then
 		b:box("HairFade", { 1.2, 0.5, 1.05 }, { 0, 6.45, 0.1 }, K.mix(P.hair, P.skin, 0.35), { g = "head" })
 		b:box("HairTop", { 1.05, 0.4, 1.15 }, { 0, 6.82, -0.02 }, P.hair, { g = "head", r = { -6, 0, 0 } })
 	end
+	b:traits(P, { y = 6.0, z = -0.05, w = 1.22, h = 1.3, d = 1.16, top = 6.65, eye = 6.18, mouth = 5.68, ex = 0.28, fz = -0.66, mz = -0.76, jaw = true })
 	b:hat(P, { y = if P.hat == "Cap" then 6.62 else 6.98, w = 1.2, d = 1.2 })
-	return K.finish(b, P, "buff")
+	return K.finish(b, P, "buff", SKIP)
 end
 
 G.samples = K.Characters

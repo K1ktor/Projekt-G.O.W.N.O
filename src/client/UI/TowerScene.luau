@@ -374,11 +374,13 @@ end
 local function buildFighter(f: any): Model
 	local spec = ModelLibrary.InfluencerSpec(f.Id)
 	local parts = {}
-	local floorY = math.huge
+	local floorY = spec.floor or math.huge
 	for _, ps in spec.parts do
 		if ps.g ~= "set" then
 			table.insert(parts, ps)
-			floorY = math.min(floorY, ps.p[2] - ps.size[2] / 2)
+			if not spec.floor then
+				floorY = math.min(floorY, ps.p[2] - ps.size[2] / 2)
+			end
 		end
 	end
 	for i, ps in parts do

@@ -1,10 +1,13 @@
 --!nonstrict
--- Influencer style candidate: 1930s rubber hose cartoon: noodle limbs, white gloves, pie eyes.
+-- Influencer style: 1930s rubber hose cartoon: noodle limbs, white gloves, pie eyes.
 local K = require(script.Parent.StyleKit)
 local G = {}
 G.info = { order = 6, name = "RUBBER HOSE", note = "old cartoon, noodle arms, white gloves" }
 
 local INK = "#17151A"
+
+G.shoulder = { 0.65, 3.6, 0 } -- the raised arm swings around this point
+local SKIP = { "ShoeSole", "GloveL1", "GloveRFinger", "GloveLFinger", "Cheek", "BowKnot", "PieCut", "PhoneCam" } -- details left out in the game (P.lite)
 
 function G.build(P)
 	local b = K.new()
@@ -40,9 +43,7 @@ function G.build(P)
 		b:ell("GloveRFinger" .. i, { 0.26, 0.42, 0.28 }, { 2.0 + i * 0.26, 4.66, -1.05 }, K.WHITE, { g = "armR", r = { 0, 0, -i * 16 } })
 	end
 	b:phone({ 2.0, 5.2, -0.9 }, P.accent, { scale = 0.95 })
-	if P.prop == "dumbbell" then
-		b:dumbbell({ -1.6, 1.85, -0.2 })
-	end
+	b:prop(P, { -1.6, 1.85, -0.2 })
 	-- big round head, muzzle, tall pie eyes
 	local H = { g = "head" }
 	b:ball("Head", 2.3, { 0, 5.15, 0 }, P.skin, H)
@@ -62,14 +63,15 @@ function G.build(P)
 		end
 		b:cyl("Ear" .. i, "z", 0.24, 0.55, { sx * 1.15, 5.2, 0 }, P.skin, H)
 	end
-	if P.hat ~= "Cap" then
+	if K.ownHair(P) and P.hat ~= "Cap" then
 		b:ell("Hair", { 2.2, 1.0, 2.15 }, { 0, 6.0, 0.18 }, P.hair, H)
 		if P.hat ~= "Crown" then
 			b:limb("Ellipsoid", "Curl", { 0.1, 6.35, -0.4 }, { 0.55, 6.6, -1.1 }, 0.3, 0.3, P.hair, { g = "head", extra = 0.2 })
 		end
 	end
+	b:traits(P, { y = 5.15, w = 2.15, h = 2.2, d = 2.15, top = 6.22, eye = 5.5, mouth = 4.62, ex = 0.36, fz = -1.15, mz = -1.2, round = true })
 	b:hat(P, { y = 6.38, w = 1.9, d = 1.9, round = true })
-	return K.finish(b, P, "hose")
+	return K.finish(b, P, "hose", SKIP)
 end
 
 G.samples = K.Characters

@@ -1,8 +1,11 @@
 --!nonstrict
--- Influencer style candidate: android with a giant phone for a head, the screen shows its face.
+-- Influencer style: android with a giant phone for a head, the screen shows its face.
 local K = require(script.Parent.StyleKit)
 local G = {}
 G.info = { order = 8, name = "PHONE HEAD", note = "robot with a phone screen face" }
+
+G.shoulder = { 1.32, 3.95, 0 } -- the raised arm swings around this point
+local SKIP = { "Volume", "CameraLens", "SideIcon", "ChargeCable", "FootGlow" } -- details left out in the game (P.lite)
 
 function G.build(P)
 	local b = K.new()
@@ -49,9 +52,7 @@ function G.build(P)
 		b:ball("Heart" .. i, 0.5, { 2.0 + sx * 0.18, 5.65, -1.0 }, "#FF3C78", { g = "armR", m = "Neon" })
 	end
 	b:box("HeartTip", { 0.42, 0.42, 0.3 }, { 2.0, 5.46, -1.0 }, "#FF3C78", { g = "armR", m = "Neon", r = { 0, 0, 45 } })
-	if P.prop == "dumbbell" then
-		b:dumbbell({ -1.55, 1.68, -0.28 }, { scale = 1.05 })
-	end
+	b:prop(P, { -1.55, 1.68, -0.28 }, { scale = 1.05 })
 	-- the phone head
 	local function H(m)
 		return { g = "head", m = m }
@@ -80,8 +81,9 @@ function G.build(P)
 	b:box("CameraBump", { 0.7, 0.7, 0.14 }, { -0.55, 7.0, 0.3 }, dark, H())
 	b:cyl("CameraLens", "z", 0.1, 0.3, { -0.7, 7.15, 0.4 }, "#5A7CC0", H())
 	b:cyl("CameraLens2", "z", 0.1, 0.3, { -0.4, 6.85, 0.4 }, "#5A7CC0", H())
+	b:traits(P, { y = 6, w = 2.05, h = 1.7, d = 0.6, top = 7.5, eye = 6.3, mouth = 5.6, ex = 0.4 })
 	b:hat(P, { y = if P.hat == "Cap" then 7.85 else 7.5, w = if P.hat == "Horns" then 1.9 else 1.5, d = 0.9, round = P.hat ~= "Crown" })
-	return K.finish(b, P, "phone")
+	return K.finish(b, P, "phone", SKIP)
 end
 
 G.samples = K.Characters

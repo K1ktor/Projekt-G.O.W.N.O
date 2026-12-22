@@ -1,26 +1,28 @@
 --!nonstrict
--- Influencer style candidate: flat 2D sticker with a white die-cut outline.
+-- Influencer style: flat 2D sticker with a white die-cut outline.
 local K = require(script.Parent.StyleKit)
 local G = {}
 G.info = { order = 10, name = "2D STICKER", note = "flat cutout with a white outline" }
 
 local EDGE = 0.17 -- white outline width
 
+G.shoulder = { 1.0, 3.3, 0 } -- the raised arm swings around this point
+local SKIP = { "Shine", "ShoeSole", "StandSlot", "BodyShade", "Hem" } -- details left out in the game (P.lite)
+
 function G.build(P)
 	local b = K.new()
 	local INK = "#17151C"
 	-- flat shapes at a layer (higher = closer to the viewer). edge = also part of the die-cut silhouette.
-	local function z(layer)
-		return -layer * 0.045
-	end
 	local function rect(n, w, h, x, y, c, layer, edge, rz, g)
-		b:box(n, { w, h, 0.09 }, { x, y, z(layer) }, c, { r = { 0, 0, rz or 0 }, g = g })
+		local zc, zt = K.plate(layer, edge)
+		b:box(n, { w, h, zt }, { x, y, zc }, c, { r = { 0, 0, rz or 0 }, g = g })
 		if edge then
 			b:box("Cut" .. n, { w + 2 * EDGE, h + 2 * EDGE, 0.1 }, { x, y, 0.06 }, K.WHITE, { r = { 0, 0, rz or 0 }, g = g })
 		end
 	end
 	local function oval(n, w, h, x, y, c, layer, edge, rz, g)
-		b:ell(n, { w, h, 0.1 }, { x, y, z(layer) }, c, { r = { 0, 0, rz or 0 }, g = g })
+		local zc, zt = K.plate(layer, edge)
+		b:ell(n, { w, h, zt }, { x, y, zc }, c, { r = { 0, 0, rz or 0 }, g = g })
 		if edge then
 			b:ell("Cut" .. n, { w + 2 * EDGE, h + 2 * EDGE, 0.12 }, { x, y, 0.07 }, K.WHITE, { r = { 0, 0, rz or 0 }, g = g })
 		end
@@ -34,9 +36,14 @@ function G.build(P)
 	rect("Body", 1.75, 1.75, 0, 2.75, P.color, 2, true)
 	rect("BodyShade", 0.45, 1.75, -0.65, 2.75, K.dark(P.color, 0.22), 3)
 	rect("Hem", 1.75, 0.2, 0, 1.97, INK, 4)
-	-- bolt print
+	-- print on the shirt
+	b.flat, b.lay = true, 4
+	local printed = b:chest(P, { y = 2.8, z = 0, w = 1.75, h = 1.5 })
+	b.flat = nil
+	if not printed then
 	rect("BoltA", 0.24, 0.62, 0.1, 3.0, "#FFE14A", 4, false, -24)
 	rect("BoltB", 0.24, 0.62, -0.06, 2.62, "#FFE14A", 4, false, -24)
+	end
 	-- arms
 	rect("ArmL", 0.55, 1.5, -1.2, 2.75, K.dark(P.color, 0.22), 1, true, -22)
 	oval("HandL", 0.62, 0.62, -1.52, 1.98, P.skin, 2, true)
@@ -62,17 +69,26 @@ function G.build(P)
 			rect("Brow" .. i, 0.62, 0.15, sx * 0.5, 5.36, if P.evil then INK else P.hair, 10, false, sx * (P.evil and 20 or -8), H)
 		end
 	end
-	oval("Mouth", 0.85, 0.6, 0, 4.18, INK, 7, false, 0, H)
-	oval("Tongue", 0.5, 0.28, 0, 4.04, "#FF5A78", 8, false, 0, H)
-	rect("Teeth", 0.58, 0.13, 0, 4.36, K.WHITE, 9, false, 0, H)
+	if P.fem or P.beard == "full" or P.beard == "long" or P.beard == "stubble" then
+		-- the traits draw this mouth
+	elseif P.deadpan then
+		rect("Mouth", 0.6, 0.12, 0, 4.18, INK, 7, false, 0, H)
+	else
+		oval("Mouth", 0.85, 0.6, 0, 4.18, INK, 7, false, 0, H)
+		oval("Tongue", 0.5, 0.28, 0, 4.04, "#FF5A78", 8, false, 0, H)
+		rect("Teeth", 0.58, 0.13, 0, 4.36, K.WHITE, 8.5, false, 0, H)
+	end
 	-- hair / hat, flat as well
 	if P.hat == "Cap" then
 		oval("CapDome", 2.4, 1.5, 0, 5.62, P.hatColor, 5, true, 0, H)
 		rect("CapBill", 1.9, 0.26, 0.75, 5.42, K.dark(P.hatColor, 0.25), 8, true, 5, H)
 		oval("CapLogo", 0.55, 0.55, 0.1, 5.9, K.WHITE, 6, false, 0, H)
-	else
+	elseif K.ownHair(P) then
 		oval("Hair", 2.45, 1.0, 0, 5.62, P.hair, 5, true, 0, H)
 		oval("HairSweep", 1.3, 0.5, 0.45, 5.42, P.hair, 7, false, -14, H)
+	end
+	if P.hairStyle ~= "bald" and not P.mask then -- back of the head
+		b:ell("BackHair", { 2.5, 2.3, 0.12 }, { 0, 4.78, 0.2 }, P.hair, { g = H })
 	end
 	if P.hat == "Crown" then
 		rect("CrownBand", 1.5, 0.42, 0, 6.2, K.GOLD, 6, true, 0, H)
@@ -86,10 +102,17 @@ function G.build(P)
 			oval("HornTip" .. i, 0.34, 0.75, sx * 1.52, 6.25, P.accent, 2, true, sx * 6, H)
 		end
 	end
+	b.flat, b.lay = true, 11
+	b:traits(P, { y = 4.75, w = 2.35, h = 2.2, d = 0.1, top = 5.8, eye = 4.82, mouth = 4.18, ex = 0.48, flat = true, round = true })
+	if P.prop ~= "dumbbell" then
+		b.lay = 5
+		b:prop(P, { -1.6, 1.95, 0 }, { scale = 1.1 })
+	end
+	b.flat = nil
 	-- clear stand, like an acrylic figure
 	b:cyl("Stand", "y", 0.12, 2.3, { 0, 0.06, 0 }, P.accent)
 	b:box("StandSlot", { 1.4, 0.24, 0.3 }, { 0, 0.2, 0.05 }, K.WHITE)
-	return K.finish(b, P, "sticker")
+	return K.finish(b, P, "sticker", SKIP)
 end
 
 G.samples = K.Characters

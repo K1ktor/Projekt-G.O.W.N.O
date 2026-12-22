@@ -1,7 +1,7 @@
 --!nonstrict
 -- Car showroom (dev only, not wired into the shop): builds every generator in ReplicatedStorage.Shared.Models.Cars
 -- on one platform, side by side, each with a name label. Wiktor inspects them and decides which stay.
--- Next to the bot arena: 10 candidate influencer styles (Shared.Models.InfluencerStyles), same 3 characters in each.
+-- Next to the bot arena: the 10 influencer styles (Shared.Models.InfluencerStyles), same 3 characters in each.
 -- Get there: type showroom (or /showroom) in chat, styles for the influencer styles, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
 -- In front of the cars: Domain Clash test arena with two bots to clash solo (see the bottom of this file).
 -- Turn off by setting ENABLED = false.
@@ -261,7 +261,7 @@ floorSign(botArena, CFrame.new(arenaCenter + Vector3.new(0, 0.1, arenaD / 2 - 4)
 botArena.Parent = workspace
 
 -- Influencer style gallery: a two-level stand left of the bot arena (seen from the visitor side), styles 1-5
--- in the front row and 6-10 on the balcony. Wiktor picks one style, then the losing modules get deleted.
+-- in the front row and 6-10 on the balcony. Who uses which style in the game: Shared.Models.InfluencerLooks.
 local function boardText(board, text, color, height, y)
 	local sg = board:FindFirstChildOfClass("SurfaceGui")
 	if not sg then
