@@ -203,6 +203,23 @@ local function handleBlackMarket(player: Player)
 	notify(player, if ok then "🛠️ [DEV] Mysterious Dealer spawned!" else "🛠️ [DEV] Black Market failed", if ok then nil else Color3.fromRGB(255, 90, 90))
 end
 
+-- arg1 = "Secret" (server stop with a random Secret) or "Bar" (server luck bar to 95%)
+local function handleServerMoment(player: Player, _data: any, arg1: any)
+	if arg1 == "Bar" then
+		callService("CrateEventService", "DevSetBar", 0.95)
+		notify(player, "🛠️ [DEV] Server luck bar at 95%")
+		return
+	end
+	local secrets = {}
+	for _, inf in Config.InfluencerList do
+		if inf.Rarity == "Secret" then
+			table.insert(secrets, inf)
+		end
+	end
+	local inf = secrets[math.random(1, #secrets)]
+	callService("CrateEventService", "SecretPulled", player, inf.Id, "Normal", inf.Crate)
+end
+
 local function upgradeInfoText(): string
 	local ok, pct, pityOn, overridden = pcall(function()
 		local cs = Registry.CrateService
@@ -243,6 +260,7 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	TeleportZone = handleTeleportZone,
 	MaxBase = handleMaxBase,
 	BlackMarket = handleBlackMarket,
+	ServerMoment = handleServerMoment,
 }
 
 local function onDevCommand(player: Player, cmd: any, arg1: any, arg2: any)
