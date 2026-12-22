@@ -217,6 +217,12 @@ data = {
 - API: `IsRunning(player) -> boolean`, `EntryFee(player) -> number`, `GrantBoost(player, "Speed"|"Slots", runs)`. During a run `CombatService.Knock` returns false, `VehicleService` refuses to spawn and Domain Clash is unavailable. Uses `CrateService.IsCarryingOnFoot(player)`.
 - Tuning: `Config.ViralRun`; obstacle order per stage is `MIX` in `ViralRunPlan`. After changing speeds, levels or layout run `lune run tests/viral_run_test`: it runs every stage through the real hazard motion and fails if a stage is unbeatable or not harder than the one before. Client: `ViralRun.client.luau`.
 
+### SwellCrateService (Swelling Crate: grows until someone takes it)
+- One per server, on a random island (weighted by how many online players may enter it, never `viral`). Every stage it becomes the next crate of `Config.SwellCrate.Ladders[zoneId]`, the last stage stays at MAX. Rules in `Shared/SwellPlan.luau`, numbers in `Config.SwellCrate`.
+- Hold E to take it: it stops growing, the carrier is slowed (bigger = slower), no car, no BASE teleport, no stealing. Knock, death, leaving, falling off or any teleport drops it where they last stood and anybody can take it. Ignored for `DroppedReturn` s or dropped inside a plot = back to its island, growing continues. In the carrier's own plot it opens at once (`CrateService.OpenCrate`, no pad or timer).
+- The server only has a prompt part and `ReplicatedStorage.SwellCrateState` (attributes, see file header); each client draws the model (`UI/SwellCrate`, chip in the StatusRow, beam). Player attributes: `CarryingSwellCrate` (Vector3 = own plot spawn), `SwellCrateLocked`.
+- API: `ForceSpawn(position?, speed?) -> boolean`, `GetCarrier() -> Player?`. Dev console: "Swelling Crate" (10x growth). Test: `lune run tests/swell_crate_test`.
+
 ### HomeService (BASE button: back to your own plot)
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
 - Blocked: knocked, pinned, Domain Clash, Viral Run in progress, arena battle, tower fight. With loot (stolen influencer, crates in hands or trunk) or in a car: no teleport, the server answers `GoHome("Guide", basePos)` and `UI/HomeButton` draws a path to the plot. A new way of carrying loot must be added to `mustTravel` in `HomeService`.
@@ -287,7 +293,7 @@ data = {
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.
-- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart).
+- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart).
 
 ### Client (`src/client/`)
 - `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened` (`crateId, result, reelIds?, padPos?`), `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` + `` ` `` (DevConsole) hotkeys.

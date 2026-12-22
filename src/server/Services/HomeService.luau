@@ -87,6 +87,9 @@ local function mustTravel(player: Player, hum: Humanoid): string?
 	if player:GetAttribute("CarryingInfluencer") ~= nil or #(call("VehicleService", "GetCargo", player) or {}) > 0 then
 		return "You can't teleport with a stolen influencer! Follow the path to your base."
 	end
+	if player:GetAttribute("CarryingSwellCrate") ~= nil then
+		return "You can't teleport with the Swelling Crate! Follow the path to your base."
+	end
 	-- a parked trunk counts too: respawning the car at home would bring its crates along
 	if call("CrateService", "IsCarryingOnFoot", player) == true or #(call("VehicleService", "GetCrateTrunk", player) or {}) > 0 then
 		return "You can't teleport with crates! Follow the path to your base."

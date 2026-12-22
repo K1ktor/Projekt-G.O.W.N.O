@@ -1226,6 +1226,40 @@ Config.Trade = {
 }
 
 ----------------------------------------------------------------------
+-- Puchnąca skrzynka (SwellCrateService, UI/SwellCrate, wzory w Shared/SwellPlan)
+-- Jedna na serwer: pojawia się na losowej wyspie i rośnie, dopóki ktoś jej nie zabierze.
+-- Każdy etap = lepsza skrzynka z drabinki wyspy. Zabrana przestaje rosnąć, trzeba ją donieść
+-- do bazy na głowie (im większa, tym wolniej). Powalenie, śmierć i teleport wypuszczają ją z rąk.
+----------------------------------------------------------------------
+Config.SwellCrate = {
+	Enabled = true,
+	FirstAfter = 90, -- s od startu serwera
+	RespawnMin = 120, -- s od otwarcia poprzedniej do następnej (losowo Min..Max)
+	RespawnMax = 240,
+	-- co z niej wypada na kolejnych etapach (klucz = zone.Id z MapService)
+	Ladders = {
+		hub = { "basic", "silver", "gold", "neon", "brainrot", "bedrock" },
+		arena = { "silver", "gold", "neon", "brainrot", "bedrock", "diamond" },
+		desert = { "gold", "neon", "brainrot", "bedrock", "diamond", "galaxy" },
+		frost = { "neon", "brainrot", "bedrock", "diamond", "galaxy", "influencer" },
+		lava = { "brainrot", "bedrock", "diamond", "galaxy", "influencer", "void" },
+		cloud = { "bedrock", "diamond", "galaxy", "influencer", "void" },
+	} :: { [string]: { string } },
+	StageSeconds = { 45, 60, 75, 90, 105 }, -- ile trwa etap 1, 2, ... (ostatni etap = MAX, już nie rośnie)
+	SizeMin = 4, -- szerokość w studach na starcie i na MAX
+	SizeMax = 24,
+	CarrySizeMult = 0.4, -- na głowie jest mniejsza, żeby nie zasłaniała kamery
+	CarrySpeedMax = 17, -- WalkSpeed niosącego: najmniejsza / największa skrzynka (normalnie 20)
+	CarrySpeedMin = 12,
+	HoldMin = 1.5, -- s trzymania E przy najmniejszej / największej
+	HoldMax = 4,
+	DroppedHold = 0.6, -- podniesienie upuszczonej
+	DropLock = 1, -- s po upuszczeniu, zanim ktoś może podnieść
+	DroppedReturn = 45, -- s bez chętnych i upuszczona wraca na swoją wyspę, dalej rośnie
+	CarryTimeout = 480, -- s na doniesienie
+}
+
+----------------------------------------------------------------------
 -- Czarny rynek (BlackMarketService): co jakiś czas pojawia się tajemniczy dealer,
 -- który sprzedaje kilku konkretnych influencerów za cash. Cena zależy od STATUSU
 -- (dochodu $/s influencera), nie od etykiety rzadkości:
