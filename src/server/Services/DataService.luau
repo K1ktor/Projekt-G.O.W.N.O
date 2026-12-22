@@ -312,8 +312,12 @@ local function reconcile(data: any): any
 	-- Duplikaty (ten sam Id + Mutation) łączą się w jeden rekord z Copies (gwiazdki, Config.Stars).
 	-- Stare zapisy z kilkoma kopiami tego samego influencera są tu scalane; kopie ponad
 	-- MaxCopies zamieniają się na kasę (wartość sprzedaży jednej kopii).
+	local replaced = Config.ReplacedInfluencers
 	local entries = {}
 	for uid, rec in data.Influencers do
+		if type(rec) == "table" and replaced[rec.Id] then
+			rec.Id = replaced[rec.Id]
+		end
 		if type(rec) == "table" and type(rec.Id) == "string" and Config.Influencers[rec.Id] then
 			table.insert(entries, {
 				Uid = tostring(rec.Uid or uid),
@@ -362,12 +366,14 @@ local function reconcile(data: any): any
 	-- Indeks: tylko istniejący influencerzy/mutacje; wszystko, co gracz ma, jest odkryte (stare zapisy).
 	local discovered = {}
 	for id, v in data.Discovered do
+		id = replaced[id] or id
 		if v == true and type(id) == "string" and Config.Influencers[id] then
 			discovered[id] = true
 		end
 	end
 	local discoveredMuts = {}
 	for id, muts in data.DiscoveredMutations do
+		id = replaced[id] or id
 		if type(id) == "string" and Config.Influencers[id] and type(muts) == "table" then
 			local m = {}
 			for name, v in muts do

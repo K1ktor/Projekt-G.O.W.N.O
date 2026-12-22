@@ -460,6 +460,28 @@ function Theme.Avatar(parent: Instance, influencerId: string, size: UDim2?, muta
 	})
 	Theme.new("UIAspectRatioConstraint", { AspectRatio = 6 / 7, Parent = holder })
 	local look = InfluencerLooks.List[influencerId] or {}
+	if look.emoji then -- animals and objects from the Brainrot Crate: a badge instead of a human face
+		local badge = Theme.new("Frame", {
+			BackgroundColor3 = Color3.fromHex(look.color),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.9, 0.78),
+			Parent = holder,
+		})
+		Theme.Corner(badge, 10)
+		local m = Theme.Mutation(mutation)
+		Theme.Stroke(badge, if m and m.Color then m.Color else Theme.Colors.Dark, if m and m.Color then 3 else 2)
+		Theme.Label({
+			Text = look.emoji,
+			TextScaled = true,
+			TextStrokeTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.8, 0.8),
+			Parent = badge,
+		})
+		return holder
+	end
 	local hat = look.hat or (inf and inf.Hat)
 	local shirt = if look.color then Color3.fromHex(look.color) elseif inf then inf.Color else Theme.Colors.Grey
 	local skin = if look[2] then Color3.fromHex(look[2]) else Color3.fromRGB(255, 205, 160)
