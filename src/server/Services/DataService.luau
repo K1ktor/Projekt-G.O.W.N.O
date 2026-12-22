@@ -956,6 +956,7 @@ function DataService.BuildSnapshot(player: Player): any
 
 	local ok, v = safeGet("InfluencerService", "GetIncomePerSecond", player)
 	snap.IncomePerSecond = (ok and isFiniteNumber(v)) and v or 0
+	snap.BaseIncome = snap.IncomePerSecond -- without the crown (Battle Pass cash rewards)
 	local okCrown, crownMult = safeGet("CrownService", "GetIncomeMult", player)
 	crownMult = (okCrown and isFiniteNumber(crownMult)) and crownMult or 1
 	snap.IncomePerSecond *= crownMult
