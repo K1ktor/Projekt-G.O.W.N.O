@@ -155,6 +155,7 @@ export type Influencer = {
 	Hat: string?, -- "Cap" | "Crown" | "Headset" | "Halo" | "Horns" | "Beanie" | "TopHat" | nil
 	Quote: string,
 	Tags: { string },
+	Limited: boolean?, -- nagroda z Battle Passa: poza Indeksem i skrzynkami, nie da się go ukraść ani sprzedać (można wymienić)
 	Crate: string, -- domowa skrzynka (Config.Crates[...].Id): tylko z niej wypada postać (poza skrzynkami Robux/za nagrody)
 }
 
@@ -423,6 +424,20 @@ Config.ReplacedInfluencers = {
 Config.Influencers = {} :: { [string]: Influencer }
 for _, inf in list do
 	Config.Influencers[inf.Id] = inf
+end
+
+-- Limitowani influencerzy z Battle Passa (Shared/BattlePass, jeden na sezon). Celowo NIE są w InfluencerList:
+-- dzięki temu nie liczą się do Indeksu i nie wypadają ze skrzynek, czarnego rynku, wieży ani Viral Run.
+Config.LimitedInfluencers = {
+	{ Id = "captain_clout", Name = "Captain Clout", Crate = "", Rarity = "Secret", Income = 60_000, Color = C(245, 245, 250), Quote = "Front page or nothing!", Tags = {}, Limited = true },
+} :: { Influencer }
+for _, inf in Config.LimitedInfluencers do
+	Config.Influencers[inf.Id] = inf
+end
+
+function Config.IsLimited(id: any): boolean
+	local inf = type(id) == "string" and Config.Influencers[id]
+	return inf ~= nil and inf ~= false and (inf :: Influencer).Limited == true
 end
 
 ----------------------------------------------------------------------
@@ -759,6 +774,10 @@ Config.Products = {
 	-- Viral Run (ViralRunService): boosty na kilka biegów, kupowane przy bramce / w okienku z ofertą
 	ViralSpeed = { Id = 0, Name = "Viral Run: +12% Speed (3 runs)", Price = 39, Kind = "ViralBoost", Boost = "Speed", Runs = 3, HideInStore = true },
 	ViralSlots = { Id = 0, Name = "Viral Run: +2 Loot Slots (3 runs)", Price = 49, Kind = "ViralBoost", Boost = "Slots", Runs = 3, HideInStore = true },
+	-- Battle Pass (BattlePassService): premium na bieżący sezon (dlatego produkt, nie gamepass) i przeskakiwanie poziomów
+	BattlePass = { Id = 0, Name = "Battle Pass Premium", Price = 499, Kind = "BattlePass", HideInStore = true },
+	BattlePassLevel = { Id = 0, Name = "Battle Pass: +1 Level", Price = 49, Kind = "BattlePassLevels", Levels = 1, HideInStore = true },
+	BattlePassLevels = { Id = 0, Name = "Battle Pass: +10 Levels", Price = 399, Kind = "BattlePassLevels", Levels = 10, HideInStore = true },
 	TowerBoost = { Id = 0, Name = "Fame Tower: Power Boost (3 runs)", Price = 49, Kind = "TowerBoost", Runs = 3, HideInStore = true },
 }
 

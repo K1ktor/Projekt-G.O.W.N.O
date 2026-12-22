@@ -33,6 +33,8 @@ local BLACK, DBROWN, BROWN_H, LBROWN, BLOND, PLATINUM, GINGER, GREY = "#1B1614",
 local WHITE, INK, RED, BLUE, NAVY, GREEN, PINK, YELLOW, PURPLE, ORANGE = "#F5F5F7", "#22232A", "#D92B35", "#2F6BFF", "#1F2E5C", "#2FA85A", "#FF6FB0", "#FFD23F", "#7A3FD0", "#FF8A2A"
 
 L.List = {
+	-- ===== limited, Battle Pass only (Config.LimitedInfluencers) =====
+	captain_clout = { "drip", TAN, PLATINUM, color = "#F5F5FA", pants = NAVY, shoe = YELLOW, hairStyle = "slick", beard = "full", glasses = "sun", hat = "Crown", top = "suit", inner = NAVY, tie = YELLOW, accent = YELLOW, prop = "trophy" },
 	-- ===== Brainrot Crate: the characters from the memes (Models/BrainrotMemes) =====
 	trippi_troppi = { "meme", "#B9AFA6", "#F28C6A", color = "#F28C6A", meme = "trippi", emoji = "🦐" },
 	udin_din_din_dun = { "meme", "#F28A1E", "#23262E", color = "#23262E", meme = "udin", emoji = "🍊" },

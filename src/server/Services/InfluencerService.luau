@@ -340,6 +340,9 @@ local function discover(player: Player, data: any, id: string, mutation: string,
 	if type(data.DiscoveredMutations) ~= "table" then
 		data.DiscoveredMutations = {}
 	end
+	if Config.IsLimited(id) then
+		return false -- limited characters are not part of the Index
+	end
 	local isNew = not data.Discovered[id]
 	data.Discovered[id] = true
 	local muts = data.DiscoveredMutations[id]
@@ -394,6 +397,14 @@ function InfluencerService.GetFavoriteLimit(...: any): number
 	return math.min(n, g.FavoriteMax or 3)
 end
 
+-- Ulubiony albo limitowany (Battle Pass): takiego nie da się ukraść.
+function InfluencerService.IsProtected(...: any): boolean
+	local player, uid = strip(...)
+	local data = getData(player)
+	local rec = data and type(data.Influencers) == "table" and data.Influencers[uid]
+	return type(rec) == "table" and (rec.Favorite == true or Config.IsLimited(rec.Id))
+end
+
 function InfluencerService.IsFavorite(...: any): boolean
 	local player, uid = strip(...)
 	local data = getData(player)
@@ -410,6 +421,9 @@ function InfluencerService.SetFavorite(...: any): boolean
 	local rec = data.Influencers[uid]
 	if type(rec) ~= "table" then
 		return false
+	end
+	if on and Config.IsLimited(rec.Id) then
+		return false -- already protected, don't waste a favorite place on them
 	end
 	if on then
 		if rec.Favorite then
@@ -696,7 +710,7 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 	end
 	local infoLabel = label("InfoLabel", 2, 18, info, Color3.new(1, 1, 1), Enum.Font.GothamBold)
 	if inf.Rarity == "Secret" then
-		infoLabel.Text = `<font color="#ffffff">SECRET</font>` .. (mutation.Name ~= "Normal" and ` • <font color="#{toHex(mutation.Color or Color3.new(1, 1, 1))}">{string.upper(mutation.Name)}</font>` or "")
+		infoLabel.Text = `<font color="{if inf.Limited then "#ffd640" else "#ffffff"}">{if inf.Limited then "★ LIMITED ★" else "SECRET"}</font>` .. (mutation.Name ~= "Normal" and ` • <font color="#{toHex(mutation.Color or Color3.new(1, 1, 1))}">{string.upper(mutation.Name)}</font>` or "")
 	end
 	label("IncomeLabel", 3, 22, "$" .. Config.FormatNumber(inf.Income * mutation.Mult * Config.StarMult(copies)) .. "/s", GREEN, Enum.Font.FredokaOne)
 
@@ -1056,9 +1070,10 @@ function InfluencerService.RefreshPlot(...: any)
 			model:SetAttribute("SlotIndex", i)
 			model:PivotTo(cf)
 
-			model:SetAttribute("Favorite", rec.Favorite == true)
+			local protected = rec.Favorite == true or Config.IsLimited(rec.Id)
+			model:SetAttribute("Favorite", protected) -- true = no stealing
 			local inf = Config.Influencers[rec.Id]
-			if not rec.Favorite and model.PrimaryPart then
+			if not protected and model.PrimaryPart then
 				local promptAnchor = Instance.new("Attachment")
 				promptAnchor.Name = "PromptAnchor"
 				promptAnchor.Position = Vector3.new(0, 3.2, 0)
@@ -1448,6 +1463,11 @@ function InfluencerService.Sell(...: any): number?
 	local rec = data and type(data.Influencers) == "table" and data.Influencers[uid]
 	if type(rec) ~= "table" or type(rec.Id) ~= "string" or not Config.Influencers[rec.Id] then
 		sellBusy[player] = nil
+		return nil
+	end
+	if Config.IsLimited(rec.Id) then
+		sellBusy[player] = nil
+		notify(player, "Limited influencers can't be sold!", Color3.fromRGB(255, 90, 90))
 		return nil
 	end
 	local refund = InfluencerService.GetSellValue(rec)

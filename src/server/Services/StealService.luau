@@ -807,7 +807,7 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 		return -- swojego nie kradniemy
 	end
 	if model:GetAttribute("Favorite") == true then
-		notify(thief, "That's their favorite, it can't be stolen!", ORANGE, 3)
+		notify(thief, "That influencer is protected, it can't be stolen!", ORANGE, 3)
 		return
 	end
 	local owner = Players:GetPlayerByUserId(ownerUserId)
@@ -858,10 +858,10 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 	end
 
 	busy[thief] = true
-	local _, fav = svcCall("InfluencerService", "IsFavorite", owner, uid)
+	local _, fav = svcCall("InfluencerService", "IsProtected", owner, uid)
 	if fav == true then
 		busy[thief] = nil
-		notify(thief, "That's their favorite, it can't be stolen!", ORANGE, 3)
+		notify(thief, "That influencer is protected, it can't be stolen!", ORANGE, 3)
 		return
 	end
 	local okRemove, record = svcCall("InfluencerService", "RemoveInfluencer", owner, uid)
