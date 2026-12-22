@@ -3,7 +3,7 @@
 -- Every model is built from plain Parts (no asset IDs) from a pure-Luau generator in this folder,
 -- the same generator that rendered the concept gallery. Use from server or client:
 --   local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
---   local model, groups = ModelLibrary.Influencer("rizz_lord", { origin = cf, parent = folder })
+--   local model, groups = ModelLibrary.Influencer("mrfeast", { origin = cf, parent = folder })
 --   local crate = ModelLibrary.Crate("gold", { origin = cf })
 --   local bodySpec = ModelLibrary.HatchbackSpec("tuner", "#E63C3C", "#FFFFFF")
 -- groups[name] = { BasePart } for animation (influencer: head/armR/body/set; crate: lid/inner/float/body;
@@ -15,6 +15,7 @@ local ModelSpec = require(script.Parent.ModelSpec)
 local InfluencerStudio = require(script.Parent.InfluencerStudio)
 local InfluencerLooks = require(script.Parent.InfluencerLooks)
 local InfluencerStyles = script.Parent.InfluencerStyles
+local BrainrotMemes = require(script.Parent.BrainrotMemes)
 local CrateLootChest = require(script.Parent.CrateLootChest)
 local CrateMysteryPod = require(script.Parent.CrateMysteryPod)
 local CratePRPackage = require(script.Parent.CratePRPackage)
@@ -52,7 +53,7 @@ local FIGURE_Z = 0.35 -- where the figure stands on its podium
 -- appends the person from an InfluencerLooks row to spec.parts
 local function addFigure(spec, inf, look, scale, x)
 	local style = InfluencerLooks.Styles[look[1]]
-	local gen = require(InfluencerStyles[style.module])
+	local gen = if look.meme then BrainrotMemes else require(InfluencerStyles[style.module])
 	local params = table.clone(look)
 	params.id, params.name, params.lite = inf.Id, inf.Name, true
 	params.skin, params.hair = look[2], look[3]
@@ -70,8 +71,8 @@ local function addFigure(spec, inf, look, scale, x)
 	end
 	if x >= 0 then -- the arm swing (InfluencerService) turns around this point; a duo only waves with the first person
 		local s = figure.shoulder or gen.shoulder
-		spec.shoulder = { s[1] * k + x, s[2] * k + spec.floor, s[3] * k + FIGURE_Z }
-		spec.flat = look[1] == "sticker"
+		spec.shoulder = s and { s[1] * k + x, s[2] * k + spec.floor, s[3] * k + FIGURE_Z } -- some memes have no arms
+		spec.flat = look[1] == "sticker" or figure.flat
 	else
 		for i = #spec.parts, 1, -1 do
 			local ps = spec.parts[i]
@@ -125,7 +126,7 @@ function ModelLibrary.Influencer(...)
 	if spec.shoulder then
 		local s = spec.shoulder
 		local pivot = CFrame.new(s[1], s[2], s[3])
-		if spec.flat then -- a sticker waves within its own plane
+		if spec.flat then -- a sticker waves within its own plane, a propeller turns
 			pivot *= CFrame.Angles(0, math.rad(90), 0)
 		end
 		model:SetAttribute("Shoulder", pivot)

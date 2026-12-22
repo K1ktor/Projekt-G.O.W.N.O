@@ -31,7 +31,7 @@ data = {
   Version = 1,
   Cash = 150, TotalEarned = 0, Pending = 0,     -- Pending = uncollected money sitting in base collector
   Rebirths = 0,
-  Influencers = { [uid] = { Uid = "abc", Id = "rizz_lord", Mutation = "Normal", Copies = 1, Favorite = true? } },  -- all owned (placed or stored); Favorite = can't be stolen; ONE record per Id+Mutation, duplicates add Copies (stars, Config.Stars)
+  Influencers = { [uid] = { Uid = "abc", Id = "mrfeast", Mutation = "Normal", Copies = 1, Favorite = true? } },  -- all owned (placed or stored); Favorite = can't be stolen; ONE record per Id+Mutation, duplicates add Copies (stars, Config.Stars)
   Discovered = { [influencerId] = true },                 -- collection Index, never shrinks (survives sell, steal, rebirth)
   DiscoveredMutations = { [influencerId] = { [mutation] = true } },
   Buildings = { [pieceId] = true },                       -- mirror of Base (built pieces), kept for HasBuildingKind / XP
@@ -236,6 +236,12 @@ data = {
 - Player attributes: `InCloudClimb` (stage, last + 1 = top, nil = not climbing; `true` on the character), `CloudClimbFalls`, `CloudClimbStartAt`, `CloudChestReadyAt`. No knocks, cars, retinue or Domain Clash while climbing. Remote `CloudClimbLeave()`.
 - Geometry and blink timing: `Shared/CloudClimbPlan`. After changing stages run `lune run tests/cloud_climb_test` (jump length, spare time per cloud, stages must get harder). Dev console: "Cloud Climb".
 
+### SandstormService (Neon Desert mini-game: storm uncovers treasure)
+- Every 4-6 min (only while somebody online may enter the desert): warning 20 s -> a wall of sand crosses the island along X in 50 s -> 100 s to dig. Mounds (6 + 2 per player on the island, max 14, plus one Pharaoh's Chest) appear right behind the cloud, on bare sand found by raycast. All numbers and the storm geometry are in `Shared/SandstormPlan.luau`.
+- Digging = hold E on foot, first to finish gets it, a knock breaks it. Cash goes straight to the player, a crate pops out through `CrateService.SpawnMapCrate` and has to be carried home. The regular crate spawns are untouched.
+- The server has only the prompt parts (`workspace.SandstormTreasure`) and `ReplicatedStorage.SandstormState` (attributes + one child per uncovered mound, see file header). `UI/Sandstorm` draws the wall, haze, flying sand, mounds near the camera, the hot/cold compass over the own head and the chip (only on the island). Wind adds +-6 studs/s, only while walking. It shares the Atmosphere with `UI/ServerMoments` and keeps its hands off while `ServerMomentCC` exists.
+- API: `ForceStart() -> boolean`. Dev console: "Desert Sandstorm". Test: `lune run tests/sandstorm_test`.
+
 ### VolcanoService (Lava Rift eruption: crates rain over the island)
 - Idle -> Warning (60 s, banner for everybody who may enter, note with the needed level for the rest) -> Erupting (40 s) -> Idle for 8-12 min. Skipped while nobody online may enter `lava`. Rules in `Shared/VolcanoPlan.luau`, numbers in `Config.Volcano`; the normal island crates don't change.
 - Crates: 6 + 2 per player on the island (max 20), pool slightly weaker than `BiomeCrates.lava`, the last one is always the jackpot (`void`). They land on `MapService.GetCrateSpawnPoints` and become normal map crates there: `CrateService.SpawnMapCrate(id, position, true)` (third argument = already landed: exact place, no sky drop, attribute `NoDrones` keeps base drones away).
@@ -272,7 +278,7 @@ data = {
 - Test bots: `Shared/DomainBots.luau` — Models tagged `DomainClashBot` (attrs `BotUserId` < 0, `Level`, `BotTps`, `BotMode` passive/aggressive) act as fighters through a Player-like proxy on server and client (`DomainBots.ById`, `DomainBots.Fighters`). `Showroom.server` spawns two bots on a test pad in front of the car platform. Clashes vs a bot pay rewards only in Studio.
 - Influencer style gallery: `Showroom.server` also builds every module in `Shared/Models/InfluencerStyles` (`S01`-`S10`, pure-Luau `build(params)` + shared `StyleKit`) next to the bot pad; chat `styles` or the STYLES button.
 - Test drops: `Showroom.server` `buildTests` (chat `tests` or the TEST DROPS button). One crate per rarity fires `CrateOpened` with a made-up result; prompts with attribute `ShowroomTest` are handled by `UI/ShowroomTests`: `gacha` -> `UI/GachaScene.Play(id)` (anime summon cutscene, everything is a function of time, not used by real crates yet), `tradeup` -> `UI/TradeUp.OpenTest()` (client-only inventory). None of them touch player data. 
-- Influencer looks: `Shared/Models/InfluencerLooks` has one row per influencer (style, skin, hair, outfit, prop); `ModelLibrary.InfluencerSpec` puts that figure on the `InfluencerStudio` podium. Every new `Config.Influencers` entry needs a row (`tests/influencer_looks_test.luau`). Style `block` = the original blocky figure.
+- Influencer looks: `Shared/Models/InfluencerLooks` has one row per influencer (style, skin, hair, outfit, prop); `ModelLibrary.InfluencerSpec` puts that figure on the `InfluencerStudio` podium. Every new `Config.Influencers` entry needs a row (`tests/influencer_looks_test.luau`). Style `block` = the original blocky figure, `meme` = one-off models of the Brainrot Crate (`Shared/Models/BrainrotMemes`). Replaced characters: `Config.ReplacedInfluencers` maps old ids when a save loads.
 
 ### LeaderboardService (global rankings)
 - Config: `Config.Leaderboards` (`TopN`, `WriteEvery`, `RefreshEvery`, `LiveEvery`, `StorePrefix`, `Boards = { {Id, Title, Stat, Log?, Prefix?, Color, Pos, Face} }`). `Stat` is a dotted path into player data (`"TotalEarned"`, `"Rebirths"`, `"Stats.Steals"`, `"Stats.CratesOpened"`); `Log = true` stores `floor(log10(v+1)*1e12)` (cash can exceed int64).
