@@ -1283,6 +1283,40 @@ Config.SwellCrate = {
 }
 
 ----------------------------------------------------------------------
+-- Wybuch wulkanu na Lava Rift (VolcanoService, UI/Volcano, wzory w Shared/VolcanoPlan)
+-- Co kilkanaście minut: ostrzeżenie dla całego serwera, potem wulkan wypluwa skrzynki na całą wyspę
+-- i bomby z lawy, które przewracają. Zwykłe skrzynki na wyspie zostają bez zmian.
+----------------------------------------------------------------------
+Config.Volcano = {
+	Enabled = true,
+	FirstAfter = 240, -- s od startu serwera do pierwszego ostrzeżenia
+	IntervalMin = 480, -- s od końca wybuchu do następnego ostrzeżenia (losowo Min..Max)
+	IntervalMax = 720,
+	WarningSeconds = 60, -- tyle czasu na dojazd z huba
+	EruptSeconds = 40,
+	CratesBase = 6, -- z jackpotem
+	CratesPerPlayer = 2, -- za każdego gracza na wyspie w chwili wybuchu
+	CratesMax = 20,
+	-- trochę słabsze niż zwykłe skrzynki lawy (BiomeCrates.lava), bo jest ich dużo naraz
+	Crates = {
+		{ Id = "bedrock", Weight = 25 },
+		{ Id = "diamond", Weight = 35 },
+		{ Id = "galaxy", Weight = 30 },
+		{ Id = "influencer", Weight = 10 },
+	},
+	Jackpot = "void", -- ostatnia skrzynka, jedna na wybuch
+	CrateFlight = 3.2, -- s lotu z krateru
+	BombFlight = 2.6, -- tyle też widać czerwone kółko na ziemi
+	BombsFrom = 3, -- s po wybuchu
+	BombEvery = 1.2,
+	BombRadius = 9,
+	BombDamage = 20, -- dla złodzieja z łupem (reszta jest tylko przewracana)
+	BlastRadius = 26, -- kto stoi w kraterze przy wybuchu, ten leci
+	VolcanoClear = 75, -- skrzynki lądują dalej niż tyle od środka wulkanu
+	CrateGap = 26, -- i dalej niż tyle od innych skrzynek
+}
+
+----------------------------------------------------------------------
 -- Czarny rynek (BlackMarketService): co jakiś czas pojawia się tajemniczy dealer,
 -- który sprzedaje kilku konkretnych influencerów za cash. Cena zależy od STATUSU
 -- (dochodu $/s influencera), nie od etykiety rzadkości:
