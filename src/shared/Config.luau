@@ -17,6 +17,10 @@ Config.Game = {
 	IncomeTick = 1, -- co ile sekund nalicza się dochód
 	MapCrateMax = 14, -- ile skrzynek naraz leży na mapie
 	MapCrateRespawn = 6, -- co ile sekund nowa skrzynka
+	-- Dodatkowe skrzynki tylko na głównej wyspie (hub), ponad limit MapCrateMax. Pula: Config.HubExtraCrates.
+	HubCrateMax = 18, -- do ilu skrzynek naraz dopełniamy główną wyspę (bez dodatkowych było średnio ok. 4)
+	HubCrateRespawn = 5, -- co ile sekund dodatkowa skrzynka
+	HubCrateStart = 10, -- ile dodatkowych skrzynek leży od razu po starcie serwera
 	StealHoldTime = 2,
 	StealCarrySpeed = 11,
 	NormalWalkSpeed = 20,
@@ -539,6 +543,10 @@ Config.BiomeCrates = {
 	lava = { diamond = 25, galaxy = 35, influencer = 25, void = 15 },
 	cloud = { galaxy = 25, influencer = 40, void = 35 },
 } :: { [string]: { [string]: number } }
+
+-- Pula dodatkowych skrzynek na głównej wyspie: bez golda i z mniejszą szansą na silver niż BiomeCrates.hub,
+-- żeby wyspa była pełna, a darmowe skrzynki nie zastąpiły kupowania na starcie.
+Config.HubExtraCrates = { cardboard = 60, basic = 34, silver = 6 } :: { [string]: number }
 
 ----------------------------------------------------------------------
 -- Indeks kolekcji
@@ -1292,6 +1300,40 @@ Config.IceBlocks = {
 		{ Id = "big", Name = "Big Ice Block", Count = 3, Radius = 6.5, Height = 13, Health = 14.4, Respawn = 150, Crates = { diamond = 50, galaxy = 50 } },
 		{ Id = "giant", Name = "GIANT Ice Block", Count = 1, Radius = 10, Height = 20, Health = 48, Respawn = 420, Crates = { galaxy = 60, influencer = 40 }, Announce = true },
 	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Wybuch wulkanu na Lava Rift (VolcanoService, UI/Volcano, wzory w Shared/VolcanoPlan)
+-- Co kilkanaście minut: ostrzeżenie dla całego serwera, potem wulkan wypluwa skrzynki na całą wyspę
+-- i bomby z lawy, które przewracają. Zwykłe skrzynki na wyspie zostają bez zmian.
+----------------------------------------------------------------------
+Config.Volcano = {
+	Enabled = true,
+	FirstAfter = 240, -- s od startu serwera do pierwszego ostrzeżenia
+	IntervalMin = 480, -- s od końca wybuchu do następnego ostrzeżenia (losowo Min..Max)
+	IntervalMax = 720,
+	WarningSeconds = 60, -- tyle czasu na dojazd z huba
+	EruptSeconds = 40,
+	CratesBase = 6, -- z jackpotem
+	CratesPerPlayer = 2, -- za każdego gracza na wyspie w chwili wybuchu
+	CratesMax = 20,
+	-- trochę słabsze niż zwykłe skrzynki lawy (BiomeCrates.lava), bo jest ich dużo naraz
+	Crates = {
+		{ Id = "bedrock", Weight = 25 },
+		{ Id = "diamond", Weight = 35 },
+		{ Id = "galaxy", Weight = 30 },
+		{ Id = "influencer", Weight = 10 },
+	},
+	Jackpot = "void", -- ostatnia skrzynka, jedna na wybuch
+	CrateFlight = 3.2, -- s lotu z krateru
+	BombFlight = 2.6, -- tyle też widać czerwone kółko na ziemi
+	BombsFrom = 3, -- s po wybuchu
+	BombEvery = 1.2,
+	BombRadius = 9,
+	BombDamage = 20, -- dla złodzieja z łupem (reszta jest tylko przewracana)
+	BlastRadius = 26, -- kto stoi w kraterze przy wybuchu, ten leci
+	VolcanoClear = 75, -- skrzynki lądują dalej niż tyle od środka wulkanu
+	CrateGap = 26, -- i dalej niż tyle od innych skrzynek
 }
 
 ----------------------------------------------------------------------

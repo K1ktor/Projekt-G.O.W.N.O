@@ -263,6 +263,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		notify(player, "🛠️ [DEV] Crown Clash starting!")
 	end,
 	SwellCrate = handleSwellCrate,
+	Volcano = function(player: Player)
+		local ok, started = callService("VolcanoService", "ForceStart", 10)
+		notify(player, if ok and started then "🛠️ [DEV] Volcano erupts in 10 seconds!" else "🛠️ [DEV] The volcano is already active")
+	end,
 	ServerMoment = handleServerMoment,
 }
 

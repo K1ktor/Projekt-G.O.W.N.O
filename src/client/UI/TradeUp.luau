@@ -6,6 +6,8 @@
 --  * TRADE UP closes this window and opens the wheel of fortune (UI/TradeUpWheel), which says who you
 --    lose for good. Its SPIN button sends the trade.
 -- Rules live in Shared/TradeUp, the server checks everything again.
+--  * TradeUp.OpenTest() (test stand in the showroom): same window and wheel on a made-up inventory. It never
+--    talks to the server, so nothing real is taken or given.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -34,6 +36,9 @@ local crateId: string? = nil
 local rarity: string? = nil
 local picks: { [string]: number } = {}
 local lastKey = ""
+-- test mode: { Influencers, Discovered }, nil = the player's real inventory
+local sandbox: any = nil
+local toWheel = false -- the window closes only to show the wheel, so test mode goes on
 
 local render: () -> ()
 
@@ -46,12 +51,12 @@ local function clear(container: Instance)
 end
 
 local function owned(): { [string]: any }
-	local s = ctx.Snapshot
+	local s = sandbox or ctx.Snapshot
 	return if s and type(s.Influencers) == "table" then s.Influencers else {}
 end
 
 local function discovered(): { [string]: boolean }
-	local s = ctx.Snapshot
+	local s = sandbox or ctx.Snapshot
 	return if s and type(s.Discovered) == "table" then s.Discovered else {}
 end
 
@@ -332,6 +337,64 @@ local function autoFill()
 	render()
 end
 
+-- Made-up inventory: 4 copies of everyone, plus one Gold stack per crate and rarity that is big enough
+-- for a whole trade-up. Every second influencer counts as found, so the wheel shows both kinds of fields.
+local function newSandbox(): any
+	local inv, known = {}, {}
+	local n = 0
+	for _, crate in Rules.Crates() do
+		for _, r in Rules.Rarities(crate.Id) do
+			for i, id in Rules.Pool(crate.Id, r) do
+				n += 1
+				inv["test_" .. n] = { Id = id, Mutation = "Normal", Copies = 4 }
+				known[id] = n % 2 == 0 or nil
+				if i == 1 then
+					inv["test_gold_" .. n] = { Id = id, Mutation = "Gold", Copies = Rules.Cost(crate.Id, r) }
+				end
+			end
+		end
+	end
+	return { Influencers = inv, Discovered = known }
+end
+
+-- what TradeUpService does, but on the made-up inventory
+local function sandboxTrade(box: any, id: string, r: string, send: { [string]: number }): any
+	local inv = box.Influencers
+	local nextRarity, mutation = Rules.Check(inv, id, r, send)
+	if not nextRarity then
+		ctx.Toast(mutation, Theme.Colors.Orange)
+		return nil
+	end
+	for uid, n in send do
+		local left = Config.SanitizeCopies(inv[uid].Copies) - n
+		if left > 0 then
+			inv[uid].Copies = left
+		else
+			inv[uid] = nil
+		end
+	end
+	local pool = Rules.Pool(id, nextRarity)
+	local won = pool[math.random(1, #pool)]
+	local rec: any = nil
+	for _, other in inv do
+		if other.Id == won and other.Mutation == mutation then
+			rec = other
+			break
+		end
+	end
+	local before = if rec then Config.StarsFromCopies(rec.Copies) else 0
+	if rec then
+		rec.Copies = Config.SanitizeCopies(rec.Copies + 1)
+	else
+		rec = { Id = won, Mutation = mutation, Copies = 1 }
+		inv["test_won_" .. tostring(os.clock())] = rec
+	end
+	local isNew = not box.Discovered[won]
+	box.Discovered[won] = true
+	local stars = Config.StarsFromCopies(rec.Copies)
+	return { Id = won, Mutation = mutation, Rarity = nextRarity, IsNew = isNew, Stars = stars, StarUp = before > 0 and stars > before, Cash = 0 }
+end
+
 local function openWheel()
 	local id, r = crateId, rarity
 	if not id or not r or pickedCount() ~= cost() then
@@ -367,7 +430,13 @@ local function openWheel()
 	local pool = Rules.Pool(id, nextRarity)
 	table.insert(lines, if #pool > 1 then string.format("Pure luck: everyone has a 1 in %d chance.", #pool) else "Only one influencer here: a sure win!")
 	local send = table.clone(picks)
+	local box = sandbox
+	if box then
+		table.insert(lines, "TEST: nothing real is taken or given.")
+	end
+	toWheel = true
 	panel:Close()
+	toWheel = false
 	Wheel.Open({
 		Rarity = nextRarity,
 		Pool = pool,
@@ -375,10 +444,23 @@ local function openWheel()
 		Title = string.format("%d %s\nfor 1 %s", cost(), string.upper(r), string.upper(nextRarity)),
 		Lines = lines,
 		OnSpin = function()
+			if box then
+				task.delay(0.3, function()
+					local result = sandboxTrade(box, id, r, send)
+					if result then
+						picks = {}
+					end
+					Wheel.Answer(result)
+				end)
+				return
+			end
 			ctx.Fire("TradeUp", id, r, send)
 		end,
 		OnClose = function()
 			ctx.OpenPanel("TradeUp")
+			if not panel.IsOpen then
+				sandbox = nil -- something else took the screen: never leave the fake inventory behind
+			end
 		end,
 	})
 end
@@ -391,6 +473,16 @@ function TradeUp.Init(c: any)
 	Wheel.Init(c)
 	panel = Theme.Panel(ctx.Gui, { Title = "TRADE UP", Color = ACCENT, Width = 920, Height = 640 })
 	ctx.RegisterPanel("TradeUp", panel)
+	-- leaving the window ends test mode
+	local close = panel.Close
+	function panel.Close(self: any)
+		close(self)
+		if sandbox and not toWheel then
+			sandbox = nil
+			picks = {}
+			panel.Title.Text = "TRADE UP"
+		end
+	end
 	local content = panel.Content
 
 	crateList = Theme.Scroller(content, { Size = UDim2.new(0, SIDE, 1, 0) })
@@ -523,6 +615,18 @@ function TradeUp.Init(c: any)
 			Wheel.Answer(result)
 		end)
 	end)
+end
+
+-- Test stand: opens the window on a fresh made-up inventory.
+function TradeUp.OpenTest()
+	if panel.IsOpen or Wheel.IsOpen() or ctx.IsOpeningCrate and ctx.IsOpeningCrate() then
+		return
+	end
+	sandbox = newSandbox()
+	picks = {}
+	crateId, rarity = nil, nil
+	panel.Title.Text = "TRADE UP (TEST)"
+	ctx.OpenPanel("TradeUp")
 end
 
 return TradeUp

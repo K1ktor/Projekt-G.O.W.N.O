@@ -125,7 +125,7 @@ data = {
 - Favorites: `SetFavorite(player, uid, on) -> boolean` (remote `SetFavorite(uid, on)`), `IsFavorite(player, uid)`, `GetFavoriteLimit(player)`.
 
 ### CrateService (agent E / Ochne Pixel — crates)
-- Map crates (`workspace.MapCrates/MapCrate_<id>`): every `Config.Game.MapCrateRespawn` up to `MapCrateMax`, spawns a crate (`CrateModels.Build`) picked by `Config.BiomeCrates[zone.Id]` (via `MapService.GetZoneAt`, fallback `MapSpawnWeight`) at `MapService.GetCrateSpawnPoints`. Despawn after 120s (180s for event drops).
+- Map crates (`workspace.MapCrates/MapCrate_<id>`): every `Config.Game.MapCrateRespawn` up to `MapCrateMax`, spawns a crate (`CrateModels.Build`) picked by `Config.BiomeCrates[zone.Id]` (via `MapService.GetZoneAt`, fallback `MapSpawnWeight`) at `MapService.GetCrateSpawnPoints`. Despawn after 120s (180s for event drops). A second loop tops up the hub only: every `HubCrateRespawn` until `HubCrateMax` regular crates lie there, from `Config.HubExtraCrates` (cheap pool, no gold); these extras do not count towards `MapCrateMax`.
 - Touch/overlap pickup: driving or touching with own vehicle loads into `VehicleService.LoadCrate` (up to `CrateSlots`); on foot loads 1 carried crate onto character (`CarriedCrate`, auto-transfers into vehicle trunk when seated). Sets player attributes `CrateCarryCount`, `CrateCarryMax`.
 - Base delivery & Unboxing Pads: delivery loop (`0.35s`) checks `PlotService.IsAtDeliveryZone` and places carried/trunk crates onto unlocked `UnboxPads` (`data.BaseCrates["1".."6"]` with timer `OpenTime * VipUnboxSpeedMult` if VIP, 0s instant for cardboard/basic) or overflow `data.CrateStash` (max `MaxCrateStash = 20`); increments `Stats.CratesDelivered` and adds `SFX:CrateDeliver` tag.
 - `BuyCrate` remote: rate-limited (4/s), validates crate exists, not `RobuxProduct`, `Rebirths >= RequiresRebirths`, cutscene not busy (`openingUntil`), `SpendCash(price)` -> opens immediately (`OpenCrate` flow, NOT base pads).
@@ -234,6 +234,13 @@ data = {
 - The player who took the most ice gets the crate: `CrateService.SpawnMapCrate` with `Owner` for `OwnerSeconds`, then it is free for all. Equal = the last hit wins. No hit for `RefreezeAfter` s = full health and everybody's share is cleared.
 - Server only (models in `workspace.IceBlocks`, health bar is a BillboardGui). API: `GetBlocks() -> { { Id, CrateId, Position, Health, MaxHealth } }`. Test: `lune run tests/ice_block_test`.
 
+### VolcanoService (Lava Rift eruption: crates rain over the island)
+- Idle -> Warning (60 s, banner for everybody who may enter, note with the needed level for the rest) -> Erupting (40 s) -> Idle for 8-12 min. Skipped while nobody online may enter `lava`. Rules in `Shared/VolcanoPlan.luau`, numbers in `Config.Volcano`; the normal island crates don't change.
+- Crates: 6 + 2 per player on the island (max 20), pool slightly weaker than `BiomeCrates.lava`, the last one is always the jackpot (`void`). They land on `MapService.GetCrateSpawnPoints` and become normal map crates there: `CrateService.SpawnMapCrate(id, position, true)` (third argument = already landed: exact place, no sky drop, attribute `NoDrones` keeps base drones away).
+- Lava bombs every 1.2 s, half of them near players: red circle for the whole flight, then `CombatService.Knock` for everybody inside. Standing in the crater at the blast does the same.
+- `ReplicatedStorage.VolcanoState` attributes `Phase`, `EruptAt`, `EndsAt`, `Crater`, `ZoneName`, `MinLevel`; remote `VolcanoThrow` for everything in the air, drawn by `UI/Volcano` (chip, beam, crater effects). The crater is found by its part name `Crater` in `workspace.Map`.
+- API: `ForceStart(warningSeconds?) -> boolean`. Dev console: "Volcano Eruption" (10 s warning). Test: `lune run tests/volcano_test`.
+
 ### HomeService (BASE button: back to your own plot)
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
 - Blocked: knocked, pinned, Domain Clash, Viral Run in progress, arena battle, tower fight. With loot (stolen influencer, crates in hands or trunk) or in a car: no teleport, the server answers `GoHome("Guide", basePos)` and `UI/HomeButton` draws a path to the plot. A new way of carrying loot must be added to `mustTravel` in `HomeService`.
@@ -261,7 +268,8 @@ data = {
 - Broadcast `DomainClashState({ Id, Phase, A, B, Bar, StartsAt, EndsAt, Winner?, Rewards? })` to all clients. Player attributes: `DomainOpen`, `DomainRadius`, `DomainUntil`, `DomainReadyAt`, `InDomainClash`.
 - API: `IsInClash(player) -> boolean`, `IsDomainOpen(player) -> boolean`. Tuning: `Config.DomainClash`. Client: `DomainClash.client.luau` (domes, clash wall/lightning/shake/flash, DOMAIN button + `Q`, CHALLENGE button, ACCEPT card, tap bar).
 - Test bots: `Shared/DomainBots.luau` — Models tagged `DomainClashBot` (attrs `BotUserId` < 0, `Level`, `BotTps`, `BotMode` passive/aggressive) act as fighters through a Player-like proxy on server and client (`DomainBots.ById`, `DomainBots.Fighters`). `Showroom.server` spawns two bots on a test pad in front of the car platform. Clashes vs a bot pay rewards only in Studio.
-- Influencer style gallery: `Showroom.server` also builds every module in `Shared/Models/InfluencerStyles` (`S01`-`S10`, pure-Luau `build(params)` + shared `StyleKit`) next to the bot pad; chat `styles` or the STYLES button. 
+- Influencer style gallery: `Showroom.server` also builds every module in `Shared/Models/InfluencerStyles` (`S01`-`S10`, pure-Luau `build(params)` + shared `StyleKit`) next to the bot pad; chat `styles` or the STYLES button.
+- Test drops: `Showroom.server` `buildTests` (chat `tests` or the TEST DROPS button). One crate per rarity fires `CrateOpened` with a made-up result; prompts with attribute `ShowroomTest` are handled by `UI/ShowroomTests`: `gacha` -> `UI/GachaScene.Play(id)` (anime summon cutscene, everything is a function of time, not used by real crates yet), `tradeup` -> `UI/TradeUp.OpenTest()` (client-only inventory). None of them touch player data. 
 - Influencer looks: `Shared/Models/InfluencerLooks` has one row per influencer (style, skin, hair, outfit, prop); `ModelLibrary.InfluencerSpec` puts that figure on the `InfluencerStudio` podium. Every new `Config.Influencers` entry needs a row (`tests/influencer_looks_test.luau`). Style `block` = the original blocky figure.
 
 ### LeaderboardService (global rankings)
@@ -306,7 +314,7 @@ data = {
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.
-- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart).
+- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `Volcano`, `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart).
 
 ### Client (`src/client/`)
 - `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened` (`crateId, result, reelIds?, padPos?`), `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` + `` ` `` (DevConsole) hotkeys.
