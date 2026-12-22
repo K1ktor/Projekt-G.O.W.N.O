@@ -13,6 +13,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local ModelSpec = require(script.Parent.ModelSpec)
 
 local InfluencerStudio = require(script.Parent.InfluencerStudio)
+local InfluencerLooks = require(script.Parent.InfluencerLooks)
+local InfluencerStyles = script.Parent.InfluencerStyles
 local CrateLootChest = require(script.Parent.CrateLootChest)
 local CrateMysteryPod = require(script.Parent.CrateMysteryPod)
 local CratePRPackage = require(script.Parent.CratePRPackage)
@@ -45,24 +47,90 @@ local function args(...: any): ...any
 	return ...
 end
 
+local FIGURE_Z = 0.35 -- where the figure stands on its podium
+
+-- appends the person from an InfluencerLooks row to spec.parts
+local function addFigure(spec, inf, look, scale, x)
+	local style = InfluencerLooks.Styles[look[1]]
+	local gen = require(InfluencerStyles[style.module])
+	local params = table.clone(look)
+	params.id, params.name, params.lite = inf.Id, inf.Name, true
+	params.skin, params.hair = look[2], look[3]
+	params.color = look.color or hex(inf.Color)
+	params.accent = look.accent or if inf.Rarity == "Secret" then "#E0E0FF" else hex(Config.Rarities[inf.Rarity].Color)
+	params.pants, params.shoe = look.pants or "#2B2D38", look.shoe or "#F4F4F4"
+	params.hatColor = look.hatColor or if look.hat == "Horns" then "#241C22" else "#FFB81C"
+	local k = style.scale * scale
+	local figure = gen.build(params)
+	for _, ps in ipairs(figure.parts) do
+		local c = table.clone(ps)
+		c.size = { ps.size[1] * k, ps.size[2] * k, ps.size[3] * k }
+		c.p = { ps.p[1] * k + x, ps.p[2] * k + spec.floor, ps.p[3] * k + FIGURE_Z }
+		table.insert(spec.parts, c)
+	end
+	if x >= 0 then -- the arm swing (InfluencerService) turns around this point; a duo only waves with the first person
+		local s = figure.shoulder or gen.shoulder
+		spec.shoulder = { s[1] * k + x, s[2] * k + spec.floor, s[3] * k + FIGURE_Z }
+		spec.flat = look[1] == "sticker"
+	else
+		for i = #spec.parts, 1, -1 do
+			local ps = spec.parts[i]
+			if ps.p[1] < 0 and ps.g == "armR" then
+				ps.g = "body"
+			end
+		end
+	end
+end
+
+-- spec.floor = height of the podium top (0 for the person's feet), spec.shoulder = pivot of the armR group
 function ModelLibrary.InfluencerSpec(...)
 	local id = args(...)
 	local inf = Config.Influencers[id] or Config.InfluencerList[1]
-	return InfluencerStudio.build({
-		id = if inf.Generic then "generic" else inf.Id, -- id picks the look
+	local look = InfluencerLooks.List[inf.Id] or { "block" }
+	local base = InfluencerStudio.build({
+		id = inf.Id,
 		name = inf.Name,
 		rarity = inf.Rarity,
-		color = hex(inf.Color),
-		skin = if inf.Skin then hex(inf.Skin) else nil,
-		hat = inf.Hat,
+		color = look.color or hex(inf.Color),
+		skin = look[2],
+		hair = look[3],
+		hat = if look[1] == "block" then look.hat or inf.Hat else nil,
 		quote = inf.Quote,
 		tags = inf.Tags or {},
 	})
+	if look[1] == "block" then
+		return base
+	end
+	-- another style: keep the podium and studio props of the blocky model, swap the person on it
+	local spec = { id = inf.Id, title = inf.Name, parts = {}, floor = base.floor }
+	for _, ps in ipairs(base.parts) do
+		if ps.g == "set" then
+			table.insert(spec.parts, ps)
+		end
+	end
+	if look.duo then
+		addFigure(spec, inf, look, 0.74, 1.4)
+		addFigure(spec, inf, look.duo, 0.74, -1.4)
+	else
+		addFigure(spec, inf, look, look.small or 1, 0)
+	end
+	return spec
 end
 
 function ModelLibrary.Influencer(...)
 	local id, opts = args(...)
-	return ModelSpec.Build(ModelLibrary.InfluencerSpec(id), opts)
+	local spec = ModelLibrary.InfluencerSpec(id)
+	local model, groups = ModelSpec.Build(spec, opts)
+	model:SetAttribute("FloorY", spec.floor)
+	if spec.shoulder then
+		local s = spec.shoulder
+		local pivot = CFrame.new(s[1], s[2], s[3])
+		if spec.flat then -- a sticker waves within its own plane
+			pivot *= CFrame.Angles(0, math.rad(90), 0)
+		end
+		model:SetAttribute("Shoulder", pivot)
+	end
+	return model, groups
 end
 
 local function crateGen(order: number)

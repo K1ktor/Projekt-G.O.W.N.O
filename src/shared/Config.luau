@@ -137,6 +137,7 @@ end
 -- Influencerzy
 -- Crate: domowa skrzynka. Każda postać ma dokładnie jedną, a każda skrzynka musi mieć kogoś w każdej
 --        rzadkości ze swoich Odds (pilnuje tego tests/influencer_pools_test.luau).
+-- Wygląd (styl, skóra, włosy, strój): Models/InfluencerLooks; bez wpisu postać dostaje klockowaty model.
 -- Tags: "brainrot", "block", "space", "parody" - tylko ozdoby modelu.
 -- Postacie "parody" to fikcyjne parodie, NIE prawdziwe osoby. Jeśli moderacja
 -- Robloxa się przyczepi, wystarczy zmienić Name tutaj.
@@ -147,22 +148,20 @@ export type Influencer = {
 	Rarity: string,
 	Income: number, -- $ na sekundę
 	Color: Color3, -- kolor koszulki
-	Skin: Color3?,
 	Hat: string?, -- "Cap" | "Crown" | "Headset" | "Halo" | "Horns" | "Beanie" | "TopHat" | nil
 	Quote: string,
 	Tags: { string },
 	Crate: string, -- domowa skrzynka (Config.Crates[...].Id): tylko z niej wypada postać (poza skrzynkami Robux/za nagrody)
-	Generic: boolean?, -- wspólny wygląd modelu, bez własnych cech
 }
 
 local function C(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
-local GENERIC_COLOR = C(90, 130, 190)
+local DEFAULT_COLOR = C(90, 130, 190)
 
 local function N(crate: string, id: string, name: string, rarity: string, income: number, quote: string): Influencer
-	return { Id = id, Name = name, Crate = crate, Rarity = rarity, Income = income, Color = GENERIC_COLOR, Quote = quote, Tags = {}, Generic = true }
+	return { Id = id, Name = name, Crate = crate, Rarity = rarity, Income = income, Color = DEFAULT_COLOR, Quote = quote, Tags = {} }
 end
 
 local list: { Influencer } = {
@@ -214,8 +213,8 @@ local list: { Influencer } = {
 	-- LEGENDARY
 	{ Id = "sigma_guru", Name = "Sigma Grindset Guru", Crate = "brainrot", Rarity = "Legendary", Income = 180, Color = C(20, 20, 20), Hat = "TopHat", Quote = "Wake up at 3AM", Tags = { "brainrot" } },
 	{ Id = "drip_duchess", Name = "Drip Duchess", Crate = "diamond", Rarity = "Legendary", Income = 200, Color = C(120, 220, 255), Hat = "Crown", Quote = "Drip too hard", Tags = {} },
-	{ Id = "kai_cenot", Name = "Kai Cenot", Crate = "influencer", Rarity = "Legendary", Income = 230, Color = C(220, 30, 30), Skin = C(105, 70, 50), Hat = "Beanie", Quote = "W CHAT!", Tags = { "parody" } },
-	{ Id = "ishowspeedo", Name = "IShowSpeedo", Crate = "influencer", Rarity = "Legendary", Income = 260, Color = C(255, 255, 255), Skin = C(105, 70, 50), Hat = nil, Quote = "SEWEYYY!", Tags = { "parody" } },
+	{ Id = "kai_cenot", Name = "Kai Cenot", Crate = "influencer", Rarity = "Legendary", Income = 230, Color = C(220, 30, 30), Hat = "Beanie", Quote = "W CHAT!", Tags = { "parody" } },
+	{ Id = "ishowspeedo", Name = "iShow Slowness", Crate = "influencer", Rarity = "Legendary", Income = 260, Color = C(255, 255, 255), Hat = nil, Quote = "SEWEYYY!", Tags = { "parody" } },
 	{ Id = "ninjo", Name = "Ninjo", Crate = "silver", Rarity = "Legendary", Income = 290, Color = C(255, 230, 0), Hat = "Headset", Quote = "Let's get it!", Tags = { "parody" } },
 	{ Id = "markiplyer", Name = "Markiplyer", Crate = "influencer", Rarity = "Legendary", Income = 320, Color = C(200, 0, 0), Hat = nil, Quote = "Hello everybody!", Tags = { "parody" } },
 	{ Id = "ksy", Name = "KSY", Crate = "influencer", Rarity = "Legendary", Income = 350, Color = C(40, 40, 40), Hat = "Cap", Quote = "Thick of it!", Tags = { "parody" } },
@@ -249,7 +248,7 @@ local list: { Influencer } = {
 	{ Id = "sykuna", Name = "Sykuna", Crate = "influencer", Rarity = "Secret", Income = 18000, Color = C(150, 120, 255), Hat = nil, Quote = "Oh no... chat...", Tags = { "parody" } },
 	{ Id = "ksiondzulo", Name = "Ksiondzulo", Crate = "golden_button", Rarity = "Secret", Income = 25000, Color = C(255, 200, 120), Hat = "Crown", Quote = "Smacznego!", Tags = { "parody" } },
 
-	-- Postacie bez własnego modelu (N): wspólny, identyczny wygląd (GENERIC_COLOR, bez czapki).
+	-- Skrót N: kolor, styl i cechy modelu są w Models/InfluencerLooks.
 	-- cardboard
 	N("cardboard", "brittany_broskee", "Brittany Broskee", "Common", 4, "Wait, I kinda like it"),
 	N("cardboard", "danny_gonzoo", "Danny Gonzoo", "Common", 5, "Truly the greatest"),

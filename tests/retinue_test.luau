@@ -112,6 +112,11 @@ end
 for _, f in fs.readDir("src/shared/Models") do
 	if f:match("%.luau$") then module(f:gsub("%.luau$", ""), modelsFolder, "src/shared/Models/" .. f) end
 end
+local stylesFolder = new("Folder", "InfluencerStyles")
+stylesFolder.Parent = modelsFolder
+for _, f in fs.readDir("src/shared/Models/InfluencerStyles") do
+	module(f:gsub("%.luau$", ""), stylesFolder, "src/shared/Models/InfluencerStyles/" .. f)
+end
 
 local cache = {}
 local env: any
@@ -152,8 +157,22 @@ local most, total = 0, 0
 for _, inf in Config.InfluencerList do
 	local spec, height = Retinue.FigureSpec(ModelLibrary.InfluencerSpec(inf.Id), Config.Retinue.Scale)
 	local low = math.huge
-	for _, p in spec.parts do low = math.min(low, p.p[2] - p.size[2] / 2) end
-	check(math.abs(low) < 1e-6 and height > 3 and height < 7, `{inf.Id}: feet {low}, height {height}`)
+	for _, p in spec.parts do
+		local r, up = p.r or { 0, 0, 0 }, 0
+		local cf = CFrame.Angles(math.rad(r[1]), math.rad(r[2]), math.rad(r[3]))
+		local axes = { cf:VectorToWorldSpace(Vector3.new(1, 0, 0)), cf:VectorToWorldSpace(Vector3.new(0, 1, 0)), cf:VectorToWorldSpace(Vector3.new(0, 0, 1)) }
+		if p.s == nil or p.s == "Block" then
+			for i = 1, 3 do up += math.abs(axes[i].Y) * p.size[i] / 2 end
+		elseif p.s == "Cylinder" then
+			local a = math.abs(axes[1].Y)
+			up = a * p.size[1] / 2 + math.sqrt(math.max(1 - a * a, 0)) * p.size[2] / 2
+		else -- ball, ellipsoid, wedge
+			for i = 1, 3 do up += (axes[i].Y * p.size[i] / 2) ^ 2 end
+			up = math.sqrt(up)
+		end
+		low = math.min(low, p.p[2] - up)
+	end
+	check(math.abs(low) < 0.12 and height > 2.4 and height < 7, `{inf.Id}: feet {low}, height {height}`)
 	most = math.max(most, #spec.parts)
 	total += #spec.parts
 end

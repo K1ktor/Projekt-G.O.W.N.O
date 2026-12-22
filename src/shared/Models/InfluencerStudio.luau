@@ -103,7 +103,7 @@ function G.build(P)
 	local skins = {"#F2C9A0","#E0AC7E","#C68A5E","#8D5A3B","#FFDCC0","#B87850"}
 	local skin = P.skin or skins[hsh % #skins + 1]
 	local hairs = {"#2A1A10","#5A3A1E","#E8C060","#111111","#A0522D","#D0D0D8"}
-	local hair = hairs[(hsh//7) % #hairs + 1]
+	local hair = P.hair or hairs[(hsh//7) % #hairs + 1]
 	local shirt = col
 	local pants = lum(col) < 0.15 and "#3A4A6A" or dk(col, 0.6)
 	if lum(col) > 0.6 then pants = "#2E2E3A" end
@@ -391,7 +391,7 @@ function G.build(P)
 	end
 
 	-- sanity: clamp everything inside limits (debug info only)
-	return { id = P.id, title = P.name, parts = parts }
+	return { id = P.id, title = P.name, parts = parts, floor = H } -- floor = top of the podium
 end
 
 G.samples = {

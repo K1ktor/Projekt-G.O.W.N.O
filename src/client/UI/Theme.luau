@@ -4,6 +4,7 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local InfluencerLooks = require(ReplicatedStorage.Shared:WaitForChild("Models"):WaitForChild("InfluencerLooks"))
 
 local Theme = {}
 
@@ -446,6 +447,7 @@ local HatEmoji = {
 	Horns = "😈",
 	Beanie = "🧶",
 	TopHat = "🎩",
+	Cowboy = "🤠",
 }
 
 function Theme.Avatar(parent: Instance, influencerId: string, size: UDim2?, mutation: string?): Frame
@@ -457,8 +459,10 @@ function Theme.Avatar(parent: Instance, influencerId: string, size: UDim2?, muta
 		Parent = parent,
 	})
 	Theme.new("UIAspectRatioConstraint", { AspectRatio = 6 / 7, Parent = holder })
-	local shirt = inf and inf.Color or Theme.Colors.Grey
-	local skin = (inf and inf.Skin) or Color3.fromRGB(255, 205, 160)
+	local look = InfluencerLooks.List[influencerId] or {}
+	local hat = look.hat or (inf and inf.Hat)
+	local shirt = if look.color then Color3.fromHex(look.color) elseif inf then inf.Color else Theme.Colors.Grey
+	local skin = if look[2] then Color3.fromHex(look[2]) else Color3.fromRGB(255, 205, 160)
 	-- torso
 	local torso = Theme.new("Frame", {
 		BackgroundColor3 = shirt,
@@ -479,6 +483,16 @@ function Theme.Avatar(parent: Instance, influencerId: string, size: UDim2?, muta
 	})
 	Theme.Corner(head, 6)
 	Theme.Stroke(head, Theme.Colors.Dark, 2)
+	if look[3] and look.hairStyle ~= "bald" and not look.mask then
+		local hair = Theme.new("Frame", {
+			Name = "Hair",
+			BackgroundColor3 = Color3.fromHex(look[3]),
+			Position = UDim2.fromScale(0, 0),
+			Size = UDim2.fromScale(1, 0.26),
+			Parent = head,
+		})
+		Theme.Corner(hair, 6)
+	end
 	-- eyes
 	for i, x in { 0.3, 0.7 } do
 		local eye = Theme.new("Frame", {
@@ -501,9 +515,9 @@ function Theme.Avatar(parent: Instance, influencerId: string, size: UDim2?, muta
 	})
 	Theme.Corner(mouth, 2)
 	-- hat
-	if inf and inf.Hat and HatEmoji[inf.Hat] then
+	if hat and HatEmoji[hat] then
 		Theme.Label({
-			Text = HatEmoji[inf.Hat],
+			Text = HatEmoji[hat],
 			TextScaled = true,
 			TextStrokeTransparency = 1,
 			AnchorPoint = Vector2.new(0.5, 1),

@@ -796,7 +796,7 @@ local function addMutationVisuals(model: Model, root: BasePart, torso: BasePart,
 	end
 end
 
--- Buduje model influencera (finalny model Staszka: Shared.Models.ModelLibrary "Studio na Podium").
+-- Buduje model influencera (Shared.Models.ModelLibrary: styl i cechy z Models/InfluencerLooks).
 -- Pivot = stopy/spód (y=0), patrzy w -Z. opts.Prop = true zostawia mini studio (scenę) pod postacią
 -- (na działce); bez Prop zostaje sama postać (niesienie, loot, paka, arena, otwieranie skrzynki).
 function InfluencerService.BuildInfluencerModel(...: any): Model
@@ -852,17 +852,16 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 				d:Destroy()
 			end
 		end
-		local floorY = math.huge
-		for _, d in model:GetDescendants() do
-			if d:IsA("BasePart") and d ~= rootPart then
-				floorY = math.min(floorY, d.Position.Y - d.Size.Y / 2)
-			end
-		end
-		if floorY ~= math.huge and math.abs(floorY) > 0.01 then
+		local floorY = tonumber(model:GetAttribute("FloorY")) or 0
+		if math.abs(floorY) > 0.01 then
 			for _, d in model:GetDescendants() do
 				if d:IsA("BasePart") and d ~= rootPart then
 					d.CFrame = d.CFrame - Vector3.new(0, floorY, 0)
 				end
+			end
+			local shoulder = model:GetAttribute("Shoulder")
+			if typeof(shoulder) == "CFrame" then
+				model:SetAttribute("Shoulder", shoulder - Vector3.new(0, floorY, 0))
 			end
 		end
 		for _, d in model:GetDescendants() do
@@ -913,6 +912,29 @@ end
 ----------------------------------------------------------------------
 -- Animacje (TweenService na zakotwiczonych częściach – tylko głowa+czapka i prawa ręka)
 ----------------------------------------------------------------------
+-- Spina grupę części: rusza się tylko pierwsza, reszta jedzie z nią na spawach. Serwer tweenuje
+-- (i wysyła graczom) jedną część zamiast kilkunastu na postać.
+local function weldGroup(parts: { BasePart }): BasePart?
+	local driver: BasePart? = nil
+	for _, p in parts do
+		if not p.Parent then
+			continue
+		end
+		if not driver then
+			driver = p
+		else
+			local w = Instance.new("WeldConstraint")
+			w.Name = "AnimWeld"
+			w.Part0 = driver
+			w.Part1 = p
+			w.Parent = p
+			p.Massless = true
+			p.Anchored = false
+		end
+	end
+	return driver
+end
+
 local function startAnimation(model: Model, seed: number): { Tween }
 	local tweens = {}
 	local info = animParts[model]
@@ -923,19 +945,23 @@ local function startAnimation(model: Model, seed: number): { Tween }
 	local period = rng:NextNumber(0.45, 0.65)
 	local ti = TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, rng:NextNumber(0, 0.4))
 	local up = model:GetPivot().UpVector * 0.25
-	for _, p in info.Bob do
-		local t = TweenService:Create(p, ti, { CFrame = p.CFrame + up })
+	local headDriver = weldGroup(info.Bob)
+	if headDriver then
+		local t = TweenService:Create(headDriver, ti, { CFrame = headDriver.CFrame + up })
 		t:Play()
 		table.insert(tweens, t)
 	end
 	local arm = info.Arm
 	if arm then
 		-- cała ręka (ramię, dłoń, telefon) obraca się wokół barku
-		local shoulder = arm.CFrame * CFrame.new(0, arm.Size.Y / 2, 0)
-		local rot = shoulder * CFrame.Angles(math.rad(rng:NextNumber(20, 35)), 0, 0) * shoulder:Inverse()
+		local pivot = model:GetAttribute("Shoulder")
+		local shoulder = if typeof(pivot) == "CFrame" then model:GetPivot() * pivot else arm.CFrame * CFrame.new(0, arm.Size.Y / 2, 0)
+		local swing = if typeof(pivot) == "CFrame" then rng:NextNumber(12, 22) else rng:NextNumber(20, 35)
+		local rot = shoulder * CFrame.Angles(math.rad(swing), 0, 0) * shoulder:Inverse()
 		local armTi = TweenInfo.new(period * 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-		for _, p in info.ArmParts or { arm } do
-			local t = TweenService:Create(p, armTi, { CFrame = rot * p.CFrame })
+		local armDriver = weldGroup(info.ArmParts or { arm })
+		if armDriver then
+			local t = TweenService:Create(armDriver, armTi, { CFrame = rot * armDriver.CFrame })
 			t:Play()
 			table.insert(tweens, t)
 		end

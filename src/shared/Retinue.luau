@@ -48,12 +48,14 @@ end
 
 -- Only the character (no studio set), feet at y = 0, scaled. Returns the new spec and its height.
 function Retinue.FigureSpec(spec: any, scale: number): (any, number)
-	local floor, top = math.huge, -math.huge
+	local floor, top = spec.floor or math.huge, -math.huge
 	local kept = {}
 	for _, ps in spec.parts do
 		if ps.g ~= "set" then
 			table.insert(kept, ps)
-			floor = math.min(floor, ps.p[2] - ps.size[2] / 2)
+			if not spec.floor then
+				floor = math.min(floor, ps.p[2] - ps.size[2] / 2)
+			end
 			top = math.max(top, ps.p[2] + ps.size[2] / 2)
 		end
 	end

@@ -1,7 +1,8 @@
 --!nonstrict
 -- Car showroom (dev only, not wired into the shop): builds every generator in ReplicatedStorage.Shared.Models.Cars
 -- on one platform, side by side, each with a name label. Wiktor inspects them and decides which stay.
--- Get there: type showroom (or /showroom) in chat, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
+-- Next to the bot arena: the 10 influencer styles (Shared.Models.InfluencerStyles), same 3 characters in each.
+-- Get there: type showroom (or /showroom) in chat, styles for the influencer styles, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
 -- In front of the cars: Domain Clash test arena with two bots to clash solo (see the bottom of this file).
 -- Turn off by setting ENABLED = false.
 local Players = game:GetService("Players")
@@ -23,6 +24,7 @@ remote.Name = "ShowroomTeleport"
 remote.Parent = ReplicatedStorage
 
 local spawnPos = SHOWROOM_ORIGIN + Vector3.new(0, 0, -40) -- updated once the platform is built
+local stylesPos = nil -- set once the influencer style gallery is built
 do -- safety floor under the teleport point, in case the platform build below fails
 	local f = Instance.new("Part")
 	f.Name = "ShowroomSafetyFloor"
@@ -45,14 +47,15 @@ local function teleport(player, where)
 		hum.Sit = false
 		task.wait(0.1)
 	end
-	if where == "showroom" then
-		char:PivotTo(CFrame.lookAt(spawnPos + Vector3.new(0, 4, 0), spawnPos + Vector3.new(0, 4, 10)))
+	if where == "showroom" or where == "styles" then
+		local pos = if where == "styles" and stylesPos then stylesPos else spawnPos
+		char:PivotTo(CFrame.lookAt(pos + Vector3.new(0, 4, 0), pos + Vector3.new(0, 4, 10)))
 	elseif where == "back" then
 		char:PivotTo(backCF)
 	end
 end
 remote.OnServerEvent:Connect(function(player, where)
-	if where == "showroom" or where == "back" then
+	if where == "showroom" or where == "styles" or where == "back" then
 		teleport(player, where)
 	end
 end)
@@ -256,6 +259,121 @@ newPart(botArena, "Floor", Vector3.new(arenaW, 3, arenaD), CFrame.new(arenaCente
 newPart(botArena, "Rim", Vector3.new(arenaW + 2, 2.6, arenaD + 2), CFrame.new(arenaCenter - Vector3.new(0, 1.9, 0)), Color3.fromRGB(170, 90, 255), Enum.Material.Neon).CanCollide = false
 floorSign(botArena, CFrame.new(arenaCenter + Vector3.new(0, 0.1, arenaD / 2 - 4)) * CFrame.Angles(0, math.pi, 0), 40, "DOMAIN CLASH TEST BOTS", nil)
 botArena.Parent = workspace
+
+-- Influencer style gallery: a two-level stand left of the bot arena (seen from the visitor side), styles 1-5
+-- in the front row and 6-10 on the balcony. Who uses which style in the game: Shared.Models.InfluencerLooks.
+local function boardText(board, text, color, height, y)
+	local sg = board:FindFirstChildOfClass("SurfaceGui")
+	if not sg then
+		sg = Instance.new("SurfaceGui")
+		sg.Face = Enum.NormalId.Front
+		sg.LightInfluence = 0
+		sg.PixelsPerStud = 40
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.Parent = board
+	end
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(0.96, height)
+	t.Position = UDim2.fromScale(0.02, y)
+	t.BackgroundTransparency = 1
+	t.Font = Enum.Font.GothamBlack
+	t.TextScaled = true
+	t.TextColor3 = color
+	t.Text = text
+	t.Parent = sg
+end
+
+local function buildStyleGallery()
+	local styles = {}
+	for _, mod in ipairs(Models:WaitForChild("InfluencerStyles"):GetChildren()) do
+		if mod:IsA("ModuleScript") and mod.Name ~= "StyleKit" then
+			local ok, gen = pcall(require, mod)
+			if ok and type(gen) == "table" and type(gen.build) == "function" then
+				table.insert(styles, gen)
+			else
+				warn("[Showroom] bad influencer style " .. mod.Name .. ": " .. tostring(gen))
+			end
+		end
+	end
+	table.sort(styles, function(a, b)
+		return a.info.order < b.info.order
+	end)
+
+	local PER_ROW, SPACING, BOOTH = 5, 7.4, 25
+	local FLOOR2, BALCONY_D, PAD_D = 8, 17, 62
+	local RAMP_W = 6
+	local rowW = PER_ROW * BOOTH
+	local padW = rowW + 2 * RAMP_W + 2
+	local cx = SHOWROOM_ORIGIN.X - arenaW / 2 - 1 - padW / 2
+	local y = SHOWROOM_ORIGIN.Y
+	local back = frontEdge - 1.5 -- the pad ends just before the car platform's rim
+	local dark, yellow = Color3.fromRGB(34, 36, 46), Color3.fromRGB(255, 200, 40)
+
+	local gallery = Instance.new("Model")
+	gallery.Name = "InfluencerStyles"
+	newPart(gallery, "Floor", Vector3.new(padW, 3, PAD_D), CFrame.new(cx, y - 1.5, back - PAD_D / 2), Color3.fromRGB(58, 61, 74), Enum.Material.Concrete)
+	newPart(gallery, "Balcony", Vector3.new(padW, FLOOR2, BALCONY_D), CFrame.new(cx, y + FLOOR2 / 2, back - BALCONY_D / 2), Color3.fromRGB(70, 74, 92), Enum.Material.Concrete)
+	newPart(gallery, "BalconyEdge", Vector3.new(padW, 0.3, 0.3), CFrame.new(cx, y + FLOOR2 - 0.15, back - BALCONY_D - 0.15), yellow, Enum.Material.Neon).CanCollide = false
+	newPart(gallery, "Wall", Vector3.new(padW, 26, 1), CFrame.new(cx, y + 13, back - 0.5), dark)
+	for _, sx in ipairs({ -1, 1 }) do
+		local ramp = Instance.new("WedgePart") -- slope rises towards +Z
+		ramp.Name = "Ramp"
+		ramp.Anchored = true
+		ramp.Size = Vector3.new(RAMP_W, FLOOR2, 20)
+		ramp.CFrame = CFrame.new(cx + sx * (padW / 2 - RAMP_W / 2), y + FLOOR2 / 2, back - BALCONY_D - 10)
+		ramp.Color = Color3.fromRGB(88, 93, 114)
+		ramp.Material = Enum.Material.Concrete
+		ramp.Parent = gallery
+	end
+	local pad = newPart(gallery, "StylesSpawn", Vector3.new(6, 0.2, 6), CFrame.new(cx, y + 0.1, back - PAD_D + 8), yellow, Enum.Material.Neon)
+	pad.CanCollide = false
+	stylesPos = pad.Position
+
+	for i, gen in ipairs(styles) do
+		local upper = i > PER_ROW
+		local col = (i - 1) % PER_ROW
+		local bx = cx + rowW / 2 - (col + 0.5) * BOOTH -- the visitor looks along +Z, so their left is +X
+		local base = if upper then y + FLOOR2 else y
+		local fz = if upper then back - 6 else back - BALCONY_D - 7
+		newPart(gallery, "Stage", Vector3.new(BOOTH - 2, 0.6, 7), CFrame.new(bx, base + 0.3, fz), if i % 2 == 0 then Color3.fromRGB(226, 229, 238) else Color3.fromRGB(206, 211, 226))
+		local mostParts = 0
+		for c, params in ipairs(gen.samples) do
+			local ok, res = pcall(function()
+				local spec = gen.build(params)
+				mostParts = math.max(mostParts, #spec.parts)
+				return ModelSpec.Build(spec, { origin = CFrame.new(bx + (2 - c) * SPACING, base + 0.6, fz), anchored = true })
+			end)
+			if ok then
+				res.Parent = gallery
+			else
+				warn("[Showroom] influencer style " .. gen.info.name .. " failed: " .. tostring(res))
+			end
+		end
+		-- front row: tilted board at the visitor's feet; balcony: board on the wall above the figures
+		local board
+		if upper then
+			board = newPart(gallery, "StyleSign", Vector3.new(BOOTH - 3, 4, 0.4), CFrame.new(bx, base + 13.5, back - 1.2), dark)
+		else
+			board = newPart(gallery, "StyleSign", Vector3.new(BOOTH - 5, 3.4, 0.4), CFrame.new(bx, base + 0.8, fz - 5.6) * CFrame.Angles(math.rad(66), 0, 0), dark)
+		end
+		boardText(board, string.format("%d. %s", gen.info.order, gen.info.name), yellow, 0.62, 0.03)
+		boardText(board, string.format("%s · max %d parts", gen.info.note, mostParts), Color3.new(1, 1, 1), 0.28, 0.67)
+		local lamp = newPart(gallery, "Lamp", Vector3.new(BOOTH - 6, 0.3, 0.6), CFrame.new(bx, base + (if upper then 17 else 0.3), fz - (if upper then 4 else 3.9)), Color3.fromRGB(255, 245, 220), Enum.Material.Neon)
+		lamp.CanCollide = false
+		local l = Instance.new("PointLight")
+		l.Range = 24
+		l.Brightness = 0.8
+		l.Parent = lamp
+	end
+	gallery.Parent = workspace
+	print(string.format("[Showroom] %d influencer styles on show. Chat /styles to go there.", #styles))
+end
+do
+	local ok, err = pcall(buildStyleGallery)
+	if not ok then
+		warn("[Showroom] influencer style gallery failed: " .. tostring(err))
+	end
+end
 
 local function buildBot(def)
 	local okDesc, model = pcall(function()
