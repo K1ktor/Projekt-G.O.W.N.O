@@ -223,6 +223,7 @@ data = {
 - Rules in `Shared/TowerStats` (deterministic per floor + seed), numbers in `Config.Tower`. Stats = `ArenaStats.Get` x stars x Fame level (+2%/lv) x training x boost/continues. HP carries over, `HealAfterWin` after each win, boss and checkpoint every 5 floors. The server simulates a fight, sends the hit list in `TowerState`, pays the floor when the playback time is over.
 - Save: `data.Tower` (private, see file header) + `data.Stats.TowerBest`. `Tower.Run` survives a disconnect and is resumed from the window.
 - Robux: `Config.Products.TowerContinue` (adds a token, used at once if the player is knocked out, otherwise kept; max `MaxContinues` per climb; prompt refused unless `CanBuyContinue`) and `TowerBoost` (next N runs). `HideInStore = true` keeps a product out of the Store window. The knocked-out screen always shows free TRY AGAIN / LEAVE and the live price, no timers.
+- Speed: arrows in the battle HUD step through `Config.Tower.Speeds` (1/2/5/10x); above `FreeSpeed` needs the game pass `TowerSpeed` (one purchase, both speeds, forever; the server falls back to 2x without it). The speed divides the whole floor (intro, fight, knock-out). Repeat floors above 2x pay `FreeSpeed / speed` of the reward, first clears always pay in full.
 - API: `GrantContinue(player)`, `GrantBoost(player, runs)`, `CanBuyContinue(player)`, `IsClimbing(player)`, `FloorCleared: Signal(player, floor, first)`.
 
 ### DomainClashService (Domain Clash: aura domains + tap tug-of-war)
