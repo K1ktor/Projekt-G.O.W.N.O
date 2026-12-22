@@ -1,5 +1,6 @@
 --!nonstrict
 -- Dev button: teleports you to the car showroom platform and back (server: Showroom.server.luau).
+-- While you are there, a second button switches between the cars and the influencer styles.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -37,9 +38,26 @@ stroke.Color = Color3.fromRGB(25, 25, 30)
 stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 stroke.Parent = btn
 
-local inShowroom = false
+local switch = btn:Clone()
+switch.Name = "ShowroomSwitch"
+switch.Position = UDim2.new(1, -12, 0, 52)
+switch.Visible = false
+switch.Parent = gui
+
+local inShowroom, atStyles = false, false
+local function refresh()
+	btn.Text = if inShowroom then "↩ BACK" else "🚗 SHOWROOM"
+	switch.Visible = inShowroom
+	switch.Text = if atStyles then "🚗 CARS" else "🕺 STYLES"
+end
 btn.Activated:Connect(function()
 	inShowroom = not inShowroom
+	atStyles = false
 	remote:FireServer(if inShowroom then "showroom" else "back")
-	btn.Text = if inShowroom then "↩ BACK" else "🚗 SHOWROOM"
+	refresh()
+end)
+switch.Activated:Connect(function()
+	atStyles = not atStyles
+	remote:FireServer(if atStyles then "styles" else "showroom")
+	refresh()
 end)
