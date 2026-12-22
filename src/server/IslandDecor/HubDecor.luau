@@ -1,9 +1,11 @@
 -- HubDecor: fills Creator Island (hub) with decorations. Called once by MapService.buildWorld after
 -- every island builder, so roads / blockers of the other features are already known.
 -- Kept free on purpose: plots + driveways, roads, the spawn, the Crate Market with its leaderboards,
--- the dealer spots, the Viral Run portal and bridge, and the park with the tower leaderboard.
+-- the dealer spots, the Viral Run portal and bridge, and the Crown Clash arena
+-- with the tower leaderboard next to it.
 local Kit = require(script.Parent.DecorKit)
 local H = require(script.Parent.HubProps)
+local CrownArena = require(script.Parent.CrownArena)
 
 local HubDecor = {}
 
@@ -192,18 +194,15 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	end
 
 	------------------------------------------------------------------
-	-- Centre: park fountain, pond behind the park, edges of the market square
+	-- Centre: Crown Clash arena, pond behind it, edges of the market square
 	------------------------------------------------------------------
-	pl:Put(tinted(H.Fountain, PINK), 0, -112, 0, 11, { Force = true })
-	for i = 0, 8 do -- open towards the boulevard, where the tower leaderboard stands
-		local a = math.rad(60 + i * 30)
-		pl:Put(v(H.Tree, i), math.sin(a) * 50, -105 + math.cos(a) * 46, i * 40, 5, { Force = true, Break = true })
-	end
-	pl:Reserve(0, -105, 60) -- the rest of the park stays open
+	-- Crown Clash arena (CrownArena) with the tower leaderboard (left) and the rules board (right)
+	pl:Reserve(CrownArena.CENTER.X, CrownArena.CENTER.Z, CrownArena.OUTER)
+	pl:Reserve(-66, -40, 11)
+	pl:Reserve(66, -40, 11)
 	pl:Put(H.DuckPond, 0, -199, 180, 20.5, { Force = true })
 	for _, sx in { -1, 1 } do
 		pl:Put(truck(if sx < 0 then "PRETZEL POST" else "LEMONADE LIVE", if sx < 0 then ORANGE else YELLOW, PURPLE), sx * 52, -206, 180, 11, { Force = true })
-		pl:Put(v(H.Balloons, 3 + sx), sx * 64, -44, 0, 3.5, { Force = true })
 		pl:Put(v(H.Tree, 1), sx * 74, -60, 0, 5, { Force = true, Break = true })
 		pl:Put(v(H.Tree, 2), sx * 76, -150, 0, 5, { Force = true, Break = true })
 		for i = 0, 8 do

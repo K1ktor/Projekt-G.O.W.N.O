@@ -243,6 +243,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	TeleportZone = handleTeleportZone,
 	MaxBase = handleMaxBase,
 	BlackMarket = handleBlackMarket,
+	CrownClash = function(player: Player)
+		callService("CrownService", "ForceStart")
+		notify(player, "🛠️ [DEV] Crown Clash starting!")
+	end,
 }
 
 local function onDevCommand(player: Player, cmd: any, arg1: any, arg2: any)
