@@ -267,6 +267,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		notify(player, "🛠️ [DEV] Crown Clash starting!")
 	end,
 	SwellCrate = handleSwellCrate,
+	CloudClimb = function(player: Player)
+		callService("CloudClimbService", "DevVisit", player)
+		notify(player, "🛠️ [DEV] Cloud Climb: chest ready (needs level 50 or a rebirth)")
+	end,
 	Sandstorm = function(player: Player)
 		local ok, done = callService("SandstormService", "ForceStart")
 		notify(player, if ok and done then "🛠️ [DEV] Sandstorm in 6 seconds!" else "🛠️ [DEV] Sandstorm failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
