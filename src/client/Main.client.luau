@@ -37,6 +37,7 @@ local DevConsole = require(UI:WaitForChild("DevConsole"))
 local Juice = require(UI:WaitForChild("Juice"))
 local Invite = require(UI:WaitForChild("Invite"))
 local BlackMarket = require(UI:WaitForChild("BlackMarket"))
+local SwellCrate = require(UI:WaitForChild("SwellCrate"))
 local Tower = require(UI:WaitForChild("Tower"))
 
 local player = Players.LocalPlayer
@@ -173,6 +174,7 @@ local modules = {
 	{ "Juice", Juice },
 	{ "Invite", Invite },
 	{ "BlackMarket", BlackMarket },
+	{ "SwellCrate", SwellCrate },
 	{ "Tower", Tower },
 }
 for _, m in modules do

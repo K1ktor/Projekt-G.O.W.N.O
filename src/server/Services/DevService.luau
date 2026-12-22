@@ -203,6 +203,15 @@ local function handleBlackMarket(player: Player)
 	notify(player, if ok then "🛠️ [DEV] Mysterious Dealer spawned!" else "🛠️ [DEV] Black Market failed", if ok then nil else Color3.fromRGB(255, 90, 90))
 end
 
+-- next to the player, growing 10x faster, so the whole thing can be tested in under a minute
+local function handleSwellCrate(player: Player)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local pos = if root and root:IsA("BasePart") then (root.CFrame * CFrame.new(0, 0, -25)).Position else nil
+	local ok, done = callService("SwellCrateService", "ForceSpawn", pos, 10)
+	local good = ok and done
+	notify(player, if good then "🛠️ [DEV] Swelling Crate spawned (grows 10x faster)!" else "🛠️ [DEV] Swelling Crate failed", if good then nil else Color3.fromRGB(255, 90, 90))
+end
+
 local function upgradeInfoText(): string
 	local ok, pct, pityOn, overridden = pcall(function()
 		local cs = Registry.CrateService
@@ -243,6 +252,7 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	TeleportZone = handleTeleportZone,
 	MaxBase = handleMaxBase,
 	BlackMarket = handleBlackMarket,
+	SwellCrate = handleSwellCrate,
 }
 
 local function onDevCommand(player: Player, cmd: any, arg1: any, arg2: any)
