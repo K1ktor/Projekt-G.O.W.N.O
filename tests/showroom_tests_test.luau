@@ -210,6 +210,9 @@ for tier = 1, 5 do
 	for _, b in before do
 		moved += if b.Part.CFrame ~= b.CF then 1 else 0
 	end
+	for _, l in roomFolder:GetDescendants() do
+		check(not l:IsA("Light") or not l.Enabled, "tier " .. tier .. ": " .. l.ClassName .. " still shines on the influencer")
+	end
 	check(moved > 6, "tier " .. tier .. ": the blast moved only " .. moved .. " parts")
 	room.blast(9)
 	for _, b in before do
