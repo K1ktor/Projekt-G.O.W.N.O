@@ -47,7 +47,7 @@ for _, crate in TradeUp.Crates() do
 			pairsTested += 1
 			C, R, NEXT = C or crate.Id, R or rarity, NEXT or nextRarity
 			check(Config.Rarities[nextRarity].Order > Config.Rarities[rarity].Order, crate.Id .. " not higher")
-			for _, res in TradeUp.Results({ Influencers = inv, Discovered = {} }, crate.Id, nextRarity, "Normal") do
+			for _, res in TradeUp.Pool(crate.Id, nextRarity) do
 				check(Config.Influencers[res].Crate == crate.Id and Config.Influencers[res].Rarity == nextRarity, res .. " from a wrong pool")
 			end
 		end
@@ -96,23 +96,6 @@ local p = TradeUp.AutoPick({ a = rec(12), g = rec(12, "Gold"), f = rec(12, nil, 
 check(p.a == 10 and not p.g and not p.f and not p.b, "auto fill should use spare copies only")
 p = TradeUp.AutoPick({ a = rec(6), b = rec(11, nil, nil, id2) }, C, R)
 check((p.a or 0) + (p.b or 0) == 10 and p.b >= 4 and p.a >= 2, "auto fill should start with copies that cost no star")
-
-----------------------------------------------------------------------
--- Results: missing first, then not MAX
-----------------------------------------------------------------------
-local disc, all = {}, {}
-for i, x in top do
-	all[x] = true
-	if i > 1 then
-		disc[x] = true
-	end
-end
-local res = TradeUp.Results({ Influencers = {}, Discovered = disc }, C, NEXT, "Normal")
-check(#res == 1 and res[1] == top[1], "the only missing influencer must be guaranteed")
-if #top > 1 then
-	res = TradeUp.Results({ Influencers = { x = rec(12, nil, nil, top[1]) }, Discovered = all }, C, NEXT, "Normal")
-	check(#res == #top - 1 and not table.find(res, top[1]), "MAX star influencer should be skipped")
-end
 
 ----------------------------------------------------------------------
 -- Server flow with the real TakeCopies
@@ -170,6 +153,48 @@ data.Influencers = { a = rec(10) }
 clock += 1
 handler(plr, C, R, { a = 10 })
 check(sent.result and data.Influencers.a == nil and data.Influencers.new, "record with no copies left disappears")
+
+----------------------------------------------------------------------
+-- Pure luck: every influencer of the pool drops about equally often, also when some are already known
+----------------------------------------------------------------------
+local hits, ROUNDS = {}, 4000
+for _ = 1, ROUNDS do
+	data.Influencers, data.Discovered = { a = rec(10) }, { [top[1]] = true }
+	clock += 1
+	handler(plr, C, R, { a = 10 })
+	hits[sent.result.Id] = (hits[sent.result.Id] or 0) + 1
+end
+for _, x in top do
+	local share = (hits[x] or 0) / ROUNDS * #top
+	check(share > 0.8 and share < 1.2, x .. " does not have an equal chance")
+end
+
+----------------------------------------------------------------------
+-- Wheel: equal fields, and the winning field really stops under the pointer
+----------------------------------------------------------------------
+local Wheel = source("src/client/UI/TradeUpWheel.luau", {
+	game = { GetService = function() return setmetatable({}, { __index = function() return function() return { WaitForChild = function() return "Config" end } end end }) end },
+	script = { Parent = names },
+	require = function(n) return if n == "Config" then Config else {} end,
+	Color3 = roblox.Color3,
+})
+for size = 1, 12 do
+	local pool = {}
+	for i = 1, size do
+		pool[i] = "id" .. i
+	end
+	local fields = Wheel.Fields(pool)
+	check(#fields >= 8 and #fields % size == 0, "uneven wheel for a pool of " .. size)
+	for i = 1, #fields do
+		for _, off in { -0.35, 0, 0.35 } do
+			local from = math.random() * 3000
+			local to = Wheel.TargetRotation(from, i, #fields, off)
+			local step = 360 / #fields
+			local under = math.floor(((-to) % 360) / step + 0.5) % #fields + 1
+			check(under == i and to - from >= 1080 and to - from < 1440, string.format("wheel stops on %d instead of %d of %d", under, i, #fields))
+		end
+	end
+end
 
 print(string.format("%d crate/rarity trade-ups checked, %d failed", pairsTested, failed))
 process.exit(if failed > 0 then 1 else 0)

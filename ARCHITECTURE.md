@@ -223,6 +223,7 @@ data = {
 - Rules in `Shared/TowerStats` (deterministic per floor + seed), numbers in `Config.Tower`. Stats = `ArenaStats.Get` x stars x Fame level (+2%/lv) x training x boost/continues. HP carries over, `HealAfterWin` after each win, boss and checkpoint every 5 floors. The server simulates a fight, sends the hit list in `TowerState`, pays the floor when the playback time is over.
 - Save: `data.Tower` (private, see file header) + `data.Stats.TowerBest`. `Tower.Run` survives a disconnect and is resumed from the window.
 - Robux: `Config.Products.TowerContinue` (adds a token, used at once if the player is knocked out, otherwise kept; max `MaxContinues` per climb; prompt refused unless `CanBuyContinue`) and `TowerBoost` (next N runs). `HideInStore = true` keeps a product out of the Store window. The knocked-out screen always shows free TRY AGAIN / LEAVE and the live price, no timers.
+- Speed: arrows in the battle HUD step through `Config.Tower.Speeds` (1/2/5/10x); above `FreeSpeed` needs the game pass `TowerSpeed` (one purchase, both speeds, forever; the server falls back to 2x without it). The speed divides the whole floor (intro, fight, knock-out). Repeat floors above 2x pay `FreeSpeed / speed` of the reward, first clears always pay in full.
 - API: `GrantContinue(player)`, `GrantBoost(player, runs)`, `CanBuyContinue(player)`, `IsClimbing(player)`, `FloorCleared: Signal(player, floor, first)`.
 
 ### DomainClashService (Domain Clash: aura domains + tap tug-of-war)
@@ -268,9 +269,9 @@ data = {
 - API: `TradeService.IsTrading(player) -> boolean`.
 
 ### TradeUpService (10 influencers -> 1 of the next rarity, same crate)
-- Rules in `src/shared/TradeUp.luau` (pure, shared by server and UI): `Cost` 10; every copy (`Copies`) counts as one influencer; all from one home crate (`Crate` field in `Config.InfluencerList`) and one rarity. Result = next higher rarity that crate has (gaps skipped; top rarity can't be traded). 10 of the same mutation keep the mutation, otherwise Normal. Result is always someone missing from the Index while any is missing, then someone below MAX stars. Favorites are rejected.
+- Rules in `src/shared/TradeUp.luau` (pure, shared by server and UI): `Cost` 10; every copy (`Copies`) counts as one influencer; all from one home crate (`Crate` field in `Config.InfluencerList`) and one rarity. Result = next higher rarity that crate has (gaps skipped; top rarity can't be traded). 10 of the same mutation keep the mutation, otherwise Normal. Pure luck: everyone in the result pool has an equal chance. Favorites are rejected.
 - Remote `TradeUp`: client `(crateId, rarity, { [uid] = copies })`, server `(result | nil)`. Blocked during a player trade or Arena battle. Validation, `InfluencerService.TakeCopies(player, picks) -> boolean` (all or nothing) and `AddInfluencer` run without yields, then `SaveNow`; `data.Stats.TradeUps += 1`.
-- Client: `UI/TradeUp.luau` panel "TradeUp", opened from the Inventory header. Auto fill never picks mutated influencers. Test: `tests/trade_up_test.luau`.
+- Client: `UI/TradeUp.luau` panel "TradeUp", opened from the Inventory header. TRADE UP closes it and opens the wheel of fortune `UI/TradeUpWheel.luau` (one field per possible influencer, unknown ones as silhouettes; SPIN sends the remote, the server rolls, the wheel lands on the answer). While the wheel is open `ctx.IsOpeningCrate()` is true. "NEW in Index" is delayed (`AddInfluencer` opts `NotifyDelay`) so it can't spoil the spin. Auto fill never picks mutated influencers. Test: `tests/trade_up_test.luau`.
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.

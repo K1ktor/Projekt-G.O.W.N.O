@@ -711,6 +711,7 @@ Config.GamePasses = {
 	Luck = { Id = 0, Name = "x2 Luck", Price = 499, Description = "Doubles your luck forever: rarer influencers in every crate" },
 	RocketCar = { Id = 0, Name = "Viral Rocket Car", Price = 349, Description = "Fastest car in the game" },
 	BanHammer = { Id = 0, Name = "Ban Hammer", Price = 249, Description = "Area knockback weapon" },
+	TowerSpeed = { Id = 0, Name = "Tower Turbo", Price = 149, Description = "5x and 10x speed in the Fame Tower, forever" },
 }
 
 Config.Products = {
@@ -1257,7 +1258,11 @@ Config.Tower = {
 	CritChance = 0.08,
 	CritMult = 1.6,
 	MaxFightSeconds = 24,
-	-- tempo (s); walka jest dzielona przez prędkość x1 / x2, wjazd i KO nie
+	-- prędkości do wyboru; powyżej FreeSpeed tylko z gamepassem SpeedPass (odblokowuje wszystkie)
+	Speeds = { 1, 2, 5, 10 },
+	FreeSpeed = 2,
+	SpeedPass = "TowerSpeed",
+	-- tempo (s) przy 1x; prędkość dzieli całe piętro: wjazd, walkę i KO
 	IntroSeconds = 2.4,
 	OutroSeconds = 1.3,
 	-- trening za kasę, na stałe: koszt = Cost * CostGrowth^level
@@ -1272,6 +1277,8 @@ Config.Tower = {
 	ContinuePower = 0.25, -- każdy Continue: pełne HP + tyle siły do końca podejścia; piętro porażki na pewno wygrane
 	BoostPower = 0.3, -- TowerBoost: +30% HP i Atk przez cały run
 	-- nagrody za piętro: First = pierwsze przejście w życiu, Repeat = kolejne
+	-- Repeat powyżej FreeSpeed jest mnożone przez FreeSpeed / prędkość: szybciej idzie wspinaczka, a nie
+	-- farmienie starych pięter (nowe piętra zawsze płacą w całości)
 	-- kasa = max(Min * piętro, dochód/s * Seconds); Fame = Fame + FamePerFloor * piętro
 	Reward = {
 		First = { Seconds = 30, Min = 100, Fame = 15, FamePerFloor = 2 },
