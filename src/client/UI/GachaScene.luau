@@ -33,6 +33,7 @@ local GachaScene = {}
 ----------------------------------------------------------------------
 local T = { CHARGE = 1.6, PURPLE = 2.2, GOLD = 2.8, LAUNCH = 3.4, APEX = 6.5, RAYS = 7.9, IMPACT = 9.8, CLOSE = 10.6, REVEAL = 12.2 }
 GachaScene.Times = T
+local STAR_AT = 1.15 -- first star after the reveal
 local CLOSE_LEN = (T.REVEAL - T.CLOSE) / 3
 
 local ORIGIN = CFrame.new(9000, 1500, -9000) -- far from the map; stage top at y = 0, camera looks along +Z
@@ -71,9 +72,11 @@ local SOUNDS = {
 	{ T.CLOSE, "HeavyHit", 0.7, 0.8 },
 	{ T.CLOSE + CLOSE_LEN, "HeavyHit", 0.7, 0.95 },
 	{ T.CLOSE + 2 * CLOSE_LEN, "HeavyHit", 0.8, 1.1 },
+	{ T.CLOSE + 2 * CLOSE_LEN + 0.12, "Unlock", 0.5, 1.6 },
 	{ T.REVEAL, "WinLegendary", 0.9, 1 },
 	{ T.REVEAL + 0.02, "Explosion", 0.6, 1 },
-	{ T.REVEAL + 0.3, "Boom", 0.6, 1 },
+	{ T.REVEAL + 0.55, "Whoosh", 0.7, 1.1 },
+	{ T.REVEAL + 0.85, "Boom", 0.7, 1 },
 }
 
 ----------------------------------------------------------------------
@@ -141,6 +144,105 @@ local function newPart(parent: Instance, name: string, shape: string, color: Col
 	return p
 end
 
+-- Soft light: an invisible sheet with a gradient on its front side, because plain parts only have hard edges.
+--   "shaft" = bright line fading to both sides, "ray" = the same, also fading towards the top end,
+--   "glow" = round light, "sky" = piece of the sky with a fixed vertical gradient (colors top to bottom)
+local function newCard(parent: Instance, kind: string, brightness: number, colors: { Color3 }?): any
+	local p = newPart(parent, "Soft", "Block", WHITE, Enum.Material.SmoothPlastic)
+	p.Transparency = 1
+	p:SetAttribute("Soft", kind)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.LightInfluence = 0
+	sg.Brightness = brightness
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	sg.CanvasSize = Vector2.new(128, 128)
+	sg.Parent = p
+	local frames = {}
+	local function sheet(parentFrame: Instance, size: number): any
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale(0.5, 0.5)
+		f.Size = UDim2.fromScale(size, size)
+		f.BorderSizePixel = 0
+		f.BackgroundColor3 = WHITE
+		f.Parent = parentFrame
+		table.insert(frames, f)
+		return f
+	end
+	local function fade(f: any, rotation: number, keys: { { number } })
+		local g = Instance.new("UIGradient")
+		g.Rotation = rotation
+		local points = {}
+		for _, k in keys do
+			table.insert(points, NumberSequenceKeypoint.new(k[1], k[2]))
+		end
+		g.Transparency = NumberSequence.new(points)
+		g.Parent = f
+	end
+	if kind == "glow" then
+		for i = 1, 12 do -- stacked discs add up to a round falloff
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0.5, 0)
+			corner.Parent = sheet(sg, i / 12)
+		end
+	elseif kind == "sky" then
+		local g = Instance.new("UIGradient")
+		g.Rotation = 90
+		local points = {}
+		for i, c in colors :: { Color3 } do
+			table.insert(points, ColorSequenceKeypoint.new((i - 1) / (#(colors :: { Color3 }) - 1), c))
+		end
+		g.Color = ColorSequence.new(points)
+		g.Parent = sheet(sg, 1)
+	elseif kind == "ray" then
+		-- thin slices from bottom to top, each one fainter and fading to the sides
+		for i = 1, 12 do
+			local f = sheet(sg, 1)
+			f.Size = UDim2.fromScale(1, 1 / 12 + 0.002)
+			f.Position = UDim2.fromScale(0.5, 1 - (i - 0.5) / 12)
+			fade(f, 0, { { 0, 1 }, { 0.3, 0.75 }, { 0.5, 0.1 }, { 0.7, 0.75 }, { 1, 1 } })
+		end
+	else
+		fade(sheet(sg, 1), 0, { { 0, 1 }, { 0.25, 0.86 }, { 0.42, 0.4 }, { 0.5, 0.05 }, { 0.58, 0.4 }, { 0.75, 0.86 }, { 1, 1 } })
+	end
+	return { Part = p, Gui = sg, Frames = frames, Kind = kind }
+end
+
+local function placeCard(c: any, cf: CFrame, w: number, h: number, color: Color3, alpha: number)
+	if alpha <= 0.01 or w <= 0.1 or h <= 0.1 then
+		c.Gui.Enabled = false
+		return
+	end
+	c.Gui.Enabled = true
+	c.Part.Size = Vector3.new(math.min(w, 2048), math.min(h, 2048), 0.05)
+	c.Part.CFrame = cf
+	-- touching a frame makes Roblox redraw the whole sheet, so only do it for a visible change
+	alpha = math.floor(alpha * 40 + 0.5) / 40
+	if c.Color == color and c.Alpha == alpha then
+		return
+	end
+	c.Color, c.Alpha = color, alpha
+	local n = #c.Frames
+	for i, f in c.Frames do
+		f.BackgroundColor3 = color
+		if c.Kind == "glow" then
+			f.BackgroundTransparency = 1 - 0.16 * alpha
+		elseif c.Kind == "ray" then
+			f.BackgroundTransparency = 1 - alpha * (1 - (i - 0.5) / n)
+		else
+			f.BackgroundTransparency = 1 - alpha
+		end
+	end
+end
+
+-- upright shaft of soft light at stage point (x, z), turned around its axis towards the camera
+local function placeShaft(c: any, camCF: CFrame, x: number, z: number, y0: number, y1: number, width: number, color: Color3, alpha: number)
+	local mid = (ORIGIN * CFrame.new(x, (y0 + y1) / 2, z)).Position
+	local to = camCF.Position
+	placeCard(c, CFrame.lookAt(mid, Vector3.new(to.X, mid.Y, to.Z + 0.01)), width, y1 - y0, color, alpha)
+end
+
 local HIDDEN = CFrame.new(0, -400, 0)
 local function hide(p: any)
 	if p.Transparency < 1 then
@@ -177,7 +279,7 @@ end
 local function placeCircle(c: any, cf: CFrame, radius: number, spin: number, color: Color3, alpha: number)
 	if alpha <= 0.01 or radius <= 0.05 then
 		if c.Shown then
-			c.Shown = false
+			c.Shown, c.Alpha = false, nil
 			for _, b in c.Bars do
 				hide(b.Part)
 			end
@@ -187,12 +289,18 @@ local function placeCircle(c: any, cf: CFrame, radius: number, spin: number, col
 	c.Shown = true
 	local layers = { cf * CFrame.Angles(0, spin, 0), cf * CFrame.Angles(0, -spin * 0.7, 0), cf * CFrame.Angles(0, spin * 1.8, 0) }
 	local thick = math.max(0.06, radius * 0.006)
+	local resize, paint = c.Radius ~= radius, c.Color ~= color or c.Alpha ~= alpha
+	c.Radius, c.Color, c.Alpha = radius, color, alpha
 	for _, b in c.Bars do
 		local p = b.Part
-		p.Size = Vector3.new(b.W * radius, thick, b.Len * radius)
+		if resize then
+			p.Size = Vector3.new(b.W * radius, thick, b.Len * radius)
+		end
 		p.CFrame = layers[b.Layer] * CFrame.new(b.X * radius, 0, b.Z * radius) * CFrame.Angles(0, b.Yaw, 0)
-		p.Color = color
-		p.Transparency = 1 - alpha
+		if paint then
+			p.Color = color
+			p.Transparency = 1 - alpha
+		end
 	end
 end
 
@@ -232,12 +340,17 @@ function GachaScene.NewStage(influencerId: string, gui: any): any
 		solid("Altar", "Cylinder", Vector3.new(d[1], d[2], d[2]), CFrame.new(0, y, 0) * UPRIGHT, d[3] :: any)
 	end
 	solid("AltarRim", "Cylinder", Vector3.new(0.25, 41, 41), CFrame.new(0, -0.62, 0) * UPRIGHT, gold, Enum.Material.Neon)
+	self.BackPillars = {} -- out of the picture once the influencer stands there
 	for i = 0, 7 do
 		local a = math.rad(22.5 + i * 45)
 		local x, z = math.cos(a) * 18, math.sin(a) * 18
 		local h = 7 + (i % 2) * 3
-		solid("Pillar", "Block", Vector3.new(2, h, 2), CFrame.new(x, h / 2, z) * CFrame.Angles(0, -a, 0), stone)
-		solid("PillarCap", "Block", Vector3.new(2.7, 0.6, 2.7), CFrame.new(x, h, z) * CFrame.Angles(0, -a, 0), gold, Enum.Material.Metal)
+		local pillar = solid("Pillar", "Block", Vector3.new(2, h, 2), CFrame.new(x, h / 2, z) * CFrame.Angles(0, -a, 0), stone)
+		local cap = solid("PillarCap", "Block", Vector3.new(2.7, 0.6, 2.7), CFrame.new(x, h, z) * CFrame.Angles(0, -a, 0), gold, Enum.Material.Metal)
+		if z > 0 then
+			table.insert(self.BackPillars, pillar)
+			table.insert(self.BackPillars, cap)
+		end
 	end
 	self.Crystals = {}
 	for i = 0, 7 do
@@ -245,22 +358,69 @@ function GachaScene.NewStage(influencerId: string, gui: any): any
 		table.insert(self.Crystals, { Part = newPart(folder, "Crystal", "Block", WHITE), X = math.cos(a) * 18, Z = math.sin(a) * 18, Y = 9.4 + (i % 2) * 3, I = i })
 	end
 
-	-- clouds: a sea below the altar and two layers the beam tears open
-	self.Clouds = {}
-	for i = 1, 26 do
-		local a, r = hash(i, 1) * math.pi * 2, 60 + hash(i, 2) * 260
-		local s = 60 + hash(i, 3) * 80
-		local c = newPart(folder, "SeaCloud", "Ellipsoid", Color3.fromRGB(96, 78, 158):Lerp(Color3.fromRGB(176, 128, 204), hash(i, 4)), Enum.Material.SmoothPlastic)
-		c.Size = Vector3.new(s, s * 0.24, s * 0.8)
-		c.CFrame = ORIGIN * CFrame.new(math.cos(a) * r, -34 - hash(i, 5) * 16, math.sin(a) * r)
+	-- sky: a ring of tall panels and a tilted ring above it that closes towards the zenith
+	local top, high, mid, low = Color3.fromRGB(7, 6, 26), Color3.fromRGB(17, 13, 54), Color3.fromRGB(52, 27, 104), Color3.fromRGB(146, 62, 150)
+	for i = 0, 11 do
+		local turn = CFrame.Angles(0, math.rad(i * 30), 0)
+		local wall = newCard(folder, "sky", 1, { high, high:Lerp(mid, 0.35), mid, low, mid, high })
+		wall.Part.Size = Vector3.new(850, 1900, 1)
+		wall.Part.CFrame = ORIGIN * CFrame.new(0, 150, 0) * turn * CFrame.new(0, 0, 1550)
+		local roof = newCard(folder, "sky", 1, { top, top, high })
+		roof.Part.Size = Vector3.new(850, 1750, 1)
+		roof.Part.CFrame = ORIGIN * CFrame.new(0, 1090, 0) * turn * CFrame.new(0, 0, 1550) * CFrame.Angles(math.rad(-62), 0, 0) * CFrame.new(0, 870, 0)
 	end
+	-- nebulae: big round lights in front of the panels
+	local tints = { Color3.fromRGB(255, 90, 200), Color3.fromRGB(90, 120, 255), Color3.fromRGB(150, 70, 255), Color3.fromRGB(70, 210, 255) }
+	for i = 1, 16 do
+		local a, y = i / 16 * math.pi * 2 + hash(i, 81), 150 + hash(i, 82) * 560
+		local at = (ORIGIN * CFrame.new(math.cos(a) * 1250, y, math.sin(a) * 1250)).Position
+		local size = 420 + hash(i, 83) * 620
+		placeCard(newCard(folder, "glow", 1), CFrame.lookAt(at, (ORIGIN * CFrame.new(0, 450, 0)).Position), size * 1.5, size, tints[i % 4 + 1], 0.2)
+	end
+	-- the moon stands exactly behind the influencer in the last shot
+	self.MoonGlow = newCard(folder, "glow", 1)
+	self.Moon = newPart(folder, "Moon", "Ball", Color3.fromRGB(236, 206, 246))
+	self.Moon.Size = Vector3.new(400, 400, 400)
+	self.Moon.CFrame = ORIGIN * CFrame.new(0, 95, 1050)
+
+	-- clouds are heaps of solid puffs
+	local function puff(name: string, size: Vector3, cf: CFrame, color: Color3): any
+		local c = newPart(folder, name, "Ellipsoid", color, Enum.Material.SmoothPlastic)
+		c.Size = size
+		c.CFrame = ORIGIN * cf
+		return c
+	end
+	-- mist under the clouds, so no hole ever shows the void
+	for i, c in { Color3.fromRGB(62, 34, 116), Color3.fromRGB(84, 44, 134), Color3.fromRGB(108, 54, 146) } do
+		solid("Mist", "Cylinder", Vector3.new(1, 700 + i * 420, 700 + i * 420), CFrame.new(0, -52 - i * 3, 0) * UPRIGHT, c)
+	end
+	for i = 1, 60 do -- sea of clouds around the altar
+		local a, r = i * 2.399, 42 + (i / 60) ^ 0.8 * 520
+		local s = 34 + hash(i, 3) * 40 + r * 0.16
+		local far = r / 560
+		local at = CFrame.new(math.cos(a) * r, -34 - hash(i, 6) * 8, math.sin(a) * r) * CFrame.Angles(0, hash(i, 15) * 6.3, 0)
+		local tint = Color3.fromRGB(108, 70, 172):Lerp(Color3.fromRGB(222, 140, 214), 0.15 + 0.7 * far * hash(i, 4))
+		puff("SeaCloud", Vector3.new(s * 1.7, s * 0.5, s * 1.1), at, tint)
+		puff("SeaCloud", Vector3.new(s * 0.95, s * 0.62, s * 0.9), at * CFrame.new(s * 0.3, s * 0.12, s * 0.2), tint:Lerp(WHITE, 0.12))
+		puff("SeaCloud", Vector3.new(s * 0.8, s * 0.5, s * 0.8), at * CFrame.new(-s * 0.5, s * 0.06, -s * 0.22), tint:Lerp(WHITE, 0.06))
+	end
+	self.Clouds = {}
 	for layer, y in { 170, 370 } do
-		for i = 1, 26 do
-			local c = newPart(folder, "Cloud", "Ellipsoid", Color3.fromRGB(178, 160, 228), Enum.Material.SmoothPlastic)
-			local s = 34 + hash(i, layer + 6) * 34
-			c.Size = Vector3.new(s, s * 0.2, s * 0.7)
-			c.Transparency = 0.25
-			table.insert(self.Clouds, { Part = c, A = i / 26 * math.pi * 2 + hash(i, 9), R = 26 + hash(i, layer + 12) * 75, Y = y + hash(i, 14) * 20 })
+		for heap = 1, 11 do
+			local a, r = heap / 11 * math.pi * 2 + layer, 30 + hash(heap, layer + 12) * 62
+			for k = 1, 4 do
+				local id = heap * 10 + k + layer * 200
+				local s = (24 + hash(id, 7) * 16) * (if k == 1 then 1.35 else 1)
+				local part = puff("Cloud", Vector3.new(s, s * 0.5, s * 0.8), CFrame.new(), WHITE)
+				table.insert(self.Clouds, {
+					Part = part,
+					A = a,
+					R = r,
+					Y = y + hash(heap, 14) * 26,
+					Off = CFrame.new((k - 2.5) * 13, (if k == 1 then 5 else 0) + hash(id, 8) * 5, (hash(id, 9) - 0.5) * 18),
+					Tint = Color3.fromRGB(168, 130, 228):Lerp(Color3.fromRGB(255, 214, 244), hash(id, 10)),
+				})
+			end
 		end
 	end
 	-- stars of our own next to the flight path, so the climb has something to rush past
@@ -301,9 +461,19 @@ function GachaScene.NewStage(influencerId: string, gui: any): any
 
 	self.Ground = newCircle(folder)
 	self.Sky = newCircle(folder)
+	self.Sky2 = newCircle(folder)
+	self.SkyGlow = newCard(folder, "glow", 2)
+	self.Orb = newPart(folder, "Orb", "Ball", WHITE)
+	self.OrbGlow = newCard(folder, "glow", 2)
+	self.SkyRays = {}
+	for i = 1, 14 do
+		self.SkyRays[i] = newCard(folder, "ray", 2)
+	end
 	self.Core = newPart(folder, "BeamCore", "Cylinder", WHITE)
 	self.Glow = newPart(folder, "BeamGlow", "Cylinder", GOLD)
-	self.Haze = newPart(folder, "BeamHaze", "Cylinder", GOLD)
+	self.Shaft = newCard(folder, "shaft", 2)
+	self.ShaftWide = newCard(folder, "shaft", 1.5)
+	self.HeadSoft = newCard(folder, "glow", 2)
 	self.Head = newPart(folder, "Head", "Ball", WHITE)
 	self.HeadGlow = newPart(folder, "HeadGlow", "Ball", GOLD)
 	self.Flare = {}
@@ -320,7 +490,7 @@ function GachaScene.NewStage(influencerId: string, gui: any): any
 	end
 	self.Rays = {}
 	for i = 1, 16 do
-		self.Rays[i] = { Outer = newPart(folder, "Ray", "Cylinder", WHITE), Inner = newPart(folder, "RayCore", "Cylinder", WHITE) }
+		self.Rays[i] = { Outer = newCard(folder, "shaft", 2), Inner = newPart(folder, "RayCore", "Cylinder", WHITE) }
 	end
 	self.Waves = {}
 	for i = 1, 3 do
@@ -330,9 +500,15 @@ function GachaScene.NewStage(influencerId: string, gui: any): any
 	for i = 1, 48 do
 		self.Burst[i] = newPart(folder, "Burst", "Block", WHITE)
 	end
+	self.Confetti = {}
+	for i = 1, 70 do
+		local p = newPart(folder, "Confetti", "Block", ({ GOLD, WHITE, self.Color })[i % 3 + 1])
+		p.Size = Vector3.new(0.34, 0.03, 0.2)
+		self.Confetti[i] = p
+	end
 	self.Back = {}
 	for i = 1, 18 do
-		self.Back[i] = newPart(folder, "BackRay", "Block", WHITE)
+		self.Back[i] = newCard(folder, "ray", 2)
 	end
 
 	-- influencer without its podium
@@ -360,6 +536,16 @@ function GachaScene.NewStage(influencerId: string, gui: any): any
 		f.Rel = CFrame.new(-(lo.X + hi.X) / 2, -lo.Y, 0) * f.Rel
 	end
 	self.FigSize = hi - lo
+	-- where the eye is: on the front of the head, a bit to the side
+	local w = self.FigSize.X
+	self.Eye = Vector3.new(0.08 * w, self.FigSize.Y * 0.78, -1.5)
+	for _, f in self.Figure do
+		if f.Part.Name == "Head" and f.Part:GetAttribute("Group") == "head" then
+			local s = f.Part.Size
+			self.Eye = f.Rel.Position + Vector3.new(s.X * 0.22, s.Y * 0.05, -s.Z / 2 - 0.35)
+			break
+		end
+	end
 	model.Parent = folder
 	self.Model = model
 	local hl = Instance.new("Highlight")
@@ -495,23 +681,23 @@ function Stage.UpdateUI(self: any, t: number, aspect: number)
 	end
 
 	-- name plate
-	local slide = outCubic(span(s, 0.15, 0.5))
-	local on = if s >= 0.15 then 1 else 0
+	local slide = outCubic(span(s, 0.55, 0.9))
+	local on = if s >= 0.55 then 1 else 0
 	showFrame(ui.BannerEdge, lerp(-0.7, 0.5, slide), 0.775, 1.3, 0.158, on, -3)
 	showFrame(ui.Banner, lerp(1.7, 0.5, slide), 0.775, 1.3, 0.14, on * 0.96, -3)
-	local pop = span(s, 0.4, 0.62)
+	local pop = span(s, 0.8, 1.02)
 	local k = lerp(2.4, 1, outCubic(pop))
 	showLabel(ui.Name, 0.5, 0.775, 0.8 * k, 0.12 * k, pop, -3)
-	local rp = outCubic(span(s, 0.6, 0.85))
+	local rp = outCubic(span(s, 1, 1.25))
 	showLabel(ui.Rarity, lerp(0.2, 0.5, rp), 0.89, 0.5, 0.054, rp, -3)
-	showLabel(ui.Quote, 0.5, 0.931, 0.7, 0.026, span(s, 1.6, 1.9))
+	showLabel(ui.Quote, 0.5, 0.931, 0.7, 0.026, span(s, 2, 2.3))
 	local n = #ui.Stars
 	for i, l in ui.Stars do
-		local u = span(s, 0.8 + i * 0.13, 1.02 + i * 0.13)
+		local u = span(s, STAR_AT + i * 0.13, STAR_AT + 0.22 + i * 0.13)
 		local size = 0.07 * math.min(1, aspect) * lerp(2.6, 1, outCubic(u))
 		showLabel(l, 0.5 + (i - (n + 1) / 2) * 0.066 * math.min(1, aspect) / aspect, 0.648 - (i - (n + 1) / 2) * 0.0035, size / aspect, size, u, (1 - u) * 160)
 	end
-	showLabel(ui.Tap, 0.5, 0.976, 0.4, 0.03, span(s, 2, 2.3) * (0.7 + 0.3 * math.sin(t * 5)))
+	showLabel(ui.Tap, 0.5, 0.976, 0.4, 0.03, span(s, 2.4, 2.7) * (0.7 + 0.3 * math.sin(t * 5)))
 	showLabel(ui.Test, 0.5, 0.028, 0.6, 0.028, span(s, 1.2, 1.5) * 0.9)
 end
 
@@ -520,6 +706,7 @@ end
 ----------------------------------------------------------------------
 function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 	local pos, look, fov
+	local roll = 0
 	local figH = self.FigSize.Y
 	if t < T.LAUNCH then
 		local a = smooth(span(t, 0, T.CHARGE))
@@ -533,14 +720,18 @@ function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 		local down = span(t, T.RAYS + 0.1, T.IMPACT)
 		local turn = smooth(span(t, T.LAUNCH, T.IMPACT)) * math.pi * 2
 		local hold = smooth(span(t, T.APEX - 0.6, T.RAYS))
-		local h = headY(t - 0.06 * smooth(up))
-		local y = lerp(lerp(1.6, h - 26 - 16 * smooth(up), smooth(math.min(1, up * 3))), SKY - 96, hold)
-		local r = lerp(lerp(13, 46, smooth(math.min(1, up * 2))), 128, hold)
-		local lookY = lerp(math.max(5.4, h), SKY - 4, hold)
+		local h = headY(t - 0.05 * smooth(up))
+		-- below the head, level with it in the middle of the climb, below it again before it bursts
+		local side = smooth(span(t, T.LAUNCH + 0.7, T.LAUNCH + 1.6)) * (1 - smooth(span(t, T.APEX - 1.1, T.APEX - 0.1)))
+		local y = lerp(lerp(1.6, h - lerp(30, 4, side), smooth(math.min(1, up * 3))), SKY - 96, hold)
+		local r = lerp(lerp(13, lerp(40, 62, side), smooth(math.min(1, up * 2))), 128, hold)
+		local lookY = lerp(math.max(5.4, h - 9 * side), SKY - 4, hold)
+		y = math.max(y, 1.6) -- never under the altar
+		roll = math.sin(span(t, T.LAUNCH, T.IMPACT) * math.pi * 3) * 0.2
 		local fall = down * down * (3 - 2 * down)
 		y = lerp(y, 5, fall ^ 1.15)
 		r = lerp(r, 25, fall)
-		lookY = lerp(lookY, 5, smooth(math.min(1, down * 1.9)))
+		lookY = lerp(lookY, 5, smooth(math.min(1, down * 1.5)))
 		pos = Vector3.new(-math.sin(turn) * r, y, -math.cos(turn) * r)
 		look = Vector3.new(0, lookY, 0)
 		fov = lerp(46, 78, outCubic(span(t, T.LAUNCH, T.LAUNCH + 0.35)))
@@ -556,7 +747,7 @@ function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 		local shot = ({
 			{ Vector3.new(6.5, 0.8, -4.5), Vector3.new(0, figH * 0.24, 0), Vector3.new(-0.9, 0.2, 0) },
 			{ Vector3.new(-6.2, figH * 0.75, -5), Vector3.new(0, figH * 0.52, 0), Vector3.new(0.9, 0, 0) },
-			{ Vector3.new(0.8, figH * 0.72, -7.2), Vector3.new(0, figH * 0.8, 0), Vector3.new(0, 0, 1.1) },
+			{ self.Eye + Vector3.new(0.6, -0.5, -5.6), self.Eye + Vector3.new(-0.3, -0.35, 0), Vector3.new(0, 0, 1.2) },
 		})[i + 1]
 		pos = shot[1] + shot[3] * u
 		look = shot[2]
@@ -567,11 +758,16 @@ function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 		fov = 50
 		local tan = math.tan(math.rad(fov / 2))
 		local d = math.max(figH / (2 * tan * 0.51), math.max(self.FigSize.X, 5) / (2 * tan * math.max(aspect, 0.4) * 0.8)) + self.FigSize.Z / 2
-		d *= lerp(0.78, 1, outCubic(span(s, 0, 0.7)))
 		local yaw = math.sin(s * 0.45) * 0.2
 		local mid = figH / 2 - 2 * d * tan * 0.155 -- the figure sits in the upper part of the picture
 		pos = Vector3.new(math.sin(yaw) * d, math.max(0.7, mid - 0.6), -math.cos(yaw) * d)
 		look = Vector3.new(0, mid, 0)
+		local out = smooth(span(s, 0.25, 0.95))
+		if out < 1 then
+			pos = (self.Eye * Vector3.new(0, 1, 1) + Vector3.new(-1.6 + s * 1.5, -0.7, -6)):Lerp(pos, out)
+			look = (self.Eye * Vector3.new(0, 1, 0) + Vector3.new(0, -0.5, 0)):Lerp(look, out)
+			roll = -0.14 * (1 - out)
+		end
 	end
 	-- shake: rising while it charges, hard kicks on every hit
 	local shake = 0.16 * span(t, T.CHARGE, T.LAUNCH) * (if t < T.LAUNCH then 1 else 0)
@@ -583,7 +779,7 @@ function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 	local jx = (math.sin(t * 71) + math.sin(t * 113 + 1)) * 0.5 * shake
 	local jy = (math.sin(t * 83 + 2) + math.sin(t * 131)) * 0.5 * shake
 	local cf = CFrame.lookAt((ORIGIN * CFrame.new(pos)).Position, (ORIGIN * CFrame.new(look)).Position)
-	return cf * CFrame.new(jx * 0.5, jy * 0.5, 0) * CFrame.Angles(math.rad(jy), math.rad(jx), 0), fov
+	return cf * CFrame.new(jx * 0.5, jy * 0.5, 0) * CFrame.Angles(math.rad(jy), math.rad(jx), roll), fov
 end
 
 -- colour of the magic at time t
@@ -637,6 +833,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 		c.Part.Size = Vector3.new(0.9, 0.9, 0.9) * (1 + charge * 0.3)
 		c.Part.CFrame = ORIGIN * CFrame.new(c.X, c.Y + math.sin(t * 2 + c.I) * 0.3, c.Z) * CFrame.Angles(math.rad(45), t * 2 + c.I, math.rad(45))
 		c.Part.Color = magic
+		c.Part.Transparency = if landed and c.Z > 0 then 1 else 0
 	end
 
 	-- magic circle on the altar; after the reveal it stands up behind the influencer
@@ -650,6 +847,33 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 		placeCircle(self.Sky, ORIGIN * CFrame.new(0, SKY, 0), SKY_R * skyIn, t * 0.6, magic, if t >= T.APEX and not landed then 0.95 else 0)
 	end
 
+	-- in the sky: a second gold circle turning above the first, rays fanning out and an orb that swells
+	-- until the rays strike down
+	local up = if t >= T.APEX and not landed then 1 else 0
+	local ringIn = outBack(span(t, T.APEX + 0.25, T.APEX + 0.95))
+	if reveal < 0 then
+		placeCircle(self.Sky2, ORIGIN * CFrame.new(0, SKY + 34, 0), SKY_R * 1.5 * ringIn, -t * 0.4, GOLD, up * 0.9)
+	else
+		placeCircle(self.Sky2, ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 8) * CFrame.Angles(math.rad(90), 0, 0), self.FigSize.Y * 1.5 * outBack(span(reveal, 0.12, 0.7)), -t * 0.25, GOLD, 0.7)
+	end
+	local skyCF = ORIGIN * CFrame.new(0, SKY + 50, 0) * CFrame.Angles(math.rad(-90), 0, 0) -- front side down
+	placeCard(self.SkyGlow, skyCF, 520 * skyIn, 520 * skyIn, magic, up * 0.6)
+	for i, c in self.SkyRays do
+		local len = 420 * outCubic(span(t, T.APEX + 0.1, T.APEX + 0.9))
+		placeCard(c, skyCF * CFrame.new(0, 0, 4) * CFrame.Angles(0, 0, i / #self.SkyRays * math.pi * 2 + t * 0.25) * CFrame.new(0, len / 2, 0), if i % 2 == 0 then 90 else 48, len, if i % 2 == 0 then magic else GOLD, up * 0.8)
+	end
+	local gather = span(t, T.APEX + 0.5, T.RAYS)
+	if up > 0 and gather > 0 then
+		local d = (12 + 22 * gather ^ 3 + math.sin(t * 44) * 1.2) * (1 - smooth(span(t, T.RAYS, T.RAYS + 0.5)) * 0.7)
+		self.Orb.Size = Vector3.new(d, d, d)
+		self.Orb.CFrame = ORIGIN * CFrame.new(0, SKY - 6, 0)
+		self.Orb.Transparency = 0
+		placeCard(self.OrbGlow, CFrame.lookAt((ORIGIN * CFrame.new(0, SKY - 6, 0)).Position, camCF.Position), d * 5, d * 5, magic:Lerp(WHITE, 0.3), 0.9)
+	else
+		hide(self.Orb)
+		placeCard(self.OrbGlow, ORIGIN, 0, 0, WHITE, 0)
+	end
+
 	-- the beam and its head
 	local h = headY(t)
 	local thin = 1 - smooth(span(t, T.APEX + 0.15, T.APEX + 0.9))
@@ -657,17 +881,17 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 	local throb = 1 + math.sin(t * 38) * 0.07
 	local beamOn = if launched and not landed then thin else 0
 	placeBeam(self.Core, 0, 0, 2, h, 5 * grow * throb * thin, WHITE, beamOn)
-	placeBeam(self.Glow, 0, 0, 2, h, 9.5 * grow * throb * thin, magic, beamOn * 0.5)
-	placeBeam(self.Haze, 0, 0, 2, h, 17 * grow * thin, magic, beamOn * 0.2)
+	placeBeam(self.Glow, 0, 0, 2, h, 8 * grow * throb * thin, magic, beamOn * 0.45)
+	placeShaft(self.Shaft, camCF, 0, 0, 2, h, 34 * grow * throb * thin, magic, beamOn)
+	placeShaft(self.ShaftWide, camCF, 0, 0, 2, h, 90 * grow * thin, magic, beamOn * 0.5)
 	-- pillar of light the influencer stands in
 	if landed and reveal < 0.6 then
 		local w = (1 - smooth(span(reveal, 0, 0.6))) * outBack(span(t, T.IMPACT, T.IMPACT + 0.3))
-		placeBeam(self.Glow, 0, 14, 0, 600, 14 * w * throb, magic, 0.35)
-		placeBeam(self.Haze, 0, 14, 0, 600, 23 * w, magic, 0.18)
-		placeBeam(self.Core, 0, 14, 0, 600, 9 * w * throb, WHITE, 0.55)
+		placeShaft(self.ShaftWide, camCF, 0, 14, -4, 600, 74 * w, magic, 0.9)
+		placeShaft(self.Shaft, camCF, 0, 13, -4, 600, 30 * w * throb, WHITE:Lerp(magic, 0.25), 1)
 	end
 
-	local headR = if launched then 5 + 5 * smooth(span(t, T.LAUNCH, T.APEX)) else charge * charge * 2.2
+	local headR = if launched then 4.5 + 3.5 * smooth(span(t, T.LAUNCH, T.APEX)) else charge * charge * 1.6
 	local boom = span(t, T.APEX, T.APEX + 0.6)
 	if t > T.CHARGE and boom < 1 then
 		headR *= 1 + 9 * outCubic(boom)
@@ -690,11 +914,25 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 			p.Color = WHITE:Lerp(magic, 0.2)
 			p.Transparency = 1 - a * a * 0.9
 		end
+		placeCard(self.HeadSoft, CFrame.lookAt(at.Position, camCF.Position), headR * 8.5, headR * 8.5, magic, a * 0.8)
 	else
 		hide(self.Head)
 		hide(self.HeadGlow)
-		for _, p in self.Flare do
-			hide(p)
+		-- the same sparkle flashes on the eye of the silhouette in the last close-up
+		local g = span(t, T.REVEAL - CLOSE_LEN + 0.12, T.REVEAL)
+		local size = if g > 0 and g < 1 then math.sin(g * math.pi) else 0
+		local eye = ORIGIN * CFrame.new(self.Eye)
+		placeCard(self.HeadSoft, CFrame.lookAt(eye.Position, camCF.Position), 3 * size, 3 * size, self.Color, 0.55)
+		for i, p in self.Flare do
+			if size > 0.02 then
+				local long = i <= 2
+				p.Size = Vector3.new((if long then 3.4 else 1.4) * size, 0.13 * size, 0.05)
+				p.CFrame = (camCF.Rotation + eye.Position) * CFrame.Angles(0, 0, g * 0.8 + math.rad(({ 0, 90, 45, 135 })[i]))
+				p.Color = WHITE
+				p.Transparency = 0
+			else
+				hide(p)
+			end
 		end
 	end
 	-- two ribbons of sparks winding around the beam behind its head
@@ -762,12 +1000,24 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 	end
 
 	-- cloud layers open when the head tears through them
-	for _, c in self.Clouds do
-		local passed = span(h, c.Y - 12, c.Y + 190)
-		local r = c.R + 50 * outCubic(passed)
-		c.Part.CFrame = ORIGIN * CFrame.new(math.cos(c.A) * r, c.Y, math.sin(c.A) * r) * CFrame.Angles(0, -c.A, 0)
-		c.Part.Color = Color3.fromRGB(178, 160, 228):Lerp(magic, 0.45 * passed * (1 - 0.5 * span(t, T.APEX, T.IMPACT)))
+	local cloudKey = if h <= GachaCapsule.Center then 0 elseif t >= T.APEX + 0.3 then 1 else t
+	for _, c in if self.CloudKey == cloudKey then {} else self.Clouds do
+		local passed = span(h, c.Y - 30, c.Y + 160)
+		local r = c.R + 46 * outCubic(passed)
+		c.Part.CFrame = ORIGIN * CFrame.new(math.cos(c.A) * r, c.Y + 14 * passed, math.sin(c.A) * r) * CFrame.Angles(0, -c.A + math.pi / 2, 0) * c.Off
+		c.Part.Color = c.Tint:Lerp(magic, 0.5 * (1 - math.abs(2 * span(h, c.Y - 140, c.Y + 260) - 1)) + (if t >= T.APEX then 0.2 else 0))
 	end
+	self.CloudKey = cloudKey
+	-- from the reveal on, the moon stands right behind the influencer as a big dark disc, so the figure pops
+	local moonAt = ORIGIN * CFrame.new(0, 95, 1050)
+	if reveal >= 0 then
+		local chest = (ORIGIN * CFrame.new(0, self.FigSize.Y * 0.62, 0)).Position
+		moonAt = CFrame.new(chest + (chest - camCF.Position).Unit * 1050)
+	end
+	self.Moon.CFrame = moonAt
+	self.Moon.Color = if reveal >= 0 then Color3.fromRGB(70, 34, 128):Lerp(self.Color, 0.12) else Color3.fromRGB(236, 206, 246):Lerp(magic, 0.05)
+	local glowAt = moonAt.Position:Lerp(camCF.Position, if reveal >= 0 then -0.1 else 0.2)
+	placeCard(self.MoonGlow, CFrame.lookAt(glowAt, camCF.Position), 860, 860, magic:Lerp(Color3.fromRGB(220, 150, 255), 0.6), if reveal >= 0 then 0.6 else 0.32)
 
 	-- rays from the sky circle: one after another around the altar, the biggest one last in the middle
 	for i, ray in self.Rays do
@@ -775,7 +1025,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 		local start = if last then T.IMPACT - 0.55 else T.RAYS - 0.25 + (i - 1) * 0.085
 		local u = span(t, start, start + 0.45)
 		if u <= 0 or landed then
-			hide(ray.Outer)
+			placeCard(ray.Outer, ORIGIN, 0, 0, WHITE, 0)
 			hide(ray.Inner)
 		else
 			local a = i * 2.399 -- golden angle: neighbours never strike side by side
@@ -783,8 +1033,8 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 			local bottom = lerp(SKY, 0, u * u)
 			local w = (if last then 9 else 2.4 + hash(i, 62) * 2.4) * (0.75 + 0.25 * math.sin(t * 40 + i))
 			local col = if last then magic elseif i % 3 == 0 then GOLD elseif i % 3 == 1 then magic else WHITE
-			placeBeam(ray.Outer, math.cos(a) * r, math.sin(a) * r, bottom, SKY, w, col, 0.42)
-			placeBeam(ray.Inner, math.cos(a) * r, math.sin(a) * r, bottom, SKY, w * 0.42, WHITE, 0.95)
+			placeShaft(ray.Outer, camCF, math.cos(a) * r, math.sin(a) * r, bottom, SKY, w * 5, col, 0.95)
+			placeBeam(ray.Inner, math.cos(a) * r, math.sin(a) * r, bottom, SKY, w * 0.5, WHITE:Lerp(col, 0.15), 1)
 		end
 	end
 
@@ -819,23 +1069,30 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 			hide(p)
 		end
 	end
-	-- turning rays behind the influencer
-	for i, p in self.Back do
-		if reveal >= 0 then
-			local a = i / #self.Back * math.pi * 2 + t * 0.22
-			local len = 46 * outCubic(span(reveal, 0, 0.45))
-			p.Size = Vector3.new(if i % 2 == 0 then 2.6 else 1.2, math.max(0.1, len), 0.1)
-			p.CFrame = ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 11) * CFrame.Angles(0, 0, a) * CFrame.new(0, len / 2, 0)
-			p.Color = if i % 2 == 0 then self.Color else GOLD
-			p.Transparency = 0.62
+	-- glitter raining around the influencer
+	for i, p in self.Confetti do
+		if reveal >= 0.1 then
+			local life = ((reveal - 0.1) * (0.16 + hash(i, 91) * 0.1) + hash(i, 92)) % 1
+			local a, r = hash(i, 93) * math.pi * 2, 2.5 + hash(i, 94) * 9
+			p.CFrame = ORIGIN * CFrame.new(math.cos(a) * r + math.sin(t * 1.3 + i) * 0.5, 13 * (1 - life), math.max(math.sin(a) * r, -math.sin(a) * r * 0.4)) * CFrame.Angles(t * 3 + i, t * 2.2 + i * 2, 0)
+			p.Transparency = 1 - math.min(1, math.sin(life * math.pi) * 3) * span(reveal, 0.1, 0.4)
 		else
 			hide(p)
 		end
 	end
+	-- turning rays behind the influencer
+	for i, c in self.Back do
+		local a = i / #self.Back * math.pi * 2 + t * 0.2
+		local len = 44 * outCubic(span(reveal, 0, 0.45))
+		placeCard(c, ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 11) * CFrame.Angles(0, 0, a) * CFrame.new(0, len / 2, 0), if i % 2 == 0 then 9 else 5, len, if i % 2 == 0 then self.Color:Lerp(Color3.fromRGB(90, 40, 170), 0.45) else GOLD, if reveal >= 0 then 0.4 else 0)
+	end
+	for _, p in self.BackPillars do
+		p.Transparency = if landed then 1 else 0
+	end
 
 	-- the influencer: floats down as a silhouette, lands on the reveal
 	local floatY = 1.4 * (1 - smooth(span(t, T.IMPACT, T.CLOSE)))
-	local figCF = ORIGIN * CFrame.new(0, (if landed then floatY else -300) + (if reveal > 0 then math.abs(math.sin(reveal * 2.2)) * 0.12 else 0), 0) * CFrame.Angles(0, if reveal > 0 then math.sin(reveal * 0.9) * 0.16 else 0, 0)
+	local figCF = ORIGIN * CFrame.new(0, (if landed then floatY else -300) + (if reveal > 0 then math.abs(math.sin(reveal * 2.2)) * 0.12 else 0), 0) * CFrame.Angles(0, if reveal > 0 then math.sin(reveal * 0.9) * 0.16 + (1 - outCubic(span(reveal, 0, 0.45))) * math.pi * 2 else 0, 0)
 	for _, f in self.Figure do
 		f.Part.CFrame = figCF * f.Rel
 	end
@@ -847,6 +1104,9 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 	self.Light.Color = if reveal >= 0 then Color3.fromRGB(255, 244, 230) else magic
 	self.Light.Brightness = if reveal >= 0 then 2.2 else 0.6 + charge * 2
 
+	-- impact frames: two instants of hard black and white right before the big flashes
+	self.Grade = t >= T.LAUNCH - 0.09 and not launched or t >= T.REVEAL - 0.09 and reveal < 0
+
 	self:UpdateUI(t, aspect)
 	return camCF, fov
 end
@@ -854,7 +1114,7 @@ end
 ----------------------------------------------------------------------
 -- Night sky while the scene runs (client only, everything is put back)
 ----------------------------------------------------------------------
-local function setNight(): () -> ()
+local function setNight(): (() -> (), ColorCorrectionEffect)
 	local saved: { { any } } = {}
 	local temp: { Instance } = {}
 	local parked: { Instance } = {}
@@ -890,6 +1150,14 @@ local function setNight(): () -> ()
 	sky.Parent = Lighting
 	table.insert(temp, sky)
 
+	local impact = Instance.new("ColorCorrectionEffect")
+	impact.Name = "GachaImpactFrame"
+	impact.Saturation = -1
+	impact.Contrast = 1
+	impact.Enabled = false
+	impact.Parent = Lighting
+	table.insert(temp, impact)
+
 	local music = SoundService:FindFirstChild("Music")
 	if music then -- same way as the other scenes: an own equalizer, the volume belongs to Music.client
 		local eq = Instance.new("EqualizerSoundEffect")
@@ -911,7 +1179,7 @@ local function setNight(): () -> ()
 		for _, inst in parked do
 			inst.Parent = Lighting
 		end
-	end
+	end, impact
 end
 
 ----------------------------------------------------------------------
@@ -997,7 +1265,8 @@ function GachaScene.Play(influencerId: string): boolean
 		end)
 		stage.Folder.Parent = Workspace
 		gui.Parent = playerGui
-		table.insert(undo, setNight())
+		local day, impact = setNight()
+		table.insert(undo, day)
 
 		local cam = Workspace.CurrentCamera
 		local camType, camFov, camCF = cam.CameraType, cam.FieldOfView, cam.CFrame
@@ -1017,16 +1286,20 @@ function GachaScene.Play(influencerId: string): boolean
 			end
 		end)
 
+		local sounds = table.clone(SOUNDS)
+		for i = 1, stage.Stars do
+			table.insert(sounds, { T.REVEAL + STAR_AT + 0.2 + i * 0.13, "Coins", 0.45, 0.9 + i * 0.12 })
+		end
 		local t, cue = 0, 1
 		local function tap()
 			if t < T.REVEAL then
 				if t > 0.5 then -- skip
 					t = T.REVEAL
-					while SOUNDS[cue] and SOUNDS[cue][1] < T.REVEAL do
+					while sounds[cue] and sounds[cue][1] < T.REVEAL do
 						cue += 1
 					end
 				end
-			elseif t > T.REVEAL + 1.2 then
+			elseif t > T.REVEAL + 1.6 then
 				finish()
 			end
 		end
@@ -1073,8 +1346,8 @@ function GachaScene.Play(influencerId: string): boolean
 				return
 			end
 			t += math.min(dt, 0.1)
-			while SOUNDS[cue] and SOUNDS[cue][1] <= t do
-				local s = SOUNDS[cue]
+			while sounds[cue] and sounds[cue][1] <= t do
+				local s = sounds[cue]
 				cue += 1
 				Theme.PlaySound(s[2] :: string, s[3] :: number, s[4] :: number)
 			end
@@ -1089,6 +1362,7 @@ function GachaScene.Play(influencerId: string): boolean
 			c.CameraType = Enum.CameraType.Scriptable
 			c.CFrame = cf
 			c.FieldOfView = fov
+			impact.Enabled = stage.Grade == true
 			skip.Visible = t < T.REVEAL
 		end)
 		table.insert(undo, function()
