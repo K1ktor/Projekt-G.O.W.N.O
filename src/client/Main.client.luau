@@ -41,6 +41,7 @@ local RebirthFx = require(UI:WaitForChild("RebirthFx"))
 local Invite = require(UI:WaitForChild("Invite"))
 local BlackMarket = require(UI:WaitForChild("BlackMarket"))
 local SwellCrate = require(UI:WaitForChild("SwellCrate"))
+local CloudClimb = require(UI:WaitForChild("CloudClimb"))
 local Sandstorm = require(UI:WaitForChild("Sandstorm"))
 local Volcano = require(UI:WaitForChild("Volcano"))
 local Tower = require(UI:WaitForChild("Tower"))
@@ -184,6 +185,7 @@ local modules = {
 	{ "Invite", Invite },
 	{ "BlackMarket", BlackMarket },
 	{ "SwellCrate", SwellCrate },
+	{ "CloudClimb", CloudClimb },
 	{ "Sandstorm", Sandstorm },
 	{ "Volcano", Volcano },
 	{ "Tower", Tower },

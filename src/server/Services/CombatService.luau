@@ -721,8 +721,8 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 			return "thief", char, hum, root
 		end
 	end
-	-- on the Viral Run track only the hater wave can stop you (ViralRunService)
-	if char:GetAttribute("InViralRun") then
+	-- on the Viral Run track only the hater wave can stop you (ViralRunService), on the Cloud Climb nobody can
+	if char:GetAttribute("InViralRun") or char:GetAttribute("InCloudClimb") then
 		return false
 	end
 	local now = os.clock()
