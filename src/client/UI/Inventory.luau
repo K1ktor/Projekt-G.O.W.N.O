@@ -232,7 +232,7 @@ local function rebuild()
 	local ready = 0
 	for _, crate in TradeUpRules.Crates() do
 		for _, rarity in TradeUpRules.Rarities(crate.Id) do
-			if TradeUpRules.NextRarity(crate.Id, rarity) and TradeUpRules.Count(s and s.Influencers, crate.Id, rarity) >= TradeUpRules.Cost then
+			if TradeUpRules.NextRarity(crate.Id, rarity) and TradeUpRules.Count(s and s.Influencers, crate.Id, rarity) >= TradeUpRules.Cost(crate.Id, rarity) then
 				ready += 1
 			end
 		end

@@ -1,4 +1,5 @@
--- Trade-up panel (TradeUpService): 10 influencers of one rarity from one crate -> 1 of the next rarity.
+-- Trade-up panel (TradeUpService): a few influencers of one rarity from one crate -> 1 of the next rarity.
+--    How many = Rules.Cost(crate, rarity), half of the influencers of that rarity in that crate.
 --  * Left: crates (with how many trade-ups are ready). Top: rarities of that crate.
 --  * Grid: your influencers that fit. Tap a card = add one copy (tap again for more, after the last copy
 --    it goes back to 0). AUTO FILL takes spare duplicates first and never mutated ones.
@@ -62,10 +63,15 @@ local function pickedCount(): number
 	return n
 end
 
+-- price of the selected trade-up
+local function cost(): number
+	return if crateId and rarity then Rules.Cost(crateId, rarity) else Rules.MinCost
+end
+
 local function readyCount(id: string): number
 	local n = 0
 	for _, r in Rules.Rarities(id) do
-		if Rules.NextRarity(id, r) and Rules.Count(owned(), id, r) >= Rules.Cost then
+		if Rules.NextRarity(id, r) and Rules.Count(owned(), id, r) >= Rules.Cost(id, r) then
 			n += 1
 		end
 	end
@@ -77,7 +83,7 @@ local function bestRarity(id: string): string?
 	local best, bestCount = nil, -1
 	for _, r in Rules.Rarities(id) do
 		if Rules.NextRarity(id, r) then
-			local n = math.min(Rules.Count(owned(), id, r), Rules.Cost)
+			local n = math.min(Rules.Count(owned(), id, r) / Rules.Cost(id, r), 1)
 			if n > bestCount then
 				best, bestCount = r, n
 			end
@@ -145,7 +151,7 @@ local function renderRarities()
 			local n = Rules.Count(owned(), crateId, r)
 			local b = Theme.Button({
 				Name = r,
-				Text = string.format("%s\n%d/%d", string.upper(r), n, Rules.Cost),
+				Text = string.format("%s\n%d/%d", string.upper(r), n, Rules.Cost(crateId, r)),
 				Color = if r == rarity then Theme.Darken(Theme.RarityBg(r), 0.7) else Theme.Colors.Card,
 				TextColor = Theme.RarityColor(r),
 				Size = UDim2.fromOffset(124, 48),
@@ -164,7 +170,7 @@ local function renderRarities()
 			end
 			local stroke = b:FindFirstChild("Stroke") :: UIStroke?
 			if stroke then
-				stroke.Color = if n >= Rules.Cost then Theme.Colors.Green else Theme.RarityColor(r)
+				stroke.Color = if n >= Rules.Cost(crateId, r) then Theme.Colors.Green else Theme.RarityColor(r)
 			end
 		end
 	end
@@ -193,11 +199,11 @@ local function renderInfo()
 		same = if same == nil or same == m then m else "Normal"
 	end
 	if same and same ~= "Normal" then
-		tail ..= if pickedCount() == Rules.Cost
+		tail ..= if pickedCount() == cost()
 			then string.format("  All %s: the result is %s too!", same, same)
-			else string.format("  Pick %d %s ones to keep the mutation.", Rules.Cost, same)
+			else string.format("  Pick %d %s ones to keep the mutation.", cost(), same)
 	end
-	infoLabel.Text = string.format("%d %s  >  1 %s\n%s", Rules.Cost, string.upper(rarity), string.upper(nextRarity), tail)
+	infoLabel.Text = string.format("%d %s  >  1 %s\n%s", cost(), string.upper(rarity), string.upper(nextRarity), tail)
 end
 
 local function makeCard(rec: any, order: number)
@@ -254,10 +260,10 @@ local function makeCard(rec: any, order: number)
 		local cur = picks[rec.Uid] or 0
 		if cur >= copies then
 			picks[rec.Uid] = nil
-		elseif pickedCount() >= Rules.Cost then
+		elseif pickedCount() >= cost() then
 			if cur == 0 then
 				Theme.PlaySound("Error", 0.3)
-				ctx.Toast(string.format("You already picked %d!", Rules.Cost), Theme.Colors.Orange)
+				ctx.Toast(string.format("You already picked %d!", cost()), Theme.Colors.Orange)
 				return
 			end
 			picks[rec.Uid] = nil
@@ -301,8 +307,8 @@ function render()
 	renderInfo()
 	renderGrid()
 	local n = pickedCount()
-	goBtn.Text = string.format("TRADE UP  %d/%d", n, Rules.Cost)
-	Theme.SetButtonEnabled(goBtn, n == Rules.Cost)
+	goBtn.Text = string.format("TRADE UP  %d/%d", n, cost())
+	Theme.SetButtonEnabled(goBtn, n == cost())
 	Theme.SetButtonEnabled(autoBtn, rarity ~= nil)
 end
 
@@ -315,11 +321,11 @@ local function autoFill()
 	end
 	picks = Rules.AutoPick(owned(), crateId, rarity)
 	local n = pickedCount()
-	if n < Rules.Cost then
+	if n < cost() then
 		ctx.Toast(
-			if Rules.Count(owned(), crateId, rarity) >= Rules.Cost
+			if Rules.Count(owned(), crateId, rarity) >= cost()
 				then "Auto fill skips mutated influencers. Tap them to add them yourself."
-				else string.format("You need %d more.", Rules.Cost - n),
+				else string.format("You need %d more.", cost() - n),
 			Theme.Colors.Orange
 		)
 	end
@@ -328,7 +334,7 @@ end
 
 local function openWheel()
 	local id, r = crateId, rarity
-	if not id or not r or pickedCount() ~= Rules.Cost then
+	if not id or not r or pickedCount() ~= cost() then
 		return
 	end
 	-- who disappears completely and who loses a star
@@ -366,7 +372,7 @@ local function openWheel()
 		Rarity = nextRarity,
 		Pool = pool,
 		Known = table.clone(discovered()),
-		Title = string.format("%d %s\nfor 1 %s", Rules.Cost, string.upper(r), string.upper(nextRarity)),
+		Title = string.format("%d %s\nfor 1 %s", cost(), string.upper(r), string.upper(nextRarity)),
 		Lines = lines,
 		OnSpin = function()
 			ctx.Fire("TradeUp", id, r, send)

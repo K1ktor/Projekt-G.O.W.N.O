@@ -1,4 +1,4 @@
--- TradeUpService: 10 influencerów jednej rzadkości z jednej skrzynki -> 1 influencer następnej
+-- TradeUpService: kilku influencerów (TradeUp.Cost) jednej rzadkości z jednej skrzynki -> 1 influencer następnej
 -- rzadkości z tej samej skrzynki. Zasady i pule: Shared/TradeUp.
 --   Remote TradeUp: klient -> serwer (crateId, rarity, picks: { [uid] = kopie })
 --                   serwer -> klient (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash } | nil) nil = odmowa
