@@ -720,7 +720,7 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 		end
 	end
 	-- on the Viral Run track only the hater wave can stop you (ViralRunService)
-	if char:GetAttribute("InViralRun") then
+	if char:GetAttribute("InViralRun") or char:GetAttribute("OnFerry") then
 		return false
 	end
 	local now = os.clock()

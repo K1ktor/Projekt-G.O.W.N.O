@@ -90,6 +90,9 @@ function CrateShop.FillOdds(oddsFrame: Frame, crate: any, luck: number)
 end
 
 function CrateShop.PriceText(crate: any): string
+	if crate.PriceLabel then
+		return crate.PriceLabel
+	end
 	if crate.RewardOnly then
 		return "🤝 INVITE FRIENDS"
 	end
@@ -106,6 +109,10 @@ function CrateShop.PriceText(crate: any): string
 end
 
 function CrateShop.Buy(crate: any)
+	if crate.PriceLabel then
+		ctx.Toast("🛥️ Take the flying yacht to Billionaire Bay! It leaves from the pier in the north of Creator Island.", Theme.Colors.Yellow)
+		return
+	end
 	if crate.RewardOnly then
 		if ctx.Panels.Invite then
 			ctx.OpenPanel("Invite")

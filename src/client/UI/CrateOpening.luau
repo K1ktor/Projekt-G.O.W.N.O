@@ -511,6 +511,7 @@ local SCENE_TIER: { [string]: number } = {
 	void = 4,
 	celebrity = 4,
 	squad = 4,
+	vip = 4,
 	algorithm = 5,
 	golden_button = 5,
 	ultra_squad = 5,

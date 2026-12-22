@@ -26,6 +26,7 @@ local ORDER = {
 	"AuraFarmService",
 	"DomainClashService",
 	"ViralRunService",
+	"VipFerryService",
 	"HomeService",
 	"RebirthService",
 	"RewardService",

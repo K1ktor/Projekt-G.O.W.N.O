@@ -139,6 +139,9 @@ local function eligible(player: Player): (boolean, string?, BasePart?)
 	if char:GetAttribute("InViralRun") then
 		return false, "Not during a Viral Run!", nil
 	end
+	if char:GetAttribute("OnFerry") then
+		return false, "Not on the yacht!", nil
+	end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local root = char:FindFirstChild("HumanoidRootPart")
 	if not hum or not root or not root:IsA("BasePart") or hum.Health <= 0 then

@@ -2310,6 +2310,10 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		notify(player, "No cars on the Viral Run track!", RED)
 		return nil
 	end
+	if player:GetAttribute("VipTrip") then
+		notify(player, "No cars on a VIP trip!", RED)
+		return nil
+	end
 	local now = os.clock()
 	local last = lastSpawn[player]
 	if last and now - last < SPAWN_COOLDOWN then

@@ -63,6 +63,7 @@ local STYLES: { [string]: Style } = {
 	viral = { Body = Enum.Material.SmoothPlastic, Trim = C(255, 120, 0), TrimMat = Enum.Material.Metal, Neon = C(255, 200, 0), Emblem = "🔥", Topper = "Gem", Rings = 1, Particles = C(255, 200, 0), Tier = 4 },
 	turbo = { Body = Enum.Material.Foil, BodyColor = C(255, 90, 20), Trim = C(40, 40, 50), TrimMat = Enum.Material.Metal, Neon = C(255, 170, 40), Emblem = "🚀", Topper = "Gem", Rings = 2, Particles = C(255, 140, 40), Tier = 4 },
 	turbo_op = { Body = Enum.Material.Foil, BodyColor = C(255, 20, 80), Trim = C(255, 225, 90), TrimMat = Enum.Material.Metal, Neon = C(255, 80, 130), Emblem = "⚡", EmblemColor = C(255, 240, 120), Topper = "Crown", Rings = 2, Particles = C(255, 60, 120), Tier = 4 },
+	vip = { Body = Enum.Material.Marble, BodyColor = C(250, 245, 235), Trim = C(255, 200, 60), TrimMat = Enum.Material.Foil, Neon = C(64, 224, 208), Emblem = "🛥️", Topper = "Crown", Rings = 1, Particles = C(255, 225, 130), Tier = 4 },
 	squad = { Body = Enum.Material.Glass, BodyColor = C(30, 120, 200), Trim = C(230, 250, 255), TrimMat = Enum.Material.Metal, Neon = C(60, 220, 255), Emblem = "🤝", Glass = true, Gem = C(60, 220, 255), Topper = "Gem", Rings = 2, Particles = C(120, 230, 255), Tier = 4 },
 	ultra_squad = { Body = Enum.Material.Foil, BodyColor = C(200, 30, 190), Trim = C(255, 230, 120), TrimMat = Enum.Material.Metal, Neon = C(255, 90, 240), Emblem = "👑", EmblemColor = C(255, 240, 150), Topper = "Crown", Rings = 2, Particles = C(255, 120, 240), Tier = 4 },
 }

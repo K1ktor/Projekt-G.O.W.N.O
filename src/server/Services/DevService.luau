@@ -169,6 +169,10 @@ local function handleTeleportZone(player: Player, _data: any, arg1: any)
 		end
 	end
 
+	if zoneId == "vip" then
+		callService("VipFerryService", "DevVisit", player) -- free ticket + fresh gifts
+		return
+	end
 	char:PivotTo(CFrame.new(targetZone.Center + Vector3.new(0, 6, 0)))
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
