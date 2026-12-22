@@ -4,6 +4,7 @@
 -- Row: { style, skin, hair, color = shirt, pants, shoe, hairStyle, beard, glasses, mask, ears, hat, hatColor, top, inner, tie, prop, fem, duo, ... }
 --   style: "block" (InfluencerStudio) or a key of InfluencerLooks.Styles (modules in Models/InfluencerStyles)
 --   huge = the giant body (drip only; Wiktor wants CaseUh to be the biggest figure by far)
+--   meme = builder in BrainrotMemes, emoji = the UI portrait of a character without a human face
 --   the rest is explained in InfluencerStyles/StyleKit (traits, chest, props). duo = the second person's row.
 -- Parodies borrow a few recognisable traits (skin tone, hair, beard, clothes) and nothing mean.
 -- RULE: a real person's face is never drawn as "brainrot", "hose" or "plush" (they exaggerate faces or turn people
@@ -21,6 +22,7 @@ L.Styles = {
 	lowpoly = { module = "S07_LowPolyReal", scale = 0.84 },
 	phone = { module = "S08_PhoneHead", scale = 0.74 },
 	plush = { module = "S09_PlushToy", scale = 0.88 },
+	meme = { module = "BrainrotMemes", scale = 0.88 }, -- not a style: every character is its own model, row.meme picks it
 	sticker = { module = "S10_Sticker2D", scale = 0.88 },
 }
 
@@ -31,6 +33,21 @@ local BLACK, DBROWN, BROWN_H, LBROWN, BLOND, PLATINUM, GINGER, GREY = "#1B1614",
 local WHITE, INK, RED, BLUE, NAVY, GREEN, PINK, YELLOW, PURPLE, ORANGE = "#F5F5F7", "#22232A", "#D92B35", "#2F6BFF", "#1F2E5C", "#2FA85A", "#FF6FB0", "#FFD23F", "#7A3FD0", "#FF8A2A"
 
 L.List = {
+	-- ===== Brainrot Crate: the characters from the memes (Models/BrainrotMemes) =====
+	trippi_troppi = { "meme", "#B9AFA6", "#F28C6A", color = "#F28C6A", meme = "trippi", emoji = "🦐" },
+	udin_din_din_dun = { "meme", "#F28A1E", "#23262E", color = "#23262E", meme = "udin", emoji = "🍊" },
+	lirili_larila = { "meme", "#9AA0A8", "#4E9A48", color = "#4E9A48", meme = "lirili", emoji = "🐘" },
+	brr_brr_patapim = { "meme", "#D49A6C", "#3E8A3A", color = "#3E8A3A", meme = "patapim", emoji = "🌳" },
+	boneca_ambalabu = { "meme", "#6BA644", "#232427", color = "#232427", meme = "boneca", emoji = "🐸" },
+	frigo_camelo = { "meme", "#C99A5C", "#DDE3E8", color = "#DDE3E8", meme = "camelo", emoji = "🐫" },
+	chimpanzini_bananini = { "meme", "#D9A37A", "#F5CF2E", color = "#F5CF2E", meme = "chimpanzini", emoji = "🍌" },
+	cappuccino_assassino = { "meme", "#F4EFE6", "#1E1F26", color = "#1E1F26", meme = "assassino", emoji = "☕" },
+	ballerina_cappuccina = { "meme", "#F6F2EA", "#F59AC0", color = "#F59AC0", meme = "ballerina", emoji = "💃" },
+	bombombini_gusini = { "meme", "#F2F2EE", "#8E99A5", color = "#8E99A5", meme = "gusini", emoji = "🦆" },
+	tung_tung_tung_sahur = { "meme", "#A8703C", "#6B4220", color = "#6B4220", meme = "tung", emoji = "🥁" },
+	bombardiro_crocodilo = { "meme", "#5F7D3C", "#6C7458", color = "#6C7458", meme = "bombardiro", emoji = "🐊" },
+	tralalero_tralala = { "meme", "#5E86A8", "#1F5BD6", color = "#1F5BD6", meme = "tralalero", emoji = "🦈" },
+	la_vaca_saturno_saturnita = { "meme", "#FFFFFF", "#E0B070", color = "#E0B070", meme = "vaca", emoji = "🐮" },
 	-- ===== invented characters and first roster =====
 	noob_vlogger = { "block", "#F5D22E", BROWN_H },
 	mukbang_marty = { "plush", FAIR, BROWN_H, color = ORANGE, hat = "Cap", hatColor = RED, prop = "burger" },
@@ -40,7 +57,6 @@ L.List = {
 	lag_lord_leo = { "block", TAN, BLACK, hat = "Headset" },
 	default_dan = { "block", FAIR, LBROWN },
 	blocky_mateusz = { "voxel", TAN, DBROWN, color = "#5AAA3C", pants = "#3A4A8C", top = "plain", prop = "pickaxe" },
-	npc_norbert = { "phone", GREY, GREY, color = "#8C8F96", accent = "#B9BEC6" },
 	gym_bro_brody = { "buff", TAN, DBROWN, color = INK, hat = "Cap", hatColor = RED, prop = "dumbbell" },
 	prank_pete = { "hose", FAIR, GINGER, color = "#FF5A00", hat = "Cap", hatColor = YELLOW, prop = "egg" },
 	makeup_maja = { "anime", PALE, "#E86AA8", color = "#FF64AA", hairStyle = "long", fem = true, prop = "brush" },
@@ -49,18 +65,13 @@ L.List = {
 	dad_joke_darek = { "hose", FAIR, BROWN_H, color = "#6E8C5A", hat = "Cap", hatColor = "#C8A050", beard = "mustache", prop = "coffee" },
 	creeper_kid = { "voxel", "#5CC85A", "#2E7A34", color = "#3CC83C", pants = "#2E7A34", hairStyle = "bald", top = "plain" },
 	fortnut_frankie = { "drip", FAIR, BLOND, color = "#3C78FF", hat = "Beanie", hatColor = PURPLE, top = "bolt", prop = "pickaxe" },
-	rizz_lord = { "anime", OLIVE, BLACK, color = "#C80078", pants = "#3A1D5C", hat = "Crown" },
 	skibidi_dancer = { "brainrot", FAIR, DBROWN, color = WHITE },
-	mewing_master = { "buff", FAIR, DBROWN, color = "#282850" },
-	ohio_kid = { "brainrot", TAN, BROWN_H, color = "#B41E1E", hat = "Cap", hatColor = RED },
-	aura_farmer = { "anime", TAN, PLATINUM, color = "#F0D878", hat = "Halo", hairStyle = "spiky" },
 	bedrock_builder = { "voxel", OLIVE, BLACK, color = "#5A5A62", pants = "#2A2A30", hat = "Cap", hatColor = "#F0A020", top = "band", inner = "#F0A020", prop = "pickaxe" },
 	astro_ola = { "plush", PALE, BLOND, color = "#DCDCFF", hairStyle = "bob", hat = "Bubble", pants = "#B8BCE0" },
 	tech_tomek = { "phone", FAIR, BROWN_H, color = "#3A3C46", accent = "#4DB8FF" },
 	fryz = { "anime", FAIR, "#F6D24A", color = "#FFD200", top = "chain", hairStyle = "spiky", inner = INK },
 	crypto_chad = { "buff", TAN, BLACK, color = "#FFAA00", hat = "TopHat", hatColor = INK, top = "suit", tie = GREEN, prop = "cash" },
 	asmr_whisperer = { "plush", PALE, "#B79AE8", color = "#C8B4FF", hairStyle = "bun", hat = "Headset", hatColor = "#8A6CC8", prop = "mic" },
-	fanum_taxman = { "drip", BROWN, BLACK, color = "#00783C", hat = "Cap", hatColor = INK, beard = "goatee", prop = "burger" },
 	adin_toss = { "drip", FAIR, DBROWN, color = INK, hat = "Cap", hatColor = INK, top = "chain", prop = "cash" },
 	jinxy = { "sticker", PALE, BROWN_H, color = WHITE, hairStyle = "curly", hat = "Headset", hatColor = INK, beard = "mustache", top = "plain", prop = "pad" },
 	case_uh = { "drip", huge = true, FAIR, BROWN_H, color = "#3568B0", hat = "Headset", hatColor = INK, hairStyle = "short", beard = "full", top = "plain", prop = "pad" },
@@ -69,7 +80,6 @@ L.List = {
 	blovek = { "voxel", FAIR, BROWN_H, color = "#FF5050", hairStyle = "mop", hat = "Beanie", hatColor = "#C83232", top = "play" },
 	rezzi = { "sticker", FAIR, LBROWN, color = "#50C8FF", hairStyle = "slick", hat = "Headset", hatColor = INK, prop = "pad" },
 	comet_kasia = { "anime", PALE, "#7A5AF0", color = "#3C288C", hairStyle = "long", hat = "Halo", fem = true, top = "stars", accent = "#C8B4FF" },
-	sigma_guru = { "lowpoly", FAIR, BLACK, color = "#1A1A20", hairStyle = "slick", hat = "TopHat", hatColor = "#1A1A20", top = "suit", glasses = "sun" },
 	drip_duchess = { "drip", BROWN, PLATINUM, color = "#78DCFF", hairStyle = "long", hat = "Crown", fem = true, top = "chain", prop = "gem" },
 	kai_cenot = { "drip", DARK, BLACK, color = "#DC1E1E", hairStyle = "dreads", top = "chain", prop = "mic" },
 	ishowspeedo = { "drip", DARK, BLACK, color = "#D8202E", pants = "#157A3A", hairStyle = "twists", top = "jersey", inner = "#157A3A", prop = "football" },
@@ -82,8 +92,6 @@ L.List = {
 	xqz_jucer = { "anime", PALE, BLOND, color = WHITE, hairStyle = "mop", hat = "Headset", hatColor = INK, prop = "bottle" },
 	pewdiepew = { "sticker", PALE, BLOND, color = INK, hairStyle = "short", beard = "full", hat = "Headset", hatColor = "#30E060", top = "band", inner = RED },
 	dreem = { "voxel", FAIR, LBROWN, color = "#64E664", mask = "smile", hat = "Hood", hatColor = "#64E664", hairStyle = "bald", top = "plain", prop = "sword" },
-	ohio_overlord = { "brainrot", FAIR, "#ECECF2", color = "#780000", hat = "Horns", evil = true },
-	aura_emperor = { "anime", BROWN, BLACK, color = "#E8B400", hat = "Crown", evil = true },
 	black_hole_bartek = { "phone", INK, INK, color = "#16163C", accent = "#8A6CFF", hat = "Halo", evil = true },
 	mrfeast = { "sticker", FAIR, BROWN_H, color = "#50AAFF", hairStyle = "slick", beard = "stubble", top = "bolt", inner = PINK, prop = "cash" },
 	prime_twins = { "drip", FAIR, BLOND, color = BLUE, hairStyle = "slick", top = "plain", prop = "bottle", duo = { "drip", DEEP, BLACK, color = RED, hat = "Band", hatColor = WHITE, hairStyle = "buzz", beard = "full", top = "plain" } },
@@ -92,7 +100,6 @@ L.List = {
 	ludwick = { "sticker", FAIR, BROWN_H, color = "#E6E6E6", hairStyle = "mop", hat = "Cap", hatColor = NAVY, beard = "mustache" },
 	flamingoo = { "voxel", FAIR, BROWN_H, color = "#FF78AA", hairStyle = "mop", hat = "Beanie", hatColor = "#FF78AA", beard = "stubble" },
 	kreekkraft = { "drip", FAIR, DBROWN, color = "#00AAFF", hairStyle = "short", hat = "Headset", hatColor = INK, glasses = "clear", beard = "stubble", top = "plain" },
-	brainrot_prime = { "brainrot", "#D88AE8", "#4A1A6A", color = "#FF00FF", hat = "Crown", evil = true },
 	bedrock_god = { "voxel", GREY, INK, color = "#2A2A30", hat = "Crown", top = "stars", accent = "#50E0FF", prop = "sword", eyes = "white" },
 	galaxy_creator = { "anime", "#8A7AE8", "#F0F0FF", color = "#1C0A50", accent = "#78DCFF", hat = "Halo", hairStyle = "long", top = "stars" },
 	admin_abuser = { "buff", "#C83C3C", INK, color = "#1A1A20", hat = "Horns", evil = true, prop = "sword" },
@@ -163,13 +170,9 @@ L.List = {
 	lil_nas_z = { "anime", DARK, BLACK, color = "#FF3C96", hairStyle = "buzz", hat = "Cowboy", hatColor = "#FF3C96", inner = INK, prop = "mic" },
 	skrilleks = { "anime", PALE, BLACK, color = "#1C1C22", hairStyle = "half", glasses = "clear", prop = "mic" },
 	-- ===== brainrot =====
-	doomscroll_dave = { "phone", GREY, GREY, color = "#4A5AA0", accent = "#78A0FF" },
 	brain_rot_brian = { "brainrot", "#F0A0B4", "#C86E8C", color = "#5AC850", hairStyle = "curly" },
 	six_seven_steve = { "brainrot", FAIR, BLOND, color = "#2850C8", hairStyle = "mop", prop = "basketball" },
 	just_a_chill_guy = { "plush", "#B4824E", "#8A5A33", color = "#B9BEC6", pants = "#3C5AA0", shoe = RED, hairStyle = "bald", ears = "cat", earColor = "#8A5A33" },
-	low_taper_larry = { "block", FAIR, DBROWN },
-	looksmax_lukas = { "buff", FAIR, BLACK, color = WHITE, hairStyle = "mop" },
-	skibidi_supreme = { "brainrot", PALE, BLACK, color = WHITE, hat = "Crown", evil = true },
 	-- ===== bedrock =====
 	badboyhalow = { "voxel", INK, INK, color = "#1C1C22", pants = "#1C1C22", hairStyle = "bald", hat = "Hood", hatColor = "#1C1C22", top = "band", inner = RED, eyes = "white" },
 	stampy_kat = { "plush", "#F0A03C", "#C87828", color = "#F0A03C", hairStyle = "bald", ears = "cat", earColor = "#C87828", prop = "cake" },

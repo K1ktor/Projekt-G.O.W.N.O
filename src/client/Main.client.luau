@@ -42,6 +42,7 @@ local Invite = require(UI:WaitForChild("Invite"))
 local BlackMarket = require(UI:WaitForChild("BlackMarket"))
 local SwellCrate = require(UI:WaitForChild("SwellCrate"))
 local VipFerry = require(UI:WaitForChild("VipFerry"))
+local Volcano = require(UI:WaitForChild("Volcano"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 
@@ -184,6 +185,7 @@ local modules = {
 	{ "BlackMarket", BlackMarket },
 	{ "SwellCrate", SwellCrate },
 	{ "VipFerry", VipFerry },
+	{ "Volcano", Volcano },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 }
