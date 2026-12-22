@@ -259,7 +259,7 @@ task.spawn(function()
 	if ok and ev then
 		ev.OnClientEvent:Connect(function(_, result)
 			if type(result) == "table" and result.Gacha then
-				return -- the music plays on through the gacha scene
+				return -- the music plays on through the crate scene
 			end
 			duckToken += 1
 			local my = duckToken

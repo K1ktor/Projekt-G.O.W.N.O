@@ -66,6 +66,8 @@ local COL_FLOOR = Color3.fromRGB(18, 18, 30)
 
 -- Suspense words per rarity order (the rarity name + "1 in N" follow automatically)
 local HYPE_WORDS: { [number]: { string } } = {
+	[3] = { "NICE!", "SUPER!" }, -- 3 and 4 only for the jackpots of the cheapest crates
+	[4] = { "SUPER!", "MEGA!" },
 	[5] = { "SUPER!", "MEGA!", "RARE!" },
 	[6] = { "SUPER!", "MEGA!", "ULTRA!", "RARE!" },
 	[7] = { "SUPER!", "MEGA!", "ULTRA!", "INSANE!", "RARE!" },
@@ -1105,8 +1107,51 @@ local blasted: { Debris3D }? = nil
 local blastBeams: { Beam | Light } = {} -- switched off until the studio is back
 local blastCleared = false
 local floorWas: { Size: Vector3, CF: CFrame, Color: Color3 }? = nil
+local stageHidden: { { Part: BasePart, CF: CFrame } }? = nil
+
+-- floor, pedestal and torn walls out of the way, for a gacha scene that goes down through them; call it after the blast
+local function hideStage(on: boolean)
+	if on == (stageHidden ~= nil) then
+		return
+	end
+	if not on then
+		for _, h in stageHidden or {} do
+			h.Part.CFrame = h.CF
+		end
+		stageHidden = nil
+		return
+	end
+	local list = {}
+	stageHidden = list
+	local function hideIn(from: Instance, only: string?)
+		for _, d in from:GetDescendants() do
+			if d:IsA("BasePart") and (not only or d.Name == only) and STAGE_CF:PointToObjectSpace(d.CFrame.Position).Magnitude < 5000 then
+				table.insert(list, { Part = d, CF = d.CFrame })
+			end
+		end
+	end
+	if sceneRoom then
+		for _, d in blasted or {} do -- flying debris is placed every frame, so leave it alone
+			d.Part:SetAttribute("Flying", true)
+		end
+		hideIn(sceneRoom)
+		for i = #list, 1, -1 do
+			if list[i].Part:GetAttribute("Flying") then
+				table.remove(list, i)
+			end
+		end
+		for _, d in blasted or {} do
+			d.Part:SetAttribute("Flying", nil)
+		end
+	end
+	hideIn(dynFolder, "Stump")
+	for _, h in list do
+		h.Part.CFrame = h.CF + Vector3.new(0, 0, 20000)
+	end
+end
 
 local function restoreRoom()
+	hideStage(false)
 	for _, d in blasted or {} do
 		if d.Mine then
 			d.Part:Destroy()
@@ -1521,6 +1566,43 @@ local function showResultCard(crate: any, result: any, isNew: boolean)
 	Theme.Tween(resultCard, 0.34, { Position = UDim2.new(0.5, 0, 1, -72) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 end
 
+-- what the gacha cutscene shows about a real drop (see GachaScene.Play)
+local function gachaInfo(result: any, isNew: boolean): any
+	local stickers = {}
+	local dupe = result.Dupe
+	if type(dupe) == "table" then
+		local text
+		if (tonumber(dupe.OverflowCash) or 0) > 0 then
+			text = "MAX ★! +" .. Theme.Money(tonumber(dupe.OverflowCash) or 0)
+		elseif dupe.StarUp then
+			text = string.format("DUPLICATE! %d★ UP", tonumber(dupe.Stars) or 1)
+		else
+			text = string.format("DUPLICATE! %d/%d TO %d★", tonumber(dupe.Progress) or 0, tonumber(dupe.Need) or 0, (tonumber(dupe.Stars) or 1) + 1)
+		end
+		table.insert(stickers, { Text = text, Color = Config.Stars.Color })
+	elseif isNew then
+		table.insert(stickers, { Text = "NEW IN INDEX!", Color = COL_GOLD })
+	end
+	local mut = Theme.Mutation(result.Mutation)
+	local mutated = mut ~= nil and mut.Name ~= "Normal"
+	if mutated then
+		table.insert(stickers, { Text = string.format("%s %dx", string.upper(mut.Name), mut.Mult or 1), Color = mut.Color or COL_GOLD })
+	end
+	return {
+		Stars = Config.StarsFromCopies(result.Copies),
+		MaxStars = Config.Stars.Max,
+		Stickers = stickers,
+		Income = "+" .. Theme.Money(Theme.RecordIncome(result)) .. "/s",
+		Mutation = if mutated then mut else nil,
+	}
+end
+
+local function againText(price: number, canAfford: boolean): string
+	return if canAfford
+		then ("OPEN AGAIN  " .. Theme.Money(price) .. (if Theme.IsTouch() then "" else "  [R]"))
+		else ("NEED " .. Theme.Money(price))
+end
+
 -- againCrate: shop crate that can be bought + opened again (nil = only OK). Returns whether OPEN AGAIN is usable.
 local function setContinueEnabled(enabled: boolean, againCrate: any?): boolean
 	local touch = Theme.IsTouch()
@@ -1542,9 +1624,7 @@ local function setContinueEnabled(enabled: boolean, againCrate: any?): boolean
 	local price = tonumber(againCrate.Price) or 0
 	local canAfford = cash >= price
 	againBtn.Visible = true
-	againBtn.Text = if canAfford
-		then ("OPEN AGAIN  " .. Theme.Money(price) .. (if touch then "" else "  [R]"))
-		else ("NEED " .. Theme.Money(price))
+	againBtn.Text = againText(price, canAfford)
 	Theme.SetButtonColor(againBtn, if canAfford then Theme.Colors.Orange else Theme.Colors.Grey)
 	againBtn:SetAttribute("CanUse", canAfford)
 	againBtn.AnchorPoint = Vector2.new(1, 0)
@@ -2055,19 +2135,22 @@ local function runSession(firstEntry: Entry)
 			else not (snap and type(snap.Discovered) == "table" and snap.Discovered[result.Id])
 		local cutsceneFrom = (Config.CrateUpgrade and Config.CrateUpgrade.CutsceneFromOrder) or 5
 		local bigCutscene = order >= cutsceneFrom
-		-- showroom test crate only: rare drops turn into the gacha cutscene, the others just pop out
-		local withGacha = result.Gacha == true
+		-- OPEN AGAIN only for cash crates bought in the shop
+		local againCrate = if result.Source == "shop" and not startCrate.RobuxProduct and (tonumber(startCrate.Price) or 0) > 0 then startCrate else nil
+		-- the big drops of a crate turn into its own gacha cutscene (UI/GachaThemes), the others just pop out
 		local gachaHost: any = nil
-		if withGacha and bigCutscene then
-			-- built now, while the screen is still black, so the beam starts without a hitch
+		if result.Gacha == true and Config.IsGachaDrop(finalCrate.Id, order) then
+			-- built now, while the screen is still black, so the cutscene starts without a hitch
 			local words = {}
-			for i, w in HYPE_WORDS[math.clamp(order, 5, 8)] or HYPE_WORDS[5] do
+			for i, w in HYPE_WORDS[math.clamp(order, 3, 8)] do
 				words[i] = { Text = w, Color = HYPE_COLORS[((i - 1) % #HYPE_COLORS) + 1] }
 			end
 			local chance = CrateOpening.Chance(finalCrate, result.Id or "", result.Mutation, tonumber(result.Luck))
 			gachaHost = {
 				Origin = at(0, PEDESTAL_TOP, 0),
+				Crate = finalCrate.Id,
 				Parent = dynFolder,
+				Info = if result.Test then nil else gachaInfo(result, isNew),
 				Words = words,
 				Odds = if chance > 0 then string.upper(CrateOpening.OddsText(chance) .. " in " .. (finalCrate.Name or "this crate")) else nil,
 			}
@@ -2075,6 +2158,16 @@ local function runSession(firstEntry: Entry)
 			if not okPrep then
 				warn("[CrateOpening] gacha stage failed:", errPrep)
 				gachaHost = nil
+			end
+		end
+
+		-- end this reveal on the server (lifts the cutscene lock), then buy + open the same crate again;
+		-- the new CrateOpened lands in the queue while we stay in the scene
+		local function openAgain()
+			if againCrate and ctx and type(ctx.Fire) == "function" then
+				pendingAgain = true
+				ctx.Fire("CrateCutsceneDone", tostring(result.Uid)) -- only this reveal: queued ones stay unspoiled
+				ctx.Fire("BuyCrate", againCrate.Id)
 			end
 		end
 
@@ -2500,69 +2593,10 @@ local function runSession(firstEntry: Entry)
 		end)
 		hammer:Destroy()
 
-		-- 2a) GACHA: the beam shoots out of this very crate, blows the studio apart and the camera follows it.
-		-- That scene has its own words, reveal, name and stars, so nothing else is shown after it.
-		if gachaHost then
-			titleLabel.Visible = false
-			addCrack(4)
-			local cracksOn: { BasePart } = {}
-			for _, d in built:GetDescendants() do
-				if d:IsA("BasePart") and d:GetAttribute("Crack") then
-					table.insert(cracksOn, d)
-				end
-			end
-			local TT = GachaScene.Times
-			gachaHost.Cam, gachaHost.Fov = camCF, FOV
-			local opened = false
-			local roomColor: Color3? = nil
-			gachaHost.OnFrame = function(t: number, magic: Color3)
-				local charge = math.clamp((t - TT.CHARGE) / (TT.LAUNCH - TT.CHARGE), 0, 1)
-				local launched = t >= TT.LAUNCH
-				crateY = 0.5 * charge
-				jitter = if launched then 0.12 else 0.05 + charge * 0.35
-				lidAngle = if launched then math.rad(125) * easeOutBack(math.clamp((t - TT.LAUNCH) / 0.25, 0, 1)) else 0
-				-- the whole room takes the colour of the magic
-				local col = accent:Lerp(magic, math.clamp((t - TT.CHARGE) / 0.4, 0, 1))
-				if col ~= roomColor then
-					roomColor = col
-					setAccent(col)
-				end
-				for _, p in cracksOn do
-					p.Color = magic:Lerp(Color3.new(1, 1, 1), 0.35)
-				end
-				if glow then
-					glow.Color = magic
-					glow.Brightness = 3 + charge * 9
-				end
-				if launched and not opened then
-					opened = true
-					CrateModels.ShowInner(built)
-				end
-				if t >= TT.IMPACT and built.Parent then
-					built.Parent = nil -- the influencer lands where the crate stood
-				end
-				blastRoom(t - TT.LAUNCH)
-			end
-			if GachaScene.Play(tostring(result.Id), gachaHost) then
-				setRoomDim(0.45, 1.5)
-				fader.BackgroundTransparency = 0 -- hidden with the rest of the screen until the cutscene ends
-				while GachaScene.IsPlaying() do
-					RunService.RenderStepped:Wait()
-				end
-				restoreRoom()
-				built:Destroy()
-				poseConn:Disconnect()
-				return -- black until the session ends or the next crate starts
-			end
-			-- the cutscene can't run right now (e.g. a server moment): the normal reveal takes over
-			jitter = 0
-			crateY = 0
-		end
-
-		-- 2b) FAKE DROP (about every 5th big drop): looks like the crate's worst rarity, everything goes
+		-- 2a) FAKE DROP (about every 5th big drop): looks like the crate's worst rarity, everything goes
 		-- silent and dark, then the lid slams shut and the crate fights back. Never fakes a mutation.
 		local fakeBait: any = nil
-		if bigCutscene and not withGacha then
+		if bigCutscene or gachaHost then
 			bigDropCount += 1
 			if bigDropCount >= nextFakeAt then
 				local bait = lowestRarity(finalCrate)
@@ -2624,8 +2658,87 @@ local function runSession(firstEntry: Entry)
 			jitter = 0.12
 		end
 
+		-- 2b) GACHA: everything bursts out of this very crate, blows the studio apart and the camera follows.
+		-- That scene has its own words, reveal, name and stars, so nothing else is shown after it.
+		if gachaHost then
+			titleLabel.Visible = false
+			addCrack(4)
+			local cracksOn: { BasePart } = {}
+			for _, d in built:GetDescendants() do
+				if d:IsA("BasePart") and d:GetAttribute("Crack") then
+					table.insert(cracksOn, d)
+				end
+			end
+			local TT = GachaScene.Times
+			local flight = GachaScene.ThemeFor(finalCrate.Id)
+			gachaHost.Cam, gachaHost.Fov = camCF, FOV
+			local opened = false
+			local roomColor: Color3? = nil
+			gachaHost.OnFrame = function(t: number, magic: Color3)
+				local charge = math.clamp((t - TT.CHARGE) / (TT.LAUNCH - TT.CHARGE), 0, 1)
+				local launched = t >= TT.LAUNCH
+				crateY = 0.5 * charge
+				jitter = if launched then 0.12 else 0.05 + charge * 0.35
+				lidAngle = if launched then math.rad(125) * easeOutBack(math.clamp((t - TT.LAUNCH) / 0.25, 0, 1)) else 0
+				-- the whole room takes the colour of the magic
+				local col = accent:Lerp(magic, math.clamp((t - TT.CHARGE) / 0.4, 0, 1))
+				if col ~= roomColor then
+					roomColor = col
+					setAccent(col)
+				end
+				for _, p in cracksOn do
+					p.Color = magic:Lerp(Color3.new(1, 1, 1), 0.35)
+				end
+				if glow then
+					glow.Color = magic
+					glow.Brightness = 3 + charge * 9
+				end
+				if launched and not opened then
+					opened = true
+					CrateModels.ShowInner(built)
+				end
+				if t >= TT.IMPACT and built.Parent then
+					built.Parent = nil -- the influencer lands where the crate stood
+				end
+				if flight and flight.Crate == false then
+					built.Parent = if t >= TT.LAUNCH then nil else dynFolder
+				end
+				blastRoom(t - TT.LAUNCH)
+				hideStage(flight ~= nil and flight.Floor == false and launched and t < TT.IMPACT)
+			end
+			if againCrate then
+				local price = tonumber(againCrate.Price) or 0
+				local canAfford = (tonumber(snap and snap.Cash) or 0) >= price
+				gachaHost.Again = {
+					Text = againText(price, canAfford),
+					CanUse = canAfford,
+					Use = function()
+						Theme.PlaySound("Purchase", 0.5)
+						openAgain()
+					end,
+				}
+			end
+			if GachaScene.Play(tostring(result.Id), gachaHost) then
+				setRoomDim(0.45, 1.5)
+				fader.BackgroundTransparency = 0 -- hidden with the rest of the screen until the cutscene ends
+				while GachaScene.IsPlaying() do
+					RunService.RenderStepped:Wait()
+				end
+				restoreRoom()
+				built:Destroy()
+				poseConn:Disconnect()
+				if gachaHost.Failed then
+					error("gacha scene broke") -- the player still gets a note about the drop
+				end
+				return -- black until the session ends or the next crate starts
+			end
+			-- the cutscene can't run right now (e.g. a server moment): the normal reveal takes over
+			jitter = 0
+			crateY = 0
+		end
+
 		-- 2c) small rarities: each one gets its own little opener
-		if not bigCutscene and not withGacha then
+		if not bigCutscene then
 			if order <= 1 then
 				-- Common: a lazy wobble, nothing special
 				animate(0.45, function(u)
@@ -3137,11 +3250,10 @@ local function runSession(firstEntry: Entry)
 			end
 		end
 
-		-- showcase until OK / OPEN AGAIN (OPEN AGAIN only for cash crates bought in the shop)
+		-- showcase until OK / OPEN AGAIN
 		acceptContinue = false
 		continueRequested = false
 		againRequested = false
-		local againCrate = if result.Source == "shop" and not startCrate.RobuxProduct and (tonumber(startCrate.Price) or 0) > 0 then startCrate else nil
 		local t0 = os.clock()
 		local enabled = false
 		while not abortSession and not continueRequested do
@@ -3163,13 +3275,7 @@ local function runSession(firstEntry: Entry)
 		setContinueEnabled(false)
 		poseConn:Disconnect()
 		if againRequested and againCrate and not abortSession then
-			-- end this reveal on the server (lifts the cutscene lock), then buy + open the same crate again;
-			-- the new CrateOpened lands in the queue while we stay in the scene
-			pendingAgain = true
-			if ctx and type(ctx.Fire) == "function" then
-				ctx.Fire("CrateCutsceneDone", tostring(result.Uid)) -- only this reveal: queued ones stay unspoiled
-				ctx.Fire("BuyCrate", againCrate.Id)
-			end
+			openAgain()
 		end
 		if not abortSession then
 			Theme.Tween(resultCard, 0.2, { Position = UDim2.new(0.5, 0, 1, 160) })

@@ -627,6 +627,7 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 		Luck = luck, -- luck used for this roll (client "1 in N")
 		Dupe = if type(dupe) == "table" and dupe.Duplicate then dupe else nil, -- duplicate merged: +1★ info
 		Copies = if type(dupe) == "table" then dupe.Copies else 1,
+		Gacha = true, -- big drops play the crate's own gacha cutscene, and the music never ducks
 		Source = source, -- "shop" = bought with cash via BuyCrate -> client offers OPEN AGAIN
 	}, reelIds, padPos)
 

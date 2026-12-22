@@ -128,7 +128,7 @@ local frames = 0
 local function finite(v: any): boolean
 	return v == v and math.abs(v) < 1e6
 end
-local ids = if process.args[1] == "all" then {} else { who, "caseuh", "prime_twins", "mrfeast" }
+local ids = if process.args[1] == "all" then {} else { who, "case_uh", "prime_twins", "mrfeast" }
 if process.args[1] == "all" then
 	for _, inf in Config.InfluencerList do
 		table.insert(ids, inf.Id)
