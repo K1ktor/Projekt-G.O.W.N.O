@@ -240,7 +240,7 @@ local function onDig(player: Player, m: Mound)
 	local income = tonumber(call("InfluencerService", "GetIncomePerSecond", player)) or 0
 	local crateId, cash = Plan.Roll(m.Royal, income, math.random(), math.random())
 	local def = if m.Royal then Plan.Rewards.Royal else Plan.Rewards.Mound
-	if crateId and not call("CrateService", "SpawnMapCrate", crateId, m.Position) then
+	if crateId and not call("CrateService", "SpawnMapCrate", crateId, m.Position, true) then
 		crateId = nil
 		cash = math.max(cash, def.CashMin, math.floor(income * def.CashSeconds))
 	end

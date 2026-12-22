@@ -267,6 +267,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, done = callService("SandstormService", "ForceStart")
 		notify(player, if ok and done then "🛠️ [DEV] Sandstorm in 6 seconds!" else "🛠️ [DEV] Sandstorm failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
 	end,
+	Volcano = function(player: Player)
+		local ok, started = callService("VolcanoService", "ForceStart", 10)
+		notify(player, if ok and started then "🛠️ [DEV] Volcano erupts in 10 seconds!" else "🛠️ [DEV] The volcano is already active")
+	end,
 	ServerMoment = handleServerMoment,
 }
 
