@@ -545,6 +545,15 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 			table.insert(self.Figure, { Part = p, Rel = rel })
 		end
 	end
+	-- white and pale influencers get less light, or the bloom turns them into a white blob
+	local area, bright = 0, 0
+	for _, f in self.Figure do
+		local s, c = f.Part.Size, f.Part.Color
+		local a = s.X * s.Y
+		area += a
+		bright += a * (0.3 * c.R + 0.6 * c.G + 0.1 * c.B)
+	end
+	self.HeroLight = lerp(1.1, 0.6, bright / math.max(area, 0.01))
 	for _, f in self.Figure do -- feet on the altar
 		f.Rel = CFrame.new(-(lo.X + hi.X) / 2, -lo.Y, 0) * f.Rel
 	end
@@ -1168,7 +1177,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 	self.Silhouette.FillTransparency = open
 	self.Silhouette.OutlineTransparency = open
 	self.Light.Color = if reveal >= 0 then Color3.fromRGB(255, 244, 230) else magic
-	self.Light.Brightness = if reveal >= 0 then 2.2 else (0.6 + charge * 2) * intro
+	self.Light.Brightness = if reveal >= 0 then self.HeroLight else (0.6 + charge * 2) * intro
 
 	-- impact frames: two instants of hard black and white right before the big flashes
 	self.Grade = t >= T.LAUNCH - 0.09 and not launched or t >= T.REVEAL - 0.09 and reveal < 0
@@ -1205,14 +1214,14 @@ local function setNight(): ((number) -> (), () -> (), ColorCorrectionEffect)
 		end
 		Lighting.Ambient = ambient:Lerp(NIGHT, u)
 		Lighting.OutdoorAmbient = outdoor:Lerp(NIGHT_OUT, u)
-		Lighting.Brightness = lerp(bright, 1.4, u)
+		Lighting.Brightness = lerp(bright, 0.8, u)
 		if u < 1 then
 			return
 		end
 		dark = true
 		set(Lighting, { ClockTime = 0, GlobalShadows = false })
 		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0.12, Haze = 0, Glare = 0, Color = Color3.fromRGB(120, 90, 200), Decay = Color3.fromRGB(60, 40, 120) })
-		set(Lighting:FindFirstChildOfClass("BloomEffect"), { Intensity = 0.9, Size = 30, Threshold = 1.1 })
+		set(Lighting:FindFirstChildOfClass("BloomEffect"), { Intensity = 0.4, Size = 18, Threshold = 2 })
 		set(Workspace.Terrain:FindFirstChildOfClass("Clouds"), { Enabled = false })
 		for _, inst in Lighting:GetChildren() do
 			if inst:IsA("Sky") then
