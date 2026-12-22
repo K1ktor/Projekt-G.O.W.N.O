@@ -94,7 +94,7 @@ function CrateShop.PriceText(crate: any): string
 		return crate.PriceLabel
 	end
 	if crate.RewardOnly then
-		return "🤝 INVITE FRIENDS"
+		return "👥 INVITE FRIENDS"
 	end
 	if crate.RobuxProduct then
 		local s = ctx and ctx.Snapshot
@@ -233,15 +233,17 @@ local function makeCard(parent: Instance, crate: any)
 	if crate.MapSpawnWeight and crate.MapSpawnWeight > 0 then
 		table.insert(tags, "FREE ON MAP")
 	end
-	Theme.Label({
+	local tagLabel = Theme.Label({
 		Text = if #tags > 0 then table.concat(tags, " • ") else " ",
-		TextSize = 13,
+		TextSize = 14,
+		TextScaled = true,
 		Font = Theme.FontBody,
 		TextColor3 = Theme.Colors.Yellow,
 		Position = UDim2.fromOffset(6, 122),
 		Size = UDim2.new(1, -12, 0, 16),
 		Parent = card,
 	})
+	Theme.new("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 14, Parent = tagLabel })
 
 	local odds = Theme.new("Frame", {
 		Name = "Odds",
@@ -310,7 +312,7 @@ local function sectionHeader(parent: Instance, text: string, color: Color3, orde
 	})
 end
 
-local function crateGrid(parent: Instance, name: string, cardWidth: number, order: number): Frame
+local function crateGrid(parent: Instance, name: string, cardWidth: number, cardHeight: number, order: number): Frame
 	local g = Theme.new("Frame", {
 		Name = name,
 		BackgroundTransparency = 1,
@@ -320,7 +322,7 @@ local function crateGrid(parent: Instance, name: string, cardWidth: number, orde
 		Parent = parent,
 	})
 	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(cardWidth, 380),
+		CellSize = UDim2.fromOffset(cardWidth, cardHeight),
 		CellPadding = UDim2.fromOffset(14, 14),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -348,6 +350,10 @@ local function refresh()
 		else
 			entry.buy.Text = CrateShop.PriceText(entry.crate)
 			local afford = s and (s.Cash or 0) >= entry.crate.Price
+			-- can't afford it yet: show how far along you are instead of a dead grey button
+			if s and not afford then
+				entry.buy.Text = string.format("%s  (%d%%)", Theme.Money(entry.crate.Price), math.floor((s.Cash or 0) / entry.crate.Price * 100))
+			end
 			Theme.SetButtonColor(entry.buy, if afford then Theme.Colors.Green else Theme.Colors.Grey)
 		end
 	end
@@ -360,7 +366,7 @@ end
 
 function CrateShop.Init(c: any)
 	ctx = c
-	panel = Theme.Panel(ctx.Gui, { Title = "📦 CRATE SHOP", Color = Theme.Colors.Orange, Width = 1000, Height = 640 })
+	panel = Theme.Panel(ctx.Gui, { Title = "📦 CRATE SHOP", Color = Theme.Colors.Orange, Width = 1000, Height = 640, ShowCash = true })
 	ctx.RegisterPanel("Crates", panel)
 
 	local subBanner = Theme.new("Frame", {
@@ -368,7 +374,7 @@ function CrateShop.Init(c: any)
 		BackgroundColor3 = Theme.Colors.Dark,
 		BackgroundTransparency = 0.35,
 		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(1, 0, 0, 30),
+		Size = UDim2.new(1, -236, 0, 40),
 		Parent = panel.Content,
 	})
 	Theme.Corner(subBanner, 10)
@@ -386,15 +392,33 @@ function CrateShop.Init(c: any)
 	Theme.new("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 10, Parent = subLabel })
 
 	local scroller = Theme.Scroller(panel.Content, {
-		Position = UDim2.fromOffset(0, 36),
-		Size = UDim2.new(1, 0, 1, -36),
+		Position = UDim2.fromOffset(0, 46),
+		Size = UDim2.new(1, 0, 1, -46),
+	})
+	-- one tap to the crates you buy with cash (the Robux ones stay on top)
+	Theme.Button({
+		Name = "ToCashCrates",
+		Text = "💵 CASH CRATES",
+		Color = Theme.Colors.Green,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.fromOffset(224, 40),
+		TextSize = 20,
+		Parent = panel.Content,
+		Callback = function()
+			local grid = scroller:FindFirstChild("CashCrates") :: Frame?
+			if grid then
+				local y = scroller.CanvasPosition.Y + grid.AbsolutePosition.Y - scroller.AbsolutePosition.Y
+				Theme.Tween(scroller, 0.35, { CanvasPosition = Vector2.new(0, math.max(0, y - 60)) })
+			end
+		end,
 	})
 	Theme.List(scroller, 10)
 	sectionHeader(scroller, "💎 PREMIUM CRATES", Theme.Colors.Yellow, 1)
-	local robuxGrid = crateGrid(scroller, "RobuxCrates", 240, 2)
-	Theme.new("Frame", { Name = "Spacer", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 3, Parent = scroller })
+	local robuxGrid = crateGrid(scroller, "RobuxCrates", 240, 306, 2) -- at most 4 rarities, so shorter cards: the cash crates peek in below
+	Theme.new("Frame", { Name = "Spacer", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = 3, Parent = scroller })
 	sectionHeader(scroller, "💵 CASH CRATES", Theme.Colors.Cash, 4)
-	local cashGrid = crateGrid(scroller, "CashCrates", 220, 5)
+	local cashGrid = crateGrid(scroller, "CashCrates", 220, 380, 5)
 	local list = table.clone(Config.CrateList)
 	table.sort(list, function(a, b)
 		return (a.Order or 0) < (b.Order or 0)

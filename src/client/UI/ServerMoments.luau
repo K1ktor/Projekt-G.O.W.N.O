@@ -420,6 +420,9 @@ local function buildBar()
 			text.Text = string.format("SERVER LUCK %d%%", math.floor(value * 100))
 		end
 		btnText.Text = price()
+		-- nothing to explain or sell in the first minutes: the bar shows up when the tutorial is over
+		local s = ctx.Snapshot
+		holder.Visible = mega or not (s and type(s.Tutorial) == "table" and s.Tutorial.Id and s.ObjectiveHidden ~= true)
 		if mega ~= goldFill then
 			goldFill = mega
 			grad.Color = if mega

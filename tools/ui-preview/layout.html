@@ -1,0 +1,86 @@
+<!doctype html><meta charset="utf-8">
+<style>
+FONTFACES
+body{margin:0;overflow:hidden;background:#000}
+#r{position:relative;overflow:hidden;isolation:isolate}
+#r div{position:absolute;box-sizing:border-box}
+.t{white-space:pre;display:flex;paint-order:stroke fill;overflow:visible}
+</style><div id="r"></div>
+<script>
+// Roblox-like layout (UDim2, UIScale, lists, grids, padding, AutomaticSize, TextScaled) -> absolutely positioned divs.
+const FONTS={LuckiestGuy:["Luckiest Guy",400],FredokaOne:["Fredoka One",400],GothamBlack:["Montserrat",900],GothamBold:["Montserrat",700],GothamMedium:["Montserrat",500],Gotham:["Montserrat",400]};
+const cv=document.createElement('canvas').getContext('2d');const FR={};
+const seg=new Intl.Segmenter('en',{granularity:'grapheme'});
+function fam(f){const x=FONTS[f]||["Montserrat",600];return x}
+function ratio(f){if(FR[f])return FR[f];const[a,b]=fam(f);cv.font=`${b} 100px "${a}"`;const m=cv.measureText('Hg');return FR[f]=(m.fontBoundingBoxAscent+m.fontBoundingBoxDescent)/100}
+function font(f,size){const[a,b]=fam(f);return `${b} ${size/ratio(f)}px "${a}","Noto Color Emoji"`}
+const strip=n=>n.rich?n.text.replace(/<[^>]+>/g,''):n.text;
+function lines(txt,f,size,maxw,wrap){cv.font=font(f,size);const out=[];for(const para of txt.split('\n')){if(!wrap||cv.measureText(para).width<=maxw){out.push(para);continue}let cur='';for(const w of para.split(' ')){const t=cur?cur+' '+w:w;if(cur&&cv.measureText(t).width>maxw){out.push(cur);cur=w}else cur=t}out.push(cur)}return{l:out,w:Math.max(0,...out.map(x=>cv.measureText(x).width)),h:out.length*size}}
+const kid=(n,k)=>n.ch.find(c=>c.k===k),guis=n=>n.ch.filter(c=>c.pos);
+const issues=[];
+function scaleOf(n){let s=1;for(const c of n.ch)if(c.k==='UIScale')s*=c.s;return s}
+function textSize(n,w,h,s){let ts=n.ts*s;if(n.scaled){const c=kid(n,'UITextSizeConstraint');let hi=Math.min(c?c.max*s:100*s,h),lo=c?c.min*s:1;let best=lo;for(let x=Math.floor(hi*2)/2;x>=lo;x-=.5){const m=lines(strip(n),n.font,x,w,true);if(m.h<=h+.5&&m.w<=w+.5){best=x;break}}ts=best}return ts}
+function pad(n,w,h,s){const p=kid(n,'UIPadding');if(!p)return[0,0,0,0];const f=(u,d)=>u[0]*d+u[1]*s;return[f(p.l,w),f(p.t,h),f(p.r,w),f(p.b,h)]}
+// size of n given parent's inner size; s = scale including own UIScale
+function sizeOf(n,pw,ph,ps,forced){const s=ps*scaleOf(n);let w,h;if(forced){w=forced[0]*scaleOf(n);h=forced[1]*scaleOf(n)}else{const own=scaleOf(n);w=(n.size[0]*pw)*own+n.size[1]*s;h=(n.size[2]*ph)*own+n.size[3]*s}
+ const c=kid(n,'UISizeConstraint');const cl=()=>{if(c){w=Math.max(c.min[0]*s,Math.min(c.max[0]*s,w));h=Math.max(c.min[1]*s,Math.min(c.max[1]*s,h))}};cl();
+ if(n.auto&&n.auto!=='None'){const ax=n.auto.includes('X'),ay=n.auto.includes('Y');const[l,t,r,b]=pad(n,w,h,s);let cw=0,chh=0;
+  if(n.text){const m=lines(strip(n),n.font,n.ts*s,ax&&!n.wrap?1e9:w-l-r||1e9,n.wrap&&!ax);cw=m.w;chh=m.h}
+  const e=extent(n,ax?1e-6+Math.max(0,w-l-r):w-l-r,ay?1e-6+Math.max(0,h-t-b):h-t-b,s);cw=Math.max(cw,e[0]);chh=Math.max(chh,e[1]);
+  if(ax)w=Math.max(w,cw+l+r);if(ay)h=Math.max(h,chh+t+b);cl()}
+ const a=kid(n,'UIAspectRatioConstraint');if(a){if(w/h>a.ratio)w=h*a.ratio;else h=w/a.ratio}
+ return[w,h,s]}
+function sorted(n,L){const g=guis(n);if(L.sort==='LayoutOrder')return g.map((x,i)=>[x,i]).sort((a,b)=>a[0].lo-b[0].lo||a[1]-b[1]).map(x=>x[0]);return g.map((x,i)=>[x,i]).sort((a,b)=>a[0].n<b[0].n?-1:a[0].n>b[0].n?1:a[1]-b[1]).map(x=>x[0])}
+function arrange(n,iw,ih,s){const L=kid(n,'UIListLayout'),G=kid(n,'UIGridLayout');const res=new Map();let cw=0,ch=0;
+ if(G){const g=sorted(n,G),cwid=G.cell[0]*iw+G.cell[1]*s,chei=G.cell[2]*ih+G.cell[3]*s,px=G.pad[0]*iw+G.pad[1]*s,py=G.pad[2]*ih+G.pad[3]*s;let cols=Math.max(1,Math.floor((iw+px+.01)/(cwid+px)));if(G.max>0)cols=Math.min(cols,G.max);const rows=Math.ceil(g.length/cols);const uc=Math.min(cols,g.length);const tw=uc*cwid+(uc-1)*px,th=rows*chei+(rows-1)*py;const ox=G.ha==='Center'?(iw-tw)/2:G.ha==='Right'?iw-tw:0,oy=G.va==='Center'?(ih-th)/2:G.va==='Bottom'?ih-th:0;
+  g.forEach((c,i)=>{const z=sizeOf(c,iw,ih,s,[cwid,chei]);res.set(c,[ox+(i%cols)*(cwid+px),oy+Math.floor(i/cols)*(chei+py),...z])});return{res,cw:g.length?tw:0,ch:g.length?th:0}}
+ if(L){const g=sorted(n,L),z=g.map(c=>sizeOf(c,iw,ih,s));const p=L.pad[0]*(L.horiz?iw:ih)+L.pad[1]*s;let tot=z.reduce((a,b)=>a+(L.horiz?b[0]:b[1]),0)+p*Math.max(0,g.length-1);
+  if(L.wraps&&L.horiz){const rows=[[]];let x=0;g.forEach((c,i)=>{if(x>0&&x+z[i][0]>iw+.5){rows.push([]);x=0}rows[rows.length-1].push(i);x+=z[i][0]+p});let y=0;for(const r of rows){if(!r.length)continue;const tw=r.reduce((a,i)=>a+z[i][0],0)+p*(r.length-1);let cx=L.ha==='Center'?(iw-tw)/2:L.ha==='Right'?iw-tw:0,rh=0;for(const i of r){res.set(g[i],[cx,y,...z[i]]);cx+=z[i][0]+p;rh=Math.max(rh,z[i][1])}y+=rh+p;cw=Math.max(cw,tw)}return{res,cw,ch:Math.max(0,y-p)}}
+  let o=L.horiz?(L.ha==='Center'?(iw-tot)/2:L.ha==='Right'?iw-tot:0):(L.va==='Center'?(ih-tot)/2:L.va==='Bottom'?ih-tot:0);
+  g.forEach((c,i)=>{const[w,h]=z[i];if(L.horiz){res.set(c,[o,L.va==='Center'?(ih-h)/2:L.va==='Bottom'?ih-h:0,...z[i]]);o+=w+p;ch=Math.max(ch,h)}else{res.set(c,[L.ha==='Center'?(iw-w)/2:L.ha==='Right'?iw-w:0,o,...z[i]]);o+=h+p;cw=Math.max(cw,w)}});if(L.horiz)cw=tot;else ch=tot;return{res,cw,ch}}
+ for(const c of guis(n)){const z=sizeOf(c,iw,ih,s);const x=c.pos[0]*iw+c.pos[1]*s-c.ap[0]*z[0],y=c.pos[2]*ih+c.pos[3]*s-c.ap[1]*z[1];res.set(c,[x,y,...z]);cw=Math.max(cw,x+z[0]);ch=Math.max(ch,y+z[1])}
+ return{res,cw,ch}}
+function extent(n,iw,ih,s){if(!guis(n).length)return[0,0];const a=arrange(n,iw,ih,s);return[a.cw,a.ch]}
+const rgb=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`,mul=(a,b)=>a.map((x,i)=>Math.round(x*b[i]/255));
+function gradCss(g,base,alpha){const ta=t=>{const k=g.tkeys;for(let i=1;i<k.length;i++)if(t<=k[i][0]){const u=(t-k[i-1][0])/((k[i][0]-k[i-1][0])||1);return 1-(k[i-1][1]+(k[i][1]-k[i-1][1])*u)}return 1-k[k.length-1][1]};
+ const ts=[...new Set([...g.keys.map(k=>k[0]),...g.tkeys.map(k=>k[0])])].sort((a,b)=>a-b);const ca=t=>{const k=g.keys;for(let i=1;i<k.length;i++)if(t<=k[i][0]){const u=(t-k[i-1][0])/((k[i][0]-k[i-1][0])||1);return k[i-1][1].map((x,j)=>x+(k[i][1][j]-x)*u)}return k[k.length-1][1]};
+ return `linear-gradient(${g.rot+90}deg,${ts.map(t=>rgb(mul(base,ca(t)),alpha*ta(t))+' '+t*100+'%').join(',')})`}
+// same rule as Icons.AutoSwap: only an emoji at the very start or end becomes a pack icon
+function swap(x,ts){const g=[...seg.segment(x)].map(q=>q.segment);const im=q=>{const nm=D.emoji[q]||D.emoji[q.replace(/\ufe0f/g,'')];return nm?`<img src="ICONDIR/${nm}.png" style="height:${ts*1.1}px;width:${ts*1.1}px;vertical-align:middle;margin:-4px 0">`:null};return g.map((q,i)=>(i===0||i===g.length-1)&&im(q)||esc(q)).join('')}
+const esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function rich(x){return x.replace(/<font color="([^"]+)">/g,(m,c)=>`<span style="color:${c.replace(/rgb/,'rgb')}">`).replace(/<\/font>/g,'</span>').replace(/<stroke[^>]*>|<\/stroke>/g,'')}
+function draw(n,parent,x,y,w,h,s,path,ax,ay,clip){const e=document.createElement('div');const p=path+'/'+n.n;ax+=x;ay+=y;
+ e.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${Math.round(n.z)};isolation:isolate;`;
+ if(n.rot)e.style.transform=`rotate(${n.rot}deg)`;
+ const corner=kid(n,'UICorner'),r=corner?Math.min(corner.r[0]*Math.min(w,h)+corner.r[1]*s,Math.min(w,h)/2):0;e.style.borderRadius=r+'px';
+ const g=n.ch.find(c=>c.k==='UIGradient'&&c.on);
+ if(n.bt<1){e.style.background=g?gradCss(g,n.bg,1-n.bt):rgb(n.bg,1-n.bt)}
+ const strokes=n.ch.filter(c=>c.k==='UIStroke'&&c.on&&c.t<1);const isText=n.text!==undefined;
+ const bs=strokes.filter(c=>c.border||!isText);if(bs.length)e.style.boxShadow=bs.map(b=>`0 0 0 ${b.w*s}px ${rgb(b.c,1-b.t)}`).join(',');
+ if(n.gt)e.style.opacity=1-n.gt;
+ if(n.clip)e.style.overflow='hidden';
+ const[l,t,pr,b]=pad(n,w,h,s);
+ if(n.img!==undefined&&n.it<1){const id=(n.img.match(/\d+/)||[])[0],nm=D.icons[id];const i=document.createElement('div');i.style.cssText=`inset:0;opacity:${1-n.it};`;if(nm){i.style.background=`url(ICONDIR/${nm}.png) center/contain no-repeat`;if(n.ic[0]+n.ic[1]+n.ic[2]<30)i.style.filter='brightness(0)'}else if(id&&id!=='0')i.style.background='repeating-linear-gradient(45deg,#8888,#8888 4px,#aaa8 4px,#aaa8 8px)';e.append(i)}
+ if(n.k==='ViewportFrame'){const i=document.createElement('div');i.style.cssText='inset:0;background:repeating-linear-gradient(45deg,#fff1,#fff1 6px,#0001 6px,#0001 12px);color:#fff8;font:700 12px Montserrat;display:flex;align-items:center;justify-content:center';i.textContent='3D';e.append(i)}
+ if(isText&&n.text&&n.tt<1){const iw=w-l-pr,ih=h-t-b;const ts=textSize(n,iw,ih,s);let m=lines(strip(n),n.font,ts,iw,n.wrap||n.scaled);const d=document.createElement('div');d.className='t';
+  const al={Left:'flex-start',Center:'center',Right:'flex-end'}[n.xa],va={Top:'flex-start',Center:'center',Bottom:'flex-end'}[n.ya];
+  let ls=m.l;const over=m.w>iw+1||m.h>ih+1;
+  if(n.trunc==='AtEnd'&&over){cv.font=font(n.font,ts);const mx=Math.max(1,Math.floor((ih+1)/ts));ls=ls.slice(0,mx);ls=ls.map((q,i)=>{if(cv.measureText(q).width<=iw&&!(i===mx-1&&m.l.length>mx))return q;let a=[...seg.segment(q)].map(x=>x.segment);while(a.length&&cv.measureText(a.join('')+'...').width>iw)a.pop();return a.join('')+'...'});issues.push(['TRUNCATED',p,strip(n),ts.toFixed(1)])}
+  else if(over&&iw>2&&!n.auto?.match(/X|Y/))issues.push(['OVERFLOW',p,strip(n),`${m.w.toFixed(0)}x${m.h.toFixed(0)} in ${iw.toFixed(0)}x${ih.toFixed(0)}`]);
+  if(ts<11&&/\w/.test(n.text))issues.push(['TINY',p,strip(n),ts.toFixed(1)+'px']);
+  d.style.cssText=`left:${l}px;top:${t}px;width:${iw}px;height:${ih}px;align-items:${va};justify-content:${al};font:${font(n.font,ts)};line-height:${ts}px;color:${rgb(n.tc,1)};opacity:${1-n.tt};text-align:${n.xa.toLowerCase()}`;
+  const cs=strokes.find(c=>!c.border);if(cs)d.style.webkitTextStroke=`${cs.w*2*s}px ${rgb(cs.c,1-cs.t)}`;else if(n.st<1)d.style.webkitTextStroke=`2px ${rgb(n.sc,(1-n.st))}`;
+  const sp=document.createElement('span');sp.style.flex='none';if(n.rich){sp.innerHTML=rich(n.text).replace(/\n/g,'<br>');if(n.wrap){sp.style.flex='0 1 auto';sp.style.whiteSpace='pre-wrap'}}else sp.innerHTML=swap(ls.join('\n'),ts);d.append(sp);e.append(d)}
+ if((n.k==='TextButton'||n.k==='ImageButton')&&w>0){const big=Math.min(w,h);if(big<34&&w*h<4000)issues.push(['SMALL-BUTTON',p,'',`${w.toFixed(0)}x${h.toFixed(0)}`]);const vx=Math.max(ax,clip[0]),vy=Math.max(ay,clip[1]);if(!clip[4]&&(ax<-2||ay<-2||ax+w>D.w+2||ay+h>D.h+2))issues.push(['OFFSCREEN',p,'',`${ax.toFixed(0)},${ay.toFixed(0)}`])}
+ parent.append(e);
+ const iw=w-l-pr-(n.k==='ScrollingFrame'?0:0),ih=h-t-b;const A=arrange(n,iw,ih,s);let sy=0,sx=0;
+ if(n.k==='ScrollingFrame'){sy=-n.cpos[1];sx=-n.cpos[0];const full=A.ch+t+b;if(full>h+2){const bar=document.createElement('div');bar.style.cssText=`right:0;top:0;width:${n.sbt*s}px;height:${h*h/full}px;background:#ffd628;z-index:99`;e.append(bar);issues.push(['SCROLL',p,'',`content ${(full/h).toFixed(1)}x of view`])}}
+ const c2=n.clip?[Math.max(clip[0],ax),Math.max(clip[1],ay),0,0,true]:clip;
+ for(const[c,[cx,cy,cw,chh,cs]]of A.res)draw(c,e,l+cx+sx,t+cy+sy,cw,chh,cs,p,ax,ay,c2);
+}
+const fix=n=>{if(!Array.isArray(n.ch))n.ch=[];n.ch.forEach(fix)};
+window.render=async()=>{if(!Array.isArray(D.guis))D.guis=[];D.guis.forEach(fix);await Promise.all(['400 20px "Luckiest Guy"','400 20px "Fredoka One"','900 20px Montserrat','700 20px Montserrat','400 20px Montserrat'].map(f=>document.fonts.load(f)));
+ const R=document.getElementById('r');R.style.width=D.w+'px';R.style.height=D.h+'px';R.style.background='linear-gradient(#7fc6ff 0%,#cdeaff 45%,#79c663 46%,#5aa84a 100%)';
+ for(const g of D.guis.sort((a,b)=>a.order-b.order)){const top=g.inset?58:0;const root={...g,pos:[0,0,0,0],size:[1,0,1,0],ap:[0,0],z:g.order,bt:1,bg:[0,0,0],auto:'None'};draw(root,R,0,top,D.w,D.h-top,1,'',0,0,[0,0,D.w,D.h,false])}
+ return issues}
+</script>

@@ -774,7 +774,7 @@ end
 
 function Weapons.Init(c: any)
 	ctx = c
-	panel = Theme.Panel(ctx.Gui, { Title = "⚔️ WEAPONS", Color = Theme.Colors.Red, Width = 900, Height = 600 })
+	panel = Theme.Panel(ctx.Gui, { Title = "⚔️ WEAPONS", Color = Theme.Colors.Red, Width = 900, Height = 600, ShowCash = true })
 	ctx.RegisterPanel("Weapons", panel)
 
 	local scroller = Theme.Scroller(panel.Content)

@@ -658,7 +658,7 @@ end
 
 function Garage.Init(c: any)
 	ctx = c
-	panel = Theme.Panel(ctx.Gui, { Title = "🚗 GARAGE", Color = Theme.Colors.Cyan, Width = 920, Height = 590 })
+	panel = Theme.Panel(ctx.Gui, { Title = "🚗 GARAGE", Color = Theme.Colors.Cyan, Width = 920, Height = 590, ShowCash = true })
 	ctx.RegisterPanel("Garage", panel)
 
 	local content = panel.Content
