@@ -1,6 +1,8 @@
--- GachaScene: anime "summon" cutscene for a mega drop (for now only the test capsule in the showroom uses it).
+-- GachaScene: anime "summon" cutscene for a mega drop.
 --
--- With a host (UI/CrateOpening) the same flight starts from the smashed crate in the hammer room, see GachaScene.Play.
+-- With a host (UI/CrateOpening) it starts from the smashed crate in the hammer room, see GachaScene.Play. Every crate
+-- has its own course of the scene between LAUNCH and IMPACT and its own world: UI/GachaThemes/<crate id>, contract in
+-- UI/GachaThemes/README.md. Without a theme (the showroom capsule) it is the beam described here:
 --
 --   IDLE     0.0  the capsule waits on an altar above the clouds
 --   CHARGE   1.6  it shakes, the magic circle spins up, its colour climbs blue -> purple -> gold
@@ -25,6 +27,7 @@ local Models = Shared:WaitForChild("Models")
 local ModelSpec = require(Models:WaitForChild("ModelSpec"))
 local GachaCapsule = require(Models:WaitForChild("GachaCapsule"))
 local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
+local Kit = require(script.Parent.GachaKit)
 local Theme = require(script.Parent.Theme)
 local Sounds = require(Shared:WaitForChild("Sounds"))
 
@@ -33,13 +36,13 @@ local GachaScene = {}
 ----------------------------------------------------------------------
 -- Timeline and look
 ----------------------------------------------------------------------
-local T = { CHARGE = 1.6, PURPLE = 2.2, GOLD = 2.8, LAUNCH = 3.4, APEX = 6.5, RAYS = 7.9, IMPACT = 9.8, CLOSE = 10.6, REVEAL = 12.2 }
+local T = Kit.Times
 GachaScene.Times = T
 local STAR_AT = 1.15 -- first star after the reveal
 local CLOSE_LEN = (T.REVEAL - T.CLOSE) / 3
 
 local FAR_ORIGIN = CFrame.new(9000, 1500, -9000) -- far from the map; stage top at y = 0, camera looks along +Z
-local ORIGIN = FAR_ORIGIN -- of the stage being updated
+local ORIGIN = FAR_ORIGIN -- of the stage being updated (same as Kit.Origin)
 local SKY = 700 -- height where the beam bursts
 local SKY_R = 120 -- radius of the circle in the sky
 local GROUND_R = 15
@@ -81,31 +84,9 @@ local SOUNDS = {
 	{ T.REVEAL + 0.85, "Boom", 0.7, 1 },
 }
 
-----------------------------------------------------------------------
--- Math
-----------------------------------------------------------------------
--- 0..1 progress of t between a and b
-local function span(t: number, a: number, b: number): number
-	return math.clamp((t - a) / (b - a), 0, 1)
-end
-local function smooth(u: number): number
-	return u * u * (3 - 2 * u)
-end
-local function outCubic(u: number): number
-	return 1 - (1 - u) ^ 3
-end
-local function outBack(u: number): number
-	return 1 + 2.7 * (u - 1) ^ 3 + 1.7 * (u - 1) ^ 2
-end
-local function lerp(a: number, b: number, u: number): number
-	return a + (b - a) * u
-end
--- repeatable "random" number 0..1, so every frame agrees on where things are
-local function hash(i: number, salt: number): number
-	local x = math.sin(i * 127.1 + salt * 311.7) * 43758.5453
-	return x - math.floor(x)
-end
-local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- cylinders point along X
+local span, smooth, outCubic, outBack, lerp, hash, UPRIGHT = Kit.span, Kit.smooth, Kit.outCubic, Kit.outBack, Kit.lerp, Kit.hash, Kit.UPRIGHT
+local newPart, newCard, placeCard, placeShaft, placeBeam = Kit.newPart, Kit.newCard, Kit.placeCard, Kit.placeShaft, Kit.placeBeam
+local newCircle, placeCircle, hide = Kit.newCircle, Kit.placeCircle, Kit.hide
 
 -- height of the beam head
 local function headY(t: number): number
@@ -123,208 +104,58 @@ end
 local Stage = {}
 Stage.__index = Stage
 
-local function newPart(parent: Instance, name: string, shape: string, color: Color3, material: Enum.Material?): any
-	local p = Instance.new("Part")
-	p.Name = name
-	if shape == "Ball" then
-		p.Shape = Enum.PartType.Ball
-	elseif shape == "Cylinder" then
-		p.Shape = Enum.PartType.Cylinder
-	elseif shape == "Ellipsoid" then
-		local m = Instance.new("SpecialMesh")
-		m.MeshType = Enum.MeshType.Sphere
-		m.Parent = p
-	end
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanTouch = false
-	p.CanQuery = false
-	p.CastShadow = false
-	p.Material = material or Enum.Material.Neon
-	p.Color = color
-	p.Parent = parent
-	return p
-end
+-- What the scene shows by itself. A theme gets only the second list and can switch single things with theme.Use.
+local FLIGHT_THINGS = { "Beam", "SkyCircle", "Rays", "Streaks", "Clouds", "Sea", "Stars", "Nebula", "Moon" }
+local LANDING_THINGS = { "Circle", "Motes", "Mist", "Pillar", "Halo", "Back", "Confetti" }
 
--- Soft light: an invisible sheet with a gradient on its front side, because plain parts only have hard edges.
---   "shaft" = bright line fading to both sides, "ray" = the same, also fading towards the top end,
---   "glow" = round light, "sky" = piece of the sky with a fixed vertical gradient (colors top to bottom)
-local function newCard(parent: Instance, kind: string, brightness: number, colors: { Color3 }?): any
-	local p = newPart(parent, "Soft", "Block", WHITE, Enum.Material.SmoothPlastic)
-	p.Transparency = 1
-	p:SetAttribute("Soft", kind)
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = Enum.NormalId.Front
-	sg.LightInfluence = 0
-	sg.Brightness = brightness
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	sg.CanvasSize = Vector2.new(128, 128)
-	sg.Parent = p
-	local frames = {}
-	local function sheet(parentFrame: Instance, size: number): any
-		local f = Instance.new("Frame")
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.Position = UDim2.fromScale(0.5, 0.5)
-		f.Size = UDim2.fromScale(size, size)
-		f.BorderSizePixel = 0
-		f.BackgroundColor3 = WHITE
-		f.Parent = parentFrame
-		table.insert(frames, f)
-		return f
+local themes: { [string]: any } = {}
+-- the animation of a crate: UI/GachaThemes/<crateId>, nil = the plain beam
+function GachaScene.ThemeFor(crateId: string?): any
+	if not crateId then
+		return nil
 	end
-	local function fade(f: any, rotation: number, keys: { { number } })
-		local g = Instance.new("UIGradient")
-		g.Rotation = rotation
-		local points = {}
-		for _, k in keys do
-			table.insert(points, NumberSequenceKeypoint.new(k[1], k[2]))
-		end
-		g.Transparency = NumberSequence.new(points)
-		g.Parent = f
-	end
-	if kind == "glow" then
-		for i = 1, 12 do -- stacked discs add up to a round falloff
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius = UDim.new(0.5, 0)
-			corner.Parent = sheet(sg, i / 12)
-		end
-	elseif kind == "sky" then
-		local g = Instance.new("UIGradient")
-		g.Rotation = 90
-		local points = {}
-		for i, c in colors :: { Color3 } do
-			table.insert(points, ColorSequenceKeypoint.new((i - 1) / (#(colors :: { Color3 }) - 1), c))
-		end
-		g.Color = ColorSequence.new(points)
-		g.Parent = sheet(sg, 1)
-	elseif kind == "ray" then
-		-- thin slices from bottom to top, each one fainter and fading to the sides
-		for i = 1, 12 do
-			local f = sheet(sg, 1)
-			f.Size = UDim2.fromScale(1, 1 / 12 + 0.002)
-			f.Position = UDim2.fromScale(0.5, 1 - (i - 0.5) / 12)
-			fade(f, 0, { { 0, 1 }, { 0.3, 0.75 }, { 0.5, 0.1 }, { 0.7, 0.75 }, { 1, 1 } })
-		end
-	else
-		fade(sheet(sg, 1), 0, { { 0, 1 }, { 0.25, 0.86 }, { 0.42, 0.4 }, { 0.5, 0.05 }, { 0.58, 0.4 }, { 0.75, 0.86 }, { 1, 1 } })
-	end
-	return { Part = p, Gui = sg, Frames = frames, Kind = kind }
-end
-
-local function placeCard(c: any, cf: CFrame, w: number, h: number, color: Color3, alpha: number)
-	if alpha <= 0.01 or w <= 0.1 or h <= 0.1 then
-		c.Gui.Enabled = false
-		return
-	end
-	c.Gui.Enabled = true
-	c.Part.Size = Vector3.new(math.min(w, 2048), math.min(h, 2048), 0.05)
-	c.Part.CFrame = cf
-	-- touching a frame makes Roblox redraw the whole sheet, so only do it for a visible change
-	alpha = math.floor(alpha * 40 + 0.5) / 40
-	if c.Color == color and c.Alpha == alpha then
-		return
-	end
-	c.Color, c.Alpha = color, alpha
-	local n = #c.Frames
-	for i, f in c.Frames do
-		f.BackgroundColor3 = color
-		if c.Kind == "glow" then
-			f.BackgroundTransparency = 1 - 0.16 * alpha
-		elseif c.Kind == "ray" then
-			f.BackgroundTransparency = 1 - alpha * (1 - (i - 0.5) / n)
-		else
-			f.BackgroundTransparency = 1 - alpha
-		end
-	end
-end
-
--- upright shaft of soft light at stage point (x, z), turned around its axis towards the camera
-local function placeShaft(c: any, camCF: CFrame, x: number, z: number, y0: number, y1: number, width: number, color: Color3, alpha: number)
-	local mid = (ORIGIN * CFrame.new(x, (y0 + y1) / 2, z)).Position
-	local to = camCF.Position
-	placeCard(c, CFrame.lookAt(mid, Vector3.new(to.X, mid.Y, to.Z + 0.01)), width, y1 - y0, color, alpha)
-end
-
-local HIDDEN = CFrame.new(0, -400, 0)
-local function hide(p: any)
-	if p.Transparency < 1 then
-		p.Transparency = 1
-		p.CFrame = ORIGIN * HIDDEN
-	end
-end
-
--- Magic circle in its own XZ plane: three rings, a star and small runes. Unit radius, scaled in placeCircle.
-local function newCircle(parent: Instance): any
-	local bars = {}
-	local function bar(x: number, z: number, yaw: number, len: number, w: number, layer: number)
-		table.insert(bars, { Part = newPart(parent, "Circle", "Block", WHITE), X = x, Z = z, Yaw = yaw, Len = len, W = w, Layer = layer })
-	end
-	for layer, ring in { { 1, 40, 0.022 }, { 0.86, 32, 0.012 }, { 0.42, 20, 0.02 } } do
-		local r, n = ring[1], ring[2]
-		for i = 1, n do
-			local a = i / n * math.pi * 2
-			bar(math.cos(a) * r, math.sin(a) * r, -a, 2 * r * math.tan(math.pi / n) * 1.03, ring[3], layer)
-		end
-	end
-	for i = 0, 6 do -- seven-pointed star between the rings
-		local a, b = i / 7 * math.pi * 2, (i + 3) / 7 * math.pi * 2
-		local x1, z1, x2, z2 = math.cos(a) * 0.84, math.sin(a) * 0.84, math.cos(b) * 0.84, math.sin(b) * 0.84
-		bar((x1 + x2) / 2, (z1 + z2) / 2, math.atan2(x2 - x1, z2 - z1), math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2), 0.011, 2)
-	end
-	for i = 1, 14 do -- runes between the outer rings
-		local a = i / 14 * math.pi * 2
-		bar(math.cos(a) * 0.93, math.sin(a) * 0.93, -a + math.rad(if i % 2 == 0 then 45 else 90), if i % 2 == 0 then 0.06 else 0.09, 0.016, 1)
-	end
-	return { Bars = bars, Shown = false }
-end
-
-local function placeCircle(c: any, cf: CFrame, radius: number, spin: number, color: Color3, alpha: number)
-	if alpha <= 0.01 or radius <= 0.05 then
-		if c.Shown then
-			c.Shown, c.Alpha = false, nil
-			for _, b in c.Bars do
-				hide(b.Part)
+	if themes[crateId] == nil then
+		themes[crateId] = false
+		local folder = script.Parent:FindFirstChild("GachaThemes")
+		local module = folder and folder:FindFirstChild(crateId)
+		if module then
+			local ok, theme = pcall(require, module)
+			if ok and type(theme) == "table" then
+				themes[crateId] = theme
+			else
+				warn("[GachaScene] theme " .. crateId .. " failed to load:", theme)
 			end
 		end
-		return
 	end
-	c.Shown = true
-	local layers = { cf * CFrame.Angles(0, spin, 0), cf * CFrame.Angles(0, -spin * 0.7, 0), cf * CFrame.Angles(0, spin * 1.8, 0) }
-	local thick = math.max(0.06, radius * 0.006)
-	local resize, paint = c.Radius ~= radius, c.Color ~= color or c.Alpha ~= alpha
-	c.Radius, c.Color, c.Alpha = radius, color, alpha
-	for _, b in c.Bars do
-		local p = b.Part
-		if resize then
-			p.Size = Vector3.new(b.W * radius, thick, b.Len * radius)
-		end
-		p.CFrame = layers[b.Layer] * CFrame.new(b.X * radius, 0, b.Z * radius) * CFrame.Angles(0, b.Yaw, 0)
-		if paint then
-			p.Color = color
-			p.Transparency = 1 - alpha
-		end
-	end
+	return themes[crateId] or nil
 end
 
--- upright beam between two heights at stage point (x, z)
-local function placeBeam(p: any, x: number, z: number, y0: number, y1: number, width: number, color: Color3, alpha: number)
-	if alpha <= 0.01 or width <= 0.05 or y1 - y0 <= 0.05 then
-		hide(p)
-		return
+-- A broken theme must never cost the player the reveal: it is dropped and the plain scene goes on.
+function Stage.CallTheme(self: any, name: string, ...): (any, any, any, any)
+	local fn = self.Theme and self.Theme[name]
+	if not fn then
+		return nil
 	end
-	p.Size = Vector3.new(y1 - y0, width, width)
-	p.CFrame = ORIGIN * CFrame.new(x, (y0 + y1) / 2, z) * UPRIGHT
-	p.Color = color
-	p.Transparency = 1 - alpha
+	local ok, a, b, c, d = pcall(fn, self, ...)
+	if not ok then
+		self.ThemeError = tostring(a)
+		self.Theme = nil
+		if self.ThemeFolder then
+			self.ThemeFolder:ClearAllChildren()
+		end
+		warn("[GachaScene] theme failed in " .. name .. ":", a)
+		return nil
+	end
+	return a, b, c, d
 end
 
--- host = { Origin, Words?, Odds? }: no altar and no capsule, the owner of the room at Origin shows its own crate
+-- host = { Origin, Crate?, Words?, Odds?, Info? }: no altar and no capsule, the owner of the room at Origin shows its own crate
 function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 	local self = setmetatable({}, Stage) :: any
 	self.From = if host then T.CHARGE else 0
 	self.Origin = if host then host.Origin else FAR_ORIGIN
 	self.Host = host
-	ORIGIN = self.Origin
+	ORIGIN, Kit.Origin = self.Origin, self.Origin
 	local inf = Config.Influencers[influencerId]
 	local rarity = Config.Rarities[inf.Rarity]
 	self.Inf, self.Rarity = inf, rarity
@@ -333,6 +164,21 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 	local folder = Instance.new("Folder")
 	folder.Name = "LocalGachaScene"
 	self.Folder = folder
+	local theme = GachaScene.ThemeFor(host and host.Crate)
+	self.Theme = theme
+	local look = theme or {}
+	self.Look = look
+	local use: { [string]: boolean } = {}
+	for _, name in FLIGHT_THINGS do
+		use[name] = theme == nil
+	end
+	for _, name in LANDING_THINGS do
+		use[name] = true
+	end
+	for name, on in look.Use or {} do
+		use[name] = on
+	end
+	self.Use = use
 
 	-- altar
 	local function solid(name: string, shape: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material?): any
@@ -369,22 +215,24 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 
 	-- sky: a ring of tall panels and a tilted ring above it that closes towards the zenith
 	local top, high, mid, low = Color3.fromRGB(7, 6, 26), Color3.fromRGB(17, 13, 54), Color3.fromRGB(52, 27, 104), Color3.fromRGB(146, 62, 150)
+	local wallColors = look.SkyWall or { high, high:Lerp(mid, 0.35), mid, low, mid, high }
+	local roofColors = look.SkyRoof or { top, top, high }
 	for i = 0, 11 do
 		local turn = CFrame.Angles(0, math.rad(i * 30), 0)
-		local wall = newCard(folder, "sky", 1, { high, high:Lerp(mid, 0.35), mid, low, mid, high })
+		local wall = newCard(folder, "sky", 1, wallColors)
 		wall.Part.Size = Vector3.new(850, 1900, 1)
 		wall.Part.CFrame = ORIGIN * CFrame.new(0, 150, 0) * turn * CFrame.new(0, 0, 1550)
-		local roof = newCard(folder, "sky", 1, { top, top, high })
+		local roof = newCard(folder, "sky", 1, roofColors)
 		roof.Part.Size = Vector3.new(850, 1750, 1)
 		roof.Part.CFrame = ORIGIN * CFrame.new(0, 1090, 0) * turn * CFrame.new(0, 0, 1550) * CFrame.Angles(math.rad(-62), 0, 0) * CFrame.new(0, 870, 0)
 	end
 	-- nebulae: big round lights in front of the panels
-	local tints = { Color3.fromRGB(255, 90, 200), Color3.fromRGB(90, 120, 255), Color3.fromRGB(150, 70, 255), Color3.fromRGB(70, 210, 255) }
-	for i = 1, 16 do
+	local tints = look.Nebula or { Color3.fromRGB(255, 90, 200), Color3.fromRGB(90, 120, 255), Color3.fromRGB(150, 70, 255), Color3.fromRGB(70, 210, 255) }
+	for i = 1, if use.Nebula then 16 else 0 do
 		local a, y = i / 16 * math.pi * 2 + hash(i, 81), 150 + hash(i, 82) * 560
 		local at = (ORIGIN * CFrame.new(math.cos(a) * 1250, y, math.sin(a) * 1250)).Position
 		local size = 420 + hash(i, 83) * 620
-		placeCard(newCard(folder, "glow", 1), CFrame.lookAt(at, (ORIGIN * CFrame.new(0, 450, 0)).Position), size * 1.5, size, tints[i % 4 + 1], 0.2)
+		placeCard(newCard(folder, "glow", 1), CFrame.lookAt(at, (ORIGIN * CFrame.new(0, 450, 0)).Position), size * 1.5, size, tints[i % #tints + 1], 0.2)
 	end
 	-- the moon stands exactly behind the influencer in the last shot
 	self.MoonGlow = newCard(folder, "glow", 1)
@@ -400,21 +248,23 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 		return c
 	end
 	-- mist under the clouds, so no hole ever shows the void
-	for i, c in { Color3.fromRGB(62, 34, 116), Color3.fromRGB(84, 44, 134), Color3.fromRGB(108, 54, 146) } do
+	for i, c in if use.Mist then look.Mist or { Color3.fromRGB(62, 34, 116), Color3.fromRGB(84, 44, 134), Color3.fromRGB(108, 54, 146) } else {} do
 		solid("Mist", "Cylinder", Vector3.new(1, 700 + i * 420, 700 + i * 420), CFrame.new(0, -52 - i * 3, 0) * UPRIGHT, c)
 	end
-	for i = 1, 60 do -- sea of clouds around the altar
+	local sea = look.Sea or { Color3.fromRGB(108, 70, 172), Color3.fromRGB(222, 140, 214) }
+	for i = 1, if use.Sea then 60 else 0 do -- sea of clouds around the altar
 		local a, r = i * 2.399, 42 + (i / 60) ^ 0.8 * 520
 		local s = 34 + hash(i, 3) * 40 + r * 0.16
 		local far = r / 560
 		local at = CFrame.new(math.cos(a) * r, -34 - hash(i, 6) * 8, math.sin(a) * r) * CFrame.Angles(0, hash(i, 15) * 6.3, 0)
-		local tint = Color3.fromRGB(108, 70, 172):Lerp(Color3.fromRGB(222, 140, 214), 0.15 + 0.7 * far * hash(i, 4))
+		local tint = sea[1]:Lerp(sea[2], 0.15 + 0.7 * far * hash(i, 4))
 		puff("SeaCloud", Vector3.new(s * 1.7, s * 0.5, s * 1.1), at, tint)
 		puff("SeaCloud", Vector3.new(s * 0.95, s * 0.62, s * 0.9), at * CFrame.new(s * 0.3, s * 0.12, s * 0.2), tint:Lerp(WHITE, 0.12))
 		puff("SeaCloud", Vector3.new(s * 0.8, s * 0.5, s * 0.8), at * CFrame.new(-s * 0.5, s * 0.06, -s * 0.22), tint:Lerp(WHITE, 0.06))
 	end
 	self.Clouds = {}
-	for layer, y in { 170, 370 } do
+	local cloud = look.Cloud or { Color3.fromRGB(168, 130, 228), Color3.fromRGB(255, 214, 244) }
+	for layer, y in if use.Clouds then { 170, 370 } else {} do
 		for heap = 1, 11 do
 			local a, r = heap / 11 * math.pi * 2 + layer, 30 + hash(heap, layer + 12) * 62
 			for k = 1, 4 do
@@ -427,13 +277,13 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 					R = r,
 					Y = y + hash(heap, 14) * 26,
 					Off = CFrame.new((k - 2.5) * 13, (if k == 1 then 5 else 0) + hash(id, 8) * 5, (hash(id, 9) - 0.5) * 18),
-					Tint = Color3.fromRGB(168, 130, 228):Lerp(Color3.fromRGB(255, 214, 244), hash(id, 10)),
+					Tint = cloud[1]:Lerp(cloud[2], hash(id, 10)),
 				})
 			end
 		end
 	end
 	-- stars of our own next to the flight path, so the climb has something to rush past
-	for i = 1, 110 do
+	for i = 1, if use.Stars then 110 else 0 do
 		local a, r = hash(i, 21) * math.pi * 2, 70 + hash(i, 22) * 330
 		local s = 0.7 + hash(i, 23) * 1.8
 		local p = newPart(folder, "Star", "Ball", if i % 4 == 0 then GOLD else Color3.fromRGB(215, 225, 255))
@@ -442,7 +292,7 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 	end
 
 	self.Streaks = {}
-	for i = 1, 60 do
+	for i = 1, if use.Streaks then 60 else 0 do
 		local p = newPart(folder, "Streak", "Block", if i % 3 == 0 then GOLD else WHITE)
 		local w = 0.25 + hash(i, 26) * 0.4
 		p.Size = Vector3.new(w, 26 + hash(i, 27) * 50, w)
@@ -479,7 +329,7 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 	self.Orb = newPart(folder, "Orb", "Ball", WHITE)
 	self.OrbGlow = newCard(folder, "glow", 2)
 	self.SkyRays = {}
-	for i = 1, 14 do
+	for i = 1, if use.SkyCircle then 14 else 0 do
 		self.SkyRays[i] = newCard(folder, "ray", 2)
 	end
 	self.Core = newPart(folder, "BeamCore", "Cylinder", WHITE)
@@ -494,15 +344,15 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 		self.Flare[i] = newPart(folder, "Flare", "Ellipsoid", WHITE)
 	end
 	self.Helix = {}
-	for i = 1, 44 do
+	for i = 1, if use.Beam then 44 else 0 do
 		self.Helix[i] = newPart(folder, "Helix", "Ball", WHITE)
 	end
 	self.Motes = {}
-	for i = 1, 36 do
+	for i = 1, if use.Motes then 36 else 0 do
 		self.Motes[i] = newPart(folder, "Mote", "Ball", WHITE)
 	end
 	self.Rays = {}
-	for i = 1, 16 do
+	for i = 1, if use.Rays then 16 else 0 do
 		self.Rays[i] = { Outer = newCard(folder, "shaft", 2), Inner = newPart(folder, "RayCore", "Cylinder", WHITE) }
 	end
 	self.Waves = {}
@@ -514,13 +364,14 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 		self.Burst[i] = newPart(folder, "Burst", "Block", WHITE)
 	end
 	self.Confetti = {}
-	for i = 1, 70 do
-		local p = newPart(folder, "Confetti", "Block", ({ GOLD, WHITE, self.Color })[i % 3 + 1])
+	local glitter = look.Confetti or { GOLD, WHITE, self.Color }
+	for i = 1, if use.Confetti then 70 else 0 do
+		local p = newPart(folder, "Confetti", "Block", glitter[i % #glitter + 1])
 		p.Size = Vector3.new(0.34, 0.03, 0.2)
 		self.Confetti[i] = p
 	end
 	self.Back = {}
-	for i = 1, 18 do
+	for i = 1, if use.Back then 18 else 0 do
 		self.Back[i] = newCard(folder, "ray", 2)
 	end
 
@@ -579,6 +430,21 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 	hl.Adornee = model
 	hl.Parent = model
 	self.Silhouette = hl
+	-- the mutation glows the same way as on the influencers in the base
+	local mutation = host and host.Info and host.Info.Mutation
+	if mutation and mutation.Color then
+		local glow = Instance.new("Highlight")
+		glow.Name = "MutationHighlight"
+		glow.FillColor = mutation.Color
+		glow.OutlineColor = mutation.Color
+		glow.FillTransparency = 0.65
+		glow.OutlineTransparency = 0.1
+		glow.DepthMode = Enum.HighlightDepthMode.Occluded
+		glow.Enabled = false
+		glow.Adornee = model
+		glow.Parent = model
+		self.MutationGlow = glow
+	end
 
 	self.Light = Instance.new("PointLight")
 	self.Light.Range = 60
@@ -590,6 +456,12 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 	lamp.CFrame = ORIGIN * CFrame.new(0, 8, -14)
 	self.Light.Parent = lamp
 
+	if theme then
+		self.ThemeFolder = Instance.new("Folder")
+		self.ThemeFolder.Name = "Theme"
+		self.ThemeFolder.Parent = folder
+		self.ThemeState = self:CallTheme("Build", self.ThemeFolder)
+	end
 	self:BuildUI(gui)
 	return self
 end
@@ -649,11 +521,22 @@ function Stage.BuildUI(self: any, gui: any)
 		end
 		ui.Odds = label("Odds", self.Host.Odds or "", GOLD, 9, 3)
 	end
-	for i = 1, self.Stars do
-		ui.Stars[i] = label("Star" .. i, "★", GOLD, 8, 3)
+	-- a real drop shows the stars the player's copies are worth, a test one shows how big the drop is
+	local info = self.Host and self.Host.Info
+	self.LitStars = if info then info.Stars else self.Stars
+	for i = 1, if info then info.MaxStars else self.Stars do
+		ui.Stars[i] = label("Star" .. i, "★", if i <= self.LitStars then GOLD else Color3.fromRGB(92, 84, 118), 8, 3)
+	end
+	-- stickers beside the influencer: new in the index / duplicate, mutation
+	ui.Stickers = {}
+	for i, s in if info then info.Stickers else {} do
+		ui.Stickers[i] = label("Sticker" .. i, s.Text, s.Color, 9, 4)
+	end
+	if info and info.Income then
+		ui.Income = label("Income", info.Income, Color3.fromRGB(110, 255, 130), 7, 3)
 	end
 	ui.Tap = label("Tap", if Theme.IsTouch() then "TAP TO CONTINUE" else "CLICK TO CONTINUE", WHITE, 11, 2)
-	ui.Test = label("TestNote", "TEST DROP: nothing is added to your collection", Color3.fromRGB(205, 200, 230), 11, 2)
+	ui.Test = if info then nil else label("TestNote", "TEST DROP: nothing is added to your collection", Color3.fromRGB(205, 200, 230), 11, 2)
 	ui.Top = frame("LetterTop", BLACK, 10)
 	ui.Bottom = frame("LetterBottom", BLACK, 10)
 	ui.Flash = frame("Flash", WHITE, 20)
@@ -687,13 +570,13 @@ function GachaScene.WordTime(i: number, n: number): (number, number)
 end
 
 function Stage.UpdateUI(self: any, t: number, aspect: number)
-	local ui = self.UI
+	local ui, look = self.UI, self.Look
 	local s = t - T.REVEAL
 
 	local flash = math.max(
 		if self.Host then 0 else 1 - span(t, 0, 0.7),
-		0.85 * (1 - span(t, T.LAUNCH, T.LAUNCH + 0.35)) * (if t >= T.LAUNCH then 1 else 0),
-		0.6 * (1 - span(t, T.APEX, T.APEX + 0.5)) * (if t >= T.APEX then 1 else 0),
+		(look.LaunchFlash or 0.85) * (1 - span(t, T.LAUNCH, T.LAUNCH + 0.35)) * (if t >= T.LAUNCH then 1 else 0),
+		(look.ApexFlash or 0.6) * (1 - span(t, T.APEX, T.APEX + 0.5)) * (if t >= T.APEX then 1 else 0),
 		if t >= T.IMPACT then 1 - span(t, T.IMPACT + 0.08, T.IMPACT + 0.6) else smooth(span(t, T.IMPACT - 0.22, T.IMPACT)),
 		0.9 * (1 - span(t, T.REVEAL, T.REVEAL + 0.55)) * (if s >= 0 then 1 else 0)
 	)
@@ -754,8 +637,20 @@ function Stage.UpdateUI(self: any, t: number, aspect: number)
 	local k = lerp(2.4, 1, outCubic(pop))
 	showLabel(ui.Name, 0.5, 0.775, 0.8 * k, 0.12 * k, pop, -3)
 	local rp = outCubic(span(s, 1, 1.25))
-	showLabel(ui.Rarity, lerp(0.2, 0.5, rp), 0.89, 0.5, 0.054, rp, -3)
-	showLabel(ui.Quote, 0.5, 0.931, 0.7, 0.026, span(s, 2, 2.3))
+	if ui.Income then
+		showLabel(ui.Rarity, lerp(0.1, 0.33, rp), 0.89, 0.34, 0.054, rp, -3)
+		showLabel(ui.Income, lerp(0.9, 0.67, rp), 0.89, 0.34, 0.054, rp, -3)
+	else
+		showLabel(ui.Rarity, lerp(0.2, 0.5, rp), 0.89, 0.5, 0.054, rp, -3)
+	end
+	for i, l in ui.Stickers do
+		local at = 1.5 + i * 0.25
+		local u = span(s, at, at + 0.2)
+		local w = math.min(0.26, 0.36 * math.max(aspect, 0.9) / aspect)
+		local kk = lerp(2.2, 1, outBack(u)) * (1 + 0.03 * math.sin(t * 5 + i))
+		showLabel(l, if i % 2 == 1 then 0.04 + w / 2 else 0.96 - w / 2, if aspect < 1 then 0.12 else 0.2 + 0.02 * i, w * kk, 0.085 * kk, math.min(1, u * 3), if i % 2 == 1 then -9 else 9)
+	end
+	showLabel(ui.Quote, 0.5, 0.931, 0.7, 0.026, if self.HideQuote then 0 else span(s, 2, 2.3))
 	local n = #ui.Stars
 	for i, l in ui.Stars do
 		local u = span(s, STAR_AT + i * 0.13, STAR_AT + 0.22 + i * 0.13)
@@ -763,7 +658,9 @@ function Stage.UpdateUI(self: any, t: number, aspect: number)
 		showLabel(l, 0.5 + (i - (n + 1) / 2) * 0.066 * math.min(1, aspect) / aspect, 0.648 - (i - (n + 1) / 2) * 0.0035, size / aspect, size, u, (1 - u) * 160)
 	end
 	showLabel(ui.Tap, 0.5, 0.976, 0.4, 0.03, span(s, 2.4, 2.7) * (0.7 + 0.3 * math.sin(t * 5)))
-	showLabel(ui.Test, 0.5, 0.028, 0.6, 0.028, span(s, 1.2, 1.5) * 0.9)
+	if ui.Test then
+		showLabel(ui.Test, 0.5, 0.028, 0.6, 0.028, span(s, 1.2, 1.5) * 0.9)
+	end
 end
 
 ----------------------------------------------------------------------
@@ -779,6 +676,13 @@ function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 		pos = Vector3.new(2.5, 10, -44):Lerp(Vector3.new(2, 3, -20), a):Lerp(Vector3.new(0, 1.6, -13), b)
 		look = Vector3.new(0, 4.4, 0):Lerp(Vector3.new(0, 5.4, 0), b)
 		fov = lerp(55, 46, b)
+	elseif t < T.IMPACT and self.Theme and self.Theme.Camera then
+		local r
+		pos, look, fov, r = self:CallTheme("Camera", t, aspect)
+		if not pos then
+			return self:Camera(t, aspect) -- it broke: the plain flight takes over
+		end
+		roll = r or 0
 	elseif t < T.IMPACT then
 		-- one flowing move: up behind the beam head, around it, then down again with the rays
 		local up = span(t, T.LAUNCH, T.APEX)
@@ -836,7 +740,12 @@ function Stage.Camera(self: any, t: number, aspect: number): (CFrame, number)
 	end
 	-- shake: rising while it charges, hard kicks on every hit
 	local shake = 0.16 * span(t, T.CHARGE, T.LAUNCH) * (if t < T.LAUNCH then 1 else 0)
-	for _, hit in { { T.LAUNCH, 0.9, 0.9 }, { T.APEX, 1.6, 0.6 }, { T.IMPACT, 0.8, 0.8 }, { T.REVEAL, 0.35, 0.5 } } do
+	for _, hit in self.Look.Shakes or { { T.LAUNCH, 0.9, 0.9 }, { T.APEX, 1.6, 0.6 } } do
+		if t >= hit[1] and t < T.IMPACT then
+			shake += hit[2] * (1 - span(t, hit[1], hit[1] + hit[3])) ^ 2
+		end
+	end
+	for _, hit in { { T.IMPACT, 0.8, 0.8 }, { T.REVEAL, 0.35, 0.5 } } do
 		if t >= hit[1] then
 			shake += hit[2] * (1 - span(t, hit[1], hit[1] + hit[3])) ^ 2
 		end
@@ -857,15 +766,17 @@ end
 -- colour of the magic at time t
 function Stage.Magic(self: any, t: number): Color3
 	if t >= T.APEX then
-		return GOLD:Lerp(self.Color, span(t, T.APEX, T.APEX + 0.25))
-	elseif t >= T.PURPLE then
-		return BLUE:Lerp(PURPLE, span(t, T.PURPLE, T.PURPLE + 0.12)):Lerp(GOLD, span(t, T.GOLD, T.GOLD + 0.12))
+		return (if self.Look.Magic then self.Look.Magic[3] else GOLD):Lerp(self.Color, span(t, T.APEX, T.APEX + 0.25))
 	end
-	return BLUE
+	local steps = self.Look.Magic or { BLUE, PURPLE, GOLD }
+	if t >= T.PURPLE then
+		return steps[1]:Lerp(steps[2], span(t, T.PURPLE, T.PURPLE + 0.12)):Lerp(steps[3], span(t, T.GOLD, T.GOLD + 0.12))
+	end
+	return steps[1]
 end
 
 function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
-	ORIGIN = self.Origin
+	ORIGIN, Kit.Origin = self.Origin, self.Origin
 	-- in a host's room our things fade in instead of popping up
 	local intro = if self.Host then span(t, self.From, self.From + 0.5) else 1
 	local camCF, fov = self:Camera(t, aspect)
@@ -873,6 +784,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 	local charge = span(t, T.CHARGE, T.LAUNCH)
 	local launched = t >= T.LAUNCH
 	local landed = t >= T.IMPACT
+	local use, look = self.Use, self.Look
 	local reveal = t - T.REVEAL
 
 	-- capsule: hovers, shakes, loses its glass half at launch, is gone after the impact
@@ -913,23 +825,23 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 
 	-- magic circle on the altar; after the reveal it stands up behind the influencer
 	local spin = t * 0.5 + charge * charge * 6
-	placeCircle(self.Ground, ORIGIN * CFrame.new(0, 0.12, 0), GROUND_R * (0.75 + 0.25 * smooth(charge)), spin, magic, (0.35 + 0.6 * math.max(charge, if landed then 1 else 0)) * intro)
+	placeCircle(self.Ground, ORIGIN * CFrame.new(0, 0.12, 0), GROUND_R * (0.75 + 0.25 * smooth(charge)), spin, magic, if use.Circle and (not self.Theme or not launched or landed) then (0.35 + 0.6 * (if landed then 0.3 else charge)) * intro else 0)
 	local skyIn = outBack(span(t, T.APEX, T.APEX + 0.7))
 	if reveal >= 0 then
 		local r = self.FigSize.Y * 0.95 * outBack(span(reveal, 0, 0.5))
-		placeCircle(self.Sky, ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 7) * CFrame.Angles(math.rad(90), 0, 0), r, t * 0.35, magic:Lerp(WHITE, 0.25), 0.85)
+		placeCircle(self.Sky, ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 7) * CFrame.Angles(math.rad(90), 0, 0), r, t * 0.35, magic:Lerp(WHITE, 0.25), if use.Halo then 0.85 else 0)
 	else
-		placeCircle(self.Sky, ORIGIN * CFrame.new(0, SKY, 0), SKY_R * skyIn, t * 0.6, magic, if t >= T.APEX and not landed then 0.95 else 0)
+		placeCircle(self.Sky, ORIGIN * CFrame.new(0, SKY, 0), SKY_R * skyIn, t * 0.6, magic, if use.SkyCircle and t >= T.APEX and not landed then 0.95 else 0)
 	end
 
 	-- in the sky: a second gold circle turning above the first, rays fanning out and an orb that swells
 	-- until the rays strike down
-	local up = if t >= T.APEX and not landed then 1 else 0
+	local up = if use.SkyCircle and t >= T.APEX and not landed then 1 else 0
 	local ringIn = outBack(span(t, T.APEX + 0.25, T.APEX + 0.95))
 	if reveal < 0 then
 		placeCircle(self.Sky2, ORIGIN * CFrame.new(0, SKY + 34, 0), SKY_R * 1.5 * ringIn, -t * 0.4, GOLD, up * 0.9)
 	else
-		placeCircle(self.Sky2, ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 8) * CFrame.Angles(math.rad(90), 0, 0), self.FigSize.Y * 1.5 * outBack(span(reveal, 0.12, 0.7)), -t * 0.25, GOLD, 0.7)
+		placeCircle(self.Sky2, ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 8) * CFrame.Angles(math.rad(90), 0, 0), self.FigSize.Y * 1.5 * outBack(span(reveal, 0.12, 0.7)), -t * 0.25, look.HaloColor or GOLD, if use.Halo then 0.7 else 0)
 	end
 	local skyCF = ORIGIN * CFrame.new(0, SKY + 50, 0) * CFrame.Angles(math.rad(-90), 0, 0) -- front side down
 	placeCard(self.SkyGlow, skyCF, 520 * skyIn, 520 * skyIn, magic, up * 0.6)
@@ -954,13 +866,13 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 	local thin = 1 - smooth(span(t, T.APEX + 0.15, T.APEX + 0.9))
 	local grow = outBack(span(t, T.LAUNCH, T.LAUNCH + 0.3))
 	local throb = 1 + math.sin(t * 38) * 0.07
-	local beamOn = if launched and not landed then thin else 0
+	local beamOn = if use.Beam and launched and not landed then thin else 0
 	placeBeam(self.Core, 0, 0, 2, h, 5 * grow * throb * thin, WHITE, beamOn)
 	placeBeam(self.Glow, 0, 0, 2, h, 8 * grow * throb * thin, magic, beamOn * 0.45)
 	placeShaft(self.Shaft, camCF, 0, 0, 2, h, 34 * grow * throb * thin, magic, beamOn)
 	placeShaft(self.ShaftWide, camCF, 0, 0, 2, h, 90 * grow * thin, magic, beamOn * 0.5)
 	-- pillar of light the influencer stands in
-	if landed and reveal < 0.6 then
+	if use.Pillar and landed and reveal < 0.6 then
 		local w = (1 - smooth(span(reveal, 0, 0.6))) * outBack(span(t, T.IMPACT, T.IMPACT + 0.3))
 		placeShaft(self.ShaftWide, camCF, 0, 14, -4, 600, 74 * w, magic, 0.9)
 		placeShaft(self.Shaft, camCF, 0, 13, -4, 600, 30 * w * throb, WHITE:Lerp(magic, 0.25), 1)
@@ -968,7 +880,7 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 
 	local headR = if launched then 4.5 + 3.5 * smooth(span(t, T.LAUNCH, T.APEX)) else charge * charge * 1.6
 	local boom = span(t, T.APEX, T.APEX + 0.6)
-	if t > T.CHARGE and boom < 1 then
+	if t > T.CHARGE and boom < 1 and (use.Beam or not launched) then
 		headR *= 1 + 9 * outCubic(boom)
 		local a = 1 - boom
 		local at = ORIGIN * CFrame.new(0, if launched then h else GachaCapsule.Center + 0.9, 0)
@@ -1089,10 +1001,12 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 		local chest = (ORIGIN * CFrame.new(0, self.FigSize.Y * 0.62, 0)).Position
 		moonAt = CFrame.new(chest + (chest - camCF.Position).Unit * 1050)
 	end
+	local moonOn = use.Moon or reveal >= 0
 	self.Moon.CFrame = moonAt
-	self.Moon.Color = if reveal >= 0 then Color3.fromRGB(70, 34, 128):Lerp(self.Color, 0.12) else Color3.fromRGB(236, 206, 246):Lerp(magic, 0.05)
+	self.Moon.Transparency = if moonOn then 0 else 1
+	self.Moon.Color = if reveal >= 0 then (look.Disc or Color3.fromRGB(70, 34, 128)):Lerp(self.Color, 0.12) else Color3.fromRGB(236, 206, 246):Lerp(magic, 0.05)
 	local glowAt = moonAt.Position:Lerp(camCF.Position, if reveal >= 0 then -0.1 else 0.2)
-	placeCard(self.MoonGlow, CFrame.lookAt(glowAt, camCF.Position), 860, 860, magic:Lerp(Color3.fromRGB(220, 150, 255), 0.6), if reveal >= 0 then 0.6 else 0.32)
+	placeCard(self.MoonGlow, CFrame.lookAt(glowAt, camCF.Position), 860, 860, magic:Lerp(look.DiscGlow or Color3.fromRGB(220, 150, 255), 0.6), if reveal >= 0 then 0.6 elseif moonOn then 0.32 else 0)
 
 	-- rays from the sky circle: one after another around the altar, the biggest one last in the middle
 	for i, ray in self.Rays do
@@ -1156,10 +1070,11 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 		end
 	end
 	-- turning rays behind the influencer
+	local back = look.Back or { self.Color:Lerp(Color3.fromRGB(90, 40, 170), 0.45), GOLD }
 	for i, c in self.Back do
 		local a = i / #self.Back * math.pi * 2 + t * 0.2
 		local len = 44 * outCubic(span(reveal, 0, 0.45))
-		placeCard(c, ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 11) * CFrame.Angles(0, 0, a) * CFrame.new(0, len / 2, 0), if i % 2 == 0 then 9 else 5, len, if i % 2 == 0 then self.Color:Lerp(Color3.fromRGB(90, 40, 170), 0.45) else GOLD, if reveal >= 0 then 0.4 else 0)
+		placeCard(c, ORIGIN * CFrame.new(0, self.FigSize.Y * 0.55, 11) * CFrame.Angles(0, 0, a) * CFrame.new(0, len / 2, 0), if i % 2 == 0 then 9 else 5, len, back[i % 2 + 1], if reveal >= 0 then 0.4 else 0)
 	end
 	for _, p in self.BackPillars do
 		p.Transparency = if landed then 1 else 0
@@ -1176,10 +1091,24 @@ function Stage.Update(self: any, t: number, aspect: number): (CFrame, number)
 	self.Silhouette.FillColor = if reveal >= 0 then WHITE else BLACK
 	self.Silhouette.FillTransparency = open
 	self.Silhouette.OutlineTransparency = open
+	if self.MutationGlow then
+		self.MutationGlow.Enabled = open >= 1
+	end
 	self.Light.Color = if reveal >= 0 then Color3.fromRGB(255, 244, 230) else magic
 	self.Light.Brightness = if reveal >= 0 then self.HeroLight else (0.6 + charge * 2) * intro
 
 	-- impact frames: two instants of hard black and white right before the big flashes
+	if self.Theme then
+		self:CallTheme("Update", self.ThemeState, t, {
+			Cam = camCF, -- in the world, for the cards that turn to the camera
+			Eye = ORIGIN:PointToObjectSpace(camCF.Position), -- the same point in stage coordinates
+			Aspect = aspect,
+			Magic = magic, -- colour of the magic now: charge steps, then the rarity colour from APEX on
+			Charge = charge,
+			Intro = intro,
+			Reveal = reveal, -- seconds since the influencer is shown, negative before
+		})
+	end
 	self.Grade = t >= T.LAUNCH - 0.09 and not launched or t >= T.REVEAL - 0.09 and reveal < 0
 
 	self:UpdateUI(t, aspect)
@@ -1190,7 +1119,7 @@ end
 -- Night sky while the scene runs (client only, everything is put back)
 ----------------------------------------------------------------------
 -- night(u): u < 1 fades the ambient light towards the night (a host's room is still closed), 1 swaps the sky too
-local function setNight(): ((number) -> (), () -> (), ColorCorrectionEffect)
+local function setNight(look: any): ((number) -> (), () -> (), ColorCorrectionEffect)
 	local saved: { { any } } = {}
 	local temp: { Instance } = {}
 	local parked: { Instance } = {}
@@ -1204,7 +1133,8 @@ local function setNight(): ((number) -> (), () -> (), ColorCorrectionEffect)
 		end
 	end
 	local ambient, outdoor, bright = Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness
-	local NIGHT, NIGHT_OUT = Color3.fromRGB(128, 112, 170), Color3.fromRGB(120, 104, 168)
+	local NIGHT = look.Ambient or Color3.fromRGB(128, 112, 170)
+	local NIGHT_OUT = NIGHT:Lerp(BLACK, 0.07)
 	set(Lighting, { Ambient = ambient, OutdoorAmbient = outdoor, Brightness = bright }) -- remembers them
 	local impact = Instance.new("ColorCorrectionEffect")
 	local dark = false
@@ -1220,7 +1150,7 @@ local function setNight(): ((number) -> (), () -> (), ColorCorrectionEffect)
 		end
 		dark = true
 		set(Lighting, { ClockTime = 0, GlobalShadows = false })
-		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0.12, Haze = 0, Glare = 0, Color = Color3.fromRGB(120, 90, 200), Decay = Color3.fromRGB(60, 40, 120) })
+		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0.12, Haze = 0, Glare = 0, Color = NIGHT, Decay = NIGHT:Lerp(BLACK, 0.5) })
 		set(Lighting:FindFirstChildOfClass("BloomEffect"), { Intensity = 0.4, Size = 18, Threshold = 2 })
 		set(Workspace.Terrain:FindFirstChildOfClass("Clouds"), { Enabled = false })
 		for _, inst in Lighting:GetChildren() do
@@ -1231,7 +1161,7 @@ local function setNight(): ((number) -> (), () -> (), ColorCorrectionEffect)
 		end
 		local sky = Instance.new("Sky")
 		sky.Name = "GachaSky"
-		sky.StarCount = 5000
+		sky.StarCount = if look.SkyWall then 0 else 5000
 		sky.CelestialBodiesShown = false
 		sky.Parent = Lighting
 		table.insert(temp, sky)
@@ -1286,7 +1216,9 @@ local function setControls(on: boolean)
 end
 
 -- Plays the whole scene. Returns false when something else owns the camera or the sky right now.
--- host (UI/CrateOpening): { Origin, Cam, Fov, Words?, Odds?, Parent, OnFrame(t, magic) }. The beam then starts from
+-- host (UI/CrateOpening): { Origin, Crate, Cam, Fov, Words?, Odds?, Info?, Again?, Parent, OnFrame(t, magic) }.
+-- Crate = whose theme it is. Info = result of a real drop: { Stars, MaxStars, Stickers = { { Text, Color } }, Income,
+-- Mutation }; without it the scene says it was only a test. Failed is set when the scene broke before its end. The beam then starts from
 -- the host's own crate, in its room and from its camera; the host gets the camera back at the end. OnFrame moves the
 -- crate and the room and has to depend on t only. Call GachaScene.Prepare(id, host) early to avoid a hitch.
 function GachaScene.Prepare(influencerId: string, host: any)
@@ -1363,7 +1295,7 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 			stage.Folder.Parent = Workspace
 		end
 		gui.Parent = playerGui
-		local night, day, impact = setNight()
+		local night, day, impact = setNight(stage.Look)
 		table.insert(undo, day)
 
 		local cam = Workspace.CurrentCamera
@@ -1384,10 +1316,18 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 			end
 		end)
 
-		local sounds = table.clone(SOUNDS)
+		local sounds = {}
+		for _, s in SOUNDS do -- the theme brings its own sounds for the flight
+			if not (stage.Theme and stage.Theme.Sounds) or s[1] < T.LAUNCH or s[1] >= T.IMPACT then
+				table.insert(sounds, s)
+			end
+		end
+		for _, s in if stage.Theme and stage.Theme.Sounds then stage.Theme.Sounds else {} do
+			table.insert(sounds, s)
+		end
 		-- the win jingle follows the rarity of the drop
 		table.insert(sounds, { T.REVEAL, Sounds.DropKey(stage.Rarity.Order) or "WinRare", 0.9, 1 })
-		for i = 1, stage.Stars do
+		for i = 1, stage.LitStars do
 			table.insert(sounds, { T.REVEAL + STAR_AT + 0.2 + i * 0.13, "Coins", 0.45, 0.9 + i * 0.12 })
 		end
 		for i, w in if host and host.Words then host.Words else {} do
@@ -1405,6 +1345,8 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 		while sounds[cue] and sounds[cue][1] < t do
 			cue += 1
 		end
+		local again = host and host.Again
+		stage.HideQuote = again ~= nil
 		local function tap()
 			if t < T.REVEAL then
 				if t > stage.From + 0.5 then -- skip
@@ -1440,12 +1382,50 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 		skip.Text = "SKIP >>"
 		skip.ZIndex = 12
 		skip.Parent = gui
-		ContextActionService:BindActionAtPriority(SINK, function(_: string, state: Enum.UserInputState)
+		-- OPEN AGAIN of a crate bought in the shop: { Text, CanUse, Use() }
+		local againButton: any = nil
+		local function useAgain()
+			if t < T.REVEAL + 1.6 then
+				return
+			elseif again.CanUse then
+				again.Use()
+				finish()
+			else
+				Theme.PlaySound("Error", 0.4)
+			end
+		end
+		if again then
+			local b = Instance.new("TextButton")
+			againButton = b
+			b.Name = "OpenAgain"
+			b.AnchorPoint = Vector2.new(0.5, 0.5)
+			b.Position = UDim2.fromScale(0.5, 0.936)
+			b.Size = UDim2.new(0.34, 60, 0.05, 0)
+			b.BackgroundColor3 = if again.CanUse then Color3.fromRGB(255, 140, 40) else Color3.fromRGB(96, 96, 110)
+			b.Font = FONT
+			b.Text = again.Text
+			b.TextScaled = true
+			b.TextColor3 = WHITE
+			b.ZIndex = 31
+			b.Visible = false
+			b.Parent = gui
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0.3, 0)
+			corner.Parent = b
+			b.Activated:Connect(useAgain)
+		end
+		ContextActionService:BindActionAtPriority(SINK, function(_: string, state: Enum.UserInputState, input: InputObject)
 			if state == Enum.UserInputState.Begin then
-				tap()
+				if input.KeyCode == Enum.KeyCode.R then
+					if again then
+						useAgain()
+					end
+				else
+					tap()
+				end
 			end
 			return Enum.ContextActionResult.Sink
-		end, false, Enum.ContextActionPriority.High.Value + 60, Enum.KeyCode.Space, Enum.KeyCode.Return, Enum.KeyCode.E, Enum.KeyCode.ButtonA)
+		end, false, Enum.ContextActionPriority.High.Value + 60, Enum.KeyCode.Space, Enum.KeyCode.Return, Enum.KeyCode.E, Enum.KeyCode.R, Enum.KeyCode.ButtonA)
 		table.insert(undo, function()
 			ContextActionService:UnbindAction(SINK)
 		end)
@@ -1477,6 +1457,9 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 			night(if host then span(t, stage.From, T.LAUNCH) else 1)
 			if not okFrame then
 				warn("[GachaScene] frame failed:", cf)
+				if host then
+					host.Failed = true
+				end
 				finish()
 				return
 			end
@@ -1485,6 +1468,9 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 			c.FieldOfView = fov
 			impact.Enabled = stage.Grade == true
 			skip.Visible = t < T.REVEAL
+			if againButton then
+				againButton.Visible = t > T.REVEAL + 1.6
+			end
 		end)
 		table.insert(undo, function()
 			RunService:UnbindFromRenderStep(STEP)

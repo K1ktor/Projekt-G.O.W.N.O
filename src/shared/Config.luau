@@ -568,7 +568,24 @@ Config.CrateUpgrade = {
 	},
 	-- Rarity order from which the reveal becomes a long suspense cutscene (5 = Legendary)
 	CutsceneFromOrder = 5,
+	-- the two cheapest crates have nothing that rare, so there the best rarity they hold counts as the jackpot
+	JackpotFromOrder = 3,
 }
+
+-- Does this drop get the crate's own gacha cutscene (client UI/GachaThemes)?
+function Config.IsGachaDrop(crateId: string, order: number): boolean
+	local cu = Config.CrateUpgrade
+	if order >= cu.CutsceneFromOrder then
+		return true
+	end
+	local top = 0
+	for name, odds in Config.Crates[crateId].Odds do
+		if odds > 0 then
+			top = math.max(top, Config.Rarities[name].Order)
+		end
+	end
+	return order == top and order >= cu.JackpotFromOrder
+end
 
 -- Pule skrzynek pojawiających się na wyspach w zależności od biomu (MapService zone.Id)
 Config.BiomeCrates = {
