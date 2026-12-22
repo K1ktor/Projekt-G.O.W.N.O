@@ -139,6 +139,9 @@ local function eligible(player: Player): (boolean, string?, BasePart?)
 	if char:GetAttribute("InViralRun") then
 		return false, "Not during a Viral Run!", nil
 	end
+	if char:GetAttribute("OnFerry") then
+		return false, "Not on the yacht!", nil
+	end
 	if char:GetAttribute("InCloudClimb") then
 		return false, "Not during the Cloud Climb!", nil
 	end

@@ -1300,6 +1300,22 @@ function ViralRunService.GrantBoost(a: any, b: any, c: any, d: any)
 	send(player, { Kind = "Boost", SpeedRuns = r.SpeedRuns, SlotsRuns = r.SlotsRuns })
 end
 
+-- Shared delivery queue: crates go to the pads / stash, the rest waits in data.ViralRun.Pending and arrives
+-- as soon as there is space (VipFerryService brings its crates home through it). `data` is passed in
+-- because a leaving player is saved this way too. Returns how many crates are still waiting.
+function ViralRunService.SendHome(player: Player, data: any, crateIds: { string }): number
+	local queue = record(data).Pending
+	for _, id in crateIds do
+		table.insert(queue, id)
+	end
+	return if player.Parent == Players then flushPending(player, data) else #queue
+end
+
+-- how many more crates may wait in the queue
+function ViralRunService.PendingRoom(data: any): number
+	return PENDING_MAX - #record(data).Pending
+end
+
 function ViralRunService.EntryFee(a: any, b: any): number
 	return entryFee(if a == ViralRunService then b else a)
 end

@@ -183,6 +183,8 @@ local ISLAND_DEFS = {
 	-- Viral Run: long island north of the hub. MapService builds the island, bridge and parking road;
 	-- the track itself (start line at ViralRunPlan.LobbyDepth from the south edge) is ViralRunService's.
 	{ Id = "viral", Height = 24, Name = "Viral Run", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, HUB_HALF_Z + 200 + ViralRunPlan.IslandLength / 2), Half = Vector2.new(ViralRunPlan.IslandHalfWidth, ViralRunPlan.IslandLength / 2), Color = rgb(255, 80, 200), Biome = "viral", From = "hub" },
+	-- VIP island: no bridge (no From), only the flying yacht of VipFerryService lands here
+	{ Id = "vip", Height = 70, Name = "Billionaire Bay", MinLevel = 0, Center = Vector3.new(AVE_X, 0, 1000), Half = Vector2.new(170, 150), Color = rgb(255, 205, 90), Biome = "vip" },
 }
 ----------------------------------------------------------------------
 -- State
@@ -204,6 +206,7 @@ local zones: { Zone } = {}
 local zoneById: { [string]: Zone } = {}
 local lavaPools: { { P: Vector3, R: number } } = {}
 local arenaInfo: any = nil
+local vipInfo: any = nil
 local plazaCFrame = CFrame.new(0, 5, 30)
 local bridgeProfiles: { any } = {} -- { A, B (flat edge points), U (unit dir), Len, HA, HB }
 local built = false
@@ -929,6 +932,7 @@ local BIOME_TOP: { [string]: { Color: Color3, Material: Enum.Material, Rim: Colo
 	lava = { Color = rgb(55, 45, 45), Material = Enum.Material.Basalt, Rim = rgb(255, 90, 20) },
 	cloud = { Color = rgb(250, 250, 255), Material = Enum.Material.SmoothPlastic, Rim = GOLD },
 	viral = { Color = rgb(38, 30, 62), Material = Enum.Material.Slate, Rim = rgb(255, 80, 200) },
+	vip = { Color = rgb(250, 228, 178), Material = Enum.Material.Sand, Rim = rgb(64, 224, 208) },
 }
 
 -- Samples a rounded-rectangle outline (axis aligned, around `c`) every ~`step` studs.
@@ -1677,6 +1681,8 @@ local function buildHub(z: Zone)
 	road(Vector3.new(AVE_X, 0, -LOOP_HZ), Vector3.new(AVE_X, 0, -HZ), CROSS_W, "Avenue", true)
 	-- and from the loop to the Viral Run bridge (north, x=-AVE_X)
 	road(Vector3.new(-AVE_X, 0, LOOP_HZ), Vector3.new(-AVE_X, 0, HZ), CROSS_W, "Avenue", true)
+	-- and from the loop to the VIP yacht pier (north, x=+AVE_X)
+	road(Vector3.new(AVE_X, 0, LOOP_HZ), Vector3.new(AVE_X, 0, HZ), CROSS_W, "Avenue", true)
 	block(Config.ViralRun.HubPortal, 14)
 	for _, x in { -LOOP_HX, LOOP_HX } do
 		table.insert(dashSkip, { P = Vector3.new(x, 0, 0), R = BOULEVARD_W })
@@ -2825,6 +2831,27 @@ local function buildViralRoad(z: Zone)
 	islets(z, 8)
 end
 
+-- pier in the hub + the whole VIP island (models: IslandDecor/VipIsland)
+local function buildVip(z: Zone)
+	local VipIsland = require(script.Parent.Parent.IslandDecor.VipIsland)
+	local hubEdge = Vector3.new(AVE_X, 0, HUB_HALF_Z)
+	local islandEdge = z.Center - Vector3.new(0, 0, z.HalfZ)
+	local parent = folder("Vip", folders.Biomes)
+	VipIsland.Pier(parent, hubEdge, Vector3.new(0, 0, 1), true)
+	VipIsland.Pier(parent, islandEdge, Vector3.new(0, 0, -1), false)
+	local gifts, jackpots = VipIsland.Build({
+		Zone = z,
+		Parent = parent,
+		Block = block,
+		IsBlocked = isBlocked,
+		Breakable = function(model: Model)
+			registerBreakable(model, folders.Breakables)
+		end,
+	})
+	vipInfo = { HubEdge = hubEdge, IslandEdge = islandEdge, Gifts = gifts, Jackpots = jackpots }
+	islets(z, 7)
+end
+
 ----------------------------------------------------------------------
 -- Lighting / sky
 ----------------------------------------------------------------------
@@ -3008,6 +3035,15 @@ local function liftIslands(map: Instance, cloudKeep: { [Instance]: boolean })
 			z.Frame += Vector3.new(0, z.Height, 0)
 		end
 	end
+	if vipInfo then
+		local up = Vector3.new(0, zoneById.vip.Height, 0)
+		vipInfo.IslandEdge += up
+		for _, list in { vipInfo.Gifts, vipInfo.Jackpots } do
+			for i, p in list do
+				list[i] = p + up
+			end
+		end
+	end
 	local arena = zoneById.arena
 	if arenaInfo and arena and arena.Height ~= 0 then
 		local up = Vector3.new(0, arena.Height, 0)
@@ -3111,6 +3147,9 @@ local function buildWorld()
 			table.insert(openings[z.Id], eb)
 		end
 	end
+	-- the yacht piers need a gap in the fence too
+	table.insert(openings.hub, Vector3.new(AVE_X, 0, HUB_HALF_Z))
+	table.insert(openings.vip, zoneById.vip.Center - Vector3.new(0, 0, zoneById.vip.HalfZ))
 	for _, z in zones do
 		islandBody(z, openings[z.Id])
 	end
@@ -3146,6 +3185,7 @@ local function buildWorld()
 	runSection("buildCloudDecor", cloudDecor.Build, cloudCtx)
 
 	runSection("buildViralRoad", buildViralRoad, zoneById.viral)
+	runSection("buildVip", buildVip, zoneById.vip)
 
 	-- decorations of the hub and the arena (models + layout live in src/server/IslandDecor)
 	runSection("decorHubArena", function()
@@ -3203,8 +3243,8 @@ local function buildWorld()
 	end
 	-- ... plus open ground on every island
 	for _, z in zones do
-		if z.Biome == "viral" then
-			continue -- free map crates only on its road, never on the run track
+		if z.Biome == "viral" or z.Biome == "vip" then
+			continue -- viral: free map crates only on its road, never on the run track; vip: its own gifts only
 		end
 		local want = math.floor(z.HalfX * z.HalfZ / 3500)
 		local tries, got = 0, 0
@@ -3472,6 +3512,11 @@ end
 
 function MapService.GetArenaInfo(...: any): any
 	return arenaInfo
+end
+
+-- { HubEdge, IslandEdge: Vector3 (where the piers start), Gifts, Jackpots: { Vector3 } (ground points) }
+function MapService.GetVipInfo(...: any): any
+	return vipInfo
 end
 
 return MapService

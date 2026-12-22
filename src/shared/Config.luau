@@ -450,6 +450,7 @@ export type Crate = {
 	RobuxProduct: string?,
 	RequiresRebirths: number?, -- skrzynka do kupienia dopiero od N rebirthów
 	NoNormalMutation: boolean?, -- każdy drop ma mutację (min. Gold)
+	PriceLabel: string?, -- napis zamiast ceny w sklepie (skrzynki RewardOnly spoza zaproszeń)
 	RewardOnly: boolean?, -- nie do kupienia / nie na mapie: tylko z nagród (np. za zaproszenia, Config.Invites)
 	OpenTime: number, -- czas otwierania na padzie w bazie (sekundy; 0 = natychmiastowa)
 	Order: number,
@@ -496,6 +497,9 @@ Config.CrateList = {
 		Odds = { Mythic = 35, Godly = 45, Secret = 20 } },
 	{ Id = "ultra_squad", Name = "ULTRA Squad Crate", Order = 17, OpenTime = 0, Price = 0, Color = C(255, 60, 220), RewardOnly = true, MutationBoost = 25, NoNormalMutation = true,
 		Odds = { Godly = 40, Secret = 60 } },
+	-- Tylko z wyspy VIP (VipFerryService). Średnio tyle warta co Void, ale zawsze z mutacją.
+	{ Id = "vip", Name = "VIP Crate", Order = 20, OpenTime = 600, Price = 0, Color = C(255, 205, 90), RewardOnly = true, PriceLabel = "🛥️ ONLY ON VIP ISLAND", NoNormalMutation = true,
+		Odds = { Legendary = 10, Mythic = 45, Godly = 37, Secret = 8 } },
 } :: { Crate }
 
 Config.Crates = {} :: { [string]: Crate }
@@ -1028,6 +1032,30 @@ Config.ViralRun = {
 			Crates = { bedrock = 40, diamond = 45, galaxy = 15 }, Rarities = { Legendary = 92, Mythic = 8 } },
 		{ Name = "The Algorithm", Tip = "Beat the algorithm. No mercy!", Level = 50, WaveSpeed = 36.5, KeepUp = 0.79, HeadStart = 2, Color = C(0, 255, 200),
 			Crates = { diamond = 40, galaxy = 40, influencer = 17, void = 3 }, Rarities = { Legendary = 50, Mythic = 46, Godly = 4 } },
+	},
+}
+
+----------------------------------------------------------------------
+-- Wyspa VIP "Billionaire Bay" i latający jacht S.S. Clout (VipFerryService, Shared/VipFerryPlan).
+-- Na wyspę nie ma mostu: bilet kupuje się za kasę z gry na przystani na północy huba, powrót gratis.
+-- Prezenty na wyspie są zamknięte: co jest w środku, losuje klasa VIP gracza (Tiers), więc każdy dostaje
+-- łup o stopień lepszy niż na najlepszej wyspie, na którą i tak może wejść za darmo.
+-- Bilet = max(Fare klasy, FareIncomeSeconds * dochód/s). Fare to ok. 10% ceny sklepowej 3 skrzynek.
+-- Po zmianie puli albo cen odpal `lune run tests/vip_ferry_test`.
+----------------------------------------------------------------------
+Config.VipFerry = {
+	Times = { HubDock = 25, Fly = 18, IslandDock = 50 }, -- s: postój w hubie, lot w jedną stronę, postój (= czas na zbieranie)
+	Picks = 3, -- ile prezentów na bilet (złoty jackpot się nie wlicza)
+	SpareGifts = 4, -- prezenty ponad to, co mogą zabrać pasażerowie
+	FareIncomeSeconds = 120,
+	-- Level = Fame, Rebirths = minimum rebirthów, Jackpot = co jest w złotym prezencie na trudnym miejscu
+	Tiers = {
+		{ Name = "Bronze VIP", Level = 0, Fare = 6_000, Jackpot = "neon", Crates = { silver = 35, gold = 45, neon = 20 } },
+		{ Name = "Silver VIP", Level = 10, Fare = 100_000, Jackpot = "diamond", Crates = { neon = 25, brainrot = 35, bedrock = 25, diamond = 15 } },
+		{ Name = "Gold VIP", Level = 20, Fare = 550_000, Jackpot = "galaxy", Crates = { bedrock = 20, diamond = 45, galaxy = 35 } },
+		{ Name = "Diamond VIP", Level = 35, Fare = 5_000_000, Jackpot = "void", Crates = { galaxy = 35, influencer = 40, void = 25 } },
+		{ Name = "Billionaire", Level = 50, Fare = 12_000_000, Jackpot = "vip", Crates = { influencer = 25, void = 50, vip = 25 } },
+		{ Name = "Reborn Billionaire", Level = 50, Rebirths = 1, Fare = 25_000_000, Jackpot = "celebrity", Crates = { void = 45, vip = 40, celebrity = 15 } },
 	},
 }
 
