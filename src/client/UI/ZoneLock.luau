@@ -10,6 +10,7 @@ local Theme = require(script.Parent.Theme)
 
 local ZoneLock = {}
 
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
 local player = Players.LocalPlayer
 local ctx: any
 local banner: Frame
@@ -66,8 +67,7 @@ local function watchCharacter(char: Model)
 		if type(need) ~= "number" then
 			return
 		end
-		local lv = ctx.Snapshot and ctx.Snapshot.Level or player:GetAttribute("Level") or 1
-		if lv < need then
+		if not Config.PlayerFameUnlocked(player, need) then
 			local name = part:GetAttribute("ZoneName")
 			ZoneLock.Show(if type(name) == "string" then name else nil, need)
 		end

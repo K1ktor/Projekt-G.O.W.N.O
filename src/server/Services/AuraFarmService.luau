@@ -28,6 +28,7 @@ type State = {
 	StillSince: number?,
 	FarmSince: number?,
 	NextPay: number,
+	Rest: number?, -- fraction of Fame not paid yet
 }
 
 local states: { [Player]: State } = {}
@@ -46,7 +47,7 @@ end
 
 local function canFarm(player: Player): (boolean, BasePart?)
 	local char = player.Character
-	if not char or char:GetAttribute("Knocked") then
+	if not char or char:GetAttribute("Knocked") or char:GetAttribute("Ascending") then
 		return false, nil
 	end
 	local hum = char:FindFirstChildOfClass("Humanoid")
@@ -115,7 +116,11 @@ local function step(player: Player, now: number)
 	if level >= Config.Levels.MaxLevel then
 		return
 	end
-	local fame = math.max(1, math.floor((A.Base + A.PerLevel * level) * mult + 0.5))
+	local rebirth = Config.RebirthBonus(tonumber(player:GetAttribute("Rebirths"))).AuraFarm
+	-- carry the fraction over: at level 1 rounding every payout would eat the rebirth bonus
+	local exact = (A.Base + A.PerLevel * level) * mult * rebirth + (s.Rest or 0)
+	local fame = math.max(1, math.floor(exact))
+	s.Rest = math.max(0, exact - fame)
 	call("LevelService", "AddXP", player, fame, "aurafarm")
 	Remotes.Event("AuraFarmTick"):FireClient(player, fame, mult, tired)
 end
