@@ -244,6 +244,7 @@ local function defaultData(): any
 		FirstJoin = now,
 		ShieldUntil = 0,
 		LuckPotionUntil = 0, -- os.time() when the x2 Luck Potion ends (LuckService)
+		PaidRandom = false, -- true = has bought cash / luck / crates for Robux (PaidPolicyService)
 		Receipts = {}, -- [PurchaseId] = os.time() granted; idempotency for ProcessReceipt
 	}
 end

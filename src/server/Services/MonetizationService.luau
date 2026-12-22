@@ -353,7 +353,7 @@ end
 -- Product granting
 ----------------------------------------------------------------------
 -- Applies a developer product. Errors (thrown) mean "not granted" -> receipt is retried.
-local function applyProduct(player: Player, key: string)
+local function grantProduct(player: Player, key: string)
 	local product = Config.Products[key]
 	assert(product, "unknown product " .. tostring(key))
 	local ds = dataService()
@@ -424,6 +424,26 @@ local function applyProduct(player: Player, key: string)
 	push(player)
 end
 
+local function applyProduct(player: Player, key: string)
+	grantProduct(player, key)
+	if Config.Products[key].PaidRandom and Registry.PaidPolicyService then
+		Registry.PaidPolicyService.MarkPaid(player)
+	end
+end
+
+-- Why this player may not buy it (Roblox rules for paid random items), nil = fine.
+local function policyRefusal(player: Player, def: any): string?
+	if not def.PaidRandom then
+		return nil
+	end
+	local policy = Registry.PaidPolicyService
+	if not policy then
+		return "This is not available right now."
+	end
+	local ok, why = policy.CanBuyRandom(player)
+	return if ok then nil else why
+end
+
 local function processReceipt(receiptInfo): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if not player then
@@ -483,6 +503,11 @@ local function onPromptPurchase(player: Player, kind: any, key: any)
 			notify(player, "You already own " .. pass.Name .. "!", COLOR_OK)
 			return
 		end
+		local refusal = policyRefusal(player, pass)
+		if refusal then
+			notify(player, refusal, COLOR_ERR, 5)
+			return
+		end
 		if pass.Id == 0 then
 			if IS_STUDIO then
 				grantPass(player, key, true)
@@ -499,6 +524,11 @@ local function onPromptPurchase(player: Player, kind: any, key: any)
 	elseif kind == "Product" then
 		local product = Config.Products[key]
 		if not product then
+			return
+		end
+		local policyWhy = policyRefusal(player, product)
+		if policyWhy then
+			notify(player, policyWhy, COLOR_ERR, 5)
 			return
 		end
 		if product.Kind == "TowerContinue" then

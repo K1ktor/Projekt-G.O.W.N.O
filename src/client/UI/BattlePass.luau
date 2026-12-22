@@ -5,6 +5,7 @@
 --   * Click a reward: ready -> claim, anything else -> what is inside (crates show their real odds).
 --   * No fake timers and no pop-ups: the countdown is the real end of the season and Premium is only offered here.
 -- Remotes: BattlePassAction (client), BattlePassEvent (server).
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -920,10 +921,12 @@ function BattlePass.Refresh()
 	Theme.SetButtonColor(claimAllBtn, if count > 0 then GREEN else Theme.Colors.Grey)
 	Theme.SetButtonEnabled(claimAllBtn, count > 0)
 
-	premiumBtn.Visible = running and not st.Premium
+	-- Roblox rules: the pass gives random crates, so some players may not buy it (PaidPolicyService)
+	local canBuy = running and Players.LocalPlayer:GetAttribute("PaidRandomOff") ~= true
+	premiumBtn.Visible = canBuy and not st.Premium
 	premiumTag.Visible = st.Premium == true
-	plusOne.Visible = running and level < Pass.MaxLevel
-	plusTen.Visible = running and level <= Pass.MaxLevel - (Config.Products.BattlePassLevels.Levels or 10);
+	plusOne.Visible = canBuy and level < Pass.MaxLevel
+	plusTen.Visible = canBuy and level <= Pass.MaxLevel - (Config.Products.BattlePassLevels.Levels or 10);
 	(premiumBtn:FindFirstChild("Price") :: TextLabel).Text = price("BattlePass");
 	(plusOne:FindFirstChild("Price") :: TextLabel).Text = price("BattlePassLevel");
 	(plusTen:FindFirstChild("Price") :: TextLabel).Text = price("BattlePassLevels")

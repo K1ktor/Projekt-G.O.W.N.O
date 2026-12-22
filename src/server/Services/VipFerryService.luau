@@ -291,6 +291,15 @@ local function onHubPrompt(player: Player)
 		notify(player, "🛥️ " .. why, RED)
 		return
 	end
+	-- the gifts are random, so Roblox rules for paid random items apply (PaidPolicyService)
+	local policy = Registry.PaidPolicyService
+	if policy then
+		local allowed, no = policy.CanSpendOnRandom(player)
+		if not allowed then
+			notify(player, "🛥️ " .. no, RED)
+			return
+		end
+	end
 	-- never more than the price tag the player saw
 	local fare = math.min(fareOf(player), tonumber(player:GetAttribute("VipFare")) or math.huge)
 	if (tonumber(data.Cash) or 0) < fare or call("DataService", "SpendCash", player, fare) ~= true then
