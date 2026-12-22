@@ -575,8 +575,8 @@ table.insert(Config.IndexSets, { Key = "All", Name = "Complete Index", Kind = "A
 Config.IndexMutationBonus = 0.002 -- +0.2% dochodu za każdą unikalną parę influencer+mutacja (poza Normal)
 
 ----------------------------------------------------------------------
--- Baza gracza (v2, 2026-12-19): kółeczka na podłodze (tycoon). 60 upgrade'ów + Fame Tower + rozbudowa
--- działki, 241 poziomów, każdy poziom = osobne kółko. Cała definicja (kolejność, ceny, statystyki, pozycje
+-- Baza gracza (v2, 2026-12-19): kółeczka na podłodze (tycoon). 60 upgrade'ów + Fame Tower + sterowiec + rozbudowa
+-- działki, 262 poziomy, każdy poziom = osobne kółko. Cała definicja (kolejność, ceny, statystyki, pozycje
 -- kółek) jest w src/shared/BasePlan.luau. Tutaj tylko lustro dla starego kodu, który pyta o
 -- Config.Buildings (Kind "Garage"/"Armory"/"Lock", XP za budowę w LevelService, cel w Objective).
 -- Kind:
@@ -1306,6 +1306,40 @@ Config.CloudClimb = {
 		{ Name = "Blinking Stars", Count = 9, R = 4.2, Gap = 5.8, Up = 1.8, Side = 3, On = 2.6, Off = 1.2, Wave = 0.8, Color = C(200, 170, 255) },
 		{ Name = "Last Breath", Count = 9, R = 3.3, Gap = 6.5, Up = 2, Side = 3, Life = 0.9, Color = C(255, 120, 120) },
 	},
+}
+
+----------------------------------------------------------------------
+-- Wybuch wulkanu na Lava Rift (VolcanoService, UI/Volcano, wzory w Shared/VolcanoPlan)
+-- Co kilkanaście minut: ostrzeżenie dla całego serwera, potem wulkan wypluwa skrzynki na całą wyspę
+-- i bomby z lawy, które przewracają. Zwykłe skrzynki na wyspie zostają bez zmian.
+----------------------------------------------------------------------
+Config.Volcano = {
+	Enabled = true,
+	FirstAfter = 240, -- s od startu serwera do pierwszego ostrzeżenia
+	IntervalMin = 480, -- s od końca wybuchu do następnego ostrzeżenia (losowo Min..Max)
+	IntervalMax = 720,
+	WarningSeconds = 60, -- tyle czasu na dojazd z huba
+	EruptSeconds = 40,
+	CratesBase = 6, -- z jackpotem
+	CratesPerPlayer = 2, -- za każdego gracza na wyspie w chwili wybuchu
+	CratesMax = 20,
+	-- trochę słabsze niż zwykłe skrzynki lawy (BiomeCrates.lava), bo jest ich dużo naraz
+	Crates = {
+		{ Id = "bedrock", Weight = 25 },
+		{ Id = "diamond", Weight = 35 },
+		{ Id = "galaxy", Weight = 30 },
+		{ Id = "influencer", Weight = 10 },
+	},
+	Jackpot = "void", -- ostatnia skrzynka, jedna na wybuch
+	CrateFlight = 3.2, -- s lotu z krateru
+	BombFlight = 2.6, -- tyle też widać czerwone kółko na ziemi
+	BombsFrom = 3, -- s po wybuchu
+	BombEvery = 1.2,
+	BombRadius = 9,
+	BombDamage = 20, -- dla złodzieja z łupem (reszta jest tylko przewracana)
+	BlastRadius = 26, -- kto stoi w kraterze przy wybuchu, ten leci
+	VolcanoClear = 75, -- skrzynki lądują dalej niż tyle od środka wulkanu
+	CrateGap = 26, -- i dalej niż tyle od innych skrzynek
 }
 
 ----------------------------------------------------------------------

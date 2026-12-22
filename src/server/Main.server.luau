@@ -23,6 +23,7 @@ local ORDER = {
 	"BlackMarketService",
 	"SwellCrateService",
 	"CloudClimbService",
+	"VolcanoService",
 	"LevelService",
 	"AuraFarmService",
 	"DomainClashService",
