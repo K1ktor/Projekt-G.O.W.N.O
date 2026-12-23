@@ -889,6 +889,7 @@ local function showOffer(key: any)
 	offerBuy.Text = priceOf(key)
 	offer.ZIndex = 5
 	offer.Visible = true
+	localPlayer:SetAttribute("LastOfferAt", os.clock()) -- UI/OfferPromo keeps its distance
 	Sounds.Play("Notify")
 end
 

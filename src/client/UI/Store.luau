@@ -110,6 +110,8 @@ local function formatPrice(kind: string, key: string, def: any): string
 	return "R$ " .. tostring(def and def.Price or "?")
 end
 
+Store.Price = formatPrice
+
 local function makeCard(parent: Instance, kind: string, key: string, def: any, order: number)
 	local color = COLORS[(order - 1) % #COLORS + 1]
 	local card = Theme.new("Frame", {

@@ -140,6 +140,7 @@ M.Scenarios = {
 	pass_promo = { Profile = "mid", Run = function(api)
 		api.ctx.ShowPassPromo()
 	end },
+	dev = panel("DevConsole"),
 	hud = { Profile = "mid" },
 	hud_new = { Profile = "new" },
 	hud_rich = { Profile = "rich" },
@@ -207,4 +208,10 @@ M.Scenarios.restricted_pass = { Profile = "mid", Snapshot = freePass.Snapshot, R
 	api.Player:SetAttribute("PaidRandomOff", true)
 	freePass.Run(api)
 end }
+-- offer_<key>: the Robux offer window (UI/OfferPromo)
+for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate", "ViralCrate", "CashLarge", "ViralHour" } do
+	M.Scenarios["offer_" .. key] = { Profile = "mid", Run = function(api)
+		api.ctx.ShowOffer(key)
+	end }
+end
 return M

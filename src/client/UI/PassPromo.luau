@@ -1,25 +1,21 @@
--- PassPromo: one window per visit that shows the Battle Pass and its limited influencer, 5 minutes after joining.
--- Never shown to: Premium owners, players who may not buy random items (PaidRandomOff), or when no season is running.
--- It waits for a calm moment: not over another window, a crate scene, a run, a fight or a drive, not while
--- carrying something, and not right after a theft (GEMINI.md: no shop pop-ups at frustration moments).
+-- PassPromo: the window that shows the Battle Pass and its limited influencer, once per visit.
+-- UI/OfferPromo decides when it opens (5 minutes after joining, at a calm moment).
+-- Never shown to: Premium owners, players who may not buy random items (PaidRandomOff), when no season is
+-- running or when the pass has no product Id yet.
 -- ctx.ShowPassPromo() opens it at once (dev console).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Pass = require(Shared:WaitForChild("BattlePass"))
-local Remotes = require(Shared:WaitForChild("Remotes"))
 local Theme = require(script.Parent.Theme)
 local BattlePass = require(script.Parent.BattlePass)
 
 local PassPromo = {}
 
-local AFTER = 300 -- s after joining
-local AFTER_THEFT = 120 -- s of peace after somebody stole from the player
 local GOLD = Color3.fromRGB(255, 205, 50)
--- player attributes that mean "in the middle of something"
-local BUSY = { "InDomainClash", "InViralRun", "InCloudClimb", "OnFerry", "CarryingInfluencer", "CarryingSwellCrate", "CloudClimbStartAt" }
 
 local ctx: any
 local overlay: TextButton? = nil
@@ -157,58 +153,23 @@ function PassPromo.Show()
 	Theme.PlaySound("Win", 0.4, 1.1)
 end
 
-local function calm(): boolean
-	local player = Players.LocalPlayer
-	for _, name in BUSY do
-		if player:GetAttribute(name) then
-			return false
-		end
-	end
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 or hum.SeatPart or char:GetAttribute("Ascending") or char:GetAttribute("Knocked") then
-		return false
-	end
-	-- crate scenes, the Fame Tower and cutscenes hide the HUD
-	local menu = ctx.Gui:FindFirstChild("Menu")
-	if not ctx.Gui.Enabled or not menu or not menu.Visible or (ctx.IsOpeningCrate and ctx.IsOpeningCrate()) then
-		return false
-	end
-	local confirm = ctx.Gui:FindFirstChild("ConfirmShade") -- always there, only shown when it asks something
-	if ctx.Gui:FindFirstChild("WelcomeBack") or (confirm and confirm.Visible) then
-		return false
-	end
-	for _, p in ctx.Panels do
-		if p.IsOpen then
-			return false
-		end
-	end
-	return true
+-- Is there something to sell to this player? When it opens is up to UI/OfferPromo.
+function PassPromo.CanShow(): boolean
+	local st = type(ctx.Snapshot) == "table" and ctx.Snapshot.BattlePass
+	return type(st) == "table"
+		and st.Premium ~= true
+		and Pass.Current(BattlePass.Now()) ~= nil
+		and Players.LocalPlayer:GetAttribute("PaidRandomOff") ~= true
+		and (Config.Products.BattlePass.Id > 0 or RunService:IsStudio())
+end
+
+function PassPromo.IsOpen(): boolean
+	return overlay ~= nil
 end
 
 function PassPromo.Init(c: any)
 	ctx = c
 	ctx.ShowPassPromo = PassPromo.Show
-	local robbedAt = -math.huge
-	Remotes.Event("StealAlert").OnClientEvent:Connect(function()
-		robbedAt = os.clock()
-	end)
-	task.delay(AFTER, function()
-		while true do
-			local st = type(ctx.Snapshot) == "table" and ctx.Snapshot.BattlePass
-			if type(st) == "table" then
-				if st.Premium == true then
-					return
-				end
-				local canBuy = Pass.Current(BattlePass.Now()) ~= nil and Players.LocalPlayer:GetAttribute("PaidRandomOff") ~= true
-				if canBuy and os.clock() - robbedAt > AFTER_THEFT and calm() then
-					PassPromo.Show()
-					return
-				end
-			end
-			task.wait(2)
-		end
-	end)
 end
 
 return PassPromo

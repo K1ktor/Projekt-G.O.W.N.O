@@ -381,7 +381,7 @@ function DevConsole.Init(ctx: any)
 	end)
 
 	-- Battle Pass: CLOUT for free, simulated Premium, clean season
-	local passCard = makeSection(scroller, "BATTLE PASS", Theme.Colors.Pink, 8, 58)
+	local passCard = makeSection(scroller, "BATTLE PASS (CLOUT) + ROBUX OFFERS", Theme.Colors.Pink, 8, 58)
 	local passRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
@@ -389,14 +389,18 @@ function DevConsole.Init(ctx: any)
 		Parent = passCard,
 	})
 	Theme.List(passRow, 6, true, Enum.HorizontalAlignment.Left)
-	for i, b in { { "+200 CLOUT", 200 }, { "+2000 CLOUT", 2000 }, { "Premium", "Premium" }, { "Reset", "Reset" } } do
-		makeChip(passRow, b[1] :: string, Theme.Colors.Pink, 84, i, function()
+	for i, b in { { "+200", 200 }, { "+2000", 2000 }, { "Premium", "Premium" }, { "Reset", "Reset" } } do
+		makeChip(passRow, b[1] :: string, Theme.Colors.Pink, 70, i, function()
 			ctx.Fire("DevCommand", "BattlePass", b[2])
 		end)
 	end
-	makeChip(passRow, "Pop-up", Theme.Colors.Pink, 90, 5, function()
+	makeChip(passRow, "Pop-up", Theme.Colors.Pink, 60, 5, function()
 		panel:Close()
 		ctx.ShowPassPromo()
+	end)
+	makeChip(passRow, "Next offer", Theme.Colors.Robux, 80, 6, function() -- every press shows the next Robux offer
+		panel:Close()
+		ctx.ShowOffer()
 	end)
 
 	-- 5. Crate hammer upgrade chance (server-side override for testing, resets on server restart)
