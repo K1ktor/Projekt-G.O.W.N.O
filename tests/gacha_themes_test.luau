@@ -102,6 +102,7 @@ if #crates == 0 then
 	for _, crate in Config.CrateList do
 		table.insert(crates, crate.Id)
 	end
+	table.insert(crates, "wheel") -- not a crate: the trade-up wheel of fortune (UI/TradeUpWheel) has its own animation too
 end
 
 local function finite(v: any): boolean
@@ -121,8 +122,8 @@ for _, crateId in crates do
 	end
 	-- the rarest influencer this crate can give, and one of the biggest as the worst case for the last shot
 	local best, bestOrder = nil, 0
-	for name, odds in Config.Crates[crateId].Odds do
-		local pool = Config.CratePool(crateId, name)
+	for name, odds in if crateId == "wheel" then Config.Crates.gold.Odds else Config.Crates[crateId].Odds do
+		local pool = Config.CratePool(if crateId == "wheel" then "gold" else crateId, name)
 		if odds > 0 and #pool > 0 and Config.Rarities[name].Order > bestOrder then
 			best, bestOrder = pool[1].Id, Config.Rarities[name].Order
 		end
@@ -131,12 +132,16 @@ for _, crateId in crates do
 		local id, aspect = setup[1], setup[2]
 		local origin = roblox.CFrame.new(-9000, 1600.6, -9000)
 		local from = env.CFrame.lookAt((origin * roblox.CFrame.new(-1.2, 6, -16)).Position, (origin * roblox.CFrame.new(-1.2, 5, 0)).Position)
+		if theme.HostCam then -- a host without a room of its own starts where its theme says
+			from = origin * theme.HostCam
+		end
 		local st = Scene.NewStage(id, roblox.Instance.new("ScreenGui"), {
 			Crate = crateId,
 			Origin = origin,
 			Cam = from,
 			Fov = 50,
 			Words = {},
+			Wheel = if crateId == "wheel" then { Count = 9, Index = 4, Angle = 77, Known = { true, false, true } } else nil,
 			Info = { Stars = 1, MaxStars = 5, Stickers = {}, Income = "+$1/s" },
 		})
 		for _, d in st.Folder:GetDescendants() do

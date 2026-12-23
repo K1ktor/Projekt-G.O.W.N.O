@@ -3,12 +3,17 @@
 --    the rest are a dark silhouette with "?". Small pools repeat so the wheel always has 8+ fields;
 --    everyone gets the same number of fields, so the chances on the wheel are the real ones.
 --  * SPIN (green, in the middle) sends the trade. The SERVER rolls the result, the wheel only lands on it.
---  * The wheel spins at full speed until the answer arrives, then slows down without a jump.
+--  * The wheel spins at full speed until the answer arrives, then slows down without a jump. The end is a
+--    little show (Wheel.Plan): most spins crawl up to the edge of a field and hang there on a peg. The
+--    result is already known, the show only decides how the wheel gets to it.
+--  * Someone new for the Index: the 2D wheel turns into the 3D one of UI/GachaThemes/wheel and the influencer
+--    drops out of it. Everybody else gets the small result card.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Sounds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sounds"))
+local GachaScene = require(script.Parent.GachaScene)
 local Theme = require(script.Parent.Theme)
 
 local Wheel = {}
@@ -17,20 +22,28 @@ export type OpenOpts = {
 	Rarity: string, -- rarity of the fields
 	Pool: { string }, -- influencer ids
 	Known: { [string]: boolean },
-	Title: string,
-	Lines: { string }, -- what the player gives away
+	Test: boolean?, -- made-up inventory of the showroom: the cutscene says it was only a test
 	OnSpin: () -> (),
 	OnClose: () -> (),
 }
 
 local R = 275 -- wheel radius
 local HUB = 104 -- radius of the still middle
+local TOP = 18 - R -- the wheel sits a bit low, the pointer needs room above it
 local MIN_FIELDS = 8
 local BARS = 96 -- the coloured fields are built from thin bars (no image assets)
-local SPEED = 900 -- degrees per second at full speed
+local SPEED = 800 -- degrees per second at full speed
 local MIN_TIME = 0.6 -- full speed at least this long
 local TIMEOUT = 8 -- no answer from the server
 local GOLD = Color3.fromRGB(255, 205, 60)
+local WHITE = Color3.new(1, 1, 1)
+local PEG = 4.5 -- degrees before the top where a peg starts to bend the pointer
+local ORIGIN = CFrame.new(9000, 1500, -9000) -- the cutscene plays far away from the map
+local WORDS = {
+	{ Text = "ROUND", Color = Color3.fromRGB(80, 200, 255) },
+	{ Text = "AND ROUND", Color = Color3.fromRGB(255, 90, 200) },
+	{ Text = "WHO IS IT?!", Color = GOLD },
+}
 
 local ctx: any
 local root: any = nil
@@ -38,6 +51,15 @@ local rotor: Frame
 local spinBtn: TextButton
 local backBtn: TextButton
 local bulbs: { Frame } = {}
+local zoomer: Frame -- holds the wheel, grows towards the pointer while the wheel slows down
+local zoomScale: UIScale
+local pivot: Frame -- the pointer hangs on it and bends when a peg pushes it
+local shine: Frame -- white flash
+local bars: { { any } } = {} -- [field] = its bars
+local shadeOf: { Color3 } = {} -- [field] = its colour
+local hot: number? = nil -- highlighted field
+local host: any = nil -- cutscene waiting to be played
+local inScene = false
 local fields: { string } = {}
 local opts: any = nil
 local connection: any = nil
@@ -51,6 +73,18 @@ local function stopLoop()
 	end
 end
 
+-- throws away a prepared cutscene that never played
+local function dropHost()
+	local h = host
+	host = nil
+	if h and h.Stage then
+		h.Stage.Folder:Destroy()
+	end
+	if h and h.Gui then
+		h.Gui:Destroy()
+	end
+end
+
 function Wheel.IsOpen(): boolean
 	return root ~= nil
 end
@@ -58,6 +92,8 @@ end
 function Wheel.Close()
 	stopLoop()
 	spinning = false
+	inScene = false
+	dropHost()
 	if root then
 		root:Destroy()
 		root = nil
@@ -80,12 +116,58 @@ function Wheel.Fields(pool: { string }): { string }
 	return out
 end
 
--- Rotation (degrees) that puts field i (centre at (i-1)*step, clockwise from the top) under the pointer:
--- at least 3 full turns after `from`, `off` = shift inside the field (-0.5..0.5).
-function Wheel.TargetRotation(from: number, i: number, count: number, off: number): number
+-- How the wheel ends. It eases out from `from` to Hold, hangs there for HoldTime, then settles on To in EndTime.
+-- Field i has its centre at (i-1)*step, clockwise from the top; the wheel turns clockwise, so the pointer enters a
+-- field at its far edge and field i+1 comes right before field i. `rnd` = random numbers 0..1.
+--   "tip"    crawls to the last bit of the field before, hangs on the peg, then tips over into field i
+--   "stay"   crawls almost out of field i, hangs on the peg, then the peg pushes it back
+--   "plain"  just stops somewhere inside
+function Wheel.Plan(from: number, i: number, count: number, kind: string, rnd: number): any
 	local step = 360 / count
-	local want = -((i - 1) * step + off * step)
-	return from + 1080 + (want - from) % 360
+	local near = math.min(1.6, step * 0.06)
+	local off = if kind == "tip" then 0.5 + near / step elseif kind == "stay" then -0.5 + near / step else (rnd - 0.5) * 0.6
+	local want = -((i - 1) + off) * step
+	local hold = from + 1440 + (want - from) % 360
+	local to = hold
+	if kind == "tip" then
+		to = hold + near + step * (0.18 + 0.2 * rnd)
+	elseif kind == "stay" then
+		to = hold - step * (0.12 + 0.12 * rnd)
+	end
+	return {
+		Kind = kind,
+		From = from,
+		Hold = hold,
+		To = to,
+		SlowTime = 3 * (hold - from) / SPEED, -- the cubic ease-out starts exactly at SPEED
+		HoldTime = if kind == "plain" then 0 else 0.7,
+		EndTime = if kind == "plain" then 0 else 0.8,
+	}
+end
+
+-- rotation at `time` seconds into the plan, speed, and "slow" / "hold" / "end" / "done"
+function Wheel.At(plan: any, time: number): (number, number, string)
+	if time < plan.SlowTime then
+		local left = 1 - time / plan.SlowTime
+		return plan.Hold - (plan.Hold - plan.From) * left ^ 3, SPEED * left ^ 2, "slow"
+	end
+	time -= plan.SlowTime
+	if time < plan.HoldTime then
+		-- strains against the peg
+		return plan.Hold + math.sin(time * 55) * 0.22 * math.sin(math.pi * time / plan.HoldTime), 0, "hold"
+	end
+	time -= plan.HoldTime
+	if time < plan.EndTime then
+		local u = time / plan.EndTime
+		local k = if plan.Kind == "tip" then 1 - (1 - u) ^ 3 else 1 - math.exp(-5 * u) * math.cos(u * 9) * (1 - u)
+		return plan.Hold + (plan.To - plan.Hold) * k, 0, "end"
+	end
+	return plan.To, 0, "done"
+end
+
+-- field under the pointer
+function Wheel.FieldAt(rot: number, count: number): number
+	return math.floor((-rot % 360) / (360 / count) + 0.5) % count + 1
 end
 
 local function polar(angle: number, radius: number): UDim2
@@ -120,43 +202,55 @@ local function buildField(i: number, id: string, step: number, known: boolean)
 		ZIndex = 4,
 		Parent = rotor,
 	})
-	local av = Theme.Avatar(chip, id, UDim2.fromOffset(72, 84))
+	-- as big as the field allows (8 fields are wide, 20 are narrow)
+	local w = math.clamp(2 * math.pi * 196 * step / 360 * 0.72, 40, 88)
+	local h = w * 7 / 6
+	local av = Theme.Avatar(chip, id, UDim2.fromOffset(w, h))
 	av.AnchorPoint = Vector2.new(0.5, 0)
-	av.Position = UDim2.new(0.5, 0, 0, 0)
+	av.Position = UDim2.new(0.5, 0, 0, if known then 0 else 10)
 	if not known then
 		silhouette(av)
 		Theme.Label({
 			Text = "?",
-			TextSize = 48,
+			TextSize = w * 0.75,
 			TextStrokeTransparency = 0,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 16),
-			Size = UDim2.fromOffset(72, 60),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 10 + h * 0.52),
+			Size = UDim2.fromOffset(w, h),
 			ZIndex = 5,
 			Parent = chip,
 		})
+		return
 	end
 	Theme.Label({
-		Text = if known then Config.Influencers[id].Name else "???",
-		TextSize = 14,
+		Text = Config.Influencers[id].Name,
+		TextSize = if w > 60 then 14 else 11,
 		TextWrapped = true,
 		TextStrokeTransparency = 0,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 88),
-		Size = UDim2.fromOffset(92, 34),
+		Position = UDim2.new(0.5, 0, 0, h + 3),
+		Size = UDim2.fromOffset(math.max(w + 14, 60), 32),
 		Parent = chip,
 	})
 end
 
 local function buildWheel(stage: Frame)
+	-- hangs by its top edge, so scaling it keeps the pointer in place
+	zoomer = Theme.new("Frame", {
+		Name = "Zoomer",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.5, TOP),
+		Size = UDim2.fromOffset(R * 2, R * 2),
+		Parent = stage,
+	})
+	zoomScale = Theme.new("UIScale", { Scale = 1, Parent = zoomer })
 	local base = Theme.new("Frame", {
 		Name = "Wheel",
 		BackgroundColor3 = Theme.Colors.Dark,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(R * 2, R * 2),
-		Parent = stage,
+		Size = UDim2.fromScale(1, 1),
+		Parent = zoomer,
 	})
 	Theme.Corner(base, R)
 	rotor = Theme.new("Frame", { Name = "Rotor", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = base })
@@ -164,19 +258,22 @@ local function buildWheel(stage: Frame)
 	local count = #fields
 	local step = 360 / count
 	local col = Theme.RarityBg(opts.Rarity)
-	local shades = { Theme.Darken(col, 0.75), Theme.Darken(col, 0.5), Theme.Darken(col, 0.62) }
+	local shades = { Theme.Darken(col, 0.2), Theme.Darken(col, 0.5), Theme.Darken(col, 0.35) }
 	local perField = math.ceil(BARS / count)
 	local width = 2 * math.pi * R / (perField * count) + 1.5
+	bars, shadeOf, hot = {}, {}, nil
 	for i = 1, count do
+		bars[i] = {}
 		local shade = if i == count and count % 2 == 1 then shades[3] else shades[(i - 1) % 2 + 1]
+		shadeOf[i] = shade
 		for b = 1, perField do
 			local a = (i - 1) * step - step / 2 + (b - 0.5) * step / perField
-			Theme.new("Frame", {
+			bars[i][b] = Theme.new("Frame", {
 				BackgroundColor3 = shade,
 				BorderSizePixel = 0,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = polar(a, (R + HUB) / 2),
-				Size = UDim2.fromOffset(width, R - HUB),
+				Size = UDim2.fromOffset(width, R - HUB + 8), -- a bit under the rim and the middle
 				Rotation = a,
 				Parent = rotor,
 			})
@@ -195,6 +292,16 @@ local function buildWheel(stage: Frame)
 			ZIndex = 3,
 			Parent = rotor,
 		})
+		local peg = Theme.new("Frame", {
+			Name = "Peg",
+			BackgroundColor3 = Color3.fromRGB(255, 240, 190),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = polar(a, R - 9),
+			Size = UDim2.fromOffset(15, 15),
+			ZIndex = 5,
+			Parent = rotor,
+		})
+		Theme.Corner(peg, 8)
 		buildField(i, id, step, opts.Known[id] == true)
 	end
 
@@ -215,18 +322,49 @@ local function buildWheel(stage: Frame)
 		Theme.Corner(bulb, 5)
 		table.insert(bulbs, bulb)
 	end
-	local pointer = Theme.new("Frame", {
+	-- the pointer: a red drop on a pin above the rim, its tip reaches down to the pegs
+	pivot = Theme.new("Frame", {
 		Name = "Pointer",
-		BackgroundColor3 = Theme.Colors.Red,
+		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, -4),
-		Size = UDim2.fromOffset(36, 36),
-		Rotation = 45,
-		ZIndex = 8,
+		Position = UDim2.new(0.5, 0, 0, -24),
+		Size = UDim2.fromOffset(2, 2),
+		ZIndex = 9,
 		Parent = base,
 	})
-	Theme.Corner(pointer, 6)
-	Theme.Stroke(pointer, Theme.Colors.White, 4)
+	for pass = 1, 2 do -- white outline first, red on top
+		local grow = if pass == 1 then 5 else 0
+		local color = if pass == 1 then WHITE else Theme.Colors.Red
+		local tip = Theme.new("Frame", {
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 14),
+			Size = UDim2.fromOffset(30 + grow * 1.6, 30 + grow * 1.6),
+			Rotation = 45,
+			ZIndex = pass,
+			Parent = pivot,
+		})
+		Theme.Corner(tip, 4)
+		local head = Theme.new("Frame", {
+			BackgroundColor3 = color,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(46 + grow * 2, 46 + grow * 2),
+			ZIndex = pass,
+			Parent = pivot,
+		})
+		Theme.Corner(head, 30)
+	end
+	local pin = Theme.new("Frame", {
+		BackgroundColor3 = GOLD,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(18, 18),
+		ZIndex = 3,
+		Parent = pivot,
+	})
+	Theme.Corner(pin, 9)
 
 	local hub = Theme.new("Frame", {
 		BackgroundColor3 = Theme.Colors.Bg,
@@ -343,6 +481,93 @@ local function showResult(result: any)
 end
 
 ----------------------------------------------------------------------
+-- Someone new: the cutscene
+----------------------------------------------------------------------
+-- Builds the cutscene while the wheel is still a blur, so the small hitch is not seen.
+local function prepareScene(result: any, spot: number, angle: number)
+	local theme = GachaScene.ThemeFor("wheel")
+	if not theme or not theme.HostCam then
+		return
+	end
+	local mut = Theme.Mutation(result.Mutation)
+	local mutated = mut ~= nil and mut.Name ~= "Normal"
+	local stickers = { { Text = "NEW IN INDEX!", Color = GOLD } }
+	if mutated then
+		table.insert(stickers, { Text = string.format("%s %dx", string.upper(mut.Name), mut.Mult or 1), Color = mut.Color or GOLD })
+	end
+	local known = {}
+	for i, id in fields do
+		known[i] = opts.Known[id] == true
+	end
+	local white: any = nil
+	host = {
+		Origin = ORIGIN,
+		Crate = "wheel",
+		Parent = workspace,
+		Cam = ORIGIN * theme.HostCam,
+		Fov = theme.HostFov,
+		Words = WORDS,
+		Odds = if #opts.Pool > 1 then string.format("1 IN %d ON THE WHEEL", #opts.Pool) else nil,
+		Wheel = { Count = #fields, Index = spot, Angle = angle, Known = known },
+		Info = if opts.Test then nil else {
+			Stars = result.Stars,
+			MaxStars = Config.Stars.Max,
+			Stickers = stickers,
+			Income = "+" .. Theme.Money(Theme.RecordIncome({ Id = result.Id, Mutation = result.Mutation, Copies = 1 })) .. "/s",
+			Mutation = if mutated then mut else nil,
+		},
+		-- the white flash that hides the change from 2D to 3D fades out here
+		OnFrame = function(t: number)
+			local fade = math.clamp((t - GachaScene.Times.CHARGE) / 0.45, 0, 1)
+			white.BackgroundTransparency = fade
+			white.Visible = fade < 1
+		end,
+	}
+	local ok, err = pcall(GachaScene.Prepare, result.Id, host)
+	if not ok then
+		warn("[TradeUpWheel] cutscene not ready:", err)
+		dropHost()
+		return
+	end
+	white = Theme.new("Frame", { Name = "White", BackgroundColor3 = WHITE, Size = UDim2.fromScale(1, 1), ZIndex = 21, Parent = host.Gui })
+end
+
+-- false = it can't play right now, the caller shows the card instead
+local function playScene(): boolean
+	local h = host
+	if not h then
+		return false
+	end
+	inScene = true -- GachaScene gives the camera back only if nobody else says "busy"
+	local ok, played = pcall(GachaScene.Play, pending.Result.Id, h)
+	if not ok or not played then
+		inScene = false
+		dropHost()
+		return false
+	end
+	host = nil -- it cleans up after itself from now on
+	local myRoot, result = root, pending.Result
+	root.Visible = false -- so the white wheel does not blink when the scene ends
+	task.spawn(function()
+		while GachaScene.IsPlaying() do
+			RunService.RenderStepped:Wait()
+		end
+		inScene = false
+		if root ~= myRoot then
+			return
+		end
+		if h.Failed then
+			root.Visible = true
+			shine.BackgroundTransparency = 1
+			showResult(result) -- it broke before the end: still tell the player who it is
+		else
+			Wheel.Close()
+		end
+	end)
+	return true
+end
+
+----------------------------------------------------------------------
 -- Spin
 ----------------------------------------------------------------------
 -- server answer (nil = refused, the server already told the player why)
@@ -352,34 +577,123 @@ function Wheel.Answer(result: any)
 	end
 end
 
+local function paint(i: number?, color: Color3?)
+	if i then
+		for _, bar in bars[i] do
+			bar.BackgroundColor3 = color or shadeOf[i]
+		end
+	end
+end
+
+-- the field under the pointer lights up
+local function setHot(i: number?)
+	if i ~= hot then
+		paint(hot)
+		hot = i
+		if i then
+			paint(i, Theme.RarityColor(opts.Rarity):Lerp(WHITE, 0.25))
+		end
+	end
+end
+
+-- How far (degrees) the pointer is bent by the next peg. Pegs sit on the field edges and move to the right.
+local function pegBend(rot: number, step: number): number
+	local reach = math.min(PEG, step * 0.3)
+	local toTop = (rot + step / 2) % step -- 0 = an edge is exactly at the top, step - x = x degrees before it
+	local pushed = toTop - (step - reach)
+	return if pushed > 0 then pushed / reach * 30 else 0
+end
+
+-- confetti out of the pointer: 36 bits that fly up and fall down, placed by time only
+local function confetti(): (number) -> ()
+	local bits = {}
+	local colors = { GOLD, WHITE, Theme.Colors.Red, Theme.Colors.Cyan, Theme.RarityColor(opts.Rarity) }
+	for i = 1, 36 do
+		local a = math.rad(math.random(-75, 75))
+		local v = math.random(280, 760)
+		bits[i] = {
+			X = math.sin(a) * v,
+			Y = -math.cos(a) * v,
+			Turn = math.random(-700, 700),
+			Frame = Theme.new("Frame", {
+				Name = "Confetti",
+				BackgroundColor3 = colors[i % #colors + 1],
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromOffset(math.random(9, 16), math.random(12, 22)),
+				ZIndex = 8,
+				Parent = zoomer.Parent,
+			}),
+		}
+	end
+	return function(t: number)
+		for _, b in bits do
+			b.Frame.Position = UDim2.new(0.5, b.X * t, 0.5, TOP + 90 + b.Y * t + 700 * t * t)
+			b.Frame.Rotation = b.Turn * t
+		end
+	end
+end
+
+local function zoom(k: number)
+	zoomScale.Scale = 1 + 0.75 * k
+	zoomer.Position = UDim2.new(0.5, 0, 0.5, TOP + 70 * k)
+end
+
+-- before the spin: the wheel drifts slowly and the button breathes
+local function idle()
+	local myRoot = root
+	local time = 0
+	stopLoop()
+	connection = RunService.RenderStepped:Connect(function(dt: number)
+		if root ~= myRoot then
+			return
+		end
+		time += dt
+		rotor.Rotation = (rotor.Rotation + 9 * dt) % 360
+		spinBtn.Size = UDim2.fromOffset(170 + 8 * math.sin(time * 5), 170 + 8 * math.sin(time * 5))
+		for i, bulb in bulbs do
+			bulb.BackgroundColor3 = if (i + math.floor(time * 3)) % 2 == 0 then WHITE else Theme.Colors.Orange
+		end
+	end)
+end
+
 function Wheel.Spin()
 	if not root or spinning then
 		return
 	end
 	spinning = true
 	pending = nil
-	Theme.SetButtonEnabled(spinBtn, false)
+	spinBtn.Text = "?!"
+	Theme.SetButtonColor(spinBtn, Theme.Colors.Orange)
 	backBtn.Visible = false
 	opts.OnSpin()
 	Theme.PlaySound("Whoosh")
 	local myRoot = root
 	local count = #fields
-	local tickStep = 180 / count -- a click on every field edge and every field centre
-	local rot, elapsed, sinceTick = 0, 0, 1
-	local lastTick = 0
-	local slow: any = nil -- { From, To, Time, T }
+	local step = 360 / count
+	local rot, elapsed, sinceTick = rotor.Rotation, 0, 1
+	local lastEdge = math.floor(rot / step + 0.5)
+	local plan: any, planTime, spot = nil, 0, 1
+	local beat, sinceBeat = 0, 0
+	local kick, kickAge = 0, 1 -- the pointer springs back after a peg
+	local phase = "fast"
+	local won: number? = nil -- seconds since the wheel stopped
+	local party: any = nil
 
 	stopLoop()
 	connection = RunService.RenderStepped:Connect(function(dt: number)
 		if root ~= myRoot then
 			return
 		end
+		dt = math.min(dt, 0.05) -- a hitch must not make the wheel jump
 		elapsed += dt
 		sinceTick += dt
+		kickAge += dt
 		local speed = SPEED
-		if not slow then
+		if not plan then
 			-- quick start, then full speed until the server answers
-			rot += SPEED * math.min(1, elapsed / 0.3) * dt
+			speed = SPEED * math.min(1, elapsed / 0.3)
+			rot += speed * dt
 			if pending and not pending.Result or not pending and elapsed > TIMEOUT then
 				if not pending then
 					ctx.Toast("No answer from the server. Try again!", Theme.Colors.Orange)
@@ -399,33 +713,104 @@ function Wheel.Spin()
 					showResult(pending.Result)
 					return
 				end
-				local to = Wheel.TargetRotation(rot, spots[math.random(1, #spots)], count, (math.random() - 0.5) * 0.7)
-				-- quartic ease-out starts with speed 4 * distance / time, so this keeps the current speed
-				slow = { From = rot, To = to, Time = 0, T = 4 * (to - rot) / SPEED }
+				spot = spots[math.random(1, #spots)]
+				local dice = math.random()
+				local kind = if #opts.Pool < 2 or dice > 0.85 then "plain" elseif dice < 0.5 then "tip" else "stay"
+				plan = Wheel.Plan(rot, spot, count, kind, math.random())
+				if pending.Result.IsNew then
+					prepareScene(pending.Result, spot, plan.To % 360)
+				end
 			end
 		else
-			slow.Time += dt
-			local left = 1 - math.min(1, slow.Time / slow.T)
-			rot = slow.To - (slow.To - slow.From) * left ^ 4
-			speed = SPEED * left ^ 3
+			planTime += dt
+			local was = phase
+			rot, speed, phase = Wheel.At(plan, planTime)
+			if phase ~= was then
+				if phase == "hold" then
+					Theme.PlaySound("StealHold", 0.5, 0.7)
+				elseif was == "hold" then
+					Theme.PlaySound(if plan.Kind == "tip" then "HeavyHit" else "Notify", 0.6, 0.8)
+					kick, kickAge = 30, 0
+				end
+			end
 		end
 		rotor.Rotation = rot % 360
 
-		local t = math.floor(rot / tickStep)
-		if t ~= lastTick then
-			lastTick = t
+		-- edges passing the pointer
+		local edge = math.floor(rot / step + 0.5)
+		if edge ~= lastEdge then
+			lastEdge = edge
 			if sinceTick >= 0.045 then
 				sinceTick = 0
-				Theme.PlaySound("WheelTick", nil, 0.85 + 0.5 * speed / SPEED)
+				Theme.PlaySound("WheelTick", if speed < 200 then 1 else nil, 0.75 + 0.6 * speed / SPEED)
 			end
-			for i, bulb in bulbs do
-				bulb.BackgroundColor3 = if (i + t) % 2 == 0 then Theme.Colors.White else Theme.Colors.Orange
+			if phase ~= "end" then
+				kick, kickAge = 30, 0
 			end
 		end
+		-- pointer: flutters at full speed, later every single peg bends it and lets it snap back
+		local bend = pegBend(rot, step)
+		if speed > 260 then
+			bend = 20 + 7 * math.sin(elapsed * 90)
+		elseif bend == 0 then
+			bend = -kick * 0.6 * math.exp(-kickAge * 11) * math.cos(kickAge * 38)
+		end
+		pivot.Rotation = -bend
 
-		if slow and slow.Time >= slow.T + 0.5 then -- a short breath on the winning field
-			stopLoop()
-			showResult(pending.Result)
+		-- the closer to the end, the closer the camera, the darker the rest and the faster the heart
+		local tense = if plan then math.clamp((planTime / plan.SlowTime - 0.4) / 0.45, 0, 1) else 0
+		tense = tense * tense * (3 - 2 * tense)
+		root.BackgroundTransparency = 0.12 * (1 - tense)
+		setHot(if tense > 0.05 then Wheel.FieldAt(rot, count) else nil)
+		sinceBeat += dt
+		beat = math.max(0, beat - dt * 4)
+		if tense > 0.3 and not won and sinceBeat > 0.75 - 0.35 * tense then
+			sinceBeat, beat = 0, 1
+			Theme.PlaySound("Boom", 0.25 + 0.3 * tense, 0.7)
+		end
+		zoom(tense + beat * 0.03)
+		local lap = math.floor(if tense > 0.5 then elapsed * 4 else rot / 15)
+		for i, bulb in bulbs do
+			bulb.BackgroundColor3 = if won
+				then (if (i + math.floor(elapsed * 5)) % 2 == 0 then WHITE else GOLD)
+				elseif tense > 0.5 then Theme.Colors.Red:Lerp(WHITE, beat)
+				elseif (i - lap) % 3 == 0 then WHITE
+				else Theme.Colors.Orange
+		end
+
+		if phase == "done" then
+			if not won then
+				won = 0
+				party = confetti()
+				Theme.PlaySound("Unlock", 0.8, 1.2)
+				if host then
+					Theme.PlaySound("BeamCharge", 0.7, 1.1)
+				end
+			end
+			won = (won :: number) + dt
+			local w = won :: number
+			party(w)
+			-- the winning field flashes
+			paint(spot, if math.floor(w * 5) % 2 == 0 then WHITE else Theme.RarityColor(opts.Rarity))
+			if not host then
+				if w > 0.7 then
+					stopLoop()
+					showResult(pending.Result)
+				end
+				return
+			end
+			-- someone new: the wheel shakes itself to pieces in white light
+			local k = math.min(1, w / 1.1)
+			rotor.Rotation = rot % 360 + math.sin(w * 70) * 1.5 * k
+			zoom(1 + 0.35 * k * k)
+			shine.BackgroundTransparency = 1 - math.clamp((w - 0.8) / 0.3, 0, 1)
+			if k >= 1 then
+				stopLoop()
+				if not playScene() then
+					shine.BackgroundTransparency = 1
+					showResult(pending.Result)
+				end
+			end
 		end
 	end)
 end
@@ -462,40 +847,26 @@ function Wheel.Open(o: OpenOpts)
 	Theme.AutoScale(stage, 1120, 620)
 	buildWheel(stage)
 
-	Theme.Label({
-		Text = o.Title,
-		TextSize = 28,
-		TextWrapped = true,
-		TextColor3 = Theme.RarityColor(o.Rarity),
-		TextStrokeTransparency = 0,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(0, 60),
-		Size = UDim2.fromOffset(240, 76),
-		Parent = stage,
-	})
-	Theme.Label({
-		Text = table.concat(o.Lines, "\n\n"),
-		TextSize = 18,
-		Font = Theme.FontBody,
-		TextWrapped = true,
-		TextColor3 = Theme.Colors.SubText,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Position = UDim2.fromOffset(0, 146),
-		Size = UDim2.fromOffset(225, 330),
-		Parent = stage,
-	})
 	backBtn = Theme.Button({
 		Text = "BACK",
 		Color = Theme.Colors.Grey,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 0, 0, 60),
+		Position = UDim2.new(1, 0, 0, 20),
 		Size = UDim2.fromOffset(150, 54),
 		TextSize = 22,
 		Parent = stage,
 		Callback = Wheel.Close,
 	})
+	shine = Theme.new("Frame", {
+		Name = "Shine",
+		BackgroundColor3 = WHITE,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 9,
+		Parent = root,
+	})
 	Theme.PlaySound("Whoosh", nil, 1.3)
+	idle()
 end
 
 function Wheel.Init(c: any)
@@ -503,7 +874,7 @@ function Wheel.Init(c: any)
 	-- milestone popups, panels and hotkeys wait for the wheel like they wait for a crate scene
 	local crateBusy = ctx.IsOpeningCrate
 	ctx.IsOpeningCrate = function(): boolean
-		return root ~= nil or (crateBusy ~= nil and crateBusy() == true)
+		return root ~= nil and not inScene or (crateBusy ~= nil and crateBusy() == true)
 	end
 end
 

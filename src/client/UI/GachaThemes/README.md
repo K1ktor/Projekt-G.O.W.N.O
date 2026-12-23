@@ -51,4 +51,7 @@ Rules
 - No asset ids, no real brands or logos. Neon and cards glow in the game, so no big white neon near the influencer.
 - Portrait phones too (aspect 0.5): the main thing stays near the middle of the picture.
 
+`wheel.luau` is not a crate: the trade-up wheel of fortune plays it (`UI/TradeUpWheel`). It has no room around it, so it
+builds its own floor, `HostCam` / `HostFov` are its first camera, and `stage.Host.Wheel` says how the 2D wheel stopped.
+
 Check: `lune run tests/gacha_themes_test <crate id>`

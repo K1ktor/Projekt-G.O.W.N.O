@@ -194,7 +194,22 @@ M.Scenarios = {
 	crates = panel("Crates"), inventory = panel("Inventory"), garage = panel("Garage"), weapons = panel("Weapons"),
 	store = panel("Store"), rewards = panel("Rewards"), missions = panel("Missions"), index = panel("Index"),
 	achievements = panel("Achievements"), settings = panel("Settings"), invite = panel("Invite"), trade = panel("Trade"),
-	tradeup = panel("TradeUp"), tower = panel("Tower"), arena = panel("Arena"),
+	tradeup = panel("TradeUp"), tradeup_filled = { Profile = "rich", Run = function(api)
+		api.ctx.OpenPanel("TradeUp")
+		for _, b in api.ctx.Panels.TradeUp.Content:GetDescendants() do
+			if b:IsA("TextButton") and b.Text == "AUTO FILL" then
+				b.Activated:Fire()
+			end
+		end
+	end },
+	wheel = { Profile = "mid", Run = function(api)
+		local pool, known = api.Require(api.Shared.TradeUp).Pool("gold", "Epic"), {}
+		for i, id in pool do
+			known[id] = i % 2 == 0 or nil
+		end
+		local nothing = function() end
+		api.Require(api.Player.PlayerScripts.Client.UI.TradeUpWheel).Open({ Rarity = "Epic", Pool = pool, Known = known, OnSpin = nothing, OnClose = nothing })
+	end }, tower = panel("Tower"), arena = panel("Arena"),
 	market = { Profile = "mid", Run = function(api)
 		local now, offers = api.Now, {}
 		for i, id in { api.Config.InfluencerList[9].Id, api.Config.InfluencerList[60].Id, api.Config.InfluencerList[120].Id } do

@@ -12,7 +12,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TradeUp = require(ReplicatedStorage.Shared.TradeUp)
 
 local COOLDOWN = 0.5
-local REVEAL = 9 -- s: tyle kręci się koło u gracza; powiadomienie "NEW in Index" nie może zdradzić wyniku
+local REVEAL = 21.5 -- s: koło (ok. 11) + animacja gacha nowej postaci (10.6) u gracza; powiadomienie "NEW in Index" nie może zdradzić wyniku
 local ORANGE = Color3.fromRGB(255, 170, 40)
 
 local TradeUpService = {}

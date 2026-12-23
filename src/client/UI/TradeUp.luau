@@ -3,8 +3,8 @@
 --  * Left: crates (with how many trade-ups are ready). Top: rarities of that crate.
 --  * Grid: your influencers that fit. Tap a card = add one copy (tap again for more, after the last copy
 --    it goes back to 0). AUTO FILL takes spare duplicates first and never mutated ones.
---  * TRADE UP closes this window and opens the wheel of fortune (UI/TradeUpWheel), which says who you
---    lose for good. Its SPIN button sends the trade.
+--  * A small line above the buttons says who you lose for good.
+--  * TRADE UP closes this window and opens the wheel of fortune (UI/TradeUpWheel). Its SPIN button sends the trade.
 -- Rules live in Shared/TradeUp, the server checks everything again.
 --  * TradeUp.OpenTest() (test stand in the showroom): same window and wheel on a made-up inventory. It never
 --    talks to the server, so nothing real is taken or given.
@@ -29,6 +29,7 @@ local rarityRow: ScrollingFrame
 local infoLabel: TextLabel
 local grid: ScrollingFrame
 local emptyLabel: TextLabel
+local lossLabel: TextLabel
 local autoBtn: TextButton
 local goBtn: TextButton
 
@@ -305,6 +306,35 @@ local function renderGrid()
 	emptyLabel.Text = if crate and rarity then string.format("You have no %s influencers from the %s.", rarity, crate.Name) else ""
 end
 
+-- who disappears completely and who loses a star
+local function lossText(): string
+	local gone, starsLost, mutated = {}, 0, 0
+	for uid, n in picks do
+		local rec = owned()[uid]
+		local copies = Config.SanitizeCopies(rec.Copies)
+		if (rec.Mutation or "Normal") ~= "Normal" then
+			mutated += n
+		end
+		if n >= copies then
+			table.insert(gone, Config.Influencers[rec.Id].Name)
+		elseif Config.StarsFromCopies(copies - n) < Config.StarsFromCopies(copies) then
+			starsLost += 1
+		end
+	end
+	table.sort(gone)
+	local parts = {}
+	if #gone > 0 then
+		table.insert(parts, "You lose " .. table.concat(gone, ", ", 1, math.min(3, #gone)) .. (if #gone > 3 then string.format(" +%d more", #gone - 3) else ""))
+	end
+	if starsLost > 0 then
+		table.insert(parts, string.format("%d lose%s a star", starsLost, if starsLost == 1 then "s" else ""))
+	end
+	if mutated > 0 then
+		table.insert(parts, string.format("%d mutated!", mutated))
+	end
+	return table.concat(parts, "  •  ")
+end
+
 function render()
 	cleanPicks()
 	renderCrates()
@@ -312,6 +342,7 @@ function render()
 	renderInfo()
 	renderGrid()
 	local n = pickedCount()
+	lossLabel.Text = lossText()
 	goBtn.Text = string.format("TRADE UP  %d/%d", n, cost())
 	Theme.SetButtonEnabled(goBtn, n == cost())
 	Theme.SetButtonEnabled(autoBtn, rarity ~= nil)
@@ -400,40 +431,10 @@ local function openWheel()
 	if not id or not r or pickedCount() ~= cost() then
 		return
 	end
-	-- who disappears completely and who loses a star
-	local gone, starsLost, mutated = {}, 0, 0
-	for uid, n in picks do
-		local rec = owned()[uid]
-		local copies = Config.SanitizeCopies(rec.Copies)
-		if (rec.Mutation or "Normal") ~= "Normal" then
-			mutated += n
-		end
-		if n >= copies then
-			table.insert(gone, Config.Influencers[rec.Id].Name)
-		elseif Config.StarsFromCopies(copies - n) < Config.StarsFromCopies(copies) then
-			starsLost += 1
-		end
-	end
-	table.sort(gone)
-	local lines = {}
-	if #gone > 0 then
-		table.insert(lines, "You lose: " .. table.concat(gone, ", ", 1, math.min(6, #gone)) .. (if #gone > 6 then string.format(" +%d more", #gone - 6) else ""))
-	end
-	if starsLost > 0 then
-		table.insert(lines, string.format("%d drop%s in stars.", starsLost, if starsLost == 1 then "s" else ""))
-	end
-	if mutated > 0 then
-		table.insert(lines, string.format("%d of them mutated!", mutated))
-	end
-	table.insert(lines, "Your Index stays.")
 	local nextRarity = Rules.NextRarity(id, r) :: string
 	local pool = Rules.Pool(id, nextRarity)
-	table.insert(lines, if #pool > 1 then string.format("Pure luck: everyone has a 1 in %d chance.", #pool) else "Only one influencer here: a sure win!")
 	local send = table.clone(picks)
 	local box = sandbox
-	if box then
-		table.insert(lines, "TEST: nothing real is taken or given.")
-	end
 	toWheel = true
 	panel:Close()
 	toWheel = false
@@ -441,8 +442,7 @@ local function openWheel()
 		Rarity = nextRarity,
 		Pool = pool,
 		Known = table.clone(discovered()),
-		Title = string.format("%d %s\nfor 1 %s", cost(), string.upper(r), string.upper(nextRarity)),
-		Lines = lines,
+		Test = box ~= nil,
 		OnSpin = function()
 			if box then
 				task.delay(0.3, function()
@@ -520,7 +520,7 @@ function TradeUp.Init(c: any)
 		BackgroundColor3 = Theme.Colors.BgLight,
 		BackgroundTransparency = 0,
 		Position = UDim2.fromOffset(0, 118),
-		Size = UDim2.new(1, 0, 1, -184),
+		Size = UDim2.new(1, 0, 1, -206),
 	})
 	Theme.Corner(grid, 12)
 	Theme.new("UIGridLayout", {
@@ -537,6 +537,17 @@ function TradeUp.Init(c: any)
 		Position = UDim2.fromOffset(10, 128),
 		Size = UDim2.new(1, -20, 0, 80),
 		Visible = false,
+		Parent = right,
+	})
+	lossLabel = Theme.Label({
+		Text = "",
+		TextSize = 14,
+		Font = Theme.FontBold,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextColor3 = Theme.Colors.SubText,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 4, 1, -60),
+		Size = UDim2.new(1, -8, 0, 22),
 		Parent = right,
 	})
 	autoBtn = Theme.Button({
