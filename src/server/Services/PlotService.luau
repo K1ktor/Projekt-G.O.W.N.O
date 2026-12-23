@@ -1035,6 +1035,26 @@ local function showBuild(state: PlayerState, model: Model, color: Color3)
 	burst(CFrame.new(cf.Position + Vector3.new(0, size.Y / 2 + 1, 0)), color)
 end
 
+-- "status" on the owner's Airship: same line as the nametag (rebirths, level, level title)
+local function updateAirship(state: PlayerState)
+	local layers = state.Layers.airship
+	local model = layers and layers[1]
+	if not model then
+		return
+	end
+	local player = state.Player
+	local level = tonumber(player:GetAttribute("Level")) or 1
+	local rebirths = tonumber(player:GetAttribute("Rebirths")) or 0
+	local title, color = Config.TitleFor(level)
+	local text = (if rebirths > 0 then string.format("♻️%d · ", rebirths) else "") .. string.format("Lv %d · %s", level, title)
+	for _, d in model:GetDescendants() do
+		if d.Name == "AirshipStatus" and d:IsA("TextLabel") then
+			d.Text = text
+			d.TextColor3 = color
+		end
+	end
+end
+
 local function buildLayer(state: PlayerState, id: string, level: number, animate: boolean)
 	local info = state.Info
 	local data = getData(state.Player)
@@ -1071,26 +1091,6 @@ local function buildLayer(state: PlayerState, id: string, level: number, animate
 	end
 	if animate then
 		showBuild(state, model, catColor(id))
-	end
-end
-
--- "status" on the owner's Airship: same line as the nametag (rebirths, level, level title)
-local function updateAirship(state: PlayerState)
-	local layers = state.Layers.airship
-	local model = layers and layers[1]
-	if not model then
-		return
-	end
-	local player = state.Player
-	local level = tonumber(player:GetAttribute("Level")) or 1
-	local rebirths = tonumber(player:GetAttribute("Rebirths")) or 0
-	local title, color = Config.TitleFor(level)
-	local text = (if rebirths > 0 then string.format("♻️%d · ", rebirths) else "") .. string.format("Lv %d · %s", level, title)
-	for _, d in model:GetDescendants() do
-		if d.Name == "AirshipStatus" and d:IsA("TextLabel") then
-			d.Text = text
-			d.TextColor3 = color
-		end
 	end
 end
 
