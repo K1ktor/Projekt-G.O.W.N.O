@@ -138,6 +138,7 @@ local svc = source("src/server/Services/TradeUpService.luau", {
 	script = { Parent = { Parent = names } },
 	require = function(n) return modules[n] end,
 	Color3 = roblox.Color3,
+	CFrame = roblox.CFrame,
 	Random = { new = function() return { NextInteger = function(_, a, b) return math.random(a, b) end } end },
 	os = { clock = function() return clock end },
 	task = { spawn = function(f, ...) f(...) end },
@@ -182,6 +183,7 @@ local Wheel = source("src/client/UI/TradeUpWheel.luau", {
 	script = { Parent = names },
 	require = function(n) return if n == "Config" then Config else {} end,
 	Color3 = roblox.Color3,
+	CFrame = roblox.CFrame,
 })
 for size = 1, 12 do
 	local pool = {}
@@ -191,12 +193,24 @@ for size = 1, 12 do
 	local fields = Wheel.Fields(pool)
 	check(#fields >= 8 and #fields % size == 0, "uneven wheel for a pool of " .. size)
 	for i = 1, #fields do
-		for _, off in { -0.35, 0, 0.35 } do
-			local from = math.random() * 3000
-			local to = Wheel.TargetRotation(from, i, #fields, off)
-			local step = 360 / #fields
-			local under = math.floor(((-to) % 360) / step + 0.5) % #fields + 1
-			check(under == i and to - from >= 1080 and to - from < 1440, string.format("wheel stops on %d instead of %d of %d", under, i, #fields))
+		for _, kind in { "tip", "stay", "plain" } do
+			local what = string.format("wheel %s, field %d of %d", kind, i, #fields)
+			local plan = Wheel.Plan(math.random() * 3000, i, #fields, kind, math.random())
+			local total = plan.SlowTime + plan.HoldTime + plan.EndTime
+			local last, tease = plan.From, nil
+			for t = 1 / 60, total + 0.1, 1 / 60 do
+				local rot, _, phase = Wheel.At(plan, t)
+				check(rot - last < 16 and rot - last > -3, what .. ": the wheel jumps")
+				last = rot
+				if phase == "hold" then
+					tease = tease or Wheel.FieldAt(rot, #fields)
+					check(tease == Wheel.FieldAt(rot, #fields), what .. ": flickers on the edge")
+				end
+			end
+			check(Wheel.FieldAt(last, #fields) == i, what .. ": stops on the wrong field")
+			check(select(3, Wheel.At(plan, total + 0.01)) == "done", what .. ": never ends")
+			check(tease == (if kind == "tip" then i % #fields + 1 elseif kind == "stay" then i else nil), what .. ": hangs over the wrong field")
+			check(total > 5 and total < 9.5, what .. ": takes too long or too short")
 		end
 	end
 end
