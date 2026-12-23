@@ -780,8 +780,8 @@ Config.Products = {
 	ViralCrate = { Id = 0, PaidRandom = true, Name = "Viral Crate", Price = 99, Kind = "Crate", Crate = "viral" },
 	TurboCrate = { Id = 0, PaidRandom = true, Name = "Turbo Crate", Price = 399, Kind = "Crate", Crate = "turbo", Description = "Opens instantly! Only Godly or Secret, always with a mutation." },
 	TurboOpCrate = { Id = 0, PaidRandom = true, Name = "TURBO OP Crate", Price = 999, Kind = "Crate", Crate = "turbo_op", Description = "Opens instantly! 100% Secret, always with a mutation." },
-	CashSmall = { Id = 0, PaidRandom = true, Name = "Cash Pack S", Price = 49, Kind = "CashScaled", Seconds = 600 }, -- = 10 min dochodu (min 5000)
-	CashLarge = { Id = 0, PaidRandom = true, Name = "Cash Pack L", Price = 249, Kind = "CashScaled", Seconds = 3600 }, -- = 1h dochodu (min 50000)
+	CashSmall = { Id = 0, PaidRandom = true, Name = "Cash Pack S", Price = 49, Kind = "CashScaled", Seconds = 600, Min = 5_000 }, -- = 10 min dochodu (min 5000)
+	CashLarge = { Id = 0, PaidRandom = true, Name = "Cash Pack L", Price = 249, Kind = "CashScaled", Seconds = 3600, Min = 50_000 }, -- = 1h dochodu (min 50000)
 	Shield = { Id = 0, Name = "Base Shield 15 min", Price = 29, Kind = "Shield", Seconds = 900 },
 	SkipLock = { Id = 0, Name = "Skip Lock Cooldown", Price = 19, Kind = "SkipLock" },
 	ViralHour = { Id = 0, PaidRandom = true, Name = "Server Viral Hour (x2 for everyone)", Price = 199, Kind = "ServerBoost", Seconds = 600 },
