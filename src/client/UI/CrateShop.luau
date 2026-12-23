@@ -43,6 +43,8 @@ local function formatPercent(p: number): string
 	return (string.format("%.2f%%", p):gsub("0+%%$", "%%"))
 end
 
+CrateShop.FormatPercent = formatPercent
+
 function CrateShop.FillOdds(oddsFrame: Frame, crate: any, luck: number)
 	for _, c in oddsFrame:GetChildren() do
 		if c:IsA("Frame") then
