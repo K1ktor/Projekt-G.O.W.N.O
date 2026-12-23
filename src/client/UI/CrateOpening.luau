@@ -29,6 +29,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local CrateModels = require(Shared:WaitForChild("CrateModels"))
 local SoundsLib = require(Shared:WaitForChild("Sounds"))
 local GachaScene = require(script.Parent.GachaScene)
+local SceneLight = require(script.Parent.SceneLight)
 local Theme = require(script.Parent.Theme)
 
 local CrateOpening = {}
@@ -102,6 +103,9 @@ local sceneGroups: { [string]: SceneGroup } = {}
 local sceneRoom: Model? = nil
 local shell: { [string]: BasePart } = {}
 local tierLightMult = 1
+local LAMPS = 0.6 -- of their old strength, the ambient light does the rest
+local ROOM_LIGHT = Color3.fromRGB(200, 196, 208)
+local ROOM_DARK = Color3.fromRGB(130, 124, 150) -- suspense moments: darker, but everything stays visible
 local currentSceneTier = 0
 local GROUP_RANGE: { [string]: { number } } = {
 	gT1 = { 1, 1 }, -- garage junk
@@ -743,12 +747,13 @@ local function buildTier5(room: Model)
 	end
 end
 
+-- Bright enough to be seen in plain ambient light.
 local SHELL_LOOK: { [number]: { Wall: Color3, WallMat: string, Floor: Color3, FloorMat: string, Refl: number, Light: number } } = {
-	[1] = { Wall = Color3.fromRGB(96, 74, 64), WallMat = "Brick", Floor = Color3.fromRGB(92, 90, 86), FloorMat = "Concrete", Refl = 0, Light = 0.5 },
-	[2] = { Wall = Color3.fromRGB(46, 28, 34), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(110, 74, 46), FloorMat = "WoodPlanks", Refl = 0, Light = 0.8 },
-	[3] = { Wall = COL_WALL, WallMat = "SmoothPlastic", Floor = COL_FLOOR, FloorMat = "SmoothPlastic", Refl = 0.15, Light = 1 },
-	[4] = { Wall = COL_WALL, WallMat = "SmoothPlastic", Floor = COL_FLOOR, FloorMat = "SmoothPlastic", Refl = 0.28, Light = 1 },
-	[5] = { Wall = Color3.fromRGB(12, 8, 20), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(10, 8, 16), FloorMat = "Glass", Refl = 0.4, Light = 1.1 },
+	[1] = { Wall = Color3.fromRGB(138, 104, 88), WallMat = "Brick", Floor = Color3.fromRGB(130, 126, 120), FloorMat = "Concrete", Refl = 0, Light = 0.5 },
+	[2] = { Wall = Color3.fromRGB(96, 56, 70), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(158, 108, 68), FloorMat = "WoodPlanks", Refl = 0, Light = 0.8 },
+	[3] = { Wall = Color3.fromRGB(70, 58, 130), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(66, 58, 118), FloorMat = "SmoothPlastic", Refl = 0.15, Light = 1 },
+	[4] = { Wall = Color3.fromRGB(70, 58, 130), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(66, 58, 118), FloorMat = "SmoothPlastic", Refl = 0.28, Light = 1 },
+	[5] = { Wall = Color3.fromRGB(58, 38, 98), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(50, 38, 84), FloorMat = "Glass", Refl = 0.4, Light = 1.1 },
 }
 
 -- Extra detail so the studio feels like a live show, not an empty box.
@@ -762,10 +767,12 @@ local function decorateRoom(room: Model)
 	local floor = room:FindFirstChild("Floor") :: BasePart?
 
 	-- LED video wall behind the halo: gradient + slowly spinning sunburst
-	local screen = makePart(G("gLed"), "LEDWall", Enum.PartType.Block, Vector3.new(70, 32, 0.05), at(0, 17, 23.45), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
+	local screen = makePart(G("gLed"), "LEDWall", Enum.PartType.Block, Vector3.new(70, 32, 0.05), at(0, 17, 23.45), Color3.fromRGB(80, 44, 150), Enum.Material.SmoothPlastic)
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
 	sg.LightInfluence = 0
+	sg.LightInfluence = 0
+	sg.MaxDistance = 0
 	sg.Brightness = 1.6
 	sg.PixelsPerStud = 12
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -778,7 +785,7 @@ local function decorateRoom(room: Model)
 	bg.Parent = sg
 	local g = Instance.new("UIGradient")
 	g.Rotation = 90
-	g.Color = ColorSequence.new(Color3.fromRGB(70, 30, 140), Color3.fromRGB(14, 8, 34))
+	g.Color = ColorSequence.new(Color3.fromRGB(110, 55, 200), Color3.fromRGB(62, 36, 120))
 	g.Parent = bg
 	table.insert(ledGradients, g)
 	local rays = Instance.new("Frame")
@@ -854,7 +861,7 @@ local function decorateRoom(room: Model)
 		accentPart(makePart(G("gShow"), "TrussNeon", Enum.PartType.Block, Vector3.new(0.2, 28, 0.2), at(x - sx * 0.9, 15, 3.1), COL_GOLD, Enum.Material.Neon, 0.2))
 		-- speaker stack
 		for k = 0, 2 do
-			local box = makePart(G("gSpeak"), "Speaker", Enum.PartType.Block, Vector3.new(4, 3.6, 3), at(sx * 15.5, 1.8 + k * 3.7, 9), Color3.fromRGB(20, 20, 28), Enum.Material.SmoothPlastic)
+			local box = makePart(G("gSpeak"), "Speaker", Enum.PartType.Block, Vector3.new(4, 3.6, 3), at(sx * 15.5, 1.8 + k * 3.7, 9), Color3.fromRGB(46, 46, 66), Enum.Material.SmoothPlastic)
 			makePart(G("gSpeak"), "Cone", Enum.PartType.Cylinder, Vector3.new(0.3, 2.6, 2.6), box.CFrame * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(40, 40, 52), Enum.Material.Metal)
 			accentPart(makePart(G("gSpeak"), "ConeRim", Enum.PartType.Cylinder, Vector3.new(0.2, 2.9, 2.9), box.CFrame * CFrame.new(0, 0, -1.45) * CFrame.Angles(0, math.rad(90), 0), COL_GOLD, Enum.Material.Neon, 0.3))
 		end
@@ -1262,7 +1269,7 @@ end
 local function setAccent(color: Color3)
 	for _, g in ledGradients do
 		if g.Parent then
-			g.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(40, 10, 80), 0.45), Color3.fromRGB(12, 6, 30))
+			g.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(80, 35, 150), 0.45), Color3.fromRGB(58, 34, 112))
 		end
 	end
 	for i, mh in movingHeads do
@@ -1287,14 +1294,16 @@ local function setAccent(color: Color3)
 	end
 end
 
+-- The ambient light lights the room (it is there from the first frame, lamps load late), the lamps add colour and shine.
 local function setRoomDim(k: number, time: number)
+	SceneLight.Set("Room", ROOM_DARK:Lerp(ROOM_LIGHT, math.clamp(k, 0, 1)), 0.9 * k, time)
 	for _, e in roomLights do
 		if e.Light.Parent then
-			TweenService:Create(e.Light, TweenInfo.new(time), { Brightness = e.Base * k * tierLightMult }):Play()
+			TweenService:Create(e.Light, TweenInfo.new(time), { Brightness = e.Base * k * tierLightMult * LAMPS }):Play()
 		end
 	end
 	if dimmer then
-		Theme.Tween(dimmer, time, { BackgroundTransparency = 1 - (1 - k) * 0.55 })
+		Theme.Tween(dimmer, time, { BackgroundTransparency = 1 - (1 - k) * 0.3 })
 	end
 end
 
@@ -1895,6 +1904,7 @@ local function runSession(firstEntry: Entry)
 		cleaned = true
 		setFakeMusicCut(false)
 		restoreRoom()
+		SceneLight.End("Room")
 		abortSession = true
 		acceptTaps = false
 		acceptContinue = false
@@ -2644,6 +2654,7 @@ local function runSession(firstEntry: Entry)
 			jolt = 1
 			jitter = 0.35
 			addCrack(2)
+			setRoomDim(0.7, 0.1)
 			flashBall(topFake, COL_GOLD, 9, 0.35)
 			Theme.PlaySound("HeavyHit", 0.9, 0.6)
 			Theme.PlaySound("Boom", 0.8, 0.5)
@@ -3291,6 +3302,10 @@ local function runSession(firstEntry: Entry)
 	fader.BackgroundTransparency = 1
 	Theme.Tween(fader, 0.18, { BackgroundTransparency = 0 })
 	waitFor(0.18)
+	if not abortSession then
+		SceneLight.Begin("Room") -- behind the black screen
+		setRoomDim(1, 0)
+	end
 
 	local okSession, errSession = pcall(function()
 		local cur: Entry? = firstEntry
@@ -3335,6 +3350,8 @@ local function runSession(firstEntry: Entry)
 			c.FieldOfView = if type(prevCamFOV) == "number" and prevCamFOV > 10 then prevCamFOV else 70
 			c.CFrame = prevCamCF
 		end
+		SceneLight.End("Room")
+		waitFor(0.2) -- still black: the map gets its light back
 		for obj, wasVisible in savedHud do
 			if obj and obj.Parent then
 				obj.Visible = wasVisible

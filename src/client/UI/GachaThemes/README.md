@@ -28,7 +28,7 @@ local Theme = {
 	Use = { Stars = true }, -- ready-made things. Off by default: Beam SkyCircle Rays Streaks Clouds Sea Stars Nebula Moon.
 	                    -- On by default: Circle Motes Mist Pillar Halo Back Confetti (landing and hero shot)
 	SkyWall = { 6 colours, top to bottom }, SkyRoof = { 3 colours, zenith first },
-	Ambient = colour (keep it near 140), Sun = 2 (strength of the sunlight), Mist = { 3 }, Sea = { dark, light }, Cloud = { dark, light }, Nebula = { colours },
+	Ambient = colour (only its hue counts, every scene gets the same strength), Glow = 1 (less = darker scene), Sun = 2 (strength of the sunlight), Mist = { 3 }, Sea = { dark, light }, Cloud = { dark, light }, Nebula = { colours },
 	Disc = dark colour right behind the influencer, DiscGlow = colour, Back = { 2 colours of the rays behind },
 	Confetti = { colours }, HaloColor = colour,
 	Magic = { 3 colours of the charge steps },
@@ -45,6 +45,8 @@ Rules
 - `Update` and `Camera` depend on `t` only (`Kit.hash(i, salt)` instead of `math.random`): SKIP jumps in time.
 - The camera starts at (0, 1.6, -13) looking at (0, 5.4, 0) with fov 46 and moves without cuts or snaps.
 - Hide with `Kit.hide` / alpha 0, never create or destroy parts in `Update`.
+- Never light a scene with lamps (PointLight etc.): in the game they come on late, or not at all while the camera moves
+  fast. The ambient light from `UI/SceneLight` does the work; things that shine are Neon or cards.
 - At most 750 parts. Parts that never move go through `Kit.solid` in `Build`.
 - No asset ids, no real brands or logos. Neon and cards glow in the game, so no big white neon near the influencer.
 - Portrait phones too (aspect 0.5): the main thing stays near the middle of the picture.
