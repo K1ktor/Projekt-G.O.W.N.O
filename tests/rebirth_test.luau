@@ -198,6 +198,11 @@ local data = Registry.DataService.Get(p)
 check(data ~= nil, "player loaded")
 check(data.Influencers.a and data.Influencers.a.Id == "lirili_larila" and data.Influencers.a.Copies == 3, "an old save gets the new character with its copies")
 check(data.Discovered.trippi_troppi and data.DiscoveredMutations.trippi_troppi.Normal and not data.Discovered.npc_norbert, "the Index follows the swap")
+-- everything from the Battle Pass must live through a rebirth
+data.Influencers.clout = { Uid = "clout", Id = "captain_clout", Mutation = "Normal", Copies = 1 }
+data.BattlePass = { Season = "s1", Points = 10_000, Premium = true, Free = {}, Paid = { ["50"] = true } }
+data.Cosmetics = { Owned = { trail_fire = true }, Trail = "trail_fire" }
+task.wait(1.6) -- the level tick pays Fame for the new influencer before the test starts
 local press = function() remotes.Event("Rebirth").OnServerEvent:Fire(p) end
 local function reset(cash)
 	data.Cash, data.Level, data.XP, data.Rebirths = cash, 60, 123, 0
@@ -220,6 +225,10 @@ task.wait(0.7)
 check(data.Rebirths == 1, "exactly one rebirth after a double click")
 check(data.Level == 1 and data.XP == 0 and p:GetAttribute("Level") == 1, "Fame is zero")
 check(data.Cash == Config.Game.StartCash and next(data.Base) == nil, "cash and base reset")
+check(data.Influencers.clout and data.Influencers.clout.Id == "captain_clout" and data.Influencers.a, "influencers stay, the Battle Pass one too")
+check(data.BattlePass.Premium and data.BattlePass.Points == 10_000 and data.Cosmetics.Owned.trail_fire, "Battle Pass progress and cosmetics stay")
+local clout = Registry.DataService.BuildSnapshot(p).Influencers.clout
+check(clout and clout.Id == "captain_clout", "the client still gets the Battle Pass influencer")
 check(Config.PlayerFameUnlocked(p, 50), "Lv 50 gates stay open")
 check(not root.Anchored and not char:GetAttribute("Ascending") and not char:FindFirstChild("RebirthShield"), "released")
 task.wait(1.6)

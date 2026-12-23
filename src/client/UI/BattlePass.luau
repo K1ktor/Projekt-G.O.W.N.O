@@ -3,7 +3,7 @@
 --   * Tabs: REWARDS (premium track on top, free track below, limited influencer on the left),
 --     CHALLENGES (weekly, open until the season ends), MY STYLE (trail / title / aura from the pass).
 --   * Click a reward: ready -> claim, anything else -> what is inside (crates show their real odds).
---   * No fake timers and no pop-ups: the countdown is the real end of the season and Premium is only offered here.
+--   * No fake timers: the countdown is the real end of the season. Premium is offered here and once per visit by UI/PassPromo.
 -- Remotes: BattlePassAction (client), BattlePassEvent (server).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -458,6 +458,52 @@ local function sideTag(text: string, color: Color3, y: UDim, h: UDim, parent: In
 	fatLabel({ Text = text, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(110, 28), Rotation = -90, Parent = tag }, 22)
 end
 
+-- 3D influencer that slowly turns left and right while active() (also used by UI/PassPromo).
+function BattlePass.InfluencerView(parent: Instance, inf: any, pos: UDim2, size: UDim2, active: () -> boolean)
+	local shown = pcall(function()
+		local ModelLibrary = require(Shared.Models.ModelLibrary)
+		local view: ViewportFrame = Theme.new("ViewportFrame", {
+			BackgroundTransparency = 1,
+			Position = pos,
+			Size = size,
+			Ambient = Color3.fromRGB(180, 180, 190),
+			LightColor = WHITE,
+			LightDirection = Vector3.new(-0.6, -1, 1),
+			Parent = parent,
+		})
+		local model = ModelLibrary.Influencer(inf.Id, {})
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") and d:GetAttribute("Group") == "set" then
+				d:Destroy()
+			end
+		end
+		model.Parent = view
+		local cf, ext = model:GetBoundingBox()
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 30
+		cam.Parent = view
+		view.CurrentCamera = cam
+		local dist = math.max(ext.X, ext.Y) * 2.15
+		local t = 0
+		local turn = RunService.RenderStepped:Connect(function(dt)
+			if active() then
+				t += dt
+				local a = math.sin(t * 0.8) * 0.6
+				cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(math.sin(a), 0.12, -math.cos(a)) * dist, cf.Position)
+			end
+		end)
+		view.Destroying:Connect(function()
+			turn:Disconnect()
+		end)
+	end)
+	if not shown then
+		local box = Theme.new("Frame", { BackgroundTransparency = 1, Position = pos, Size = size, Parent = parent })
+		local av = Theme.Avatar(box, inf.Id, UDim2.fromScale(0.8, 0.8))
+		av.AnchorPoint = Vector2.new(0.5, 0.5)
+		av.Position = UDim2.fromScale(0.5, 0.5)
+	end
+end
+
 local function buildShowcase(parent: Instance)
 	local inf = Config.Influencers[season.Limited]
 	local box: TextButton = Theme.new("TextButton", {
@@ -471,44 +517,9 @@ local function buildShowcase(parent: Instance)
 	Theme.Corner(box, 18)
 	Theme.Stroke(box, GOLD, 4)
 	shade(box, Color3.fromRGB(70, 50, 110))
-	local shown = pcall(function()
-		local ModelLibrary = require(Shared.Models.ModelLibrary)
-		local view: ViewportFrame = Theme.new("ViewportFrame", {
-			BackgroundTransparency = 1,
-			Position = UDim2.fromScale(0, 0.1),
-			Size = UDim2.fromScale(1, 0.62),
-			Ambient = Color3.fromRGB(180, 180, 190),
-			LightColor = WHITE,
-			LightDirection = Vector3.new(-0.6, -1, 1),
-			Parent = box,
-		})
-		local model = ModelLibrary.Influencer(inf.Id, {})
-		for _, d in model:GetDescendants() do
-			if d:IsA("BasePart") and d:GetAttribute("Group") == "set" then
-				d:Destroy()
-			end
-		end
-		model.Parent = view
-		local cf, size = model:GetBoundingBox()
-		local cam = Instance.new("Camera")
-		cam.FieldOfView = 30
-		cam.Parent = view
-		view.CurrentCamera = cam
-		local dist = math.max(size.X, size.Y) * 2.15
-		local t = 0
-		RunService.RenderStepped:Connect(function(dt)
-			if panel.IsOpen and tab == "Rewards" then
-				t += dt
-				local a = math.sin(t * 0.8) * 0.6
-				cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(math.sin(a), 0.12, -math.cos(a)) * dist, cf.Position)
-			end
-		end)
+	BattlePass.InfluencerView(box, inf, UDim2.fromScale(0, 0.1), UDim2.fromScale(1, 0.62), function()
+		return panel.IsOpen and tab == "Rewards"
 	end)
-	if not shown then
-		local av = Theme.Avatar(box, inf.Id, UDim2.fromScale(0.8, 0.5))
-		av.AnchorPoint = Vector2.new(0.5, 0.5)
-		av.Position = UDim2.fromScale(0.5, 0.42)
-	end
 	local ribbon = Theme.new("Frame", { BackgroundColor3 = GOLD, Size = UDim2.new(1, 0, 0.1, 0), ZIndex = 3, Parent = box })
 	Theme.Corner(ribbon, 14)
 	fatLabel({ Text = "★ LIMITED ★", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.92, 0.86), ZIndex = 4, Parent = ribbon }, 26)
@@ -1066,6 +1077,9 @@ local function onEvent(e: any)
 		juice.Banner(string.format("PASS LEVEL %d!", level), if r then Pass.RewardText(r, income()) .. " is ready to claim!" else "Keep going!", season.Color, level % 10 == 0, "LevelUp")
 	end
 end
+
+BattlePass.Now = now
+BattlePass.Price = price
 
 function BattlePass.Init(c: any)
 	ctx = c

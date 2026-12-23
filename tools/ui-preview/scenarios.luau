@@ -137,6 +137,9 @@ M.Scenarios = {
 			end
 		end
 	end),
+	pass_promo = { Profile = "mid", Run = function(api)
+		api.ctx.ShowPassPromo()
+	end },
 	hud = { Profile = "mid" },
 	hud_new = { Profile = "new" },
 	hud_rich = { Profile = "rich" },

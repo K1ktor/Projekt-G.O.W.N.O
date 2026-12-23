@@ -1164,11 +1164,6 @@ function HUD.Init(c: any)
 				end
 			end
 		end
-		-- same for the Battle Pass button; the menu closes the gap while it is hidden
-		if ctx.PassSlot.Visible == learning then
-			ctx.PassSlot.Visible = not learning
-			menu.Size = UDim2.fromOffset(GRID_W, if learning then MENU_H - PASS_H - 12 else MENU_H)
-		end
 		if ready ~= lastRebirthReady then
 			lastRebirthReady = ready
 			local rb = rebirthBtn:FindFirstChild("Badge") :: Frame?
