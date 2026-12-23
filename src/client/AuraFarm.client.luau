@@ -350,9 +350,10 @@ updatePill()
 ----------------------------------------------------------------------
 -- Poses: while aura farming the character strikes random flex / hero poses (bicep flex,
 -- hands on hips, pointing at the sky, crossed arms, dramatic manga lean, thinker...), switching
--- every few seconds with a snappy blend. Fully procedural: every client overrides the R15
--- Motor6D.Transform of farming players near it in RunService.Stepped (after the Animator ran),
--- so everyone sees the poses without any animation asset. R6 rigs are skipped.
+-- every few seconds with a snappy blend. Fully procedural: every client overrides the R15 joint
+-- Transform (Motor6D, or AnimationConstraint on upgraded avatars) of farming players near it in
+-- RunService.PreSimulation (after the Animator ran), so everyone sees the poses without any
+-- animation asset; my own default idle tracks are stopped while posing. R6 rigs are skipped.
 -- Angles are degrees { x, y, z } in each joint's parent space: arm hanging = -Y, forward = -Z,
 -- right shoulder +Z raises the right arm sideways, left shoulder -Z mirrors it.
 ----------------------------------------------------------------------
@@ -489,7 +490,7 @@ local POSE_DIST = 120
 
 type Poser = {
 	Char: Model,
-	Motors: { [string]: Motor6D },
+	Motors: { [string]: Instance }, -- Motor6D or AnimationConstraint
 	From: number,
 	To: number,
 	SwitchAt: number,
@@ -500,18 +501,53 @@ type Poser = {
 
 local posers: { [Player]: Poser } = {}
 
-local function findMotors(char: Model): { [string]: Motor6D }?
+-- A joint is a Motor6D on classic R15 rigs, or an AnimationConstraint on avatars with the
+-- Avatar Joint Upgrade (Workspace.AvatarJointUpgrade): there the Motor6Ds are gone and the
+-- Animator drives AnimationConstraint.Transform instead. Both have a Transform in the same
+-- joint space (C0/Attachment0 * Transform = C1/Attachment1), so the poses work on either.
+local function findJoint(char: Model, partName: string, jointName: string): Instance?
+	local part = char:FindFirstChild(partName)
+	if not part then
+		return nil
+	end
+	local motor: Instance? = nil
+	for _, c in part:GetChildren() do
+		if c.Name == jointName then
+			if c.ClassName == "AnimationConstraint" and (c :: any).Enabled ~= false then
+				return c
+			elseif c:IsA("Motor6D") and c.Enabled and c.Part0 and c.Part1 then
+				motor = c
+			end
+		end
+	end
+	return motor
+end
+
+local function findMotors(char: Model): { [string]: Instance }?
 	local out = {}
 	local n = 0
 	for key, path in JOINTS do
-		local part = char:FindFirstChild(path[1])
-		local m = part and part:FindFirstChild(path[2])
-		if m and m:IsA("Motor6D") then
-			out[key] = m
+		local j = findJoint(char, path[1], path[2])
+		if j then
+			out[key] = j
 			n += 1
 		end
 	end
 	return if n >= 8 then out else nil
+end
+
+-- Stop the default Animate tracks (idle / look-around) on MY character while posing: they
+-- replicate, so every client sees the clean pose, and nothing can blend over it. Animate starts
+-- them again on its own as soon as I move (state change).
+local function muteDefaultAnims(char: Model)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local animator = hum and hum:FindFirstChildOfClass("Animator")
+	if not animator then
+		return
+	end
+	for _, track in animator:GetPlayingAnimationTracks() do
+		track:Stop(0.2)
+	end
 end
 
 local function randomPose(except: number): number
@@ -543,7 +579,8 @@ local function wantsPose(p: Player): boolean
 	return mine ~= nil and theirs ~= nil and mine:IsA("BasePart") and theirs:IsA("BasePart") and (mine.Position - theirs.Position).Magnitude <= POSE_DIST
 end
 
-RunService.Stepped:Connect(function(_, dt)
+-- PreSimulation runs after the Animator wrote its Transform this frame, so our write wins.
+RunService.PreSimulation:Connect(function(dt)
 	local now = os.clock()
 	for _, p in Players:GetPlayers() do
 		local want = wantsPose(p)
@@ -570,6 +607,9 @@ RunService.Stepped:Connect(function(_, dt)
 				posers[p] = ps
 			end
 		end
+		if ps and want and p == localPlayer then
+			muteDefaultAnims(ps.Char)
+		end
 		if ps then
 			ps.Active = want
 			ps.Weight = math.clamp(ps.Weight + (if want then dt / BLEND_IN else -dt / BLEND_OUT), 0, 1)
@@ -591,7 +631,8 @@ RunService.Stepped:Connect(function(_, dt)
 						if key == "Waist" then
 							pose *= CFrame.Angles(-breathe, 0, 0)
 						end
-						m.Transform = m.Transform:Lerp(pose, w)
+						local j = m :: any
+						j.Transform = (j.Transform :: CFrame):Lerp(pose, w)
 					end
 				end
 			end
