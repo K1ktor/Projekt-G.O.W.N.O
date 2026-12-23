@@ -390,10 +390,14 @@ function DevConsole.Init(ctx: any)
 	})
 	Theme.List(passRow, 6, true, Enum.HorizontalAlignment.Left)
 	for i, b in { { "+200 CLOUT", 200 }, { "+2000 CLOUT", 2000 }, { "Premium", "Premium" }, { "Reset", "Reset" } } do
-		makeChip(passRow, b[1] :: string, Theme.Colors.Pink, 108, i, function()
+		makeChip(passRow, b[1] :: string, Theme.Colors.Pink, 84, i, function()
 			ctx.Fire("DevCommand", "BattlePass", b[2])
 		end)
 	end
+	makeChip(passRow, "Pop-up", Theme.Colors.Pink, 90, 5, function()
+		panel:Close()
+		ctx.ShowPassPromo()
+	end)
 
 	-- 5. Crate hammer upgrade chance (server-side override for testing, resets on server restart)
 	local upCard = makeSection(scroller, "CRATE HAMMER UPGRADE  (% per hit, Config = 2%)", Theme.Colors.Orange, 7, 92)

@@ -102,7 +102,7 @@ function RebirthPanel.Init(c: any)
 	title(hero, "AFTER REBIRTH", 18, GOLD, UDim2.new(0.6, 0, 0, 9), UDim2.new(0.4, 0, 0, 20))
 	perkLabel = title(hero, "INCOME FOREVER", 20, nil, UDim2.new(0, 10, 0, 94), UDim2.new(1, -20, 0, 26))
 
-	column(0, "YOU KEEP", Theme.Colors.Green, { "🎒 All your influencers", "📖 Index, cars and weapons", "🌌 Every island, open forever", "🏆 Trophies" })
+	column(0, "YOU KEEP", Theme.Colors.Green, { "🎒 All influencers + Battle Pass", "📖 Index, cars and weapons", "🌌 Every island, open forever", "🏆 Trophies" })
 	column(0.5, "STARTS OVER", Theme.Colors.Orange, { "💵 Cash", "🏠 Base upgrades", "🌟 Fame" })
 
 	local track = Theme.new("Frame", {
