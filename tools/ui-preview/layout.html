@@ -58,7 +58,7 @@ function draw(n,parent,x,y,w,h,s,path,ax,ay,clip){const e=document.createElement
  const strokes=n.ch.filter(c=>c.k==='UIStroke'&&c.on&&c.t<1);const isText=n.text!==undefined;
  const bs=strokes.filter(c=>c.border||!isText);if(bs.length)e.style.boxShadow=bs.map(b=>`0 0 0 ${b.w*s}px ${rgb(b.c,1-b.t)}`).join(',');
  if(n.gt)e.style.opacity=1-n.gt;
- if(n.clip)e.style.overflow='hidden';
+ if(n.clip||n.k==='CanvasGroup')e.style.overflow='hidden';
  const[l,t,pr,b]=pad(n,w,h,s);
  if(n.img!==undefined&&n.it<1){const id=(n.img.match(/\d+/)||[])[0],nm=D.icons[id];const i=document.createElement('div');i.style.cssText=`inset:0;opacity:${1-n.it};`;if(nm){i.style.background=`url(ICONDIR/${nm}.png) center/contain no-repeat`;if(n.ic[0]+n.ic[1]+n.ic[2]<30)i.style.filter='brightness(0)'}else if(id&&id!=='0')i.style.background='repeating-linear-gradient(45deg,#8888,#8888 4px,#aaa8 4px,#aaa8 8px)';e.append(i)}
  if(n.k==='ViewportFrame'){const i=document.createElement('div');i.style.cssText='inset:0;background:repeating-linear-gradient(45deg,#fff1,#fff1 6px,#0001 6px,#0001 12px);color:#fff8;font:700 12px Montserrat;display:flex;align-items:center;justify-content:center';i.textContent='3D';e.append(i)}

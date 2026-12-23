@@ -19,6 +19,7 @@ local function load(name: string): any
 end
 local Config = load("Config")
 local Offers = load("Offers")
+local assets = load("IconAssets")
 
 local failed = 0
 local function check(ok: any, msg: string)
@@ -48,6 +49,12 @@ end
 -- every line of the catalogue points at a real product and has all its numbers filled in
 for _, o in Offers.List do
 	check(Offers.Def(o), "no product " .. o.Key)
+	check(assets[o.Image], o.Key .. ": no icon " .. o.Image)
+	for _, name in o.Fx do
+		check(assets[name], o.Key .. ": no icon " .. name)
+	end
+	check(#o.Lines >= 2 and #o.Lines <= 3, o.Key .. ": the window is made for 2 or 3 lines")
+	check(not string.find(o.Hero, "{") or select(2, Offers.HeroCount(o, state().Snapshot)), o.Key .. ": unknown number in Hero")
 	for _, line in Offers.Lines(o, state().Snapshot) do
 		check(not string.find(line, "[{}]"), o.Key .. ": " .. line)
 	end
