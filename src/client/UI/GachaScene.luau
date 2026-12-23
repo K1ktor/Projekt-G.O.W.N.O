@@ -28,6 +28,7 @@ local ModelSpec = require(Models:WaitForChild("ModelSpec"))
 local GachaCapsule = require(Models:WaitForChild("GachaCapsule"))
 local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
 local Kit = require(script.Parent.GachaKit)
+local SceneLight = require(script.Parent.SceneLight)
 local Theme = require(script.Parent.Theme)
 local Sounds = require(Shared:WaitForChild("Sounds"))
 
@@ -409,7 +410,7 @@ function GachaScene.NewStage(influencerId: string, gui: any, host: any?): any
 		area += a
 		bright += a * (0.3 * c.R + 0.6 * c.G + 0.1 * c.B)
 	end
-	self.HeroLight = lerp(0.9, 0.45, bright / math.max(area, 0.01))
+	self.HeroLight = lerp(0.5, 0.15, bright / math.max(area, 0.01))
 	for _, f in self.Figure do -- feet on the altar
 		f.Rel = CFrame.new(-(lo.X + hi.X) / 2, -lo.Y, 0) * f.Rel
 	end
@@ -1123,8 +1124,18 @@ end
 ----------------------------------------------------------------------
 -- Night sky while the scene runs (client only, everything is put back)
 ----------------------------------------------------------------------
--- night(u): u < 1 fades the ambient light towards the night (a host's room is still closed), 1 swaps the sky too
-local function setNight(look: any): ((number) -> (), () -> (), ColorCorrectionEffect)
+-- The scene has its full light from the first frame (UI/SceneLight); night(1) swaps the sky when the room is gone.
+local AMBIENT = 205 / 255 -- brightest channel of the ambient light: it has to light the scene on its own
+local SUN = 0.55 -- the sun only shapes things, the ambient light already does most of the work
+
+-- the theme's Ambient gives the hue, the strength is the same for every theme (a dark one says Glow = 0.85)
+function GachaScene.AmbientFor(look: any): Color3
+	local c = look.Ambient or Color3.fromRGB(128, 112, 170)
+	local k = AMBIENT * (look.Glow or 1) / math.max(c.R, c.G, c.B)
+	return Color3.new(c.R * k, c.G * k, c.B * k)
+end
+
+local function setNight(look: any, fade: number): ((number) -> (), () -> (), ColorCorrectionEffect)
 	local saved: { { any } } = {}
 	local temp: { Instance } = {}
 	local parked: { Instance } = {}
@@ -1137,26 +1148,16 @@ local function setNight(look: any): ((number) -> (), () -> (), ColorCorrectionEf
 			inst[k] = v
 		end
 	end
-	local ambient, outdoor, bright = Lighting.Ambient, Lighting.OutdoorAmbient, Lighting.Brightness
-	local NIGHT = look.Ambient or Color3.fromRGB(128, 112, 170)
-	local NIGHT_OUT = NIGHT:Lerp(BLACK, 0.07)
-	set(Lighting, { Ambient = ambient, OutdoorAmbient = outdoor, Brightness = bright }) -- remembers them
+	SceneLight.Begin("Gacha")
+	SceneLight.Set("Gacha", GachaScene.AmbientFor(look), (look.Sun or 2) * SUN, fade)
 	local impact = Instance.new("ColorCorrectionEffect")
 	local dark = false
 	local function night(u: number)
-		if dark then
-			return
-		end
-		Lighting.Ambient = ambient:Lerp(NIGHT, u)
-		Lighting.OutdoorAmbient = outdoor:Lerp(NIGHT_OUT, u)
-		Lighting.Brightness = lerp(bright, look.Sun or 2, u)
-		if u < 1 then
+		if dark or u < 1 then
 			return
 		end
 		dark = true
-		-- The sun stays up: our own sky hides the real one, and at night the moon is too weak to light the scenery.
-		-- No haze either, it washes the colours out of everything a few hundred studs away.
-		set(Lighting, { ClockTime = 14.5, GlobalShadows = false })
+		-- no haze, it washes the colours out of everything a few hundred studs away
 		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0, Haze = 0, Glare = 0 })
 		set(Lighting:FindFirstChildOfClass("BloomEffect"), { Intensity = 0.4, Size = 18, Threshold = 2 })
 		set(Workspace.Terrain:FindFirstChildOfClass("Clouds"), { Enabled = false })
@@ -1182,6 +1183,7 @@ local function setNight(look: any): ((number) -> (), () -> (), ColorCorrectionEf
 	table.insert(temp, impact)
 
 	return night, function()
+		SceneLight.End("Gacha")
 		for i = #saved, 1, -1 do
 			local s = saved[i]
 			pcall(function()
@@ -1246,7 +1248,7 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 	if running or not playerGui or not Config.Influencers[influencerId] or not player.Character then
 		return false
 	end
-	if taken() or Lighting:FindFirstChild("ServerMomentCC") then
+	if taken() or Lighting:FindFirstChild("ServerMomentCC") or not embedded and SceneLight.WorldBusy() then
 		return false
 	end
 	running = true
@@ -1302,7 +1304,7 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 			stage.Folder.Parent = Workspace
 		end
 		gui.Parent = playerGui
-		local night, day, impact = setNight(stage.Look)
+		local night, day, impact = setNight(stage.Look, if SceneLight.IsActive() then 0.3 else 0)
 		table.insert(undo, day)
 
 		local cam = Workspace.CurrentCamera

@@ -15,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local SceneLight = require(script.Parent.SceneLight)
 local Theme = require(script.Parent.Theme)
 local Icons = require(script.Parent.Icons)
 
@@ -64,6 +65,7 @@ local function setDark(on: boolean, time: number)
 		if darkSaved then
 			return
 		end
+		SceneLight.KeepWorld(math.huge)
 		darkSaved = {}
 		-- a Sky without stars, sun and moon: only the black haze is left
 		if not Lighting:FindFirstChildOfClass("Sky") then
@@ -90,6 +92,7 @@ local function setDark(on: boolean, time: number)
 		darken(Lighting:FindFirstChildOfClass("Atmosphere"), time, { Color = BLACK, Decay = BLACK, Haze = 10, Glare = 0, Density = 0.36 })
 		darken(workspace.Terrain:FindFirstChildOfClass("Clouds"), time, { Color = BLACK })
 	elseif darkSaved then
+		SceneLight.KeepWorld(time + 0.1)
 		for _, s in darkSaved do
 			TweenService:Create(s.Inst, TweenInfo.new(time, Enum.EasingStyle.Quad), s.Props):Play()
 		end

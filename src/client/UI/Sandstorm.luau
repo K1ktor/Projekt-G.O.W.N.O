@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Plan = require(Shared:WaitForChild("SandstormPlan"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
+local SceneLight = require(script.Parent.SceneLight)
 local Theme = require(script.Parent.Theme)
 
 local Sandstorm = {}
@@ -142,6 +143,9 @@ local tint: ColorCorrectionEffect? = nil
 local function setHaze(k: number)
 	if Lighting:FindFirstChild("ServerMomentCC") then
 		momentAt = os.clock()
+	end
+	if SceneLight.IsActive() then
+		k = 0 -- a cutscene far away from the map has its own air
 	end
 	if os.clock() - momentAt < 5 or (k <= 0 and not hazy) then
 		return
