@@ -18,7 +18,7 @@ export type State = { [string]: any }
 -- Hero = the big shout in the window; Image / Fx = names of the icon pack (Fx floats in the background).
 -- {now} {x2} {cash} are filled with the player's real numbers (Offers.Lines, Offers.HeroCount)
 Offers.List = {
-	{ Key = "VIP", Kind = "Pass", Image = "Crown", Color = Color3.fromRGB(255, 160, 20), Hero = "+50% CASH", Fx = { "Crown", "Star" }, Head = "BECOME A VIP", Lines = { "Everything you earn: x1.5", "Crates at your base open 25% faster", "Buy once, keep it FOREVER" } },
+	{ Key = "VIP", Kind = "Pass", Image = "Crown", Color = Color3.fromRGB(255, 160, 20), Hero = "+50% CASH", Fx = { "Crown", "Star" }, Head = "BECOME A VIP", Lines = { "Everything you earn: x1.5", "Crates at your base open 25% faster", "+2 loot slots in every Viral Run" } },
 	{ Key = "DoubleCash", Kind = "Pass", Image = "CashStack", Color = Color3.fromRGB(30, 180, 80), Hero = "{x2}/s", Fx = { "Cash", "Coin", "CashStack" }, Head = "DOUBLE EVERYTHING YOU EARN", Lines = { "You make {now}/s now", "Works together with VIP", "Buy once, keep it FOREVER" } },
 	{ Key = "Luck", Kind = "Pass", Image = "Clover", Color = Color3.fromRGB(40, 180, 60), Hero = "x2 LUCK", Fx = { "Clover", "Star" }, Head = "GET LUCKY", Lines = { "Rarer influencers in every crate", "Works together with potions", "Buy once, keep it FOREVER" } },
 	{ Key = "ExtraSlots", Kind = "Pass", Image = "Upgrade", Color = Color3.fromRGB(235, 60, 160), Hero = "+5 SLOTS", Fx = { "Star", "Upgrade" }, Head = "MORE ROOM FOR INFLUENCERS", Lines = { "5 more influencers in your base", "More of them earning cash", "Buy once, keep it FOREVER" } },

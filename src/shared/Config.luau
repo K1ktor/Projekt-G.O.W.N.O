@@ -765,7 +765,7 @@ end
 -- PaidRandom = losowanie za Robux: skrzynki, szczęście albo kasa, za którą losuje się skrzynki.
 -- Gracze, którym Roblox tego zabrania, nie mogą tego kupić ani tego nie widzą (PaidPolicyService).
 Config.GamePasses = {
-	VIP = { Id = 0, PaidRandom = true, Name = "VIP", Price = 299, Description = "x1.5 income and 25% faster crate opening at your base, forever" },
+	VIP = { Id = 0, PaidRandom = true, Name = "VIP", Price = 299, Description = "x1.5 income, 25% faster crate opening at your base, +2 loot slots in the Viral Run" },
 	DoubleCash = { Id = 0, PaidRandom = true, Name = "x2 Cash", Price = 399, Description = "Double all income forever" },
 	ExtraSlots = { Id = 0, Name = "+5 Slots", Price = 199, Description = "5 more influencer slots" },
 	AutoCollect = { Id = 0, Name = "Auto Collect", Price = 149, Description = "Cash goes straight to your wallet" },
@@ -789,9 +789,8 @@ Config.Products = {
 	ServerBar = { Id = 0, PaidRandom = true, Name = "Fill the Server Luck Bar", Price = 199, Kind = "ServerBar", Description = "MEGA LUCK x5 for EVERYONE for 5 minutes, right now! The whole server sees your name." },
 	-- Wieża Fame (TowerService). HideInStore = kupowane tylko w UI wieży, nie w sklepie.
 	TowerContinue = { Id = 0, Name = "Fame Tower: Continue", Price = 29, Kind = "TowerContinue", HideInStore = true },
-	-- Viral Run (ViralRunService): boosty na kilka biegów, kupowane przy bramce / w okienku z ofertą
+	-- Viral Run (ViralRunService): boost na kilka biegów, kupowany przy bramce / w okienku z ofertą
 	ViralSpeed = { Id = 0, Name = "Viral Run: +12% Speed (3 runs)", Price = 39, Kind = "ViralBoost", Boost = "Speed", Runs = 3, HideInStore = true },
-	ViralSlots = { Id = 0, Name = "Viral Run: +2 Loot Slots (3 runs)", Price = 49, Kind = "ViralBoost", Boost = "Slots", Runs = 3, HideInStore = true },
 	-- Battle Pass (BattlePassService): premium na bieżący sezon (dlatego produkt, nie gamepass) i przeskakiwanie poziomów
 	BattlePass = { Id = 0, PaidRandom = true, Name = "Battle Pass Premium", Price = 499, Kind = "BattlePass", HideInStore = true },
 	BattlePassLevel = { Id = 0, PaidRandom = true, Name = "Battle Pass: +1 Level", Price = 49, Kind = "BattlePassLevels", Levels = 1, HideInStore = true },
@@ -1039,11 +1038,11 @@ Config.ViralRun = {
 	-- Opłata za wejście = max(FeePerLevel * Fame level, FeeIncomeSeconds * dochód/s), zaokrąglona
 	FeePerLevel = 1_000, -- Lv 1 = $1k, Lv 10 = $10k, Lv 50 = $50k
 	FeeIncomeSeconds = 45,
-	-- Boosty za Robux (Config.Products, Kind = "ViralBoost"), zużywane po jednym na bieg
+	-- Boost za Robux (Config.Products, Kind = "ViralBoost"), zużywany po jednym na bieg
 	BoostSpeed = 0.12, -- +12% prędkości
-	BoostSlots = 2, -- +2 miejsca na łup
+	VipSlots = 2, -- gamepass VIP: +2 miejsca na łup w każdym biegu, na stałe (liczba jest też w opisie VIP-a i w Offers)
 	-- Okienko z ofertą: przy bramce albo po udanym biegu, nigdy w trakcie biegu ani zaraz po złapaniu
-	Offer = { EveryRuns = 3, MinSeconds = 240, Products = { "ViralSpeed", "ViralSlots", "ViralCrate" } },
+	Offer = { EveryRuns = 3, MinSeconds = 240, Products = { "ViralSpeed", "ViralCrate" } },
 	FamePerStage = 12, -- Fame za przejście etapu N = FamePerStage * N
 	FirstClearFame = 40, -- jednorazowo za pierwszy raz: + FirstClearFame * N
 	FinishFame = 400, -- za dobiegnięcie do końca etapu 10

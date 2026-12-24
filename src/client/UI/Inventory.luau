@@ -82,7 +82,7 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 		local star = Theme.Button({
 			Text = if fav then "⭐" else "☆",
 			Color = if fav then Theme.Colors.Yellow else Theme.Colors.Grey,
-			Position = UDim2.fromOffset(2, 2),
+			Position = UDim2.fromOffset(2, 52), -- on the shoulder, the face stays visible
 			Size = UDim2.fromOffset(34, 34),
 			TextSize = 20,
 			Radius = 17,
