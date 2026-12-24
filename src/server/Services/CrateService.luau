@@ -1047,7 +1047,6 @@ local function refreshBasePads(player: Player)
 	local padCFrames = getUnboxPadCFrames(player)
 	local padCount = math.min(getUnboxPadCount(player), #padCFrames)
 	local maxPads = Config.Game.MaxUnboxPads or 6
-	local maxStash = maxStashFor(player)
 	local relocated = false
 
 	-- Relocate any crate stranded on pads that are now locked (e.g. after Rebirth)
@@ -1066,7 +1065,7 @@ local function refreshBasePads(player: Player)
 					break
 				end
 			end
-			if not movedToPad and #data.CrateStash < maxStash then
+			if not movedToPad and #data.CrateStash < Config.Game.CrateStashHardCap then
 				local uid = if type(stranded.Uid) == "string" and #stranded.Uid > 0 then stranded.Uid else newUid()
 				table.insert(data.CrateStash, 1, { Uid = uid, CrateId = stranded.CrateId })
 				data.BaseCrates[key] = nil
@@ -1533,37 +1532,22 @@ local function hookPlayerCharacter(player: Player, char: Model)
 	end)
 end
 
-local function stashItemsIntoData(player: Player, data: any, items: { any })
+-- Crates that have nowhere else to go (the player leaves with them, or the car they were in is gone):
+-- they go to the stash also when it is full, so none is lost. It just takes no new ones until it empties.
+local function stashItemsIntoData(data: any, items: { any })
 	if type(data) ~= "table" or #items == 0 then
 		return
 	end
 	ensureCrateData(data)
-	local maxStash = maxStashFor(player)
-	local padCount = getUnboxPadCount(player)
-	local now = os.time()
 	for _, raw in items do
 		if type(raw) ~= "table" or type(raw.CrateId) ~= "string" or not Config.Crates[raw.CrateId] then
 			continue
 		end
-		local uid = if type(raw.Uid) == "string" and #raw.Uid > 0 then raw.Uid else newUid()
-		if #data.CrateStash < maxStash then
-			table.insert(data.CrateStash, { Uid = uid, CrateId = raw.CrateId })
-		else
-			-- Fallback onto any free pad so nothing is ever lost on leave
-			for i = 1, padCount do
-				local key = tostring(i)
-				if data.BaseCrates[key] == nil then
-					local openSec = calcOpenTime(player, raw.CrateId)
-					data.BaseCrates[key] = {
-						Uid = uid,
-						CrateId = raw.CrateId,
-						PlacedAt = now,
-						UnlockAt = now + openSec,
-					}
-					break
-				end
-			end
+		if #data.CrateStash >= Config.Game.CrateStashHardCap then
+			break
 		end
+		local uid = if type(raw.Uid) == "string" and #raw.Uid > 0 then raw.Uid else newUid()
+		table.insert(data.CrateStash, { Uid = uid, CrateId = raw.CrateId })
 	end
 end
 
@@ -2928,7 +2912,7 @@ function CrateService:Start()
 					end
 				end
 				if #toStash > 0 then
-					stashItemsIntoData(player, data, toStash)
+					stashItemsIntoData(data, toStash)
 				end
 				clearAllPadVisuals(player)
 			end)
@@ -2963,11 +2947,12 @@ function CrateService:Start()
 			local data = dsvc and dsvc.Get(player)
 			if data then
 				if reason == "leave" or reason == "shutdown" or leaving[player] or player.Parent ~= Players then
-					stashItemsIntoData(player, data, items)
+					stashItemsIntoData(data, items)
 					return
 				end
-				local placed, stashed = deliverCratesToBase(player, items, true)
-				if (#placed + #stashed) > 0 and player.Parent == Players then
+				local placed, stashed, overflow = deliverCratesToBase(player, items, true)
+				stashItemsIntoData(data, overflow) -- the car is gone, so there is nowhere else to keep them
+				if (#placed + #stashed + #overflow) > 0 and player.Parent == Players then
 					notify(player, "📦 Crates saved to your base!", COL_INFO, 4)
 				end
 			end
