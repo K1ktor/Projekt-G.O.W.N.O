@@ -182,18 +182,6 @@ end
 ----------------------------------------------------------------------
 -- Building
 ----------------------------------------------------------------------
-local function silhouette(av: Frame)
-	for _, d in av:GetDescendants() do
-		if d:IsA("TextLabel") then
-			d.Visible = false
-		elseif d:IsA("Frame") then
-			d.BackgroundColor3 = Color3.fromRGB(12, 9, 22)
-		elseif d:IsA("UIStroke") then
-			d.Color = Color3.fromRGB(12, 9, 22)
-		end
-	end
-end
-
 local function buildField(i: number, id: string, step: number, known: boolean)
 	local angle = (i - 1) * step
 	local chip = Theme.new("Frame", {
@@ -213,7 +201,7 @@ local function buildField(i: number, id: string, step: number, known: boolean)
 	av.AnchorPoint = Vector2.new(0.5, 0)
 	av.Position = UDim2.new(0.5, 0, 0, if known then 0 else 10)
 	if not known then
-		silhouette(av)
+		Theme.AvatarSilhouette(av)
 		Theme.Label({
 			Text = "?",
 			TextSize = w * 0.75,
