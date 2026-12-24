@@ -96,7 +96,8 @@ local function dressRex(r: Rex, phase: string)
 	for _, eye in r.Eyes do
 		eye.Color = if awake then RED else EYE
 	end
-	r.Sign.Text = if awake then "👁️ 👁️" elseif phase == "Stir" then "❗" else "💤"
+	-- the rules hang in the world: a new player sees them before walking in
+	r.Sign.Text = if awake then "👁️ FREEZE! 👁️" elseif phase == "Stir" then "❗ STOP! ❗" else "💤\nSNEAK IN AND STEAL AN EGG!"
 	r.Sign.TextColor3 = if awake then RED elseif phase == "Stir" then ORANGE else Color3.new(1, 1, 1)
 end
 
