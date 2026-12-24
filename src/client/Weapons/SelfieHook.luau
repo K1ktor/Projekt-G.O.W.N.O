@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local SpecialArea = require(Shared:WaitForChild("SpecialArea"))
 local T = require(Shared:WaitForChild("Weapons"):WaitForChild("SelfieHook"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local ModelLibrary = require(Shared:WaitForChild("Models"):WaitForChild("ModelLibrary"))
@@ -246,12 +247,7 @@ local function blocked(char: Model, hum: Humanoid, root: BasePart): boolean
 	if hum.Health <= 0 or hum.PlatformStand or hum.SeatPart or root.Anchored or not root.Parent or char:GetAttribute("Knocked") then
 		return true
 	end
-	for _, name in { "InViralRun", "InCloudClimb", "OnFerry", "InDomainClash", "Ascending" } do
-		if char:GetAttribute(name) then
-			return true
-		end
-	end
-	return false
+	return SpecialArea(char)
 end
 
 local function carrying(): boolean

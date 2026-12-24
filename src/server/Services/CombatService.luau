@@ -23,6 +23,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local SpecialArea = require(ReplicatedStorage.Shared.SpecialArea)
 
 local CombatService = {}
 CombatService.PlayerKnocked = Signal.new()
@@ -2079,14 +2080,7 @@ kit.DropLoot = function(player: Player)
 	svc("StealService", "Drop", player)
 end
 -- places with their own rules (weapons that move people must refuse here)
-kit.InSpecialArea = function(char: Model): boolean
-	for _, name in { "InViralRun", "InCloudClimb", "OnFerry", "InDomainClash", "Ascending" } do
-		if char:GetAttribute(name) then
-			return true
-		end
-	end
-	return false
-end
+kit.InSpecialArea = SpecialArea -- (char)
 -- may this player be at this position (level gates, other people's bases)?
 kit.MayEnter = function(player: Player, position: Vector3, allowPlots: boolean?): boolean
 	local _, zone = svc("MapService", "GetZoneAt", position)

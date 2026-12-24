@@ -167,7 +167,7 @@ if process.args[1] ~= "client" then
 	World.Plots(function()
 		return nil
 	end)
-	for _, attr in { "InViralRun", "InCloudClimb", "OnFerry", "InDomainClash" } do
+	for _, attr in { "InViralRun", "InCloudClimb", "InColorCrunch", "OnFerry", "InDomainClash" } do
 		reset()
 		b.Character:SetAttribute(attr, true)
 		shoot()

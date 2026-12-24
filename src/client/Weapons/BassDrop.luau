@@ -7,6 +7,7 @@ local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local SpecialArea = require(Shared:WaitForChild("SpecialArea"))
 local T = require(Shared:WaitForChild("Weapons"):WaitForChild("BassDrop"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local ModelLibrary = require(Shared:WaitForChild("Models"):WaitForChild("ModelLibrary"))
@@ -239,20 +240,11 @@ end
 ----------------------------------------------------------------------
 local chain, chainAt, bouncedAt, lastVY = 0, 0, 0, 0
 
-local function special(char: Model): boolean
-	for _, name in { "InViralRun", "InCloudClimb", "OnFerry", "InDomainClash", "Ascending" } do
-		if char:GetAttribute(name) then
-			return true
-		end
-	end
-	return false
-end
-
 local function body(): (Model?, Humanoid?, BasePart?)
 	local char = me.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not char or not hum or not root or hum.Health <= 0 or hum.SeatPart or root.Anchored or special(char) then
+	if not char or not hum or not root or hum.Health <= 0 or hum.SeatPart or root.Anchored or SpecialArea(char) then
 		return nil, nil, nil
 	end
 	return char, hum, root
@@ -514,7 +506,7 @@ end
 local function dropTheBass()
 	local now = os.clock()
 	local char = me.Character
-	if now < dropReady or not char or special(char) then
+	if now < dropReady or not char or SpecialArea(char) then
 		return
 	end
 	local ready, any = {}, false
