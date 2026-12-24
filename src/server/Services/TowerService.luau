@@ -327,6 +327,7 @@ local function rewardFloor(player: Player, t: any, data: any, floor: number, spe
 	local cash = math.floor(math.max(r.Min * floor, ips * r.Seconds) * share)
 	local fame = math.max(1, math.round((r.Fame + r.FamePerFloor * floor) * share))
 	local crate: string? = nil
+	data.Stats.TowerWins = count(data.Stats.TowerWins, 1e9) + 1
 	if first then
 		data.Stats.TowerBest = floor
 		crate = T.Crates[floor]

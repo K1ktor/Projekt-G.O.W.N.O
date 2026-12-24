@@ -22,7 +22,6 @@ local CratePRPackage = require(script.Parent.CratePRPackage)
 local HatchbackTuner = require(script.Parent.HatchbackTuner)
 local HatchbackVlog = require(script.Parent.HatchbackVlog)
 local SkyIslandKit = require(script.Parent.SkyIslandKit)
-local ArenaBattleShow = require(script.Parent.ArenaBattleShow)
 local RocketCyber = require(script.Parent.RocketCyber)
 local GetawayCyber = require(script.Parent.GetawayCyber)
 local StudioCyber = require(script.Parent.StudioCyber)
@@ -210,18 +209,6 @@ function ModelLibrary.SkyIsland(...)
 	opts = table.clone(opts or {})
 	if opts.collide == nil then opts.collide = true end
 	return ModelSpec.Build(SkyIslandKit.build(params), opts)
-end
-
--- PvP arena island (style "Battle Show Live"). params: { theme = "stadium"|"street", size = diameter, seed = n }
--- Island top at y=0, bridge entrance at -Z. groups.pad = summon rings (2), groups.screen = big HP screen panel.
-function ModelLibrary.Arena(...)
-	local params, opts = args(...)
-	params = table.clone(params)
-	params.id = params.id or "arena"
-	params.lift = nil
-	opts = table.clone(opts or {})
-	if opts.collide == nil then opts.collide = true end
-	return ModelSpec.Build(ArenaBattleShow.build(params), opts)
 end
 
 -- Viral Rocket Car (style "Neon Cyberpunk Hypercar"). Ground y=0, front -Z, wheels g="wheel" at y=1.4, x=±3.0, z=±3.4.

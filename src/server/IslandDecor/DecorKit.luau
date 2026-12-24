@@ -1,4 +1,4 @@
--- DecorKit: small builder used by HubDecor / ArenaDecor (decorations of the hub and the PvP Arena).
+-- DecorKit: small builder used by HubDecor and the other hub models.
 -- A prop is a Model built from anchored parts around `cf` (ground point, local -Z = the prop's front).
 -- Rules that keep it cheap on phones:
 --   * a part collides only when the prop is `solid` and the part is chunky and near the ground,

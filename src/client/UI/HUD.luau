@@ -17,7 +17,7 @@ local HUD = {}
 
 local STATUS_W = 620 -- timer pills: this wide, then the next row
 
--- Top bar geometry (read by Notifications/Arena to stack cleanly under it).
+-- Top bar geometry (read by Notifications to stack cleanly under it).
 HUD.TOP_W = 500
 HUD.TOP_Y = 6
 HUD.TOP_H = 78

@@ -78,11 +78,6 @@ local function getData(player: Player): any
 	return if ok then data else nil
 end
 
-local function inBattle(player: Player): boolean
-	local ok, res = call("ArenaService", "IsInBattle", player)
-	return ok and res == true
-end
-
 local function other(trade: Trade, player: Player): Player
 	return if trade.A == player then trade.B else trade.A
 end
@@ -152,9 +147,6 @@ local function canTrade(player: Player): (boolean, string?)
 	end
 	if trades[player] then
 		return false, "Already in a trade."
-	end
-	if inBattle(player) then
-		return false, "Can't trade during an Arena battle."
 	end
 	return true
 end
@@ -294,10 +286,6 @@ local function commit(trade: Trade)
 	local a, b = trade.A, trade.B
 	if trades[a] ~= trade or trades[b] ~= trade or a.Parent ~= Players or b.Parent ~= Players then
 		endTrade(trade, "Trade cancelled.", ORANGE)
-		return
-	end
-	if inBattle(a) or inBattle(b) then
-		endTrade(trade, "Trade cancelled (Arena battle).", ORANGE)
 		return
 	end
 	if #trade.Offers[a] == 0 and #trade.Offers[b] == 0 then
@@ -476,8 +464,6 @@ function TradeService:Start()
 				if not trade.Committing then
 					if now - trade.LastActivity > T.IdleTimeout then
 						endTrade(trade, "Trade timed out.", RED)
-					elseif inBattle(trade.A) or inBattle(trade.B) then
-						endTrade(trade, "Trade cancelled (Arena battle).", ORANGE)
 					end
 				end
 			end

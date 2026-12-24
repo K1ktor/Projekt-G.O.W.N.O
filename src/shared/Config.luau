@@ -590,7 +590,6 @@ end
 -- Pule skrzynek pojawiających się na wyspach w zależności od biomu (MapService zone.Id)
 Config.BiomeCrates = {
 	hub = { cardboard = 52, basic = 30, silver = 14, gold = 4 },
-	arena = { silver = 35, gold = 38, neon = 20, brainrot = 7 },
 	desert = { gold = 30, neon = 35, brainrot = 20, diamond = 15 },
 	frost = { neon = 20, bedrock = 30, diamond = 35, galaxy = 15 },
 	lava = { diamond = 25, galaxy = 35, influencer = 25, void = 15 },
@@ -766,7 +765,7 @@ end
 -- PaidRandom = losowanie za Robux: skrzynki, szczęście albo kasa, za którą losuje się skrzynki.
 -- Gracze, którym Roblox tego zabrania, nie mogą tego kupić ani tego nie widzą (PaidPolicyService).
 Config.GamePasses = {
-	VIP = { Id = 0, PaidRandom = true, Name = "VIP", Price = 299, Description = "x1.5 income and 25% faster crate opening at your base, forever" },
+	VIP = { Id = 0, PaidRandom = true, Name = "VIP", Price = 299, Description = "x1.5 income, 25% faster crate opening at your base, +2 loot slots in the Viral Run" },
 	DoubleCash = { Id = 0, PaidRandom = true, Name = "x2 Cash", Price = 399, Description = "Double all income forever" },
 	ExtraSlots = { Id = 0, Name = "+5 Slots", Price = 199, Description = "5 more influencer slots" },
 	AutoCollect = { Id = 0, Name = "Auto Collect", Price = 149, Description = "Cash goes straight to your wallet" },
@@ -790,9 +789,8 @@ Config.Products = {
 	ServerBar = { Id = 0, PaidRandom = true, Name = "Fill the Server Luck Bar", Price = 199, Kind = "ServerBar", Description = "MEGA LUCK x5 for EVERYONE for 5 minutes, right now! The whole server sees your name." },
 	-- Wieża Fame (TowerService). HideInStore = kupowane tylko w UI wieży, nie w sklepie.
 	TowerContinue = { Id = 0, Name = "Fame Tower: Continue", Price = 29, Kind = "TowerContinue", HideInStore = true },
-	-- Viral Run (ViralRunService): boosty na kilka biegów, kupowane przy bramce / w okienku z ofertą
+	-- Viral Run (ViralRunService): boost na kilka biegów, kupowany przy bramce / w okienku z ofertą
 	ViralSpeed = { Id = 0, Name = "Viral Run: +12% Speed (3 runs)", Price = 39, Kind = "ViralBoost", Boost = "Speed", Runs = 3, HideInStore = true },
-	ViralSlots = { Id = 0, Name = "Viral Run: +2 Loot Slots (3 runs)", Price = 49, Kind = "ViralBoost", Boost = "Slots", Runs = 3, HideInStore = true },
 	-- Battle Pass (BattlePassService): premium na bieżący sezon (dlatego produkt, nie gamepass) i przeskakiwanie poziomów
 	BattlePass = { Id = 0, PaidRandom = true, Name = "Battle Pass Premium", Price = 499, Kind = "BattlePass", HideInStore = true },
 	BattlePassLevel = { Id = 0, PaidRandom = true, Name = "Battle Pass: +1 Level", Price = 49, Kind = "BattlePassLevels", Levels = 1, HideInStore = true },
@@ -1040,11 +1038,11 @@ Config.ViralRun = {
 	-- Opłata za wejście = max(FeePerLevel * Fame level, FeeIncomeSeconds * dochód/s), zaokrąglona
 	FeePerLevel = 1_000, -- Lv 1 = $1k, Lv 10 = $10k, Lv 50 = $50k
 	FeeIncomeSeconds = 45,
-	-- Boosty za Robux (Config.Products, Kind = "ViralBoost"), zużywane po jednym na bieg
+	-- Boost za Robux (Config.Products, Kind = "ViralBoost"), zużywany po jednym na bieg
 	BoostSpeed = 0.12, -- +12% prędkości
-	BoostSlots = 2, -- +2 miejsca na łup
+	VipSlots = 2, -- gamepass VIP: +2 miejsca na łup w każdym biegu, na stałe (liczba jest też w opisie VIP-a i w Offers)
 	-- Okienko z ofertą: przy bramce albo po udanym biegu, nigdy w trakcie biegu ani zaraz po złapaniu
-	Offer = { EveryRuns = 3, MinSeconds = 240, Products = { "ViralSpeed", "ViralSlots", "ViralCrate" } },
+	Offer = { EveryRuns = 3, MinSeconds = 240, Products = { "ViralSpeed", "ViralCrate" } },
 	FamePerStage = 12, -- Fame za przejście etapu N = FamePerStage * N
 	FirstClearFame = 40, -- jednorazowo za pierwszy raz: + FirstClearFame * N
 	FinishFame = 400, -- za dobiegnięcie do końca etapu 10
@@ -1253,7 +1251,6 @@ Config.Achievements = {
 		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
 		{ Id = "tower_10", Name = "Tower Climber", Desc = "Clear floor 10 of the Fame Tower", Stat = "Stats.TowerBest", Min = 10, BadgeId = 0 },
 		{ Id = "tower_50", Name = "Top of the Feed", Desc = "Clear floor 50 of the Fame Tower", Stat = "Stats.TowerBest", Min = 50, BadgeId = 0 },
-		{ Id = "arena_win", Name = "Arena Champion", Desc = "Win a PvP Arena battle", Stat = "Stats.ArenaWins", Min = 1, BadgeId = 0 },
 	},
 }
 
@@ -1263,7 +1260,7 @@ Config.Achievements = {
 -- Postęp liczy się od momentu przydzielenia misji (przyrost statystyki), nie z całego życia
 -- jak achievementy. Ukończonej misji nic nie zabiera: niezebrane dzienne nagrody serwer
 -- wypłaca sam przy zmianie dnia (żadnych ukrytych resetów / sztucznych timerów).
--- Stat: CratesOpened, CratesDelivered, Steals, ArenaWins, Earned, BaseUpgrades, Discovered,
+-- Stat: CratesOpened, CratesDelivered, Steals, TowerWins, Earned, BaseUpgrades, Discovered,
 --       PlayMinutes, DriveMeters.
 -- Target: liczba albo { Seconds, Min } = max(Min, dochód/s * Seconds) (dla Earned).
 -- Reward: { Kind = "Cash", Seconds, Min } (skaluje się z dochodem) albo
@@ -1288,7 +1285,7 @@ Config.Missions = {
 		{ Id = "d_drive_far", Stat = "DriveMeters", Text = "Drive %s m in any vehicle", Target = 2_500, Reward = { Kind = "Crate", Seconds = 600, Floor = "basic" } },
 		{ Id = "d_play15", Stat = "PlayMinutes", Text = "Play for %s minutes", Target = 15, Reward = { Kind = "Cash", Seconds = 300, Min = 500 } },
 		{ Id = "d_new2", Stat = "Discovered", Text = "Discover %s new influencers", Target = 2, Reward = { Kind = "Crate", Seconds = 600, Floor = "basic" } },
-		{ Id = "d_arena", Stat = "ArenaWins", Text = "Win %s PvP Arena battle", Target = 1, Reward = { Kind = "Crate", Seconds = 900, Floor = "silver" }, MinLevel = 5 },
+		{ Id = "d_tower", Stat = "TowerWins", Text = "Clear %s Fame Tower floors", Target = 5, Reward = { Kind = "Crate", Seconds = 900, Floor = "silver" }, MinLevel = 5 },
 	},
 	-- za ukończenie wszystkich dziennych misji
 	DailyBonus = { Kind = "Crate", Seconds = 3_600, Floor = "gold" },
@@ -1345,7 +1342,6 @@ Config.SwellCrate = {
 	-- co z niej wypada na kolejnych etapach (klucz = zone.Id z MapService)
 	Ladders = {
 		hub = { "basic", "silver", "gold", "neon", "brainrot", "bedrock" },
-		arena = { "silver", "gold", "neon", "brainrot", "bedrock", "diamond" },
 		desert = { "gold", "neon", "brainrot", "bedrock", "diamond", "galaxy" },
 		frost = { "neon", "brainrot", "bedrock", "diamond", "galaxy", "influencer" },
 		lava = { "brainrot", "bedrock", "diamond", "galaxy", "influencer", "void" },
@@ -1504,7 +1500,7 @@ end
 -- Każdy gracz ma WŁASNĄ wieżę: ulepszenie bazy "fametower" (BasePlan), grywalne tylko we własnej bazie.
 -- Jej wysokość = rekord właściciela, widzą ją wszyscy na serwerze.
 -- Gracz wystawia JEDNEGO influencera, ten sam bije losowych rywali, piętro po piętrze, a wieża rośnie.
--- HP przechodzi z piętra na piętro (po wygranej wraca HealAfterWin). Statystyki bazowe = ArenaStats
+-- HP przechodzi z piętra na piętro (po wygranej wraca HealAfterWin). Statystyki bazowe = FighterStats
 -- (rzadkość + mutacja), mnożone przez gwiazdki, Fame (level gracza), trening za kasę i boost.
 -- Przegrana nic nie zabiera: nagrody za piętra są już wypłacone, darmowy restart od checkpointu.
 ----------------------------------------------------------------------

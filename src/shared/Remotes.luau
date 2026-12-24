@@ -17,7 +17,6 @@ Remotes.EventNames = {
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego
 	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
-	"ArenaState", -- (state: {Phase, Team, Battle?, Result?}) stan areny PvP influencerów (ArenaService)
 	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
 	"AuraFarmTick", -- (fame: number, mult: number, tired: boolean) serwer -> klient: wypłata Fame za aura farming (AuraFarmService)
 	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
@@ -38,7 +37,6 @@ Remotes.EventNames = {
 	"PaintVehicle", -- (vehicleId: string, paint: { Body: string?, Accent: string?, Rims: string?, Glow: string? }) color ids from Shared/VehiclePaint; nil = stock (VehicleService)
 	"BuyWeapon", -- (weaponId: string)
 	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
-	"ArenaAction", -- (action: "SetTeam"|"Queue"|"Bot"|"Cancel"|"Forfeit"|"Move"|"Swap"|"Refresh", arg: any)
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
 	"Rebirth", -- () zacznij rebirth (RebirthService)
 	"RebirthFx", -- serwer -> wszyscy: (userId: number, phase: "Charge"|"Boom"|"Cancel", info: { Pos: Vector3, BoomAt: number (server time), Count: number, Color: Color3 }?) unoszenie i wybuch (UI/RebirthFx)
