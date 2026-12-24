@@ -173,8 +173,8 @@ local function handleTeleportZone(player: Player, _data: any, arg1: any)
 		callService("VipFerryService", "DevVisit", player) -- free ticket + fresh gifts
 		return
 	end
-	-- the middle of Candy Land is under the Color Crunch stage: stand in front of it
-	char:PivotTo(CFrame.new(targetZone.Center + Vector3.new(0, 6, if zoneId == "candy" then 80 else 0)))
+	-- the middle of a side island belongs to its mini-game: stand in front of it
+	char:PivotTo(CFrame.new(targetZone.Center + Vector3.new(0, 6, if zoneId == "candy" then 80 elseif zoneId == "swamp" then -30 elseif zoneId == "underburn" then -45 else 0)))
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -310,6 +310,20 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		notify(player, if ok and started then "🛠️ [DEV] Color Crunch in 12 seconds, get on the floor!" else "🛠️ [DEV] Color Crunch is already running")
 		if ok and started then
 			handleTeleportZone(player, nil, "candy")
+		end
+	end,
+	SwampSoup = function(player: Player)
+		local ok, done = callService("SwampSoupService", "ForceReset")
+		notify(player, if ok and done then "🛠️ [DEV] Mudrick wants a new soup!" else "🛠️ [DEV] Swamp soup failed")
+		if ok and done then
+			handleTeleportZone(player, nil, "swamp")
+		end
+	end,
+	BombRun = function(player: Player)
+		local ok, done = callService("BombRunService", "ForceReset")
+		notify(player, if ok and done then "🛠️ [DEV] The vault is sealed, take a bomb!" else "🛠️ [DEV] Bomb run failed")
+		if ok and done then
+			handleTeleportZone(player, nil, "underburn")
 		end
 	end,
 	ServerMoment = handleServerMoment,

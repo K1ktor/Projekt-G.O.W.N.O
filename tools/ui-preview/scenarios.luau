@@ -317,7 +317,7 @@ M.Scenarios.restricted_pass = { Profile = "mid", Snapshot = freePass.Snapshot, R
 	freePass.Run(api)
 end }
 -- island mini-games: state = Configuration name in ReplicatedStorage, attributes as their services set them
-local function miniGame(state: string, attributes: { [string]: any }, zone: string, playing: string)
+local function miniGame(state: string, attributes: { [string]: any }, zone: string, playing: string, value: ((any) -> any)?)
 	return { Profile = "mid", Run = function(api)
 		local c = api.New("Configuration")
 		c.Name = state
@@ -325,13 +325,16 @@ local function miniGame(state: string, attributes: { [string]: any }, zone: stri
 			c:SetAttribute(k, if k == "EndsAt" or k == "PhaseEndsAt" or k == "ReadyAt" then api.Now + v else v)
 		end
 		api.Player:SetAttribute("Zone", zone)
-		api.Player:SetAttribute(playing, true)
+		api.Player:SetAttribute(playing, if value then value(api) else true)
 		c.Parent = api.Shared.Parent
 	end }
 end
 M.Scenarios.dino_nest = miniGame("DinoNestState", { Phase = "Look", PhaseEndsAt = 2, Eggs = 3, Golden = true }, "jungle", "InDinoNest")
 M.Scenarios.color_crunch_ready = miniGame("ColorCrunchState", { Phase = "Idle", EndsAt = 100, ReadyAt = -5, Length = 120, MinLevel = 0, Grid = "" }, "candy", "Nothing")
 M.Scenarios.color_crunch = miniGame("ColorCrunchState", { Phase = "Show", EndsAt = 3, Round = 3, Safe = 5, Alive = 4, MinLevel = 28, Grid = string.rep("1", 64) }, "candy", "InColorCrunch")
+M.Scenarios.swamp_soup = miniGame("SwampSoupState", { Phase = "Collect", EndsAt = 0, Need_1 = 2, Have_1 = 1, Need_2 = 2, Have_2 = 0, Need_3 = 0, Have_3 = 0, Need_4 = 2, Have_4 = 2 }, "swamp", "SoupItems", function() return 2 end)
+M.Scenarios.bomb_run = miniGame("BombRunState", { Phase = "Sealed", EndsAt = 0, Health = 3, MaxHealth = 4 }, "underburn", "CarryingBomb", function(api) return api.Now + 14 end)
+M.Scenarios.bomb_run_open = miniGame("BombRunState", { Phase = "Open", EndsAt = 80, Health = 0, MaxHealth = 4 }, "underburn", "Nothing")
 -- offer_<key>: the Robux offer window (UI/OfferPromo)
 for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate", "ViralCrate", "CashLarge", "ViralHour" } do
 	M.Scenarios["offer_" .. key] = { Profile = "mid", Run = function(api)

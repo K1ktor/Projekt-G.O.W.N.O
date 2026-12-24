@@ -653,6 +653,10 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 	if char:GetAttribute("InViralRun") or char:GetAttribute("InCloudClimb") or char:GetAttribute("InColorCrunch") or char:GetAttribute("OnFerry") then
 		return false
 	end
+	-- a bomb runner has enough trouble; the fire itself knocks them after the bomb is gone
+	if attacker ~= target and target:GetAttribute("CarryingBomb") then
+		return false
+	end
 	local now = os.clock()
 	if (knockedUntil[target] or 0) > now or (immuneUntil[target] or 0) > now then
 		return nil

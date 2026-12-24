@@ -210,6 +210,8 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Cloud: Climb", Color = Color3.fromRGB(185, 150, 38), Cmd = "CloudClimb" },
 		{ Label = "Jungle: T-Rex Eggs", Color = Color3.fromRGB(70, 150, 50), Cmd = "DinoNest" },
 		{ Label = "Candy: Color Crunch", Color = Color3.fromRGB(230, 80, 160), Cmd = "ColorCrunch" },
+		{ Label = "Swamp: Mudrick's Soup", Color = Color3.fromRGB(110, 140, 40), Cmd = "SwampSoup" },
+		{ Label = "Underburn: Bomb Run", Color = Color3.fromRGB(200, 40, 70), Cmd = "BombRun" },
 		{ Label = "VIP: Yacht Gifts", Color = Color3.fromRGB(190, 145, 30), Cmd = "TeleportZone", Arg = "vip" },
 		{ Label = "Swelling Crate", Color = Theme.Colors.Orange, Cmd = "SwellCrate" },
 		{ Label = "Crown Clash", Color = Theme.Colors.Yellow, Cmd = "CrownClash" },
@@ -334,27 +336,34 @@ function DevConsole.Init(ctx: any)
 	end
 
 	-- 3. Teleport Island Section
-	local tpCard = makeSection(scroller, "TELEPORT ISLAND", Color3.fromRGB(190, 125, 255), 5, 58)
+	local tpCard = makeSection(scroller, "TELEPORT ISLAND", Color3.fromRGB(190, 125, 255), 5, 92)
 	local tpRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
-		Size = UDim2.new(1, 0, 0, 30),
+		Size = UDim2.new(1, 0, 0, 64),
 		Parent = tpCard,
 	})
-	Theme.List(tpRow, 4, true, Enum.HorizontalAlignment.Left)
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(71, 30),
+		CellPadding = UDim2.fromOffset(4, 4),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = tpRow,
+	})
 	local zones = {
 		{ Label = "Hub", Id = "hub", Color = Color3.fromRGB(48, 145, 78) },
 		{ Label = "Desert", Id = "desert", Color = Color3.fromRGB(195, 118, 32) },
 		{ Label = "Jungle", Id = "jungle", Color = Color3.fromRGB(70, 150, 50) },
 		{ Label = "Frost", Id = "frost", Color = Color3.fromRGB(52, 145, 195) },
+		{ Label = "Swamp", Id = "swamp", Color = Color3.fromRGB(110, 140, 40) },
 		{ Label = "Candy", Id = "candy", Color = Color3.fromRGB(230, 80, 160) },
 		{ Label = "Lava", Id = "lava", Color = Color3.fromRGB(195, 65, 28) },
+		{ Label = "Underburn", Id = "underburn", Color = Color3.fromRGB(200, 40, 70) },
 		{ Label = "Cloud", Id = "cloud", Color = Color3.fromRGB(185, 150, 38) },
 		{ Label = "Viral", Id = "viral", Color = Color3.fromRGB(200, 60, 160) },
 		{ Label = "VIP", Id = "vip", Color = Color3.fromRGB(190, 145, 30) },
 	}
 	for i, z in zones do
-		makeChip(tpRow, z.Label, z.Color, 46, i, function()
+		makeChip(tpRow, z.Label, z.Color, 71, i, function()
 			ctx.Fire("DevCommand", "TeleportZone", z.Id)
 		end)
 	end

@@ -1,4 +1,4 @@
--- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test).
+-- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test).
 -- Clock, players with a movable root part, instances with attributes / children / Triggered, and a registry of fake services.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -57,6 +57,10 @@ function M.new(zone: any)
 	function meta:Destroy()
 		self.Parent = nil
 		self._props.Destroyed = true
+	end
+	function meta:GetPivot()
+		local root = self.PrimaryPart or self:FindFirstChild("HumanoidRootPart")
+		return if root then root.CFrame else CF.new()
 	end
 	function meta:PivotTo(cf) -- the root part follows; enough for these services
 		local root = self.PrimaryPart or self:FindFirstChild("HumanoidRootPart")
@@ -136,7 +140,7 @@ function M.new(zone: any)
 		end
 		if name == "Sounds" then return { PlayAt = function(key) table.insert(w.sounds, key) end } end
 		if cache[name] == nil then
-			local path = if string.find(name, "Service$") then "src/server/Services/" else "src/shared/"
+			local path = if string.find(name, "Service$") then "src/server/Services/" elseif name == "IslandGame" then "src/server/" else "src/shared/"
 			cache[name] = luau.load(fs.readFile(path .. name .. ".luau"), { debugName = name, environment = env, injectGlobals = true })()
 		end
 		return cache[name]
