@@ -210,7 +210,8 @@ for size = 1, 12 do
 			check(Wheel.FieldAt(last, #fields) == i, what .. ": stops on the wrong field")
 			check(select(3, Wheel.At(plan, total + 0.01)) == "done", what .. ": never ends")
 			check(tease == (if kind == "tip" then i % #fields + 1 elseif kind == "stay" then i else nil), what .. ": hangs over the wrong field")
-			check(total > 5 and total < 9.5, what .. ": takes too long or too short")
+			check(total > 4 and total < 7.5, what .. ": takes too long or too short")
+			check(plan.ZoomAfter < 1.7, what .. ": spins too long before the camera zooms in")
 		end
 	end
 end
