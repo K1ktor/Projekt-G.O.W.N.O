@@ -31,6 +31,8 @@ local ORDER = {
 	"VolcanoService",
 	"DinoNestService",
 	"ColorCrunchService",
+	"SwampSoupService",
+	"BombRunService",
 	"LevelService",
 	"AuraFarmService",
 	"DomainClashService",

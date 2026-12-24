@@ -17,7 +17,7 @@ Config.Game = {
 	OfflineCashCap = 10_000_000,
 	OfflineIncomeRate = 1,
 	IncomeTick = 1, -- co ile sekund nalicza się dochód
-	MapCrateMax = 18, -- ile skrzynek naraz leży na mapie
+	MapCrateMax = 22, -- ile skrzynek naraz leży na mapie
 	MapCrateRespawn = 5, -- co ile sekund nowa skrzynka
 	-- Dodatkowe skrzynki tylko na głównej wyspie (hub), ponad limit MapCrateMax. Pula: Config.HubExtraCrates.
 	HubCrateMax = 18, -- do ilu skrzynek naraz dopełniamy główną wyspę (bez dodatkowych było średnio ok. 4)
@@ -760,7 +760,9 @@ Config.BiomeCrates = {
 	jungle = { gold = 10, neon = 35, brainrot = 25, bedrock = 15, diamond = 15 },
 	frost = { neon = 20, bedrock = 30, diamond = 35, galaxy = 15 },
 	candy = { bedrock = 25, diamond = 42, galaxy = 28, influencer = 5 },
+	swamp = { neon = 8, bedrock = 30, diamond = 42, galaxy = 20 },
 	lava = { diamond = 25, galaxy = 35, influencer = 25, void = 15 },
+	underburn = { diamond = 10, galaxy = 34, influencer = 34, void = 22 },
 	cloud = { galaxy = 25, influencer = 40, void = 35 },
 } :: { [string]: { [string]: number } }
 
@@ -1596,6 +1598,8 @@ Config.SwellCrate = {
 		jungle = { "gold", "brainrot", "bedrock", "diamond", "galaxy" },
 		frost = { "neon", "brainrot", "bedrock", "diamond", "galaxy", "influencer" },
 		candy = { "neon", "bedrock", "diamond", "galaxy", "influencer" },
+		swamp = { "neon", "bedrock", "diamond", "galaxy", "influencer" },
+		underburn = { "bedrock", "diamond", "galaxy", "influencer", "void" },
 		lava = { "brainrot", "bedrock", "diamond", "galaxy", "influencer", "void" },
 		cloud = { "bedrock", "diamond", "galaxy", "influencer", "void" },
 	} :: { [string]: { string } },
@@ -1706,6 +1710,57 @@ Config.ColorCrunch = {
 		{ Rounds = 4, Crate = "diamond" },
 		{ Rounds = 6, Crate = "galaxy" },
 		{ Rounds = 8, Crate = "influencer", CashSeconds = 120, CashMin = 10_000 },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Zupa Mudricka na Grumble Swamp (SwampSoupService, UI/SwampSoup, wzory w Shared/SwampSoupPlan)
+-- Mudrick, zrzędliwy sum, krzyczy, czego chce do zupy. Gracze zbierają składniki po bagnie i wrzucają do kotła.
+-- Pełny kocioł = skrzynki dla wszystkich, którzy coś przynieśli, a potem drzemka.
+----------------------------------------------------------------------
+Config.SwampSoup = {
+	Enabled = true,
+	ZoneId = "swamp",
+	Kinds = 3, -- ile różnych składników chce naraz
+	Base = 6, -- składników dla jednego gracza
+	PerPlayer = 3, -- + tyle za każdego następnego na wyspie
+	Max = 15,
+	CarryMax = 3,
+	Respawn = 10, -- s, aż składnik odrośnie
+	CookSeconds = 5,
+	NapSeconds = 75, -- przerwa, żeby nagród nie dało się farmić bez końca
+	OwnerSeconds = 45,
+	FamePerItem = 8,
+	-- od tylu wrzuconych składników; liczy się tylko najlepsza nagroda
+	Prizes = {
+		{ Count = 1, CashSeconds = 45, CashMin = 5_000 },
+		{ Count = 3, Crate = "diamond" },
+		{ Count = 6, Crate = "galaxy" },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Bieg z bombą na The Underburn (BombRunService, UI/BombRun, wzory w Shared/BombRunPlan)
+-- Bierzesz bombę z kuźni, biegniesz między płomieniami i wysadzasz skarbiec, zanim lont się skończy.
+----------------------------------------------------------------------
+Config.BombRun = {
+	Enabled = true,
+	ZoneId = "underburn",
+	Fuse = 22, -- s do wybuchu w rękach
+	Beat = 1.8, -- s: co tyle płomienie zmieniają miejsce
+	Warn = 0.5, -- s przed płomieniem widać dym w tym miejscu
+	Slack = 0.3, -- s po zmianie, kiedy ogień jeszcze nie łapie (lag)
+	KnockDamage = 15,
+	Base = 4, -- bomb na skarbiec przy jednym graczu
+	PerPlayer = 2,
+	Max = 12,
+	RestSeconds = 90, -- skarbiec stoi otwarty, zanim znowu się zamknie
+	OwnerSeconds = 45,
+	FamePerBomb = 15,
+	Prizes = {
+		{ Count = 1, CashSeconds = 60, CashMin = 15_000 },
+		{ Count = 2, Crate = "influencer" },
+		{ Count = 4, Crate = "void" },
 	} :: { any },
 }
 

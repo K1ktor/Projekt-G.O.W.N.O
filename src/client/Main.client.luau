@@ -53,6 +53,8 @@ local Sandstorm = require(UI:WaitForChild("Sandstorm"))
 local Volcano = require(UI:WaitForChild("Volcano"))
 local DinoNest = require(UI:WaitForChild("DinoNest"))
 local ColorCrunch = require(UI:WaitForChild("ColorCrunch"))
+local SwampSoup = require(UI:WaitForChild("SwampSoup"))
+local BombRun = require(UI:WaitForChild("BombRun"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
@@ -210,6 +212,8 @@ local modules = {
 	{ "Volcano", Volcano },
 	{ "DinoNest", DinoNest },
 	{ "ColorCrunch", ColorCrunch },
+	{ "SwampSoup", SwampSoup },
+	{ "BombRun", BombRun },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm

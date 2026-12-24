@@ -6,7 +6,9 @@
 --   * Dino Jungle (lvl 15, south of the desert): T-Rex den with the nest heist, everything in IslandDecor.
 --   * Frost Peaks (lvl 20): pines, ice lake, ski jump.
 --   * Candy Land (lvl 28, south of Frost Peaks): Color Crunch stage, everything in IslandDecor.
+--   * Grumble Swamp (lvl 24, north of Frost Peaks): Mudrick's soup pot, everything in IslandDecor.
 --   * Lava Rift (lvl 35): volcano, lava pools (hurt on foot).
+--   * The Underburn (lvl 42, north of Lava Rift): bomb run to the vault, everything in IslandDecor.
 --   * Cloud Kingdom (lvl 50): golden temple + VIRALO HQ tower.
 --   * Viral Run (north of the hub): run track with loot and a hater wave, built by ViralRunService.
 -- Islands are linked by wide drivable bridges. Gated islands have a level gate at the bridge end.
@@ -78,7 +80,8 @@ local BOULEVARD_W = 44 -- the straight "drag strip" along Z = 0 that crosses all
 local LOOP_HX = 780 -- hub outer loop (rounded rectangle)
 local LOOP_HZ = 255
 local AVE_X = 390 -- the two hub cross streets at X = -AVE_X / +AVE_X
-local SIDE_X = 1810 -- X of the bridges to Dino Jungle (+) and Candy Land (-), and the middle of those islands
+local SIDE_X = 1810 -- X of the bridges to Dino Jungle (+), Candy Land (-) and Grumble Swamp (-), and the middle of those islands
+local UNDER_X = 2780 -- the same for The Underburn
 local LOOP_R = 120 -- wide corner radius so cars can take it fast
 local LOOP_W = 36
 local CROSS_W = 36
@@ -183,6 +186,9 @@ local ISLAND_DEFS = {
 	-- side islands: south of the desert / Frost Peaks, bridge from their loop road along X = SIDE_X
 	{ Id = "jungle", Height = 6, Name = "Dino Jungle", MinLevel = 15, Center = Vector3.new(SIDE_X, 0, -960), Half = Vector2.new(420, 320), Color = rgb(110, 230, 80), Biome = "jungle", From = "desert" },
 	{ Id = "candy", Height = 34, Name = "Candy Land", MinLevel = 28, Center = Vector3.new(-SIDE_X, 0, -960), Half = Vector2.new(420, 320), Color = rgb(255, 130, 200), Biome = "candy", From = "frost" },
+	-- side islands to the north
+	{ Id = "swamp", Height = 2, Name = "Grumble Swamp", MinLevel = 24, Center = Vector3.new(-SIDE_X, 0, 960), Half = Vector2.new(420, 320), Color = rgb(170, 200, 60), Biome = "swamp", From = "frost" },
+	{ Id = "underburn", Height = -52, Name = "The Underburn", MinLevel = 42, Center = Vector3.new(UNDER_X, 0, 960), Half = Vector2.new(420, 320), Color = rgb(255, 60, 90), Biome = "underburn", From = "lava" },
 	-- Viral Run: long island north of the hub. MapService builds the island, bridge and parking road;
 	-- the track itself (start line at ViralRunPlan.LobbyDepth from the south edge) is ViralRunService's.
 	{ Id = "viral", Height = 24, Name = "Viral Run", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, HUB_HALF_Z + 200 + ViralRunPlan.IslandLength / 2), Half = Vector2.new(ViralRunPlan.IslandHalfWidth, ViralRunPlan.IslandLength / 2), Color = rgb(255, 80, 200), Biome = "viral", From = "hub" },
@@ -932,6 +938,8 @@ local BIOME_TOP: { [string]: { Color: Color3, Material: Enum.Material, Rim: Colo
 	frost = { Color = rgb(240, 248, 255), Material = Enum.Material.Snow, Rim = rgb(130, 220, 255) },
 	jungle = { Color = rgb(84, 158, 66), Material = Enum.Material.Grass, Rim = rgb(150, 255, 70) },
 	candy = { Color = rgb(255, 190, 222), Material = Enum.Material.SmoothPlastic, Rim = rgb(255, 90, 180) },
+	swamp = { Color = rgb(88, 104, 56), Material = Enum.Material.Mud, Rim = rgb(190, 220, 70) },
+	underburn = { Color = rgb(92, 36, 52), Material = Enum.Material.Slate, Rim = rgb(255, 60, 90) },
 	lava = { Color = rgb(55, 45, 45), Material = Enum.Material.Basalt, Rim = rgb(255, 90, 20) },
 	cloud = { Color = rgb(250, 250, 255), Material = Enum.Material.SmoothPlastic, Rim = GOLD },
 	viral = { Color = rgb(38, 30, 62), Material = Enum.Material.Slate, Rim = rgb(255, 80, 200) },
@@ -2068,20 +2076,23 @@ end
 local function sideRoad(z: Zone)
 	local parent = zoneById[z.From :: string]
 	local x = z.Center.X
-	road(Vector3.new(x, 0, parent.Center.Z - parent.HalfZ + 55), Vector3.new(x, 0, parent.Center.Z - parent.HalfZ), CROSS_W, "SideRoad", true, false)
+	local side = math.sign(z.Center.Z - parent.Center.Z)
+	local edge = parent.Center.Z + side * parent.HalfZ
+	road(Vector3.new(x, 0, edge - side * 55), Vector3.new(x, 0, edge), CROSS_W, "SideRoad", true, false)
 end
 
 -- loop road + avenue from the bridge to `avenueTo` (Z from the island centre) + a cross road at `crossZ`
 -- with a hole of `gap` studs to both sides of the avenue (0 = straight through)
 local function sideIslandRoads(z: Zone, color: Color3, kind: string, avenueTo: number, crossZ: number, gap: number)
 	local c, hx, hz = z.Center, z.HalfX - 55, z.HalfZ - 55
+	local side = -math.sign(c.Z) -- the bridge comes from the middle of the map
 	loopRoadRect(c, hx, hz, 120, 32, color, kind, true)
-	road(c + Vector3.new(0, 0, z.HalfZ), c + Vector3.new(0, 0, avenueTo), CROSS_W, kind, true, false, ROAD_TOP + 0.03)
+	road(c + Vector3.new(0, 0, side * z.HalfZ), c + Vector3.new(0, 0, avenueTo), CROSS_W, kind, true, false, ROAD_TOP + 0.03)
 	for _, sx in { -1, 1 } do
 		road(c + Vector3.new(sx * hx, 0, crossZ), c + Vector3.new(sx * gap, 0, crossZ), CROSS_W, kind, true, false, ROAD_TOP + 0.05)
 		table.insert(dashSkip, { P = c + Vector3.new(sx * hx, 0, crossZ), R = CROSS_W })
 	end
-	table.insert(dashSkip, { P = c + Vector3.new(0, 0, hz), R = CROSS_W })
+	table.insert(dashSkip, { P = c + Vector3.new(0, 0, side * hz), R = CROSS_W })
 end
 
 local function buildJungle(z: Zone)
@@ -2106,6 +2117,21 @@ local function buildCandy(z: Zone)
 	stuntRing(folders.Biomes, c + Vector3.new(18, 15, -(z.HalfZ - 55)), Vector3.new(-1, 0, 0), 10, col, col2)
 	roadLamps(c + Vector3.new(0, 0, 250), c + Vector3.new(0, 0, 120), CROSS_W, 80, rgb(255, 170, 220))
 	islets(z, 8)
+end
+
+-- Grumble Swamp and The Underburn: the same stunts on the cross road and the far side of the loop
+local function buildNorthIsland(z: Zone, col: Color3, col2: Color3)
+	local c = z.Center
+	kicker(c + Vector3.new(250, ROAD_TOP, -60), Vector3.new(-1, 0, 0), 18, 26, col2, "StripKicker")
+	ramp(c + Vector3.new(160, ROAD_TOP, -60), Vector3.new(1, 0, 0), 18, 5, 24, col2, "Landing")
+	stuntRing(folders.Biomes, c + Vector3.new(205, 16, -60), Vector3.new(-1, 0, 0), 11, col, col2)
+	kicker(c + Vector3.new(-60, ROAD_TOP, z.HalfZ - 55), Vector3.new(1, 0, 0), 16, 24, col2, "LoopKicker")
+	roadLamps(c + Vector3.new(-340, 0, -60), c + Vector3.new(340, 0, -60), CROSS_W, 90, col, {
+		c + Vector3.new(250, 0, -60),
+		c + Vector3.new(160, 0, -60),
+		c + Vector3.new(0, 0, -60),
+	})
+	islets(z, 6)
 end
 
 local function mesa(parent: Instance, pos: Vector3, w: number, h: number)
@@ -2878,7 +2904,7 @@ local function islandDecor(name: string, z: Zone): (any, any)
 end
 
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
-local BRIDGE_LANE: { [string]: number } = { desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X, jungle = SIDE_X, candy = -SIDE_X }
+local BRIDGE_LANE: { [string]: number } = { desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X, jungle = SIDE_X, candy = -SIDE_X, swamp = -SIDE_X, underburn = UNDER_X }
 
 local function buildWorld()
 	local old = Workspace:FindFirstChild("Map")
@@ -2945,6 +2971,8 @@ local function buildWorld()
 	runSection("sideRoads", function()
 		sideRoad(zoneById.jungle)
 		sideRoad(zoneById.candy)
+		sideRoad(zoneById.swamp)
+		sideRoad(zoneById.underburn)
 	end)
 	local desertDecor, desertCtx = islandDecor("NeonDesertDecor", zoneById.desert)
 	local frostDecor, frostCtx = islandDecor("FrostPeaksDecor", zoneById.frost)
@@ -2973,6 +3001,21 @@ local function buildWorld()
 		buildCandy(z)
 		decor.Build(ctx)
 	end)
+	-- Grumble Swamp + The Underburn, the same way
+	for _, side in {
+		{ Id = "swamp", Decor = "GrumbleSwampDecor", Road = rgb(104, 84, 58), Kind = "SwampRoad", Col = rgb(200, 255, 90), Col2 = rgb(160, 110, 230) },
+		{ Id = "underburn", Decor = "UnderburnDecor", Road = rgb(58, 34, 52), Kind = "UnderburnRoad", Col = rgb(255, 150, 40), Col2 = rgb(255, 50, 90) },
+	} do
+		runSection(side.Id, function()
+			local z = zoneById[side.Id]
+			sideIslandRoads(z, side.Road, side.Kind, -60, -60, 0)
+			table.insert(dashSkip, { P = z.Center + Vector3.new(0, 0, -60), R = CROSS_W })
+			local decor, ctx = islandDecor(side.Decor, z)
+			decor.Reserve(ctx)
+			buildNorthIsland(z, side.Col, side.Col2)
+			decor.Build(ctx)
+		end)
+	end
 	-- Lava Rift + Cloud Kingdom decorations (src/server/IslandDecor): landmark spots are reserved first,
 	-- the models go in after the island's own content, before liftIslands
 	local lavaDecor, lavaCtx = islandDecor("LavaRiftDecor", zoneById.lava)
