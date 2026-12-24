@@ -46,6 +46,7 @@ Config.Game = {
 	BaseUnboxPads = 4, -- startowe pady do otwierania skrzynek w bazie
 	MaxUnboxPads = 6, -- maks. padów (5 i 6 odblokowuje Unboxing Machine lv1/lv3 w BasePlan)
 	MaxCrateStash = 20, -- kolejka skrzynek w magazynie bazy, gdy pady są zajęte
+	CrateStashHardCap = 100, -- tyle skrzynek trzyma zapis: ponad limit magazynu nic nie wpada, ale to, co gracz już miał, nie ginie (rebirth, wyjście z gry)
 	VipUnboxSpeedMult = 0.75, -- VIP otwiera skrzynki czasowe o 25% szybciej
 }
 

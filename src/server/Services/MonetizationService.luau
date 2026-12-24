@@ -41,6 +41,7 @@ local COLOR_ERR = Color3.fromRGB(255, 90, 90)
 -- State
 ----------------------------------------------------------------------
 local owned: { [Player]: { [string]: boolean } } = {}
+local passesChecked: { [Player]: boolean } = {} -- Roblox answered (or gave up) about every pass
 local lastPrompt: { [Player]: number } = {}
 local passKeyById: { [number]: string } = {}
 -- friends[a][b] = true when a and b are Roblox friends and both are in this server (symmetric).
@@ -144,11 +145,17 @@ local function fetchOwnership(player: Player)
 			return
 		end
 	end
+	passesChecked[player] = true
 end
 
 ----------------------------------------------------------------------
 -- Public API
 ----------------------------------------------------------------------
+-- false = still asking Roblox which passes this player owns, HasPass may turn true in a moment
+function MonetizationService.PassesChecked(player: Player): boolean
+	return passesChecked[player] == true
+end
+
 function MonetizationService.HasPass(player: Player, key: string): boolean
 	local t = owned[player]
 	return t ~= nil and t[key] == true
@@ -597,6 +604,7 @@ function MonetizationService:Init()
 		task.delay(5, function()
 			if player.Parent ~= Players then
 				owned[player] = nil
+				passesChecked[player] = nil
 				lastPrompt[player] = nil
 			end
 		end)

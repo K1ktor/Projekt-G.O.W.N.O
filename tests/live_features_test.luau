@@ -262,7 +262,8 @@ do
 	local function away(seconds: number, income: number, generator: number): (number, any)
 		local data = { Pending = 0, TotalEarned = 0, Base = if generator > 0 then { generator = generator } else {} }
 		local shown = nil
-		local grant = luau.load("return function(sessions, DataService, Config, Remotes, safeGet, isFiniteNumber)\n" .. string.sub(src, from, to - 1) .. "\nreturn grantOfflineIncome end", { injectGlobals = true })()(
+		local grant = luau.load("local PASSES_WAIT_SECONDS = 10 "
+			.. "return function(sessions, DataService, Config, Remotes, safeGet, isFiniteNumber)\n" .. string.sub(src, from, to - 1) .. "\nreturn grantOfflineIncome end", { injectGlobals = true })()(
 			{ kid = { Data = data, OfflineSeconds = seconds } },
 			{ Push = function() end },
 			Config,

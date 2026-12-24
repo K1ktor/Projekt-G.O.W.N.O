@@ -40,8 +40,10 @@ local MAX_ATTEMPTS = 4
 local RETRY_BASE_DELAY = 1.5
 local PUSH_COALESCE_DELAY = 0.2
 local MAX_STORED_RECEIPTS = 50
-local LOCK_TIMEOUT_SECONDS = 1800
+local LOCK_TIMEOUT_SECONDS = 300 -- autosave refreshes the lock every 60 s, so an older one belongs to a crashed server
+local REJOIN_WAIT_SECONDS = 45 -- how long a rejoin waits for the save of the same player's previous visit
 local LOCK_RETRY_BACKOFFS = { 1, 2, 3, 4, 5 }
+local PASSES_WAIT_SECONDS = 10
 local SETTINGS_RATE_WINDOW = 1.0
 local SETTINGS_RATE_MAX = 2
 local IS_STUDIO = RunService:IsStudio()
@@ -419,9 +421,8 @@ local function reconcile(data: any): any
 	end
 	data.BaseCrates = cleanedBaseCrates
 
-	-- CrateStash: dense array of { Uid, CrateId }, capped at MaxCrateStash (+ Crate Storage / Premium Vault).
-	local maxStash = (Config.Game.MaxCrateStash or 20)
-		+ (if tieredBase then 0 else Config.BasePlan.Totals({ Base = Config.BasePlan.Sanitize(data.Base) }).Stash)
+	-- CrateStash: dense array of { Uid, CrateId }. Only the hard cap applies here: after a rebirth the
+	-- stash can hold more than the (rebuilt from zero) base has room for, and those crates must survive.
 	local stashIndices: { number } = {}
 	for k in data.CrateStash do
 		if isFiniteNumber(k) and k >= 1 and k == math.floor(k) then
@@ -431,7 +432,7 @@ local function reconcile(data: any): any
 	table.sort(stashIndices)
 	local cleanedStash = {}
 	for _, idx in stashIndices do
-		if #cleanedStash >= maxStash then
+		if #cleanedStash >= Config.Game.CrateStashHardCap then
 			break
 		end
 		local entry = data.CrateStash[idx]
@@ -702,11 +703,37 @@ local function saveSession(player: Player, session: Session, reason: string): bo
 	return false
 end
 
+-- true while the previous visit of the same person on this server is still being saved
+local function hasOldSession(player: Player): boolean
+	for other in sessions do
+		if other ~= player and other.UserId == player.UserId then
+			return true
+		end
+	end
+	return false
+end
+
 local function loadPlayer(player: Player)
 	if sessions[player] or loading[player] then
 		return
 	end
 	loading[player] = true
+
+	-- A quick rejoin to the same server has the same lock id, so the lock can't hold it back.
+	-- Loading now would read the save from before the last minute of the previous visit.
+	local waitUntil = os.clock() + REJOIN_WAIT_SECONDS
+	while hasOldSession(player) do
+		if player.Parent ~= Players or not loading[player] then
+			loading[player] = nil
+			return
+		end
+		if os.clock() >= waitUntil then
+			loading[player] = nil
+			player:Kick("Your last visit is still being saved. Please rejoin in a moment.")
+			return
+		end
+		task.wait(0.1)
+	end
 
 	local data = nil
 	local isNew = true
@@ -909,6 +936,18 @@ end
 local function grantOfflineIncome(player: Player)
 	local session = sessions[player]
 	if not session or session.OfflineGranted then
+		return
+	end
+	-- VIP / x2 Cash count here too, so wait until Roblox says which passes the player owns
+	local waitUntil = os.clock() + PASSES_WAIT_SECONDS
+	while os.clock() < waitUntil do
+		local ok, ready = safeGet("MonetizationService", "PassesChecked", player)
+		if not ok or ready then
+			break
+		end
+		task.wait(0.25)
+	end
+	if sessions[player] ~= session or session.Closing or session.RemovingFired or session.OfflineGranted then
 		return
 	end
 	session.OfflineGranted = true
