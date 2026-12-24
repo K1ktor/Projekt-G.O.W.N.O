@@ -4,7 +4,8 @@
 -- over many frames. After a jump of thousands of studs, or while the camera races through a scene, everything it has
 -- not reached yet is dark. Only Lighting.Ambient is the same everywhere at once. So while a scene runs the ambient
 -- light carries the picture and lamps are only an accent: Ambient = OutdoorAmbient (indoors and outdoors look alike),
--- no shadows, no light from the sky picture.
+-- no shadows, no light from the sky picture. The map's colour grading (Lighting.MapColor) is swapped for GRADE too, so
+-- tuning the look of the map does not change the scenes.
 --
 -- Begin(key) / Set(key, ambient, sun, time) / End(key). Scenes can overlap (the gacha runs inside the hammer room):
 -- the one that began last decides, and the world gets its own light back after the last End.
@@ -27,7 +28,11 @@ local PROPS = {
 	"ExposureCompensation",
 }
 
+-- colour grading the scenes were tuned with
+local GRADE = { Saturation = 0.15, Contrast = 0.04 }
+
 local stack: { Level } = {}
+local mapGrade: { [string]: number }? = nil -- the map's own grading while a scene runs
 local world: { [string]: any }? = nil -- the map's own light
 local worldUntil = 0 -- until then `world` counts, whatever Lighting shows
 
@@ -37,6 +42,26 @@ local function readWorld()
 		w[k] = (Lighting :: any)[k]
 	end
 	world = w
+end
+
+local function setGrade(scene: boolean)
+	local cc: any = Lighting:FindFirstChild("MapColor")
+	if not cc then
+		return
+	end
+	if scene then
+		local own = {}
+		for k, v in GRADE do
+			own[k] = cc[k]
+			cc[k] = v
+		end
+		mapGrade = own
+	elseif mapGrade then
+		for k, v in mapGrade do
+			cc[k] = v
+		end
+		mapGrade = nil
+	end
 end
 
 local function current(l: Level): (Color3, number)
@@ -97,6 +122,7 @@ function SceneLight.Begin(key: string)
 		if os.clock() >= worldUntil then
 			readWorld()
 		end
+		setGrade(true)
 		RunService:BindToRenderStep(STEP, Enum.RenderPriority.Last.Value, apply)
 	end
 	local ambient, sun = Lighting.Ambient, Lighting.Brightness
@@ -125,6 +151,7 @@ function SceneLight.End(key: string)
 		return
 	end
 	RunService:UnbindFromRenderStep(STEP)
+	setGrade(false)
 	for k, v in world :: { [string]: any } do
 		(Lighting :: any)[k] = v
 	end

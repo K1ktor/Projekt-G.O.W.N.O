@@ -15,16 +15,20 @@ end
 
 local C = roblox.Color3.fromRGB
 local MAP = {
-	Ambient = C(95, 95, 110),
-	OutdoorAmbient = C(135, 135, 155),
+	Ambient = C(130, 130, 142),
+	OutdoorAmbient = C(175, 176, 190),
 	Brightness = 2,
 	ClockTime = 14.5,
 	GlobalShadows = true,
 	EnvironmentDiffuseScale = 0.35,
 	EnvironmentSpecularScale = 0.25,
-	ExposureCompensation = -0.15,
+	ExposureCompensation = 0,
 }
-local Lighting = table.clone(MAP)
+local Lighting: any = table.clone(MAP)
+local grade = { Saturation = 0.02, Contrast = 0 }
+function Lighting:FindFirstChild(name)
+	return if name == "MapColor" then grade else nil
+end
 local step: (() -> ())? = nil
 local clock = 100
 local env: any = table.clone(roblox :: any)
@@ -48,6 +52,7 @@ local function isMap(what: string)
 	for k, v in MAP do
 		check(Lighting[k] == v, what .. ": " .. k .. " is not back")
 	end
+	check(grade.Saturation == 0.02 and grade.Contrast == 0, what .. ": map colours are not back")
 	check(step == nil, what .. ": still running")
 end
 local function frame(dt: number)
@@ -66,6 +71,7 @@ check(not Lighting.GlobalShadows and Lighting.EnvironmentDiffuseScale == 0, "roo
 Light.Begin("Gacha")
 Light.Set("Gacha", GACHA, 1.1, 0.3)
 check(Lighting.Ambient.R > 0.7, "dark start of the gacha")
+check(grade.Saturation == 0.15 and grade.Contrast == 0.04, "the map's colours leak into a scene")
 Light.Set("Room", C(10, 10, 10), 0, 0)
 frame(0.15)
 check(Lighting.Ambient.R > 0.7, "the room under it changes the gacha")

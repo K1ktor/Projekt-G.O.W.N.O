@@ -88,6 +88,7 @@ local function setDark(on: boolean, time: number)
 			Brightness = 0,
 			Ambient = Color3.fromRGB(62, 54, 82),
 			OutdoorAmbient = Color3.fromRGB(62, 54, 82),
+			ExposureCompensation = -0.15,
 		})
 		darken(Lighting:FindFirstChildOfClass("Atmosphere"), time, { Color = BLACK, Decay = BLACK, Haze = 10, Glare = 0, Density = 0.36 })
 		darken(workspace.Terrain:FindFirstChildOfClass("Clouds"), time, { Color = BLACK })
