@@ -1,5 +1,11 @@
--- "Welcome back" screen for offline earnings. Server: OfflineEarnings(amount, secondsAway, capSeconds).
+-- "Welcome back" screen for offline earnings. Server: OfflineEarnings(amount, secondsAway, cap).
+-- cap = the most cash one absence can make; the Power Generator in the base raises it.
 -- The money is already in Pending; COLLECT fires CollectCash with a cash-rain effect.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BasePlan = require(Shared:WaitForChild("BasePlan"))
+local Config = require(Shared:WaitForChild("Config"))
 local Theme = require(script.Parent.Theme)
 
 local OfflineEarnings = {}
@@ -10,6 +16,9 @@ local overlay: Frame
 local function duration(sec: number): string
 	local m = math.floor(sec / 60)
 	local h = m // 60
+	if h >= 48 then
+		return string.format("%d days", h // 24)
+	end
 	if h > 0 then
 		return string.format("%dh %dm", h, m % 60)
 	end
@@ -92,17 +101,18 @@ function OfflineEarnings.Show(amount: number, seconds: number, cap: number)
 		end
 	end)
 
-	-- offline limit bar
+	-- how full the offline cash cap got
 	local track = Theme.new("Frame", { BackgroundColor3 = Theme.Colors.Dark, Position = UDim2.fromOffset(40, 204), Size = UDim2.new(1, -80, 0, 22), Parent = card })
 	Theme.Corner(track, 11)
 	local fill = Theme.new("Frame", { BackgroundColor3 = Theme.Colors.Green, Size = UDim2.fromScale(0, 1), Parent = track })
 	Theme.Corner(fill, 11)
-	local capped = cap > 0 and seconds >= cap
-	Theme.Tween(fill, 0.8, { Size = UDim2.fromScale(if cap > 0 then math.clamp(seconds / cap, 0, 1) else 1, 1) })
+	local capped = cap > 0 and amount >= cap
+	local best = cap >= Config.Game.OfflineCashCap + BasePlan.StatAt(BasePlan.ById.generator, "Offline", BasePlan.ById.generator.Max)
+	Theme.Tween(fill, 0.8, { Size = UDim2.fromScale(if cap > 0 then math.clamp(amount / cap, 0, 1) else 1, 1) })
 	Theme.Label({
 		Text = if capped
-			then string.format("Full! They stop after %s. Cloud Backup in your base makes them work longer.", duration(cap))
-			else string.format("They keep working for up to %s while you are away", duration(cap)),
+			then string.format(if best then "FULL! %s is the most you can earn while away." else "FULL! They stop at %s. Upgrade the Power Generator in your base to earn more!", Theme.Money(cap))
+			else string.format("They earn up to %s while you are away", Theme.Money(cap)),
 		TextSize = 18,
 		Font = Theme.FontBody,
 		TextColor3 = if capped then Theme.Colors.Yellow else Theme.Colors.SubText,
