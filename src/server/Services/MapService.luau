@@ -253,7 +253,8 @@ local function newPart(className: string, parent: Instance, size: Vector3, cf: C
 			end
 		end
 	end
-	if p.Material == Enum.Material.Neon then
+	-- glowing parts, roads / markings lying flat and tiny details: nobody sees their shadow, tablets still pay for it
+	if p.Material == Enum.Material.Neon or size.Y <= 0.6 or size.X * size.Y * size.Z <= 8 then
 		p.CastShadow = false
 	end
 	p.Parent = parent
@@ -1017,6 +1018,12 @@ local CORNER_R = 90
 -- neon rim and an edge fence with gaps where bridges arrive (`openings` = points on the edge)
 local function islandBody(z: Zone, openings: { Vector3 })
 	local f = folder("Island_" .. z.Id, folders.Islands)
+	-- The big slabs never stream out: far islands stay on the horizon and there is always ground under
+	-- a teleported player. Only a few dozen parts per island; everything else streams.
+	local body = Instance.new("Model")
+	body.Name = "Body"
+	body.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
+	body.Parent = f
 	local style = BIOME_TOP[z.Biome] or BIOME_TOP.hub
 	local c = z.Center
 	local hx, hz = z.HalfX, z.HalfZ
@@ -1033,14 +1040,14 @@ local function islandBody(z: Zone, openings: { Vector3 })
 		local function slab(w: number, dy: number, len: number)
 			local n = math.ceil(len / 2000)
 			for k = 1, n do
-				P(f, Vector3.new(w, h, len / n), CFrame.new(c + Vector3.new(0, y + dy, len * ((k - 0.5) / n - 0.5))), color, op())
+				P(body, Vector3.new(w, h, len / n), CFrame.new(c + Vector3.new(0, y + dy, len * ((k - 0.5) / n - 0.5))), color, op())
 			end
 		end
 		slab(shx * 2 - sr * 2, 0, shz * 2)
 		slab(shx * 2, 0.01, shz * 2 - sr * 2)
 		for _, sx in { -1, 1 } do
 			for _, sz in { -1, 1 } do
-				Cyl(f, c + Vector3.new(sx * (shx - sr), y + 0.005, sz * (shz - sr)), h, sr * 2, color, op())
+				Cyl(body, c + Vector3.new(sx * (shx - sr), y + 0.005, sz * (shz - sr)), h, sr * 2, color, op())
 			end
 		end
 	end
@@ -1064,7 +1071,7 @@ local function islandBody(z: Zone, openings: { Vector3 })
 	-- anti-grav engine + crystal core (inspired by SkyIslandKit)
 	local coreY = -8 - 4 * 11 - 10
 	local coreD = math.max(30, math.min(hx, hz) * 0.5)
-	Cyl(f, c + Vector3.new(0, coreY + 6, 0), 8, coreD + 10, HULL2, decorOpts({ Name = "CoreHousing", Material = Enum.Material.Metal }))
+	Cyl(body, c + Vector3.new(0, coreY + 6, 0), 8, coreD + 10, HULL2, decorOpts({ Name = "CoreHousing", Material = Enum.Material.Metal }))
 	Cyl(f, c + Vector3.new(0, coreY + 2, 0), 1.4, coreD + 13, style.Rim, decorOpts({ Name = "EngineRingNeon", Material = Enum.Material.Neon }))
 	Cyl(f, c + Vector3.new(0, coreY + 1.8, 0), 1.6, coreD + 6, HULL, decorOpts({ Name = "EngineRingPlate", Material = Enum.Material.Metal }))
 	for k = 0, 3 do
@@ -1074,10 +1081,10 @@ local function islandBody(z: Zone, openings: { Vector3 })
 	end
 	local crystalS = coreD * 0.62
 	local crystalCenter = c + Vector3.new(0, coreY - 6 - crystalS * 0.45, 0)
-	local core = P(f, Vector3.new(crystalS, crystalS, crystalS), CFrame.new(crystalCenter) * CFrame.Angles(math.rad(45), 0, math.rad(35.26)), style.Rim, decorOpts({ Name = "AntiGravCore", Material = Enum.Material.Neon, Transparency = 0.05 }))
+	local core = P(body, Vector3.new(crystalS, crystalS, crystalS), CFrame.new(crystalCenter) * CFrame.Angles(math.rad(45), 0, math.rad(35.26)), style.Rim, decorOpts({ Name = "AntiGravCore", Material = Enum.Material.Neon, Transparency = 0.05 }))
 	Ball(f, crystalCenter, crystalS * 1.45, style.Rim, decorOpts({ Name = "CoreAura", Material = Enum.Material.ForceField, Transparency = 0.72 }))
 	P(f, Vector3.new(1, crystalS * 2.1, crystalS * 2.1), CFrame.new(crystalCenter) * CFrame.Angles(0, 0, math.rad(80)), WHITE:Lerp(style.Rim, 0.5), decorOpts({ Name = "CoreHaloRing", Material = Enum.Material.Neon, Shape = Enum.PartType.Cylinder }))
-	P(f, Vector3.new(crystalS * 0.32, crystalS * 1.1, crystalS * 0.32), CFrame.new(crystalCenter - Vector3.new(0, crystalS * 0.85, 0)) * CFrame.Angles(0, math.rad(45), 0), WHITE:Lerp(style.Rim, 0.35), decorOpts({ Name = "CoreTip", Material = Enum.Material.Neon }))
+	P(body, Vector3.new(crystalS * 0.32, crystalS * 1.1, crystalS * 0.32), CFrame.new(crystalCenter - Vector3.new(0, crystalS * 0.85, 0)) * CFrame.Angles(0, math.rad(45), 0), WHITE:Lerp(style.Rim, 0.35), decorOpts({ Name = "CoreTip", Material = Enum.Material.Neon }))
 	local coreLight = Instance.new("PointLight")
 	coreLight.Color = style.Rim
 	coreLight.Range = 75
@@ -3185,6 +3192,7 @@ local function zoneStep()
 		local pos = root.Position
 		-- fell off an island: back to the spawn plaza (cars are handled by VehicleService)
 		if pos.Y < VOID_RESCUE_Y and not hum.SeatPart then
+			task.spawn(pcall, player.RequestStreamAroundAsync, player, plazaCFrame.Position, 5)
 			char:PivotTo(plazaCFrame)
 			root.AssemblyLinearVelocity = Vector3.zero
 			notify(player, "☁️ You fell off the island! Back to Creator Island.", rgb(140, 200, 255))

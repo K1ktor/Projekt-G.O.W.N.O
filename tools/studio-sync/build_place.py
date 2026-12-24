@@ -182,6 +182,9 @@ def emit_workspace(lines: list[str], refs: RefGen, repo: str, node: dict) -> int
     lines.append(f'\t\t\t<Ref name="CurrentCamera">{cam_ref}</Ref>\n')
     lines.append(f'\t\t\t<float name="FallenPartsDestroyHeight">{fallen_y}</float>\n')
     lines.append('\t\t\t<bool name="FilteringEnabled">true</bool>\n')
+    # a file without this property opens with streaming OFF, unlike a new place made in Studio
+    streaming = "true" if props.get("StreamingEnabled", True) else "false"
+    lines.append(f'\t\t\t<bool name="StreamingEnabled">{streaming}</bool>\n')
     lines.append('\t\t\t<string name="Name">Workspace</string>\n')
     lines.append("\t\t</Properties>\n")
     lines.append(f'\t\t<Item class="Camera" referent="{cam_ref}">\n')

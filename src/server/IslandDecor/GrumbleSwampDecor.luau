@@ -131,6 +131,8 @@ local function mudrick(ctx)
 	Kit.place(ctx, ground, 41)
 
 	local b = Kit.new("Mudrick", cf)
+
+	b.Model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- moved by clients, so it must arrive whole
 	-- body
 	b.add("Ellipsoid", { 50, 46, 44 }, { 0, 12, 6 }, PURPLE, nil, SOLID)
 	b.add("Ellipsoid", { 38, 36, 12 }, { 0, 11, -12.5 }, BELLY)

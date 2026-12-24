@@ -124,6 +124,7 @@ end
 
 local function path(ctx)
 	local b = Kit.new("BombPath", CFrame.new(ctx.Zone.Center))
+	b.Model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- clients look the plates up once, so it must arrive whole
 	local from, to, half = Plan.PathFrom, Plan.PathTo, Plan.HalfWidth
 	local mid, len = (from + to) / 2, to - from
 	b.add("Block", { half * 2, 0.3, len }, { 0, 0.15, mid }, rgb(62, 40, 56), M.Slate)

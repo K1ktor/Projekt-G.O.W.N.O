@@ -76,7 +76,7 @@ function BiomeKit.new(name: string, origin: CFrame, scale: number?): Build
 		p.TopSurface = Enum.SurfaceType.Smooth
 		p.BottomSurface = Enum.SurfaceType.Smooth
 		p.Material = material or Enum.Material.SmoothPlastic
-		p.CastShadow = solid and material ~= Enum.Material.Neon
+		p.CastShadow = solid and material ~= Enum.Material.Neon and size.X * size.Y * size.Z > 8
 		p.Transparency = opts.t or 0
 		p.Reflectance = opts.reflect or 0
 		p.Color = color

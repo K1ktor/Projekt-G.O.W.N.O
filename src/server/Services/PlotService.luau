@@ -1639,7 +1639,9 @@ local function teleportHome(player: Player)
 	if not root or states[player] ~= state then
 		return
 	end
-	char:PivotTo(spawnCFrame(state.Info))
+	local target = spawnCFrame(state.Info)
+	task.spawn(pcall, player.RequestStreamAroundAsync, player, target.Position, 5) -- load the base first
+	char:PivotTo(target)
 end
 
 ----------------------------------------------------------------------

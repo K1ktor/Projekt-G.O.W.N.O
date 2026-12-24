@@ -71,6 +71,7 @@ local function rex(ctx, cf: CFrame)
 
 	-- head and neck: a model of its own, clients swing it around its pivot (the shoulders)
 	local h = Kit.new("RexHead", cf * CFrame.new(0, 10, 18) * CFrame.Angles(0, math.pi, 0))
+	h.Model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- moved by clients, so it must arrive whole
 	local pivot = h.add("Block", { 1, 1, 1 }, { 0, 0, 0 }, skin, nil, { t = 1, name = "Pivot" })
 	h.Model.PrimaryPart = pivot
 	h.add("Ellipsoid", { 13, 13, 16 }, { 0, -1, -4 }, skin)
