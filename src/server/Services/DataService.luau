@@ -49,7 +49,7 @@ local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:Generate
 -- Fields that only live for the session and are never written to the DataStore.
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
-local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, Invites = true, Tower = true } -- Invites -> snapshot.Invite (InviteService); Tower -> TowerState remote -- pity threshold stays server-only
+local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, WeaponRefund = true, Invites = true, Tower = true } -- Invites -> snapshot.Invite (InviteService); Tower -> TowerState remote -- pity threshold stays server-only
 local VALID_BASE_CRATE_KEYS = {
 	["1"] = true,
 	["2"] = true,
@@ -490,6 +490,11 @@ local function reconcile(data: any): any
 	for id in data.Weapons do
 		if not Config.Weapons[id] then
 			data.Weapons[id] = nil
+			local price = Config.RetiredWeapons[id]
+			if price then
+				data.Cash += price
+				data.WeaponRefund = (data.WeaponRefund or 0) + price -- CombatService tells the player once
+			end
 		end
 	end
 	data.Vehicles.scooter = true

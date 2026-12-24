@@ -330,7 +330,20 @@ function ModelLibrary.WeaponSpec(...)
 		return nil
 	end
 	local ok, spec = pcall(function()
-		return require(mod).build({ id = weaponId })
+		local main = require(mod)
+		local spec = main.build({ id = weaponId })
+		if spec then
+			return spec
+		end
+		-- Models/Weapons/<Module>.luau: function(newBuilder) -> { [modelId] = function() -> spec }
+		local folder = script.Parent:FindFirstChild("Weapons")
+		for _, file in if folder then folder:GetChildren() else {} do
+			local build = require(file)(main.newBuilder)[weaponId]
+			if build then
+				return build()
+			end
+		end
+		return nil
 	end)
 	if not ok then
 		warn("[ModelLibrary] WeaponSpec failed for " .. weaponId .. ": " .. tostring(spec))

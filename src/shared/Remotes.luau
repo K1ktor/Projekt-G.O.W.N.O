@@ -16,11 +16,11 @@ Remotes.EventNames = {
 	"Announce", -- (text: string, color: Color3?) wielki baner dla wszystkich
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego
-	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
+	"Knocked", -- (seconds: number, launch: Vector3?, spin: Vector3?) do przewróconego gracza; jego klient sam wykonuje odrzut (UI/WeaponFeel)
 	"ArenaState", -- (state: {Phase, Team, Battle?, Result?}) stan areny PvP influencerów (ArenaService)
 	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
 	"AuraFarmTick", -- (fame: number, mult: number, tired: boolean) serwer -> klient: wypłata Fame za aura farming (AuraFarmService)
-	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
+	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number, power: number 0..1, victim: Model?) weapon hit confirmation for attacker crosshair hit marker (CombatService)
 	"ViralRunState", -- (state: { Kind: "Gate"|"GateClose"|"Start"|"Stage"|"Safe"|"Loot"|"Caught"|"Secured"|"Cancel"|"Boost", ... }) wydarzenia Viral Run dla biegnącego gracza (ViralRunService)
 	"CloudClimbLeave", -- klient -> serwer: () przerwij Cloud Climb i wróć na wyspę (CloudClimbService)
 	"ViralRunAction", -- klient -> serwer: (action: "Enter") zapłać za wejście i zacznij Viral Run (ViralRunService)
@@ -36,7 +36,9 @@ Remotes.EventNames = {
 	"BuyVehicle", -- (vehicleId: string)
 	"SpawnVehicle", -- (vehicleId: string)
 	"BuyWeapon", -- (weaponId: string)
-	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
+	"WeaponFire", -- (weaponId: string, targetPosition: Vector3) bronie bez pola Module
+	"WeaponAction", -- (weaponId: string, action: string, payload: any?) bronie z polem Module (src/server/Weapons)
+	"WeaponFx", -- serwer -> klient: (weaponId: string | "Core", kind: string, attackerUserId: number (0 = nikt), data: any?) efekty broni (UI/Weapons, src/client/Weapons)
 	"ArenaAction", -- (action: "SetTeam"|"Queue"|"Bot"|"Cancel"|"Forfeit"|"Move"|"Swap"|"Refresh", arg: any)
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
 	"Rebirth", -- () zacznij rebirth (RebirthService)

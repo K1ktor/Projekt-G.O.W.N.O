@@ -15,6 +15,7 @@ local ORDER = {
 	"CrateService",
 	"CrateDroneService",
 	"StealService",
+	"DummyService",
 	"CombatService",
 	"VehicleService",
 	"EventService",

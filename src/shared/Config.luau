@@ -27,7 +27,7 @@ Config.Game = {
 	LockDuration = 60,
 	LockCooldown = 45,
 	NewPlayerShieldSeconds = 10 * 60,
-	KnockdownSeconds = 2.5,
+	KnockdownSeconds = 1.5, -- domyślnie; broń może mieć własne KnockSeconds
 	SellRefund = 0.25, -- sprzedaż influencera = 25% wartości skrzynki x dochód
 	AnnounceRarityOrder = 5, -- Legendary i wyżej ogłaszane na serwerze
 	RebirthBaseCost = 10_000_000,
@@ -733,25 +733,38 @@ Config.VehicleHandling = {
 -- Bronie: zwykłych graczy przewracają; złodzieja z łupem ranią (Damage HP) i mogą zabić
 ----------------------------------------------------------------------
 -- Projekt zestawu i kontrakt pól: docs/weapons.md. Opcjonalne pola:
---   Auto = trzymasz przycisk i strzela | StaggerHits = ile trafień przewraca zwykłego gracza (złodzieja rani każde)
---   Pellets/Spread = śrutówka | FreezeSeconds = zamrożenie | Homing = pociski szukają celu | Pierce = przebija graczy
---   ConeAngle = połowa kąta stożka (°) | Fling = mnożnik siły odrzutu | MaxPlaced/TrapSeconds/Lifetime = pułapki
---   Zoom = FOV celownika | ChargeTime = ładowanie przed strzałem | RequiresRebirths = ile rebirthów trzeba mieć
+--   StaggerHits = ile trafień przewraca zwykłego gracza (złodzieja rani każde)
+--   Pellets/Spread = śrutówka | FreezeSeconds = zamrożenie | Pierce = przebija graczy
+--   Fling = mnożnik siły odrzutu | MaxPlaced/TrapSeconds/Lifetime = pułapki
+--   ChargeTime = ładowanie przed strzałem | RequiresRebirths = ile rebirthów trzeba mieć
+--   KnockSeconds = ile ofiara leży | Power 0..1 = waga trafienia (zatrzymanie, wstrząs) | Style = animacja (UI/WeaponFeel)
+--   Module = broń z własnym kodem: src/server/Weapons, src/client/Weapons, src/shared/Weapons (liczby); Alt = opis prawego przycisku
 Config.WeaponList = {
-	{ Id = "selfie_stick", Name = "Selfie Stick", Price = 0, Type = "Melee", Range = 8, Cooldown = 0.8, Knock = true, Damage = 34, RequiresArmory = false },
-	{ Id = "clapback_glove", Name = "Clapback Glove", Price = 1_500, Type = "Melee", Range = 7, Cooldown = 1.1, Knock = true, Damage = 30, Fling = 2.2, RequiresArmory = false, Color = C(255, 90, 160), Emoji = "🧤", Description = "One giant slap. Sends people flying." },
-	{ Id = "ring_blaster", Name = "Ring Light Blaster", Price = 4_000, Type = "Ranged", Range = 120, Cooldown = 1.2, Knock = true, Damage = 40, RequiresArmory = true },
-	{ Id = "clickbait_trap", Name = "Clickbait Trap", Price = 12_000, Type = "Trap", Range = 14, Radius = 4, Cooldown = 5, Knock = true, Damage = 20, MaxPlaced = 3, TrapSeconds = 3, Lifetime = 120, RequiresArmory = true, Color = C(255, 60, 60), Emoji = "🪤", Description = "Fake FREE CASH button. Snaps shut on whoever steps on it." },
-	{ Id = "viral_bomb", Name = "Viral Bomb", Price = 30_000, Type = "Explosive", Range = 80, Radius = 14, Cooldown = 6, Knock = true, Damage = 75, RequiresArmory = true },
-	{ Id = "comment_spammer", Name = "Comment Spammer", Price = 75_000, Type = "Ranged", Range = 90, Cooldown = 0.25, Knock = true, Damage = 11, Auto = true, StaggerHits = 5, Spread = 2.5, RequiresArmory = true, Color = C(70, 170, 255), Emoji = "💬", Description = "Hold to spray hate comments. 5 hits knock a player down." },
-	{ Id = "confetti_cannon", Name = "Confetti Cannon", Price = 200_000, Type = "Shotgun", Range = 32, Cooldown = 1.5, Knock = true, Damage = 12, Pellets = 8, Spread = 9, StaggerHits = 3, Fling = 1.5, RequiresArmory = true, Color = C(255, 200, 40), Emoji = "🎉", Description = "Party shotgun. Deadly up close, useless from far away." },
-	{ Id = "buffer_ray", Name = "Buffering Ray", Price = 600_000, Type = "Freeze", Range = 80, Cooldown = 5, Knock = false, Damage = 15, FreezeSeconds = 2.5, RequiresArmory = true, Color = C(120, 230, 255), Emoji = "⏳", Description = "Target starts buffering... and can't move for 2.5s." },
-	{ Id = "paparazzi_lens", Name = "Paparazzi Lens", Price = 1_500_000, Type = "Ranged", Range = 350, Cooldown = 3, Knock = true, Damage = 80, Zoom = 25, RequiresArmory = true, Color = C(40, 40, 50), Emoji = "📸", Description = "Sniper camera with a huge zoom. Smile!" },
-	{ Id = "beef_megaphone", Name = "Beef Megaphone", Price = 4_000_000, Type = "Cone", Range = 28, ConeAngle = 35, Cooldown = 4, Knock = true, Damage = 35, Fling = 1.8, RequiresArmory = true, Color = C(255, 120, 40), Emoji = "📣", Description = "Scream so loud that everyone in front of you falls over." },
-	{ Id = "drama_rocket", Name = "Drama Launcher", Price = 12_000_000, Type = "Rocket", Range = 220, Radius = 18, Cooldown = 5, Knock = true, Damage = 90, RequiresArmory = true, Color = C(200, 40, 60), Emoji = "🚀", Description = "Launches pure drama. Big boom, big splash." },
-	{ Id = "bot_swarm", Name = "Bot Swarm", Price = 40_000_000, Type = "Homing", Range = 120, Radius = 5, Cooldown = 7, Knock = true, Damage = 24, Pellets = 4, Homing = true, RequiresArmory = true, Color = C(120, 255, 90), Emoji = "🤖", Description = "4 follow-bots that chase the nearest target." },
-	{ Id = "cancel_cannon", Name = "Cancel Cannon", Price = 200_000_000, Type = "Beam", Range = 200, Radius = 3.5, Cooldown = 8, Knock = true, Damage = 100, ChargeTime = 0.8, Pierce = true, Fling = 2, RequiresArmory = true, RequiresRebirths = 1, Color = C(190, 40, 255), Emoji = "🚫", Description = "Charges up, then CANCELS everyone in a straight line." },
-	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Range = 10, Cooldown = 0.6, Knock = true, Damage = 50, Radius = 8, RequiresArmory = false, GamePass = "BanHammer" },
+	{ Id = "selfie_stick", Name = "Selfie Hook", Price = 0, Type = "Hook", Module = "SelfieHook", Range = 60, Cooldown = 0.6, Damage = 10, RequiresArmory = false, Color = C(90, 200, 255), Emoji = "🤳", Description = "Shoots a grapple. Swing around or yank people to you.", Alt = "Hold to swing" },
+	{ Id = "clapback_glove", Name = "Clapback Glove", Price = 1_500, Type = "Melee", Module = "ClapbackGlove", Range = 8, Cooldown = 0.45, Damage = 30, RequiresArmory = false, Color = C(255, 90, 160), Emoji = "🧤", Description = "Hold to charge a HOME RUN slap.", Alt = "Parry" },
+	{ Id = "clickbait_trap", Name = "Clickbait Trap", Price = 12_000, Type = "Trap", Style = "Place", Range = 14, Radius = 4, Cooldown = 5, Knock = true, Damage = 20, MaxPlaced = 3, TrapSeconds = 3, Lifetime = 120, RequiresArmory = true, Color = C(255, 60, 60), Emoji = "🪤", Description = "Fake FREE CASH button. Snaps shut on whoever steps on it." },
+	{ Id = "bass_drop", Name = "Bass Drop", Price = 40_000, Type = "Gadget", Module = "BassDrop", Range = 14, Cooldown = 3, Damage = 35, RequiresArmory = true, Color = C(150, 80, 255), Emoji = "🔊", Description = "A subwoofer you can bounce on. Then drop the bass.", Alt = "Drop the bass" },
+	{ Id = "confetti_cannon", Name = "Confetti Cannon", Price = 200_000, Type = "Shotgun", Style = "RecoilHeavy", Range = 32, Cooldown = 1.5, Knock = true, KnockSeconds = 1.5, Power = 0.8, Damage = 12, Pellets = 8, Spread = 9, StaggerHits = 3, Fling = 1.5, RequiresArmory = true, Color = C(255, 200, 40), Emoji = "🎉", Description = "Party shotgun. Deadly up close, useless from far away." },
+	{ Id = "buffer_ray", Name = "Buffering Ray", Price = 600_000, Type = "Freeze", Style = "Recoil", Range = 80, Cooldown = 5, Knock = false, Damage = 15, FreezeSeconds = 2, RequiresArmory = true, Color = C(120, 230, 255), Emoji = "⏳", Description = "Target starts buffering... and can't move for 2s." },
+	{ Id = "dance_challenge", Name = "Dance Challenge", Price = 900_000, Type = "Throw", Module = "DanceChallenge", Range = 70, Cooldown = 20, Damage = 10, RequiresArmory = true, Color = C(255, 80, 220), Emoji = "🪩", Description = "Disco ball grenade. Everybody has to dance, thieves drop their loot." },
+	{ Id = "clout_vacuum", Name = "Clout Vacuum", Price = 2_500_000, Type = "Physics", Module = "CloutVacuum", Range = 26, Cooldown = 1, Damage = 45, RequiresArmory = true, Color = C(255, 150, 40), Emoji = "🌪️", Description = "Sucks in barrels, junk and rockets. Let go to shoot them back.", Alt = "Drop it" },
+	{ Id = "duet_swap", Name = "Duet Swap", Price = 6_000_000, Type = "Trick", Module = "DuetSwap", Range = 110, Cooldown = 12, Damage = 10, RequiresArmory = true, Color = C(60, 230, 200), Emoji = "🔄", Description = "Hit somebody and you swap places.", Alt = "Hologram" },
+	{ Id = "drama_rocket", Name = "Drama Launcher", Price = 12_000_000, Type = "Rocket", Style = "RecoilHeavy", Range = 220, Radius = 18, Cooldown = 5, Knock = true, KnockSeconds = 1.5, Power = 1, Fling = 1.6, Damage = 90, RequiresArmory = true, Color = C(200, 40, 60), Emoji = "🚀", Description = "Launches pure drama. Big boom, big splash." },
+	{ Id = "cancel_cannon", Name = "Cancel Cannon", Price = 200_000_000, Type = "Beam", Style = "RecoilHeavy", Range = 200, Radius = 3.5, Cooldown = 8, Knock = true, KnockSeconds = 1.8, Power = 1, Damage = 100, ChargeTime = 0.8, Pierce = true, Fling = 2, RequiresArmory = true, RequiresRebirths = 1, Color = C(190, 40, 255), Emoji = "🚫", Description = "Charges up, then CANCELS everyone in a straight line." },
+	{ Id = "ban_hammer", Name = "Ban Hammer", Price = 0, Type = "Melee", Module = "BanHammer", Range = 10, Cooldown = 0.6, Damage = 50, Radius = 8, RequiresArmory = false, GamePass = "BanHammer", Color = C(200, 25, 25), Emoji = "🔨", Description = "Smash everyone around you.", Alt = "Leap slam" },
+}
+-- Bronie wywalone 2026-12-24: kto je kupił, dostaje zwrot (DataService.reconcile)
+Config.RetiredWeapons = { ring_blaster = 4_000, viral_bomb = 30_000, comment_spammer = 75_000, paparazzi_lens = 1_500_000, beef_megaphone = 4_000_000, bot_swarm = 40_000_000 }
+-- Hejterzy-manekiny do bicia (DummyService)
+Config.Dummies = {
+	PerZone = { hub = 6 }, -- reszta wysp: Default
+	Default = 3,
+	Health = 100,
+	RespawnSeconds = 7,
+	LaunchSpeed = 45, -- mocniejsze trafienie od razu wyrzuca manekina
+	RewardSeconds = 1, -- nagroda = tyle sekund dochodu gracza
+	RewardMin = 20,
+	RewardCooldown = 4, -- najwyżej jedna nagroda na tyle sekund na gracza
 }
 Config.Weapons = {}
 for _, w in Config.WeaponList do
