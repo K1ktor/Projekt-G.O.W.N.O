@@ -21,7 +21,8 @@
     },
     "Workspace": {
       "$properties": {
-        "FallenPartsDestroyHeight": -260
+        "FallenPartsDestroyHeight": -260,
+        "StreamingEnabled": true
       }
     },
     "Lighting": {
