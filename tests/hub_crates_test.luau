@@ -36,12 +36,12 @@ local rng = {
 }
 math.randomseed(7)
 
--- 28% of the spawn points are on the hub, like on the real map
+-- 19% of the spawn points are on the hub, like on the real map
 local points = {}
 for i = 1, 255 do
 	table.insert(points, V3.new((i % 51) * 34 - 850, 0, (i // 51) * 130 - 260))
 end
-for i = 1, 655 do
+for i = 1, 1061 do
 	table.insert(points, V3.new(2000 + (i % 80) * 30, 0, (i // 80) * 60 - 240))
 end
 
