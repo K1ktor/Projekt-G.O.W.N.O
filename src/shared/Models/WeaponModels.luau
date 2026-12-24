@@ -143,56 +143,6 @@ end
 ---------------------------------------------------------------------------
 local M = {}
 
-function M.clapback_glove()
-	local b = newBuilder("clapback_glove", "Clapback Glove")
-	local PINK, LIGHT, DEEP, GOLD, DARK, STEEL = "#ff5aa0", "#ffa6cd", "#d92c7c", "#ffc62e", "#47265e", "#d5dbe6"
-	b:at(0, 0, 0, -28, 0, 0, function()
-		-- handle
-		b:cyl("Handle", "Y", 1.2, 0.42, { 0, 0, 0 }, DARK)
-		b:cyl("HandleBand", "Y", 0.14, 0.5, { 0, -0.3, 0 }, PINK)
-		b:cyl("HandleBand", "Y", 0.14, 0.5, { 0, 0.3, 0 }, PINK)
-		b:ball("Pommel", 0.62, { 0, -0.68, 0 }, GOLD)
-		b:cyl("HandleTop", "Y", 0.16, 0.8, { 0, 0.62, 0 }, GOLD)
-		-- spring
-		b:cyl("SpringCore", "Y", 0.8, 0.22, { 0, 1, 0 }, DARK)
-		for i = 0, 3 do
-			b:add("Cylinder", "Coil", { 0.1, 0.66, 0.66 }, { 0, 0.79 + i * 0.17, 0 }, STEEL, { r = { 0, 0, 102 } })
-		end
-		-- cuff
-		b:cyl("CuffGold", "Y", 0.34, 1.3, { 0, 1.55, 0 }, GOLD)
-		b:cyl("CuffRoll", "Y", 0.26, 1.55, { 0, 1.78, 0 }, "#ffffff")
-		b:ball("CuffGem", 0.36, { 0, 1.55, -0.62 }, DEEP, { m = "Neon", g = "glow" })
-		-- palm
-		b:ell("Palm", { 2.3, 2.2, 1.2 }, { 0, 2.7, 0 }, PINK)
-		b:ell("Knuckles", { 2.45, 1.1, 0.95 }, { 0, 3.3, 0 }, PINK)
-		b:ell("PalmPad", { 1.6, 1.45, 0.5 }, { 0.05, 2.8, -0.46 }, LIGHT)
-		-- fingers (fanned, puffy)
-		local fingers = { { -0.87, 3.42, 12, 0.85 }, { -0.3, 3.6, 4, 1.1 }, { 0.3, 3.6, -4, 1.1 }, { 0.87, 3.4, -12, 0.75 } }
-		for i, f in ipairs(fingers) do
-			b:at(f[1], f[2], 0, 0, 0, f[3], function()
-				b:cyl("Finger", "Y", f[4], 0.64, { 0, f[4] / 2 - 0.1, 0 }, PINK)
-				b:ball("FingerTip", 0.68, { 0, f[4] - 0.1, 0 }, PINK)
-				b:ell("FingerPad", { 0.4, f[4], 0.2 }, { 0, f[4] / 2 + 0.05, -0.27 }, LIGHT)
-				if i == 2 then
-					b:cyl("Ring", "Y", 0.18, 0.76, { 0, 0.3, 0 }, GOLD)
-					b:ball("RingGem", 0.3, { 0, 0.3, 0.4 }, "#7ff3ff", { m = "Neon", g = "glow" })
-				end
-			end)
-		end
-		-- thumb
-		b:at(-1, 2.45, -0.05, 0, 0, 52, function()
-			b:cyl("Thumb", "Y", 0.8, 0.64, { 0, 0.3, 0 }, PINK)
-			b:ball("ThumbTip", 0.68, { 0, 0.72, 0 }, PINK)
-			b:ell("ThumbPad", { 0.42, 0.66, 0.24 }, { 0, 0.6, -0.27 }, LIGHT)
-		end)
-		-- stitched lines on the back of the hand
-		for i = -1, 1 do
-			b:block("Stitch", { 0.12, 0.6, 0.16 }, { i * 0.42, 2.85, 0.56 - 0.04 * math.abs(i) }, DEEP, { r = { -6, 0, i * -6 } })
-		end
-	end)
-	return b:done({ length = 5.3, muzzle = { 0, 2.6, -2 } })
-end
-
 function M.clickbait_trap()
 	local b = newBuilder("clickbait_trap", "Clickbait Trap")
 	local RED, YELLOW, DARK, STEEL, WHITE = "#ff3c3c", "#ffd52e", "#2b2d3a", "#cfd6e2", "#ffffff"
@@ -259,42 +209,6 @@ function M.clickbait_trap_placed()
 		end
 	end
 	return b:done({ length = 8.7, hingeL = { -HX, HY, 0 }, hingeR = { HX, HY, 0 }, closeDeg = 120 })
-end
-
-function M.comment_spammer()
-	local b = newBuilder("comment_spammer", "Comment Spammer")
-	local BLUE, DEEP, WHITE, DARK, YELLOW = "#46aaff", "#1f62d6", "#ffffff", "#232a45", "#ffd23c"
-	b:grip(DEEP, YELLOW)
-	-- main speech bubble body with its tail
-	b:slab("Bubble", 0.8, 1.15, 2.3, 0.4, { 0, 1.12, -0.35 }, BLUE)
-	b:wedge("BubbleTail", { 0.78, 0.6, 0.72 }, { 0, 0.65, 0.42 }, BLUE, { r = { 0, 0, 180 } })
-	for _, s in ipairs({ -1, 1 }) do
-		for i = -1, 1 do
-			b:cyl("Dot", "X", 0.1, 0.34, { s * 0.42, 1.14, -0.35 + i * 0.52 }, WHITE)
-		end
-	end
-	-- small reply bubble on top (rear sight)
-	b:slab("Reply", 0.5, 0.56, 0.95, 0.2, { 0, 2.12, 0.12 }, WHITE)
-	b:wedge("ReplyTail", { 0.48, 0.5, 0.45 }, { 0, 1.87, -0.12 }, WHITE, { r = { 180, 0, 0 } })
-	b:ell("ReplyHeart", { 0.6, 0.3, 0.3 }, { 0, 2.13, 0.12 }, "#ff4d7e", { m = "Neon", g = "glow" })
-	-- drum full of comments
-	b:cyl("Drum", "X", 0.86, 1.5, { 0, 0.32, -1.62 }, "#bfe6ff", { m = "Glass", t = 0.7 })
-	b:cyl("DrumHub", "X", 1.02, 0.42, { 0, 0.32, -1.62 }, YELLOW)
-	b:cyl("DrumBack", "X", 0.3, 1.6, { 0, 0.32, -1.62 }, DEEP)
-	local cols = { "#ff4d7e", "#ffd23c", "#5dff8f", "#ff8a2b", "#b56bff", "#ffffff" }
-	for _, s in ipairs({ -1, 1 }) do
-		for i = 0, 5 do
-			local a = 2 * pi * (i + (s > 0 and 0.5 or 0)) / 6
-			b:ball("Comment", 0.42, { s * 0.27, 0.32 + 0.47 * sin(a), -1.62 + 0.47 * cos(a) }, cols[i + 1], { g = "spin" })
-		end
-	end
-	-- barrel
-	b:cyl("Shroud", "Z", 0.8, 0.86, { 0, 1.15, -1.75 }, DEEP)
-	b:cyl("Barrel", "Z", 0.7, 0.56, { 0, 1.15, -2.35 }, DARK)
-	b:cyl("MuzzleRing", "Z", 0.2, 0.78, { 0, 1.15, -2.68 }, YELLOW)
-	b:cyl("MuzzleGlow", "Z", 0.06, 0.44, { 0, 1.15, -2.79 }, "#8fe0ff", { m = "Neon", g = "glow" })
-	b:block("FrontSight", { 0.14, 0.3, 0.2 }, { 0, 1.7, -1.8 }, YELLOW)
-	return b:done({ length = 3.6, muzzle = { 0, 1.15, -2.85 }, spin = { 0, 0.32, -1.62 } })
 end
 
 function M.confetti_cannon()
@@ -371,86 +285,6 @@ function M.buffer_ray()
 			{ m = i < 5 and "Neon" or nil, g = "spin" })
 	end
 	return b:done({ length = 4.1, muzzle = { 0, Y, -3.32 }, spin = { 0, Y, sz } })
-end
-
-function M.paparazzi_lens()
-	local b = newBuilder("paparazzi_lens", "Paparazzi Lens")
-	local BLACK, GREY, WHITE, ORANGE, GLASS = "#2a2b35", "#565a6b", "#eceef4", "#ff7a2e", "#5b4bff"
-	local Y = 1.25
-	b:grip(BLACK, ORANGE)
-	-- camera body (wide, like a DSLR)
-	b:block("Body", { 1.9, 1.25, 0.75 }, { 0, 1.2, -0.25 }, BLACK)
-	b:cyl("BodySide", "Y", 1.25, 0.75, { -0.95, 1.201, -0.25 }, BLACK)
-	b:cyl("BodySide", "Y", 1.25, 0.75, { 0.95, 1.201, -0.25 }, BLACK)
-	b:block("TopPlate", { 1.95, 0.2, 0.8 }, { 0, 1.86, -0.25 }, WHITE)
-	b:block("Leather", { 2.0, 0.6, 0.79 }, { 0, 1.15, -0.25 }, GREY, { m = "Fabric" })
-	-- prism hump + viewfinder
-	b:block("Prism", { 0.85, 0.4, 0.75 }, { 0, 2.1, -0.25 }, BLACK)
-	b:wedge("PrismFront", { 0.85, 0.4, 0.3 }, { 0, 2.1, -0.77 }, BLACK)
-	b:block("Eyepiece", { 0.6, 0.42, 0.2 }, { 0, 1.95, 0.24 }, GREY)
-	b:block("EyeGlass", { 0.42, 0.26, 0.06 }, { 0, 1.95, 0.36 }, "#7ff3ff", { m = "Neon" })
-	-- flash
-	b:block("FlashNeck", { 0.35, 0.3, 0.35 }, { 0, 2.4, -0.2 }, GREY)
-	b:block("FlashHead", { 1.25, 0.6, 0.55 }, { 0, 2.78, -0.25 }, BLACK)
-	b:block("FlashPanel", { 1.08, 0.44, 0.1 }, { 0, 2.78, -0.54 }, "#fffbe0", { m = "Neon", g = "glow" })
-	-- dials
-	b:cyl("Shutter", "Y", 0.18, 0.34, { 0.75, 2.03, -0.35 }, "#ff3b3b")
-	b:cyl("ModeDial", "Y", 0.2, 0.5, { -0.72, 2.04, -0.2 }, GREY)
-	b:ball("RecLight", 0.18, { -0.8, 1.6, -0.62 }, "#ff3b3b", { m = "Neon", g = "glow" })
-	-- telephoto lens
-	b:cyl("LensMount", "Z", 0.25, 1.2, { 0, Y, -0.72 }, GREY)
-	b:cyl("LensA", "Z", 0.75, 1.0, { 0, Y, -1.1 }, WHITE)
-	b:cyl("FocusRing", "Z", 0.5, 1.1, { 0, Y, -1.65 }, BLACK)
-	b:cyl("FocusRib", "Z", 0.1, 1.17, { 0, Y, -1.53 }, GREY)
-	b:cyl("FocusRib", "Z", 0.1, 1.17, { 0, Y, -1.77 }, GREY)
-	b:cyl("LensB", "Z", 0.8, 1.02, { 0, Y, -2.25 }, WHITE)
-	b:cyl("OrangeRing", "Z", 0.14, 1.12, { 0, Y, -2.68 }, ORANGE)
-	b:cyl("LensC", "Z", 0.55, 1.25, { 0, Y, -2.95 }, WHITE)
-	b:cyl("HoodBase", "Z", 0.3, 1.42, { 0, Y, -3.3 }, BLACK)
-	b:ring("Hood", 12, 0.71, 0.12, 0.5, { 0, Y, -3.62 }, BLACK)
-	b:ell("FrontGlass", { 1.2, 1.2, 0.4 }, { 0, Y, -3.44 }, GLASS)
-	b:ell("GlassShine", { 0.34, 0.22, 0.1 }, { -0.24, Y + 0.26, -3.6 }, "#ffffff", { r = { 0, 0, 35 } })
-	b:block("LensFoot", { 0.3, 0.5, 0.7 }, { 0, 0.6, -2.2 }, GREY)
-	-- shoulder stock, above the forearm
-	b:block("StockBar", { 0.34, 0.3, 1.2 }, { 0, 1.3, 0.65 }, GREY)
-	b:block("StockPad", { 0.46, 1.0, 0.26 }, { 0, 1.16, 1.32 }, BLACK)
-	b:block("StockRubber", { 0.5, 1.04, 0.12 }, { 0, 1.16, 1.5 }, ORANGE)
-	return b:done({ length = 5.4, muzzle = { 0, Y, -3.9 }, scope = { 0, 1.95, 0.4 } })
-end
-
-function M.beef_megaphone()
-	local b = newBuilder("beef_megaphone", "Beef Megaphone")
-	local ORANGE, RED, YELLOW, WHITE, DARK = "#ff7828", "#e8261c", "#ffd035", "#fff6ea", "#3a2230"
-	local Y = 1.15
-	b:grip(DARK, RED)
-	-- driver housing
-	b:cyl("Housing", "Z", 0.9, 1.05, { 0, Y, 0.1 }, WHITE)
-	b:cyl("HousingBand", "Z", 0.2, 1.15, { 0, Y, -0.3 }, RED)
-	b:cyl("HousingCap", "Z", 0.2, 0.8, { 0, Y, 0.62 }, RED)
-	b:block("CarryBar", { 0.24, 0.16, 0.9 }, { 0, 1.98, 0.05 }, DARK)
-	b:block("CarryPost", { 0.22, 0.3, 0.16 }, { 0, 1.78, 0.4 }, DARK)
-	b:block("CarryPost", { 0.22, 0.3, 0.16 }, { 0, 1.78, -0.3 }, DARK)
-	-- flared horn
-	local ds = { 0.86, 0.98, 1.12, 1.3, 1.52, 1.8, 2.12 }
-	for i, d in ipairs(ds) do
-		b:cyl("Horn", "Z", 0.32, d, { 0, Y, -0.5 - (i - 1) * 0.27 }, ORANGE)
-	end
-	local mz = -2.5
-	b:ring("Lip", 14, 1.2, 0.22, 0.5, { 0, Y, mz }, RED)
-	b:cyl("HornInside", "Z", 0.1, 2.24, { 0, Y, mz + 0.1 }, DARK)
-	b:cyl("Speaker", "Z", 0.16, 1.1, { 0, Y, mz + 0.02 }, YELLOW, { m = "Neon", g = "glow" })
-	b:ell("SpeakerCone", { 0.6, 0.6, 0.4 }, { 0, Y, mz - 0.05 }, RED)
-	-- hot-rod flames licking back over the horn (triangles lying on the cone)
-	for i = 0, 5 do
-		b:at(0, Y, 0, 0, 0, i * 60, function()
-			b:at(0, 1.08, -2.34, 22, 0, 0, function()
-				b:at(0, 0, 0, 90, 90, 0, function()
-					b:tri("Flame", 0.3, if i % 2 == 0 then 1.35 else 1.0, 0.95, { 0, 0, 0 }, if i % 2 == 0 then YELLOW else RED)
-				end)
-			end)
-		end)
-	end
-	return b:done({ length = 3.5, muzzle = { 0, Y, -2.8 } })
 end
 
 -- drama mask facing +X in local space (6 parts)
@@ -530,63 +364,6 @@ function M.drama_rocket_shell()
 	return b:done({ length = 3.3 })
 end
 
-function M.bot_swarm()
-	local b = newBuilder("bot_swarm", "Bot Swarm")
-	local GREEN, LIME, DARK, WHITE, GREY = "#3fbf4a", "#78ff5a", "#1f2b2e", "#f1f6f2", "#5a6a70"
-	b:grip(DARK, LIME)
-	local Y, Z = 1.5, -0.6
-	-- launcher box
-	b:block("Box", { 1.9, 1.9, 1.7 }, { 0, Y, Z }, GREEN)
-	b:block("BoxFrame", { 2.05, 2.05, 0.3 }, { 0, Y, Z - 0.75 }, DARK)
-	b:block("BoxFrame", { 2.05, 2.05, 0.25 }, { 0, Y, Z + 0.75 }, DARK)
-	b:block("SideStripe", { 2.0, 0.24, 1.2 }, { 0, Y, Z }, LIME, { m = "Neon", g = "glow" })
-	b:block("Neck", { 0.5, 0.3, 0.9 }, { 0, 0.5, -0.4 }, GREY)
-	-- 4 pods with a robot in each
-	for _, sx in ipairs({ -1, 1 }) do
-		for _, sy in ipairs({ -1, 1 }) do
-			b:at(sx * 0.5, Y + sy * 0.5, Z - 0.9, 0, 0, 0, function()
-				b:cyl("PodRim", "Z", 0.3, 0.96, { 0, 0, -0.1 }, WHITE)
-				b:cyl("PodHole", "Z", 0.06, 0.8, { 0, 0, -0.25 }, DARK)
-				b:ball("BotHead", 0.78, { 0, 0, -0.34 }, WHITE)
-				b:cyl("BotEars", "X", 0.9, 0.24, { 0, 0.02, -0.42 }, GREEN)
-				b:ell("BotVisor", { 0.68, 0.42, 0.56 }, { 0, 0.02, -0.49 }, DARK)
-				b:ell("BotEye", { 0.16, 0.2, 0.12 }, { -0.14, 0.03, -0.72 }, LIME, { m = "Neon", g = "glow" })
-				b:ell("BotEye", { 0.16, 0.2, 0.12 }, { 0.14, 0.03, -0.72 }, LIME, { m = "Neon", g = "glow" })
-			end)
-		end
-	end
-	-- radar dish antenna
-	b:cyl("Mast", "Y", 0.6, 0.12, { 0.55, 2.7, -0.35 }, GREY)
-	b:ball("MastTip", 0.28, { 0.55, 3.02, -0.35 }, LIME, { m = "Neon", g = "glow" })
-	b:cyl("Mast", "Y", 0.4, 0.12, { -0.55, 2.6, -0.35 }, GREY)
-	b:ball("MastTip", 0.22, { -0.55, 2.84, -0.35 }, "#ff4d5e", { m = "Neon", g = "glow" })
-	-- rear exhausts and vent
-	b:block("Vent", { 1.2, 0.2, 0.1 }, { 0, Y - 0.35, 0.28 }, LIME, { m = "Neon", g = "glow" })
-	b:cyl("Exhaust", "Z", 0.25, 0.6, { -0.5, Y + 0.3, 0.37 }, GREY)
-	b:cyl("Exhaust", "Z", 0.25, 0.6, { 0.5, Y + 0.3, 0.37 }, GREY)
-	return b:done({ length = 2.8, muzzle = { 0, Y, -2.35 } })
-end
-
-function M.bot_swarm_drone()
-	local b = newBuilder("bot_swarm_drone", "Follow Bot")
-	local GREEN, LIME, DARK, WHITE, GREY = "#3fbf4a", "#78ff5a", "#1f2b2e", "#f1f6f2", "#5a6a70"
-	b:ball("Head", 1.2, { 0, 0, 0 }, WHITE)
-	b:ell("Visor", { 1.06, 0.66, 0.86 }, { 0, 0.04, -0.24 }, DARK)
-	b:ell("Eye", { 0.24, 0.32, 0.18 }, { -0.21, 0.05, -0.59 }, LIME, { m = "Neon", g = "glow" })
-	b:ell("Eye", { 0.24, 0.32, 0.18 }, { 0.21, 0.05, -0.59 }, LIME, { m = "Neon", g = "glow" })
-	b:cyl("Belt", "Y", 0.14, 1.22, { 0, -0.32, 0 }, GREEN)
-	b:cyl("Antenna", "Y", 0.4, 0.1, { 0, 0.72, 0.05 }, GREY)
-	b:ball("AntennaTip", 0.24, { 0, 0.96, 0.05 }, "#ff4d5e", { m = "Neon", g = "glow" })
-	for _, s in ipairs({ -1, 1 }) do
-		b:block("Arm", { 0.4, 0.14, 0.22 }, { s * 0.72, 0.1, 0.05 }, GREY)
-		b:cyl("RotorPod", "Y", 0.3, 0.32, { s * 0.98, 0.14, 0.05 }, GREEN)
-		b:block("Rotor", { 1.0, 0.06, 0.16 }, { s * 0.98, 0.34, 0.05 }, DARK, { g = "spin", r = { 0, s * 25, 0 } })
-	end
-	b:cyl("Thruster", "Z", 0.24, 0.6, { 0, -0.05, 0.6 }, GREY)
-	b:ell("ThrusterGlow", { 0.42, 0.42, 0.7 }, { 0, -0.05, 0.82 }, LIME, { m = "Neon", g = "glow" })
-	return b:done({ length = 2 })
-end
-
 function M.cancel_cannon()
 	local b = newBuilder("cancel_cannon", "Cancel Cannon")
 	local BLACK, PURPLE, GOLD, NEON, RED = "#211a30", "#5a1f96", "#ffc02e", "#c94bff", "#ff2a55"
@@ -631,20 +408,17 @@ end
 -- API
 ---------------------------------------------------------------------------
 WeaponModels.samples = {
-	{ id = "clapback_glove" },
 	{ id = "clickbait_trap" },
 	{ id = "clickbait_trap_placed" },
-	{ id = "comment_spammer" },
 	{ id = "confetti_cannon" },
 	{ id = "buffer_ray" },
-	{ id = "paparazzi_lens" },
-	{ id = "beef_megaphone" },
 	{ id = "drama_rocket" },
 	{ id = "drama_rocket_shell" },
-	{ id = "bot_swarm" },
-	{ id = "bot_swarm_drone" },
 	{ id = "cancel_cannon" },
 }
+
+-- for the per-weapon model files in Models/Weapons: local b = newBuilder(id, title) ... return b:done(meta)
+WeaponModels.newBuilder = newBuilder
 
 function WeaponModels.build(opts)
 	local fn = opts and M[opts.id]

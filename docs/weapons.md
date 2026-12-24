@@ -2,33 +2,23 @@
 
 Stats live only in `Config.WeaponList`. This doc explains why each weapon exists and how code and models fit together.
 
-## 1. What popular Roblox tycoons / steal games use (checked 2026-12-21)
+## 1. Direction (2026-12-24)
 
-| Archetype | Examples | Our answer |
-|---|---|---|
-| Slap / bat with knockback, many tiers | Steal a Brainrot: Slap ($500) up to Splatter Slap ($75M) | Clapback Glove, Ban Hammer |
-| Trap | Steal a Brainrot: Trap ($1K, max 5), Subspace Mine | Clickbait Trap |
-| SMG / assault rifle | War Tycoon: UMP-45, P90, G36C; Military Base Tycoon: Uzi, MP5K, AK-47 | Comment Spammer |
-| Shotgun | War Tycoon: Spas-12; Military Base Tycoon: Ithaca | Confetti Cannon |
-| Freeze / stun | Steal a Brainrot: Taser, Medusa's Head | Buffering Ray |
-| Sniper | War Tycoon: M40, AWP; Military Base Tycoon: Barrett | Paparazzi Lens |
-| Area scream | Steal a Brainrot: Megaphone | Beef Megaphone |
-| Rocket launcher | Military Base Tycoon: RPG | Drama Launcher |
-| Homing | Steal a Brainrot: Heatseeker; Military Base Tycoon: Guided Rocket Launcher | Bot Swarm |
-| Late-game super gun | Military Base Tycoon: Railgun; Steal a Brainrot: Laser Cape | Cancel Cannon |
+Owner's verdict on the first 14 weapons: tragic. Causes: no attack animation, effects waited for the server, and almost
+every weapon was "click = knocked for 2.5 s". Six duplicates were retired (`Config.RetiredWeapons`, price refunded by
+`DataService.reconcile`). Every new weapon must have its own verb, a skill to learn, and a weakness.
 
-Sources: allthings.how (Steal a Brainrot shop list), ofzenandcomputing.com (gears), sportskeeda.com and supercheats.com
-(War Tycoon), DevForum "Military Base Tycoon - Patch Notes".
-
-Lessons: price ladder from pocket change to late game, every step changes HOW you fight, the first upgrade is
-cheap and needs no building, and weapons mostly protect the base from thieves.
+What research says: react on the client the moment the button goes down and let the server validate; hit stop 50 ms
+(light) to 120 ms (heavy); shake that adds up and fades; knockback the victim's own client applies; short time on the
+floor; weapons are good when they connect to movement, the map and the economy, not because of effects alone.
 
 ## 2. Rules
 
 - Everything is a parody of influencer life. Toy look, no real brands, platform logos, real gun names, blood or gore.
 - Players without loot get knocked, thieves carrying loot lose HP. Every hit goes through `CombatService.Knock`,
   so base safety, Domain Clash immunity and knock immunity stay in one place.
-- Server decides hits. Client sends only `WeaponFire(weaponId, targetPosition)`.
+- Server decides hits. Old weapons send `WeaponFire(weaponId, targetPosition)`, modules send `WeaponAction(weaponId, action, payload)`.
+- In-game text is English. Audience: kids. No alcohol, no gore, no real brands.
 
 ## 3. Model contract (`src/shared/Models/WeaponModels.luau`)
 
@@ -39,8 +29,55 @@ Pure Luau (no Roblox globals, no requires), so the luau CLI can run it.
   Studs; a character is about 5 tall.
 - `spec.meta = { muzzle = {x,y,z}?, grip = {x,y,z,rxDeg,ryDeg,rzDeg}?, length = n }`. `grip` becomes `Tool.Grip`
   (default identity). Every shooting weapon has `muzzle`.
-- Optional extra meta: `spin` (pivot of the `g="spin"` parts), `scope`, and for the trap `hingeL`/`hingeR`/`closeDeg`.
+- Optional extra meta: `spin` (pivot of the `g="spin"` parts), `scope`, for the trap `hingeL`/`hingeR`/`closeDeg`.
 - Groups `g`: `"glow"` (parts that light up on fire/charge), `"spin"`, `"body"`.
 - World/projectile models, centred on the origin, front -Z: `clickbait_trap_placed` (y=0 is the ground; jaw parts
   `g="jawL"` / `g="jawR"`), `drama_rocket_shell`, `bot_swarm_drone`.
 - Max about 60 parts per held weapon, 25 per projectile, 40 for the trap.
+- Weapons with their own module keep their models in `src/shared/Models/Weapons/<Module>.luau`:
+  `return function(newBuilder) return { [modelId] = function() local b = newBuilder(modelId, "Title") ... return b:done({ ... }) end } end`
+  (builder API: top of `WeaponModels.luau`). The held model's id = the weapon id.
+
+## 4. Weapon modules
+
+A weapon with `Module = "X"` in `Config.WeaponList` is made of these files. **BanHammer is the reference example.**
+
+| File | Holds |
+|---|---|
+| `src/shared/Weapons/X.luau` | numbers + pure maths used by both sides (testable without Roblox) |
+| `src/server/Weapons/X.luau` | rules: validates everything, hits, state. `Init(kit)`, `OnAction(who, action, payload)`, `OnLeave(player)?` |
+| `src/client/Weapons/X.luau` | feel: input, prediction, effects. `Init(ctx, kit)?`, `Begin(button, aim)`, `End(button, aim)?`, `Cancel(button)?`, `Equip(tool, def)?`, `Unequip()?`, `OnFx(kind, attacker, data)?` |
+| `src/shared/Models/Weapons/X.luau` | models |
+| `tests/weapon_x_test.luau` | Lune test |
+| `docs/weapons/X.md` | mechanics + review log |
+
+Server: `who = { Player, Weapon, Tool, Char, Humanoid, Root }`; already checked: owned, equipped, alive, not knocked or pinned,
+not in a Domain Clash, 20 messages/s. The module checks payload types, distances and cooldowns. State kept across time must
+be cleaned up when the player dies, unequips, leaves or gets knocked.
+
+Server kit (`CombatService`, "weapon modules"): `Targets(attacker, center, radius)`, `TargetFromPart(part, attacker)`,
+`Sees(from, target)`, `Hit(target, attacker, opts)` (knock / hurt), `Tap` (no knock), `Pin`, `Explode`, `Push(player, velocity)`,
+`DropLoot`, `IsCarrying`, `MayEnter(player, position, allowPlots?)`, `InSpecialArea(char)`, `OnHitFilter(fn)` (parry),
+`OnBusy(fn(player) -> boolean)` (no weapons for now), `Cooldown(player, key, seconds)`, `ClearCooldown`, `Fx(weaponId, kind, attacker, data, except?)`, `FxTo`, `RayParams(char)`,
+`MuzzlePos`, `BuildModel(modelId, anchored, cframe)`, `Stepper(fn, cleanup)`, `GetBarrel`, `ExplodeBarrel`, `Notify`, `Sfx`,
+`IsKnocked`, `IsPinned`, `VehicleOf`, `GetAlive`, `IsVector`, `AddProp` / `HitProps` (breakable placed things: area hits call
+`HitProps(center, radius, attacker, damage)`), `AddProjectile` / `Projectiles` (things in flight that can be caught),
+`LaunchRocket(player, origin, dir)`.
+A target is a player (`State` "player" | "thief") or a hater dummy (`State` "dummy", `DummyService`): weapons work on both.
+
+Client kit (`UI/Weapons`): `Send(action, payload)`, `Aim(range, center?)` -> `{ Position, Origin, Direction, Touch }`, `CanUse()`,
+`Tool()`, `Def()`, `Muzzle(tool)`, `SetCharge(alpha?, color?)`, `SetCooldown("Primary" | "Alt", seconds)`.
+Buttons: "Primary" = click / FIRE, "Alt" = right mouse / L2 / ALT. `Cancel` comes instead of `End` when the player is knocked,
+dies, unequips or opens a panel.
+
+`UI/WeaponFeel` (API in its header): body animations, held poses, hit stop, camera, impact, trail, launch.
+A landed `kit.Hit` / `kit.Tap` already gives everyone the impact, and the attacker hit stop, shake, marker and sound.
+
+**The shooter's own effects start on the button press.** The server sends `kit.Fx(..., except = shooter)` for the others.
+Moving a player = `kit.Push` (their client applies it). Never set the velocity or network owner of a player on the server.
+
+### Checking without Studio
+
+`tests/lib/weapon_world.luau` is a small fake Roblox that runs the real CombatService, dummies and your server module, or the real
+client UI + your client module (API in its header, example `tests/weapon_ban_hammer_test.luau`, one process per side):
+`lune run tests/weapon_ban_hammer_test server` and `... client`.

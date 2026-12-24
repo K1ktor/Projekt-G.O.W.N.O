@@ -124,7 +124,7 @@ local DEFAULTS = {
 	Sound = { Volume = 0.5, PlaybackSpeed = 1, TimeLength = 1, TimePosition = 0, IsLoaded = true, IsPlaying = false, SoundId = "" },
 	SoundGroup = { Volume = 0.5 },
 }
-local SIGNALS = { "Activated", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "MouseButton1Click", "InputBegan", "InputEnded", "InputChanged", "FocusLost", "Focused", "ChildAdded", "ChildRemoved", "DescendantAdded", "DescendantRemoving", "Destroying", "AncestryChanged", "Changed", "OnClientEvent", "Ended", "Loaded", "Died", "CharacterAdded", "CharacterRemoving", "PlayerAdded", "PlayerRemoving", "AttributeChanged", "Touched", "Triggered", "PromptShown", "PromptHidden", "PromptTriggered", "RenderStepped", "Heartbeat", "Stepped", "PreRender", "PreSimulation", "PostSimulation", "Completed", "JumpRequest", "LastInputTypeChanged", "Seated", "StateChanged", "MenuOpened", "MenuClosed", "GameInvitePromptClosed", "TouchTap", "PromptButtonHoldBegan", "PromptButtonHoldEnded", "Stopped", "TouchStarted", "TouchEnded", "TouchMoved", "Equipped", "Unequipped", "TouchTapInWorld", "WindowFocused", "WindowFocusReleased", "ReturnPressedFromOnScreenKeyboard" }
+local SIGNALS = { "Activated", "Deactivated", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "MouseButton1Click", "InputBegan", "InputEnded", "InputChanged", "FocusLost", "Focused", "ChildAdded", "ChildRemoved", "DescendantAdded", "DescendantRemoving", "Destroying", "AncestryChanged", "Changed", "OnClientEvent", "Ended", "Loaded", "Died", "CharacterAdded", "CharacterRemoving", "PlayerAdded", "PlayerRemoving", "AttributeChanged", "Touched", "Triggered", "PromptShown", "PromptHidden", "PromptTriggered", "RenderStepped", "Heartbeat", "Stepped", "PreRender", "PreSimulation", "PostSimulation", "Completed", "JumpRequest", "LastInputTypeChanged", "Seated", "StateChanged", "MenuOpened", "MenuClosed", "GameInvitePromptClosed", "TouchTap", "PromptButtonHoldBegan", "PromptButtonHoldEnded", "Stopped", "TouchStarted", "TouchEnded", "TouchMoved", "Equipped", "Unequipped", "TouchTapInWorld", "WindowFocused", "WindowFocusReleased", "ReturnPressedFromOnScreenKeyboard" }
 local isSignal = {}
 for _, n in SIGNALS do
 	isSignal[n] = true
@@ -644,7 +644,7 @@ end
 local compiled = {}
 for _, root in { shared, client } do
 	for _, m in root:GetDescendants() do
-		if m._path and (root == shared or m.Parent == client or m.Parent.Name == "UI") then
+		if m._path and (root == shared or m.Parent == client or m.Parent.Name == "UI" or m.Parent.Name == "Weapons") then
 			compiled[m] = compile(m)
 		end
 	end

@@ -16,10 +16,10 @@ Remotes.EventNames = {
 	"Announce", -- (text: string, color: Color3?) wielki baner dla wszystkich
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego
-	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
+	"Knocked", -- (seconds: number, launch: Vector3?, spin: Vector3?) do przewróconego gracza; jego klient sam wykonuje odrzut (UI/WeaponFeel)
 	"OfflineEarnings", -- (amount: number, seconds: number, cap: number) zarobek offline po wejściu; seconds = czas nieobecności, cap = pułap kasy za jedną nieobecność
 	"AuraFarmTick", -- (fame: number, mult: number, tired: boolean) serwer -> klient: wypłata Fame za aura farming (AuraFarmService)
-	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
+	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number, power: number 0..1, victim: Model?) weapon hit confirmation for attacker crosshair hit marker (CombatService)
 	"ViralRunState", -- (state: { Kind: "Gate"|"GateClose"|"Start"|"Stage"|"Safe"|"Loot"|"Caught"|"Secured"|"Cancel"|"Boost", ... }) wydarzenia Viral Run dla biegnącego gracza (ViralRunService)
 	"CloudClimbLeave", -- klient -> serwer: () przerwij Cloud Climb i wróć na wyspę (CloudClimbService)
 	"ViralRunAction", -- klient -> serwer: (action: "Enter") zapłać za wejście i zacznij Viral Run (ViralRunService)
@@ -42,7 +42,9 @@ Remotes.EventNames = {
 	"SpawnVehicle", -- (vehicleId: string)
 	"PaintVehicle", -- (vehicleId: string, paint: { Body: string?, Accent: string?, Rims: string?, Glow: string? }) color ids from Shared/VehiclePaint; nil = stock (VehicleService)
 	"BuyWeapon", -- (weaponId: string)
-	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
+	"WeaponFire", -- (weaponId: string, targetPosition: Vector3) bronie bez pola Module
+	"WeaponAction", -- (weaponId: string, action: string, payload: any?) bronie z polem Module (src/server/Weapons)
+	"WeaponFx", -- serwer -> klient: (weaponId: string | "Core", kind: string, attackerUserId: number (0 = nikt), data: any?) efekty broni (UI/Weapons, src/client/Weapons)
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
 	"Rebirth", -- () zacznij rebirth (RebirthService)
 	"RebirthFx", -- serwer -> wszyscy: (userId: number, phase: "Charge"|"Boom"|"Cancel", info: { Pos: Vector3, BoomAt: number (server time), Count: number, Color: Color3 }?) unoszenie i wybuch (UI/RebirthFx)

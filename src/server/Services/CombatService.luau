@@ -1,7 +1,7 @@
 -- CombatService (agent G): weapons as Tools, WeaponFire validation, knockdowns, explosive barrels.
 -- Public API (dot-call; colon-call also accepted):
 --   CombatService.Knock(player, attacker?, damage?) -> boolean
---       Non-thieves: knocked down (fling, 2.5s). Thieves carrying loot: take `damage` HP
+--       Non-thieves: knocked down (fling, 1.5s). Thieves carrying loot: take `damage` HP
 --       (default THIEF_DEFAULT_DAMAGE) and can die. Returns true if the hit landed.
 --   CombatService.GetLastAttacker(player) -> Player?   (who hit them in the last KILL_CREDIT_WINDOW s)
 --   CombatService.PlayerKilled : Signal(victim, killer?, wasCarrying)  (any character death)
@@ -11,8 +11,8 @@
 --   CombatService.GiveWeapons(player) ; CombatService.GiveWeapon(player, weaponId)
 --   CombatService.Explode(position, radius, attacker?)
 --   CombatService.PlayerKnocked : Signal(player, attacker?)
--- Weapon types (Config.WeaponList, docs/weapons.md): Melee, Ranged, Shotgun, Freeze, Cone, Explosive, Rocket,
--- Homing, Beam, Trap. Every hit goes through affectState(), the one place with the protection rules.
+-- Weapon types (Config.WeaponList, docs/weapons.md): Shotgun, Freeze, Rocket, Beam, Trap; the rest are modules in
+-- src/server/Weapons. Every hit goes through affectState(), the one place with the protection rules.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -28,13 +28,14 @@ local CombatService = {}
 CombatService.PlayerKnocked = Signal.new()
 CombatService.PlayerKilled = Signal.new()
 
-local KNOCK_IMMUNITY = 3
+local KNOCK_IMMUNITY = 1.5
+local MAX_LAUNCH = 260 -- studs/s, cap for any knock velocity
+local ACTION_RATE = 20 -- WeaponAction messages per second and player
 local GLOBAL_FIRE_INTERVAL = 0.12 -- rate limit across all weapons
 local COOLDOWN_TOLERANCE = 0.08 -- latency slack
 local BARREL_RADIUS = 16
 local BARREL_RESPAWN = 30
 local BARREL_VEHICLE_SPEED = 30
-local PROJECTILE_SPEED = 70
 local THIEF_DEFAULT_DAMAGE = 40 -- turret zap, vehicle ram, anything that calls Knock without damage
 local THIEF_HIT_IFRAMES = 0.2
 local KILL_CREDIT_WINDOW = 8
@@ -45,10 +46,6 @@ local STAGGER_WINDOW = 3
 local PIN_IMMUNITY = 4 -- no new freeze/trap for this long after the last one ended
 local THIEF_FREEZE_MULT = 0.6
 local ROCKET_SPEED = 130
-local DRONE_SPEED = 55
-local DRONE_TURN = math.rad(240) -- per second
-local DRONE_LIFETIME = 4
-local DRONE_RETARGET = 0.25
 local TRAP_ARM_SECONDS = 1
 local TRAP_CHECK = 0.1
 local TRAP_TRIGGER = 0.7 -- fraction of Radius that counts as "stepped on it"
@@ -236,29 +233,6 @@ local function spreadDir(dir: Vector3, deg: number, r1: number, r2: number): Vec
 end
 
 -- Rotates unit vector dir towards unit vector want by at most maxRad.
-local function turnToward(dir: Vector3, want: Vector3, maxRad: number): Vector3
-	local dot = math.clamp(dir:Dot(want), -1, 1)
-	if math.acos(dot) <= maxRad then
-		return want
-	end
-	local side = want - dir * dot
-	side = if side.Magnitude > 1e-3 then side.Unit else anyPerpendicular(dir)
-	return (dir * math.cos(maxRad) + side * math.sin(maxRad)).Unit
-end
-
--- Flat cone (look is a flat unit vector) with a height limit, so slopes and jumps don't matter.
-local function inCone(delta: Vector3, look: Vector3, range: number, halfDeg: number): boolean
-	if delta.Magnitude > range or math.abs(delta.Y) > range * 0.6 then
-		return false
-	end
-	local flat = Vector3.new(delta.X, 0, delta.Z)
-	if flat.Magnitude < 0.5 then
-		return true
-	end
-	return flat.Unit:Dot(look) >= math.cos(math.rad(halfDeg))
-end
-
--- Closest point on the segment origin + dir * [0, len]; returns distance to it and the point.
 local function segmentDistance(point: Vector3, origin: Vector3, dir: Vector3, len: number): (number, Vector3)
 	local closest = origin + dir * math.clamp((point - origin):Dot(dir), 0, len)
 	return (point - closest).Magnitude, closest
@@ -339,62 +313,9 @@ local function makeHandle(tool: Tool, size: Vector3, color: Color3, material: En
 end
 
 local builders: { [string]: (Tool) -> () } = {}
-local damageThief: (Player, Player?, Humanoid, BasePart, number?, number?) -> boolean
-
--- Selfie Stick: grip + long stick forward + phone clamp + phone with glowing screen
-builders.selfie_stick = function(tool)
-	local h = makeHandle(tool, Vector3.new(0.35, 0.35, 1.2), Color3.fromRGB(30, 30, 30), Enum.Material.SmoothPlastic, nil)
-	newPart(tool, h, Vector3.new(0.16, 0.16, 3.6), Color3.fromRGB(200, 200, 210), CFrame.new(0, 0, -2.3), Enum.Material.Metal)
-	newPart(tool, h, Vector3.new(0.7, 0.18, 0.25), Color3.fromRGB(40, 40, 40), CFrame.new(0, 0.05, -4.1))
-	local phone = newPart(tool, h, Vector3.new(0.7, 1.25, 0.12), Color3.fromRGB(15, 15, 20), CFrame.new(0, 0.6, -4.15))
-	phone.Name = "Phone"
-	local screen = newPart(tool, h, Vector3.new(0.6, 1.1, 0.03), Color3.fromRGB(90, 200, 255), CFrame.new(0, 0.6, -4.07), Enum.Material.Neon)
-	screen.Name = "Screen"
-	local rec = newPart(tool, h, Vector3.new(0.12, 0.12, 0.03), Color3.fromRGB(255, 40, 40), CFrame.new(0.2, 1.05, -4.05), Enum.Material.Neon, Enum.PartType.Ball)
-	rec.Name = "RecLight"
-	tool.Grip = CFrame.new(0, 0, 0.2) * CFrame.Angles(math.rad(-20), 0, 0)
-end
-
--- Ring Light Blaster: grip + body + barrel + neon ring at the muzzle
-builders.ring_blaster = function(tool)
-	local h = makeHandle(tool, Vector3.new(0.35, 1, 0.45), Color3.fromRGB(35, 35, 45))
-	newPart(tool, h, Vector3.new(0.55, 0.6, 1.8), Color3.fromRGB(240, 240, 250), CFrame.new(0, 0.65, -0.6))
-	newPart(tool, h, Vector3.new(0.3, 0.3, 1.2), Color3.fromRGB(60, 60, 70), CFrame.new(0, 0.7, -1.9) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, 0), Enum.Material.Metal)
-	newPart(tool, h, Vector3.new(0.12, 0.3, 0.3), Color3.fromRGB(255, 120, 200), CFrame.new(0, 0.05, -0.35), Enum.Material.Neon) -- trigger glow
-	local ringColor = Color3.fromRGB(255, 245, 200)
-	local center = CFrame.new(0, 0.7, -2.55)
-	local segments = 12
-	local radius = 0.6
-	for i = 1, segments do
-		local a = (i / segments) * math.pi * 2
-		local seg = newPart(tool, h, Vector3.new(0.34, 0.14, 0.14), ringColor, center * CFrame.Angles(0, 0, a) * CFrame.new(0, radius, 0), Enum.Material.Neon)
-		seg.Name = "RingSeg"
-	end
-	local muzzle = newPart(tool, h, Vector3.new(0.2, 0.2, 0.2), ringColor, center, Enum.Material.Neon)
-	muzzle.Name = "Muzzle"
-	muzzle.Transparency = 1
-	local light = Instance.new("PointLight")
-	light.Color = ringColor
-	light.Range = 8
-	light.Brightness = 1.5
-	light.Parent = muzzle
-	tool.Grip = CFrame.new(0, -0.2, 0)
-end
-
--- Viral Bomb: neon sphere grenade with cap, fuse and sparkles
-builders.viral_bomb = function(tool)
-	local h = makeHandle(tool, Vector3.new(1.2, 1.2, 1.2), Color3.fromRGB(255, 60, 160), Enum.Material.Neon, Enum.PartType.Ball)
-	newPart(tool, h, Vector3.new(0.35, 0.5, 0.5), Color3.fromRGB(40, 40, 40), CFrame.new(0, 0.65, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, Enum.PartType.Cylinder)
-	newPart(tool, h, Vector3.new(0.5, 0.08, 0.08), Color3.fromRGB(230, 210, 150), CFrame.new(0, 1.05, 0) * CFrame.Angles(0, 0, math.rad(90)))
-	local spark = newPart(tool, h, Vector3.new(0.18, 0.18, 0.18), Color3.fromRGB(255, 200, 60), CFrame.new(0, 1.32, 0), Enum.Material.Neon, Enum.PartType.Ball)
-	spark.Name = "FuseSpark"
-	local sp = Instance.new("Sparkles")
-	sp.SparkleColor = Color3.fromRGB(255, 200, 60)
-	sp.Parent = spark
-	-- "play button" on the side
-	newPart(tool, h, Vector3.new(0.05, 0.4, 0.4), Color3.fromRGB(255, 255, 255), CFrame.new(-0.6, 0, 0), Enum.Material.Neon)
-	tool.Grip = CFrame.new(0, 0, 0)
-end
+local damageThief: (Player, Player?, Humanoid, BasePart, number?, number?, number?) -> boolean
+local push: (Player, Vector3) -> ()
+local sendFx: (string, string, Player?, any?, Player?) -> ()
 
 -- Ban Hammer: long handle + huge red head with BAN label and neon stripe
 builders.ban_hammer = function(tool)
@@ -644,17 +565,17 @@ local function damageNumber(root: BasePart, amount: number)
 	Debris:AddItem(bb, 0.7)
 end
 
-local function fireHitConfirm(attacker: Player?, targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number)
+local function fireHitConfirm(attacker: Player?, targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number, power: number?, victim: Model?)
 	if not attacker or attacker.Parent ~= Players then
 		return
 	end
 	pcall(function()
-		Remotes.Event("HitConfirm"):FireClient(attacker, targetPos, isKill, isThief, damage)
+		Remotes.Event("HitConfirm"):FireClient(attacker, targetPos, isKill, isThief, damage, power or 0.3, victim)
 	end)
 end
 
 -- iframes: ignore a repeated hit from the same attacker within this many seconds (blast + barrel chain etc.)
-damageThief = function(target: Player, attacker: Player?, hum: Humanoid, root: BasePart, damage: number?, iframes: number?): boolean
+damageThief = function(target: Player, attacker: Player?, hum: Humanoid, root: BasePart, damage: number?, iframes: number?, power: number?): boolean
 	local now = os.clock()
 	local hitBy = thiefHitAt[target]
 	if not hitBy then
@@ -674,9 +595,10 @@ damageThief = function(target: Player, attacker: Player?, hum: Humanoid, root: B
 	hum:TakeDamage(dmg)
 	local isKill = hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead
 	if attacker and attacker ~= target then
-		fireHitConfirm(attacker, targetPos, isKill, true, dmg)
+		fireHitConfirm(attacker, targetPos, isKill, true, dmg, power, target.Character)
 	end
 	damageNumber(root, dmg)
+	sendFx("Core", "Impact", attacker, { Char = target.Character, Pos = targetPos, Power = power or 0.3 }, nil)
 	sfx(root.Position, "Hit", 1, 1.1)
 	-- small stagger (doesn't ragdoll, doesn't eject from seat)
 	if not hum.SeatPart and not root.Anchored then
@@ -692,7 +614,7 @@ damageThief = function(target: Player, attacker: Player?, hum: Humanoid, root: B
 			end
 		end
 		if dir then
-			root.AssemblyLinearVelocity += dir * 18 + Vector3.new(0, 8, 0)
+			push(target, dir * 18 + Vector3.new(0, 8, 0))
 		end
 	end
 	if attacker and hum.Health > 0 then
@@ -748,22 +670,73 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 	return "player", char, hum, root
 end
 
-type HitOpts = { Fling: number?, Iframes: number? }
+-- Fling = multiplier of the default launch | Velocity = exact launch instead | Seconds = time on the floor
+-- Power 0..1 = how heavy the hit feels (hit stop, shake) | Weapon = Config entry, for hit filters
+type HitOpts = { Fling: number?, Iframes: number?, Velocity: Vector3?, Seconds: number?, Power: number?, Weapon: any?, Unblockable: boolean? }
+
+-- Weapon modules may block a hit (parry). fn(target, attacker, info) -> true = the hit does nothing.
+local hitFilters: { (Player, Player?, any) -> boolean? } = {}
+local function isBlocked(target: Player, attacker: Player?, info: any?): boolean
+	if info and info.Unblockable then
+		return false
+	end
+	for _, fn in hitFilters do
+		local ok, res = pcall(fn, target, attacker, info or {})
+		if not ok then
+			warn("[CombatService] hit filter failed: " .. tostring(res))
+		elseif res == true then
+			return true
+		end
+	end
+	return false
+end
+
+local function powerOf(opts: HitOpts?, damage: number?): number
+	return math.clamp((opts and opts.Power) or (damage or 40) / 100, 0.1, 1)
+end
+
+local function capped(v: Vector3): Vector3
+	if not isFiniteVector(v) then
+		return Vector3.zero
+	end
+	return if v.Magnitude > MAX_LAUNCH then v.Unit * MAX_LAUNCH else v
+end
+
+sendFx = function(weaponId: string, kind: string, attacker: Player?, data: any?, except: Player?)
+	local ev = Remotes.Event("WeaponFx")
+	for _, p in Players:GetPlayers() do
+		if p ~= except then
+			ev:FireClient(p, weaponId, kind, if attacker then attacker.UserId else 0, data)
+		end
+	end
+end
+
+-- Moves a player who keeps control of their own character (their client applies it, so there is no jerk).
+push = function(player: Player, velocity: Vector3)
+	Remotes.Event("WeaponFx"):FireClient(player, "Core", "Push", 0, { Velocity = capped(velocity) })
+end
 
 local function knockCore(target: Player, attacker: Player?, damage: number?, opts: HitOpts?): boolean
 	local state, char, hum, root = affectState(target, attacker)
 	if not state or not char or not hum or not root then
 		return false
 	end
+	if isBlocked(target, attacker, opts) then
+		return false
+	end
 	if state == "thief" then
-		return damageThief(target, attacker, hum, root, damage, opts and opts.Iframes)
+		local hurt = damageThief(target, attacker, hum, root, damage, opts and opts.Iframes, powerOf(opts, damage))
+		if hurt and opts and opts.Velocity and not hum.SeatPart and not root.Anchored then
+			push(target, opts.Velocity * 0.5) -- carrying loot: shoved, not knocked over
+		end
+		return hurt
 	end
 	local now = os.clock()
 	local _, carrying = svc("StealService", "IsCarrying", target) -- only true here for a self-knock
 
 	releasePin(target) -- a frozen/trapped player must be unanchored before the fling
 	staggers[target] = nil
-	local seconds = Config.Game.KnockdownSeconds
+	local seconds = math.clamp((opts and opts.Seconds) or Config.Game.KnockdownSeconds, 0.3, 3)
 	knockedUntil[target] = now + seconds
 	immuneUntil[target] = now + seconds + KNOCK_IMMUNITY
 	char:SetAttribute("Knocked", true)
@@ -782,10 +755,13 @@ local function knockCore(target: Player, attacker: Player?, damage: number?, opt
 		hum.Sit = false
 	end
 
-	-- ragdoll-ish: platform stand + small fling
+	-- ragdoll-ish: platform stand + fling. The victim's own client applies the launch (smooth for them, and
+	-- Roblox replicates it to the others). The server steps in only when that client did nothing.
 	hum.PlatformStand = true
 	pcall(function()
-		root:SetNetworkOwner(nil)
+		if not root.Anchored then
+			root:SetNetworkOwner(target)
+		end
 	end)
 	local dir: Vector3
 	local aRoot: BasePart? = nil
@@ -802,14 +778,15 @@ local function knockCore(target: Player, attacker: Player?, damage: number?, opt
 		dir = Vector3.new(math.cos(a), 0, math.sin(a))
 	end
 	local fling = math.clamp((opts and opts.Fling) or 1, 0.5, MAX_FLING)
-	root.AssemblyLinearVelocity = dir * 38 * fling + Vector3.new(0, 32 * (1 + (fling - 1) * 0.4), 0)
-	root.AssemblyAngularVelocity = Vector3.new(math.random(-8, 8), math.random(-4, 4), math.random(-8, 8))
+	local launch = capped((opts and opts.Velocity) or dir * 38 * fling + Vector3.new(0, 32 * (1 + (fling - 1) * 0.4), 0))
+	local spin = Vector3.new(math.random(-8, 8), math.random(-4, 4), math.random(-8, 8))
+	local power = powerOf(opts, damage)
 
 	knockVisual(root)
 	sfx(root.Position, "Hit", 1, 0.9)
 	sfx(root.Position, "Bonk", 0.7, 0.8)
 	pcall(function()
-		Remotes.Event("Knocked"):FireClient(target, seconds)
+		Remotes.Event("Knocked"):FireClient(target, seconds, launch, spin)
 	end)
 	if attacker and attacker ~= target then
 		notify(target, "You got knocked by " .. attacker.DisplayName .. "!", Color3.fromRGB(255, 90, 90))
@@ -817,8 +794,22 @@ local function knockCore(target: Player, attacker: Player?, damage: number?, opt
 	end
 	CombatService.PlayerKnocked:Fire(target, attacker)
 	if attacker and attacker ~= target then
-		fireHitConfirm(attacker, root.Position, hum.Health <= 0, false, damage or 0)
+		fireHitConfirm(attacker, root.Position, hum.Health <= 0, false, damage or 0, power, char)
 	end
+	sendFx("Core", "Impact", attacker, { Char = char, Pos = root.Position, Power = power }, nil)
+
+	local from = root.Position
+	local serverOwned = false
+	task.delay(math.min(0.6, seconds * 0.6), function()
+		if target.Character == char and hum.Health > 0 and root.Parent and not root.Anchored and launch.Magnitude > 20 and (root.Position - from).Magnitude < 1 then
+			serverOwned = true
+			pcall(function()
+				root:SetNetworkOwner(nil)
+			end)
+			root.AssemblyLinearVelocity = launch
+			root.AssemblyAngularVelocity = spin
+		end
+	end)
 
 	task.delay(seconds, function()
 		if target.Character ~= char or hum.Health <= 0 or not root.Parent then
@@ -826,21 +817,23 @@ local function knockCore(target: Player, attacker: Player?, damage: number?, opt
 		end
 		char:SetAttribute("Knocked", nil)
 		hum.PlatformStand = false
-		root.AssemblyAngularVelocity = Vector3.zero
-		root.AssemblyLinearVelocity = Vector3.zero
-		local look = root.CFrame.LookVector
-		local flat = Vector3.new(look.X, 0, look.Z)
-		if flat.Magnitude < 0.05 then
-			flat = Vector3.new(0, 0, -1)
-		end
-		local pos = root.Position + Vector3.new(0, 1.5, 0)
-		root.CFrame = CFrame.lookAt(pos, pos + flat.Unit)
-		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-		pcall(function()
-			if target.Parent then
-				root:SetNetworkOwner(target)
+		-- the victim's client stands up by itself (UI/WeaponFeel); only a server-owned body needs help here
+		if serverOwned and not root.Anchored then
+			root.AssemblyAngularVelocity = Vector3.zero
+			local look = root.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			if flat.Magnitude < 0.05 then
+				flat = Vector3.new(0, 0, -1)
 			end
-		end)
+			local pos = root.Position + Vector3.new(0, 1.5, 0)
+			root.CFrame = CFrame.lookAt(pos, pos + flat.Unit)
+			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+			pcall(function()
+				if target.Parent then
+					root:SetNetworkOwner(target)
+				end
+			end)
+		end
 	end)
 	return true
 end
@@ -862,7 +855,7 @@ end
 -- A weapon hit. hits = pellets that landed (damage is already the sum). StaggerHits weapons knock a normal
 -- player only after that many hits from the same attacker; thieves are hurt every time.
 local function weaponHit(target: Player, attacker: Player, w: any, damage: number, hits: number?): boolean
-	local opts: HitOpts = { Fling = w.Fling, Iframes = if w.Auto then AUTO_HIT_IFRAMES else nil }
+	local opts: HitOpts = { Fling = w.Fling, Iframes = if w.Auto then AUTO_HIT_IFRAMES else nil, Seconds = w.KnockSeconds, Power = w.Power, Weapon = w }
 	local need = w.StaggerHits or 1
 	if need > 1 then
 		local state, _, _, root = affectState(target, attacker)
@@ -985,7 +978,7 @@ local function pinLabel(root: BasePart, text: string, color: Color3, spinSeconds
 end
 
 -- Callers check affectState first. Returns false when the target can't be pinned right now.
-local function pinPlayer(target: Player, char: Model, hum: Humanoid, root: BasePart, kind: string, seconds: number): boolean
+local function pinPlayer(target: Player, char: Model, hum: Humanoid, root: BasePart, kind: string, seconds: number, label: string?, color: Color3?): boolean
 	if pins[target] or (pinImmuneUntil[target] or 0) > os.clock() then
 		return false
 	end
@@ -1034,7 +1027,7 @@ local function pinPlayer(target: Player, char: Model, hum: Humanoid, root: BaseP
 				Transparency = 0.55,
 			}))
 		else
-			table.insert(pin.Visuals, pinLabel(root, "CLICKBAITED!", Color3.fromRGB(255, 90, 90)))
+			table.insert(pin.Visuals, pinLabel(root, label or "CLICKBAITED!", color or Color3.fromRGB(255, 90, 90)))
 		end
 	end)
 	if not ok then
@@ -1106,7 +1099,56 @@ local function wallBetween(from: Vector3, target: Player): boolean
 	return workspace:Raycast(from, delta, params) ~= nil
 end
 
-type BlastOpts = { Fling: number?, Iframes: number?, NoWalls: boolean?, Particles: number? }
+type BlastOpts = { Fling: number?, Iframes: number?, NoWalls: boolean?, Particles: number?, Seconds: number?, Power: number?, Weapon: any? }
+
+-- Hater dummies (DummyService): punching bags on the islands, so weapons are fun on an empty server too.
+local function dummiesNear(position: Vector3, radius: number): { any }
+	local ok, list = svc("DummyService", "Near", position, radius)
+	return if ok and list then list else {}
+end
+
+local function hitDummy(dummy: any, attacker: Player?, damage: number, velocity: Vector3?, power: number?): boolean
+	local _, landed = svc("DummyService", "Hit", dummy, attacker, damage, velocity and capped(velocity), power or 0.3)
+	if landed ~= true then
+		return false
+	end
+	if attacker then
+		fireHitConfirm(attacker, dummy.Root.Position, dummy.Health <= 0, false, damage, power, dummy.Model)
+	end
+	sendFx("Core", "Impact", attacker, { Char = dummy.Model, Pos = dummy.Root.Position, Power = power or 0.3 }, nil)
+	return true
+end
+
+-- things weapons put in the world that others can break (speakers) or catch in flight (rockets)
+type Prop = { Root: BasePart, Owner: Player?, OnHit: (attacker: Player?, damage: number) -> () }
+type Projectile = { Kind: string, Owner: Player?, Position: () -> Vector3, Remove: () -> () }
+local props: { Prop } = {}
+local projectiles: { Projectile } = {}
+local function addTo(list: { any }, item: any): () -> ()
+	table.insert(list, item)
+	return function()
+		local i = table.find(list, item)
+		if i then
+			table.remove(list, i)
+		end
+	end
+end
+local function hitProps(center: Vector3, radius: number, attacker: Player?, damage: number): number
+	local hits = 0
+	for _, prop in table.clone(props) do
+		if prop.Root.Parent and (prop.Root.Position - center).Magnitude <= radius + prop.Root.Size.Magnitude / 2 then
+			hits += 1
+			task.spawn(prop.OnHit, attacker, damage)
+		end
+	end
+	return hits
+end
+
+local function flingFrom(from: Vector3, to: Vector3, fling: number): Vector3
+	local d = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	local dir = if d.Magnitude > 0.05 then d.Unit else Vector3.new(0, 0, -1)
+	return dir * 38 * fling + Vector3.new(0, 32 * (1 + (fling - 1) * 0.4), 0)
+end
 
 -- Explosion visual + knock radius + barrel chain. NoWalls = players behind a wall are not hit.
 local function explodeCore(position: Vector3, radius: number, attacker: Player?, damage: number?, opts: BlastOpts?)
@@ -1162,6 +1204,11 @@ local function explodeCore(position: Vector3, radius: number, attacker: Player?,
 				end
 			end
 		end
+	end
+
+	hitProps(position, radius, attacker, damage or THIEF_DEFAULT_DAMAGE)
+	for _, d in dummiesNear(position, radius) do
+		hitDummy(d, attacker, damage or THIEF_DEFAULT_DAMAGE, flingFrom(position, d.Root.Position, (opts and opts.Fling) or 1), powerOf(opts :: any, damage))
 	end
 
 	local folder = barrelsFolder()
@@ -1300,28 +1347,6 @@ local function playerFromPart(part: Instance): Player?
 	return nil
 end
 
-local function swingTool(tool: Tool, angle: number)
-	local orig = tool.Grip
-	tool.Grip = orig * CFrame.Angles(math.rad(angle), 0, 0)
-	task.delay(0.18, function()
-		if tool.Parent then
-			tool.Grip = orig
-		end
-	end)
-end
-
-local function shockwave(position: Vector3, radius: number, color: Color3)
-	local ring = fxPart({
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.4, 2, 2),
-		Color = color,
-		CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90)),
-		Transparency = 0.15,
-	})
-	tween(ring, 0.35, { Size = Vector3.new(0.4, radius * 2, radius * 2), Transparency = 1 })
-	Debris:AddItem(ring, 0.45)
-end
-
 seatVehicleModel = function(hum: Humanoid?): Instance?
 	local seat = hum and hum.SeatPart
 	if not seat then
@@ -1343,102 +1368,6 @@ seatVehicleModel = function(hum: Humanoid?): Instance?
 		cur = cur.Parent
 	end
 	return seat:FindFirstAncestorOfClass("Model")
-end
-
-local function hasMeleeLOS(attacker: Player, attackerRoot: BasePart, targetChar: Model?, targetHum: Humanoid?, targetRoot: BasePart): boolean
-	local origin = attackerRoot.Position + Vector3.new(0, 1.2, 0)
-	local goal = targetRoot.Position + Vector3.new(0, 1.2, 0)
-	local delta = goal - origin
-	if delta.Magnitude <= 0.05 then
-		return true
-	end
-	local exclude: { Instance } = {}
-	local attackerChar = attacker.Character
-	if attackerChar then
-		table.insert(exclude, attackerChar)
-		local attackerHum = attackerChar:FindFirstChildOfClass("Humanoid")
-		local attackerVeh = seatVehicleModel(attackerHum)
-		if attackerVeh then
-			table.insert(exclude, attackerVeh)
-		end
-	end
-	if targetChar then
-		table.insert(exclude, targetChar)
-	end
-	local targetVeh = seatVehicleModel(targetHum)
-	if targetVeh then
-		table.insert(exclude, targetVeh)
-	end
-	table.insert(exclude, fx())
-	local stolenLoot = workspace:FindFirstChild("StolenLoot")
-	if stolenLoot then
-		table.insert(exclude, stolenLoot)
-	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.RespectCanCollide = true
-	params.FilterDescendantsInstances = exclude
-	return workspace:Raycast(origin, delta, params) == nil
-end
-
-local function doMelee(player: Player, w: any, tool: Tool, root: BasePart, targetPos: Vector3)
-	local flat = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z)
-	local look = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
-	swingTool(tool, if w.Id == "ban_hammer" then -80 else -60)
-	sfx(root.Position, "Swing", 0.6, if w.Id == "ban_hammer" then 0.7 else 1.15)
-	local range = w.Range + 1.5 -- small latency slack
-	local area = w.Radius
-	local hitAny = false
-
-	for _, p in Players:GetPlayers() do
-		if p ~= player then
-			local tChar, tHum, r = getAlive(p)
-			if r then
-				local d = r.Position - root.Position
-				local dist = d.Magnitude
-				local hit = false
-				if dist <= range then
-					local fd = Vector3.new(d.X, 0, d.Z)
-					if fd.Magnitude < 0.5 or fd.Unit:Dot(look) > 0.3 then
-						hit = true
-					end
-				end
-				if area and dist <= area then
-					hit = true
-				end
-				if hit and w.Knock then
-					if not hasMeleeLOS(player, root, tChar, tHum, r) then
-						continue
-					end
-					if weaponHit(p, player, w, w.Damage) then
-						hitAny = true
-					end
-				end
-			end
-		end
-	end
-
-	-- barrels in reach
-	local folder = barrelsFolder()
-	if folder then
-		for _, b in folder:GetChildren() do
-			if b.Name == "ExplosiveBarrel" and not b:GetAttribute("Exploded") then
-				local d = barrelPosition(b) - root.Position
-				local fd = Vector3.new(d.X, 0, d.Z)
-				local inFront = fd.Magnitude < 0.5 or fd.Unit:Dot(look) > 0.3
-				if (d.Magnitude <= range + 1.5 and inFront) or (area and d.Magnitude <= area) then
-					explodeBarrel(b, player)
-				end
-			end
-		end
-	end
-
-	if w.Id == "ban_hammer" then
-		local ground = root.Position - Vector3.new(0, 2.8, 0) + look * 2
-		shockwave(ground, w.Radius or 8, Color3.fromRGB(255, 50, 50))
-	elseif hitAny then
-		shockwave(root.Position + look * 3, 3, Color3.fromRGB(90, 200, 255))
-	end
 end
 
 -- muzzle position for visuals (hits are always traced from the head)
@@ -1507,35 +1436,6 @@ local function pop(position: Vector3, from: number, to: number, color: Color3, s
 	Debris:AddItem(ball, seconds + 0.1)
 end
 
-local SHOT_SOUND = { comment_spammer = "SpamShot", paparazzi_lens = "SniperShot" }
-
-local function doRanged(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
-	local origin, dir = aimFrom(char, targetPos)
-	if not origin then
-		return
-	end
-	dir = spreadDir(dir, w.Spread or 0, math.random(), math.random())
-	local result = workspace:Raycast(origin, dir * w.Range, shotParams(char))
-	local endPos = if result then result.Position else origin + dir * w.Range
-	local start = muzzlePos(tool, origin)
-	local color = if w.Auto then w.Color or Color3.fromRGB(255, 245, 200) else Color3.fromRGB(255, 245, 200)
-	tracer(start, endPos, if w.Auto then 0.22 else 0.35, color, Color3.fromRGB(255, 120, 220), if w.Auto then 0.15 else 0.3)
-	pop(start, 0.6, if w.Auto then 1.3 else 2.2, Color3.fromRGB(255, 255, 230), 0.2)
-	pop(endPos, 0.8, if w.Auto then 1.6 else 3, Color3.fromRGB(255, 150, 230), 0.3)
-	sfx(start, SHOT_SOUND[w.Id] or "Shot")
-
-	if result then
-		local victim = playerFromPart(result.Instance)
-		if victim and victim ~= player and w.Knock then
-			weaponHit(victim, player, w, w.Damage)
-		end
-		local b = getBarrel(result.Instance)
-		if b then
-			explodeBarrel(b, player)
-		end
-	end
-end
-
 -- Pellets are summed per victim: one hit with the total damage (thief i-frames would eat separate ones).
 local function doShotgun(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
 	local origin, dir = aimFrom(char, targetPos)
@@ -1546,6 +1446,7 @@ local function doShotgun(player: Player, w: any, tool: Tool, char: Model, target
 	local start = muzzlePos(tool, origin)
 	local hits: { [Player]: number } = {}
 	local barrels: { [Instance]: boolean } = {}
+	local dummyHits: { [any]: number } = {}
 	for i = 1, w.Pellets or 8 do
 		local d = spreadDir(dir, w.Spread or 8, math.random(), math.random())
 		local result = workspace:Raycast(origin, d * w.Range, params)
@@ -1556,6 +1457,11 @@ local function doShotgun(player: Player, w: any, tool: Tool, char: Model, target
 			if victim and victim ~= player then
 				hits[victim] = (hits[victim] or 0) + 1
 			end
+			local _, dummy = svc("DummyService", "FromPart", result.Instance)
+			if dummy then
+				dummyHits[dummy] = (dummyHits[dummy] or 0) + 1
+			end
+			hitProps(result.Position, 0, player, w.Damage)
 			local b = getBarrel(result.Instance)
 			if b then
 				barrels[b] = true
@@ -1566,6 +1472,9 @@ local function doShotgun(player: Player, w: any, tool: Tool, char: Model, target
 	sfx(start, "ConfettiShot")
 	for victim, n in hits do
 		weaponHit(victim, player, w, w.Damage * n, n)
+	end
+	for dummy, n in dummyHits do
+		hitDummy(dummy, player, w.Damage * n, if n >= (w.StaggerHits or 1) then flingFrom(origin, dummy.Root.Position, w.Fling or 1) else nil, w.Power)
 	end
 	for b in barrels do
 		explodeBarrel(b, player)
@@ -1599,6 +1508,9 @@ local function doFreeze(player: Player, w: any, tool: Tool, char: Model, targetP
 	if not state or not vChar or not vHum or not vRoot then
 		return
 	end
+	if isBlocked(victim, player, { Weapon = w }) then
+		return
+	end
 	local seconds = w.FreezeSeconds or 2
 	if state == "thief" then
 		damageThief(victim, player, vHum, vRoot, w.Damage)
@@ -1609,48 +1521,6 @@ local function doFreeze(player: Player, w: any, tool: Tool, char: Model, targetP
 		notify(victim, "⏳ " .. player.DisplayName .. " made you buffer!", Color3.fromRGB(120, 230, 255))
 		if state == "player" then
 			fireHitConfirm(player, vRoot.Position, false, false, 0)
-		end
-	end
-end
-
-local function doCone(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
-	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart
-	local look = flatLook(root, targetPos)
-	local range = w.Range + 1.5 -- small latency slack
-	local half = w.ConeAngle or 35
-	local start = muzzlePos(tool, root.Position + look * 2)
-	-- sound waves: flat discs that grow along the cone
-	for i = 1, 3 do
-		task.delay((i - 1) * 0.07, function()
-			local far = w.Range * i / 3
-			local d = 2 * far * math.tan(math.rad(half)) * 0.8
-			local face = CFrame.lookAt(start, start + look) * CFrame.Angles(0, math.rad(90), 0)
-			local ring = fxPart({
-				Shape = Enum.PartType.Cylinder,
-				Size = Vector3.new(0.3, 1.5, 1.5),
-				CFrame = face,
-				Color = w.Color or Color3.fromRGB(255, 120, 40),
-				Transparency = 0.45,
-			})
-			tween(ring, 0.35, { Size = Vector3.new(0.3, d, d), CFrame = face + look * far, Transparency = 1 })
-			Debris:AddItem(ring, 0.45)
-		end)
-	end
-	sfx(start, "MegaphoneBlast")
-	for _, p in Players:GetPlayers() do
-		if p ~= player then
-			local tChar, tHum, r = getAlive(p)
-			if r and inCone(r.Position - root.Position, look, range, half) and hasMeleeLOS(player, root, tChar, tHum, r) then
-				weaponHit(p, player, w, w.Damage)
-			end
-		end
-	end
-	local folder = barrelsFolder()
-	if folder then
-		for _, b in folder:GetChildren() do
-			if b.Name == "ExplosiveBarrel" and inCone(barrelPosition(b) - root.Position, look, range, half) then
-				explodeBarrel(b, player)
-			end
 		end
 	end
 end
@@ -1694,20 +1564,25 @@ local function addTrail(part: BasePart, color: Color3)
 	trail.Parent = part
 end
 
-local function doRocket(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
-	local origin, dir = aimFrom(char, targetPos)
-	if not origin then
-		return
-	end
-	local params = shotParams(char)
+local function launchRocket(player: Player, w: any, origin: Vector3, dir: Vector3, params: RaycastParams)
 	local pos: Vector3 = origin
 	local travelled = 0
+	local caught = false
 	local visual, destroy = projectileVisual("drama_rocket_shell", CFrame.lookAt(pos, pos + dir), Vector3.new(0.8, 0.8, 2.4), w.Color or Color3.fromRGB(200, 40, 60))
 	addTrail(visual, Color3.fromRGB(255, 150, 60))
-	pop(muzzlePos(tool, origin), 0.8, 3.5, Color3.fromRGB(255, 170, 80), 0.25)
 	sfx(origin, "RocketLaunch")
+	local forget = addTo(projectiles, {
+		Kind = "rocket",
+		Owner = player,
+		Position = function()
+			return pos
+		end,
+		Remove = function()
+			caught = true
+		end,
+	})
 	addStepper(function(dt: number): boolean
-		if player.Parent ~= Players then
+		if caught or player.Parent ~= Players then
 			return false
 		end
 		local stepLen = math.min(ROCKET_SPEED * dt, w.Range - travelled)
@@ -1728,109 +1603,19 @@ local function doRocket(player: Player, w: any, tool: Tool, char: Model, targetP
 		end
 		visual.CFrame = CFrame.lookAt(pos, pos + dir)
 		return true
-	end, destroy)
-end
-
--- Nearest player the owner may hit and the drone can see; thieves first.
-local function pickDroneTarget(owner: Player, from: Vector3, range: number): Player?
-	local found: { { Player: Player, Score: number } } = {}
-	for _, p in Players:GetPlayers() do
-		if p ~= owner then
-			local _, _, root = getAlive(p)
-			local dist = if root then (root.Position - from).Magnitude else math.huge
-			if dist <= range then
-				local state = affectState(p, owner, true)
-				if state then
-					table.insert(found, { Player = p, Score = dist - (if state == "thief" then 1e5 else 0) })
-				end
-			end
-		end
-	end
-	table.sort(found, function(a, b)
-		return a.Score < b.Score
+	end, function()
+		forget()
+		destroy()
 	end)
-	for i = 1, math.min(#found, 4) do
-		if not wallBetween(from, found[i].Player) then
-			return found[i].Player
-		end
-	end
-	return nil
 end
 
-local function launchDrone(player: Player, w: any, char: Model, dir: Vector3)
-	local head = char:FindFirstChild("Head") :: BasePart?
-	if not head then
-		return
-	end
-	local params = shotParams(char)
-	local pos: Vector3 = head.Position
-	local born = os.clock()
-	local nextPick = born
-	local target: Player? = nil
-	local visual, destroy = projectileVisual("bot_swarm_drone", CFrame.lookAt(pos, pos + dir), Vector3.new(1.1, 0.7, 1.1), w.Color or Color3.fromRGB(120, 255, 90))
-	addTrail(visual, w.Color or Color3.fromRGB(120, 255, 90))
-	sfx(pos, "DroneLaunch")
-	-- each drone explodes once, so two of them hitting the same thief together both count
-	local blast: BlastOpts = { Fling = w.Fling, Iframes = 0, NoWalls = true, Particles = 18 }
-	addStepper(function(dt: number): boolean
-		if player.Parent ~= Players then
-			return false
-		end
-		local now = os.clock()
-		if now - born > DRONE_LIFETIME then
-			pop(pos, 0.8, 2, Color3.fromRGB(200, 200, 200), 0.25)
-			return false
-		end
-		if now >= nextPick then
-			nextPick = now + DRONE_RETARGET
-			target = pickDroneTarget(player, pos, w.Range)
-		end
-		local tRoot: BasePart? = nil
-		if target then
-			local _, _, r = getAlive(target)
-			tRoot = r
-		end
-		if tRoot then
-			local want = tRoot.Position - pos
-			if want.Magnitude <= math.max(2.5, DRONE_SPEED * dt) and target and not wallBetween(pos, target) then
-				explodeCore(pos, w.Radius or 5, player, w.Damage, blast)
-				return false
-			end
-			if want.Magnitude > 0.1 then
-				dir = turnToward(dir, want.Unit, DRONE_TURN * dt)
-			end
-		end
-		local move = dir * DRONE_SPEED * dt
-		local result = if move.Magnitude > 0 then workspace:Raycast(pos, move, params) else nil
-		if result then
-			local b = getBarrel(result.Instance)
-			if b then
-				explodeBarrel(b, player)
-			end
-			explodeCore(result.Position - dir * 0.4, w.Radius or 5, player, w.Damage, blast)
-			return false
-		end
-		pos += move
-		visual.CFrame = CFrame.lookAt(pos, pos + dir)
-		return true
-	end, destroy)
-end
-
-local function doHoming(player: Player, w: any, _tool: Tool, char: Model, targetPos: Vector3)
+local function doRocket(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
 	local origin, dir = aimFrom(char, targetPos)
 	if not origin then
 		return
 	end
-	for i = 1, w.Pellets or 4 do
-		task.delay((i - 1) * 0.15, function()
-			local alive = getAlive(player)
-			if alive == char and not CombatService.IsKnocked(player) and not char:GetAttribute("InDomainClash") then
-				-- always take off slightly upwards, or half of the swarm would dive into the ground
-				local d = spreadDir(dir, 25, math.random(), math.random())
-				launchDrone(player, w, char, Vector3.new(d.X, math.max(d.Y, 0.15), d.Z).Unit)
-			end
-		end)
-	end
+	pop(muzzlePos(tool, origin), 0.8, 3.5, Color3.fromRGB(255, 170, 80), 0.25)
+	launchRocket(player, w, origin, dir, shotParams(char))
 end
 
 local function fireBeam(player: Player, w: any, tool: Tool, char: Model, origin: Vector3, dir: Vector3)
@@ -1869,6 +1654,7 @@ local function fireBeam(player: Player, w: any, tool: Tool, char: Model, origin:
 	sfx(start, "BeamFire")
 
 	local radius = w.Radius or 3
+	hitProps(endPos, radius, player, w.Damage)
 	for _, p in Players:GetPlayers() do
 		if p ~= player then
 			local _, _, root = getAlive(p)
@@ -1879,6 +1665,11 @@ local function fireBeam(player: Player, w: any, tool: Tool, char: Model, origin:
 					weaponHit(p, player, w, w.Damage)
 				end
 			end
+		end
+	end
+	for _, d in dummiesNear(origin + dir * len / 2, len / 2 + radius) do
+		if segmentDistance(d.Root.Position, origin, dir, len) <= radius then
+			hitDummy(d, player, w.Damage, flingFrom(origin, d.Root.Position, w.Fling or 1), w.Power)
 		end
 	end
 	local folder = barrelsFolder()
@@ -2146,90 +1937,21 @@ local function placeTrap(player: Player, w: any, char: Model, root: BasePart, ta
 end
 
 local SHOOTERS: { [string]: (Player, any, Tool, Model, Vector3) -> () } = {
-	Ranged = doRanged,
 	Shotgun = doShotgun,
 	Freeze = doFreeze,
-	Cone = doCone,
 	Rocket = doRocket,
-	Homing = doHoming,
 	Beam = doBeam,
 }
 
-local function doExplosive(player: Player, w: any, char: Model, root: BasePart, targetPos: Vector3)
-	local head = char:FindFirstChild("Head") :: BasePart?
-	local start = (if head then head.Position else root.Position) + root.CFrame.LookVector * 1.5 + Vector3.new(0, 0.5, 0)
-	local delta = targetPos - start
-	if delta.Magnitude > w.Range then
-		targetPos = start + delta.Unit * w.Range
+-- a weapon module may say "this player can't use weapons now" (kit.OnBusy, e.g. dancing)
+local busyChecks: { (Player) -> boolean } = {}
+local function isBusy(player: Player): boolean
+	for _, fn in busyChecks do
+		if fn(player) then
+			return true
+		end
 	end
-	local dist = (targetPos - start).Magnitude
-	local flight = math.clamp(dist / PROJECTILE_SPEED, 0.35, 1.4)
-	local arcHeight = math.clamp(dist * 0.3, 3, 20)
-
-	local bomb = fxPart({
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(1.3, 1.3, 1.3),
-		Color = Color3.fromRGB(255, 60, 160),
-		Position = start,
-	})
-	local sp = Instance.new("Sparkles")
-	sp.SparkleColor = Color3.fromRGB(255, 200, 60)
-	sp.Parent = bomb
-	local trailA0 = Instance.new("Attachment")
-	trailA0.Position = Vector3.new(0, 0.4, 0)
-	trailA0.Parent = bomb
-	local trailA1 = Instance.new("Attachment")
-	trailA1.Position = Vector3.new(0, -0.4, 0)
-	trailA1.Parent = bomb
-	local trail = Instance.new("Trail")
-	trail.Attachment0 = trailA0
-	trail.Attachment1 = trailA1
-	trail.Lifetime = 0.3
-	trail.LightEmission = 1
-	trail.Color = ColorSequence.new(Color3.fromRGB(255, 120, 220), Color3.fromRGB(255, 220, 120))
-	trail.Transparency = NumberSequence.new(0, 1)
-	trail.Parent = bomb
-
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { char, fx() }
-
-	local t0 = os.clock()
-	local prev = start
-	local conn: RBXScriptConnection
-	local done = false
-	local function finish(pos: Vector3, hitInst: Instance?)
-		if done then
-			return
-		end
-		done = true
-		conn:Disconnect()
-		bomb:Destroy()
-		if hitInst then
-			local b = getBarrel(hitInst)
-			if b then
-				explodeBarrel(b, player)
-			end
-		end
-		explodeCore(pos, w.Radius or 14, player, w.Damage, { Fling = w.Fling })
-	end
-	conn = RunService.Heartbeat:Connect(function()
-		local a = math.clamp((os.clock() - t0) / flight, 0, 1)
-		local pos = start:Lerp(targetPos, a) + Vector3.new(0, math.sin(a * math.pi) * arcHeight, 0)
-		local seg = pos - prev
-		if seg.Magnitude > 0.01 then
-			local r = workspace:Raycast(prev, seg, params)
-			if r then
-				finish(r.Position, r.Instance)
-				return
-			end
-		end
-		bomb.CFrame = CFrame.new(pos) * CFrame.Angles(a * 10, a * 6, 0)
-		prev = pos
-		if a >= 1 then
-			finish(pos, nil)
-		end
-	end)
+	return false
 end
 
 local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
@@ -2237,7 +1959,7 @@ local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
 		return
 	end
 	local w = Config.Weapons[weaponId]
-	if not w then
+	if not w or w.Module then
 		return
 	end
 	local now = os.clock()
@@ -2258,7 +1980,7 @@ local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
 		return
 	end
 	-- a Domain Clash makes you untouchable, so no shooting out of it either
-	if CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") then
+	if CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") or isBusy(player) then
 		return
 	end
 	local tool = findEquippedTool(char, weaponId)
@@ -2276,11 +1998,8 @@ local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
 	lastFire[player] = now
 	cds[weaponId] = readyAt
 
-	if w.Type == "Melee" then
-		doMelee(player, w, tool, root, targetPos)
-	elseif w.Type == "Explosive" then
-		doExplosive(player, w, char, root, targetPos)
-	elseif w.Type == "Trap" then
+	sendFx("Core", "Swing", player, { Style = w.Style or "Recoil" }, player) -- the shooter already played it
+	if w.Type == "Trap" then
 		if not placeTrap(player, w, char, root, targetPos) then
 			cds[weaponId] = now + 0.5 -- nothing was placed: don't charge the full cooldown
 		end
@@ -2289,6 +2008,319 @@ local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
 		if fire then
 			fire(player, w, tool, char, targetPos)
 		end
+	end
+end
+
+----------------------------------------------------------------------
+-- weapon modules (src/server/Weapons/<Module>.luau, contract: docs/weapons.md section 4)
+----------------------------------------------------------------------
+local modules: { [string]: any } = {}
+local actionBudget: { [Player]: { Left: number, At: number } } = {}
+local kitCooldowns: { [Player]: { [string]: number } } = {}
+
+local kit = {}
+kit.Config = Config
+kit.GetAlive = getAlive
+kit.Notify = notify
+kit.Sfx = sfx -- (position, soundKey)
+kit.Stepper = addStepper -- (fn(dt) -> keepGoing, cleanup?)
+kit.WallBetween = wallBetween -- (from, targetPlayer)
+kit.RayParams = shotParams -- (char): ignores the shooter, their car and effects
+kit.MuzzlePos = muzzlePos -- (tool, fallback)
+kit.VehicleOf = seatVehicleModel -- (humanoid)
+kit.IsVector = function(v: any): boolean
+	return typeof(v) == "Vector3" and isFiniteVector(v)
+end
+kit.GetBarrel = getBarrel -- (part)
+kit.ExplodeBarrel = explodeBarrel -- (barrel, attacker)
+-- breakable things: AddProp({ Root, Owner, OnHit(attacker, damage) }) -> remove(); HitProps(center, radius, attacker, damage) -> count
+kit.AddProp = function(prop: Prop): () -> ()
+	return addTo(props, prop)
+end
+kit.HitProps = hitProps
+-- catchable projectiles: AddProjectile({ Kind, Owner, Position(), Remove() }) -> forget()
+kit.AddProjectile = function(projectile: Projectile): () -> ()
+	return addTo(projectiles, projectile)
+end
+kit.Projectiles = function(center: Vector3, radius: number): { Projectile }
+	local out = {}
+	for _, p in projectiles do
+		if (p.Position() - center).Magnitude <= radius then
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+-- a Drama Rocket that belongs to this player: (player, origin, direction)
+kit.LaunchRocket = function(player: Player, origin: Vector3, dir: Vector3)
+	local char = player.Character
+	if char then
+		launchRocket(player, Config.Weapons.drama_rocket, origin, dir.Unit, shotParams(char))
+	end
+end
+kit.Push = push -- (player, velocity): no knock, they keep control
+kit.OnHitFilter = function(fn: (Player, Player?, any) -> boolean?)
+	table.insert(hitFilters, fn)
+end
+kit.OnBusy = function(fn: (Player) -> boolean)
+	table.insert(busyChecks, fn)
+end
+kit.IsKnocked = function(player: Player): boolean
+	return CombatService.IsKnocked(player)
+end
+kit.IsPinned = function(player: Player): boolean
+	return pins[player] ~= nil
+end
+kit.IsCarrying = function(player: Player): boolean
+	local _, carrying = svc("StealService", "IsCarrying", player)
+	return carrying == true
+end
+kit.DropLoot = function(player: Player)
+	svc("StealService", "Drop", player)
+end
+-- places with their own rules (weapons that move people must refuse here)
+kit.InSpecialArea = function(char: Model): boolean
+	for _, name in { "InViralRun", "InCloudClimb", "OnFerry", "InDomainClash", "Ascending" } do
+		if char:GetAttribute(name) then
+			return true
+		end
+	end
+	return false
+end
+-- may this player be at this position (level gates, other people's bases)?
+kit.MayEnter = function(player: Player, position: Vector3, allowPlots: boolean?): boolean
+	local _, zone = svc("MapService", "GetZoneAt", position)
+	if zone then
+		local ok, may = svc("MapService", "CanEnter", player, zone.Id)
+		if ok and may == false then
+			return false
+		end
+	end
+	if not allowPlots then
+		local plots = Registry.PlotService
+		if plots and plots.GetPlotAt then
+			local ok, plot, owner = pcall(plots.GetPlotAt, position)
+			if not ok then
+				return false
+			elseif plot and owner and owner ~= player then
+				local _, home = svc("PlotService", "IsHome", player, position) -- the shared base of a crew
+				if home ~= true then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+kit.Fx = function(weaponId: string, kind: string, attacker: Player?, data: any?, except: Player?)
+	sendFx(weaponId, kind, attacker, data, except)
+end
+kit.FxTo = function(player: Player, weaponId: string, kind: string, attacker: Player?, data: any?)
+	Remotes.Event("WeaponFx"):FireClient(player, weaponId, kind, if attacker then attacker.UserId else 0, data)
+end
+-- true and starts the cooldown, or false when it is still running
+kit.Cooldown = function(player: Player, key: string, seconds: number): boolean
+	local mine = kitCooldowns[player]
+	if not mine then
+		mine = {}
+		kitCooldowns[player] = mine
+	end
+	local allowed, readyAt = fireGate(mine[key] or 0, os.clock(), seconds, COOLDOWN_TOLERANCE)
+	if allowed then
+		mine[key] = readyAt
+	end
+	return allowed
+end
+kit.ClearCooldown = function(player: Player, key: string)
+	if kitCooldowns[player] then
+		kitCooldowns[player][key] = nil
+	end
+end
+
+-- Target = { Player?, Dummy?, Char, Root, State = "player"|"thief"|"dummy" }
+local function playerTarget(p: Player, attacker: Player?, silent: boolean?): any?
+	local state, char, _, root = affectState(p, attacker, silent)
+	return if state then { Player = p, Char = char, Root = root, State = state } else nil
+end
+local function dummyTarget(d: any): any
+	return { Dummy = d, Char = d.Model, Root = d.Root, State = "dummy" }
+end
+-- everyone the attacker may hit inside the sphere, nearest first. Walls are NOT checked: use kit.Sees.
+kit.Targets = function(attacker: Player?, center: Vector3, radius: number): { any }
+	local out = {}
+	for _, p in Players:GetPlayers() do
+		if p ~= attacker then
+			local _, _, root = getAlive(p)
+			if root and (root.Position - center).Magnitude <= radius then
+				local t = playerTarget(p, attacker, true)
+				if t then
+					table.insert(out, t)
+				end
+			end
+		end
+	end
+	for _, d in dummiesNear(center, radius) do
+		table.insert(out, dummyTarget(d))
+	end
+	table.sort(out, function(a, b)
+		return (a.Root.Position - center).Magnitude < (b.Root.Position - center).Magnitude
+	end)
+	return out
+end
+-- the target a raycast hit belongs to (a car counts as its driver), nil for scenery and protected players
+kit.TargetFromPart = function(part: Instance, attacker: Player?): any?
+	local _, d = svc("DummyService", "FromPart", part)
+	if d then
+		return dummyTarget(d)
+	end
+	local p = playerFromPart(part)
+	return if p and p ~= attacker then playerTarget(p, attacker) else nil
+end
+kit.Sees = function(from: Vector3, target: any): boolean
+	if target.Player then
+		return not wallBetween(from, target.Player)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local exclude: { Instance } = { target.Char, fx() }
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(exclude, p.Character)
+		end
+	end
+	params.FilterDescendantsInstances = exclude
+	return workspace:Raycast(from, target.Root.Position - from, params) == nil
+end
+-- The one way to hurt / knock a target. opts: { Damage?, Velocity?, Fling?, Seconds?, Power?, Weapon?, Unblockable?, Iframes? }
+kit.Hit = function(target: any, attacker: Player?, opts: any): boolean
+	local w = opts.Weapon
+	local damage = opts.Damage or (w and w.Damage) or THIEF_DEFAULT_DAMAGE
+	if target.Dummy then
+		local velocity = opts.Velocity
+		if not velocity then
+			local _, _, root = nil, nil, nil
+			if attacker then
+				_, _, root = getAlive(attacker)
+			end
+			velocity = flingFrom(if root then root.Position else target.Root.Position, target.Root.Position, opts.Fling or 1)
+		end
+		return hitDummy(target.Dummy, attacker, damage, velocity, powerOf(opts, damage))
+	end
+	return knockCore(target.Player, attacker, damage, opts)
+end
+-- Damage without knocking over (light jabs). Players without loot only see the impact.
+kit.Tap = function(target: any, attacker: Player?, opts: any): boolean
+	local damage = opts.Damage or 10
+	local power = powerOf(opts, damage)
+	if target.Dummy then
+		return hitDummy(target.Dummy, attacker, damage, nil, power)
+	end
+	if target.State == "thief" then
+		return knockCore(target.Player, attacker, damage, opts)
+	end
+	if isBlocked(target.Player, attacker, opts) then
+		return false
+	end
+	local hum = target.Char:FindFirstChildOfClass("Humanoid")
+	if opts.Velocity and not (hum and hum.SeatPart) then -- a push would move the whole car
+		push(target.Player, opts.Velocity)
+	end
+	fireHitConfirm(attacker, target.Root.Position, false, false, damage, power, target.Char)
+	sendFx("Core", "Impact", attacker, { Char = target.Char, Pos = target.Root.Position, Power = power }, nil)
+	return true
+end
+-- Holds a player in place (anchored) with a label over the head. Dummies: false.
+kit.Pin = function(target: any, attacker: Player?, seconds: number, label: string, color: Color3): boolean
+	local p = target.Player
+	if not p then
+		return false
+	end
+	local state, char, hum, root = affectState(p, attacker)
+	if not state or not char or not hum or not root or isBlocked(p, attacker, {}) then
+		return false
+	end
+	return pinPlayer(p, char, hum, root, "trap", seconds, label, color)
+end
+kit.Explode = function(position: Vector3, radius: number, attacker: Player?, damage: number?, opts: BlastOpts?)
+	explodeCore(position, radius, attacker, damage, opts)
+end
+-- server-side model from Shared/Models/Weapons (projectiles, placed things), parented to the effects folder
+kit.BuildModel = function(modelId: string, anchored: boolean, origin: CFrame): Model?
+	local spec = weaponSpec(modelId)
+	if not spec then
+		return nil
+	end
+	local ok, model = pcall(buildSpecModel, spec, anchored, origin)
+	if not ok then
+		return nil
+	end
+	model.Parent = fx()
+	return model
+end
+
+local function loadModules()
+	local folder = script.Parent.Parent:FindFirstChild("Weapons")
+	if not folder then
+		return
+	end
+	for _, w in Config.WeaponList do
+		local source = w.Module and folder:FindFirstChild(w.Module)
+		if source and not modules[w.Module] then
+			local ok, res = pcall(require, source)
+			if ok and res.Init then
+				ok, res = pcall(function()
+					res.Init(kit)
+					return res
+				end)
+			end
+			if ok then
+				modules[w.Module] = res
+			else
+				warn("[CombatService] weapon module " .. w.Module .. " failed: " .. tostring(res))
+			end
+		elseif w.Module and not source then
+			warn("[CombatService] weapon module missing: " .. w.Module)
+		end
+	end
+end
+
+local function onWeaponAction(player: Player, weaponId: any, action: any, payload: any)
+	if type(weaponId) ~= "string" or type(action) ~= "string" then
+		return
+	end
+	local w = Config.Weapons[weaponId]
+	local mod = w and w.Module and modules[w.Module]
+	if not mod or not mod.OnAction then
+		return
+	end
+	local now = os.clock()
+	local budget = actionBudget[player]
+	if not budget then
+		budget = { Left = ACTION_RATE, At = now }
+		actionBudget[player] = budget
+	end
+	budget.Left = math.min(ACTION_RATE, budget.Left + (now - budget.At) * ACTION_RATE)
+	budget.At = now
+	if budget.Left < 1 then
+		return
+	end
+	budget.Left -= 1
+	local char, hum, root = getAlive(player)
+	if not char or not hum or not root or CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") or pins[player] or isBusy(player) then
+		return
+	end
+	local tool = findEquippedTool(char, weaponId)
+	if not tool then
+		return
+	end
+	if not CombatService.OwnsWeapon(player, weaponId) then
+		tool:Destroy()
+		return
+	end
+	local ok, err = pcall(mod.OnAction, { Player = player, Weapon = w, Tool = tool, Char = char, Humanoid = hum, Root = root }, action, payload)
+	if not ok then
+		warn(("[CombatService] %s.%s failed: %s"):format(w.Module, action, tostring(err)))
 	end
 end
 
@@ -2365,6 +2397,8 @@ end
 function CombatService:Init()
 	fx()
 	Remotes.Event("WeaponFire").OnServerEvent:Connect(onWeaponFire)
+	Remotes.Event("WeaponAction").OnServerEvent:Connect(onWeaponAction)
+	loadModules()
 	Remotes.Event("BuyWeapon").OnServerEvent:Connect(onBuyWeapon)
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(function(p)
@@ -2379,6 +2413,16 @@ function CombatService:Init()
 		pinImmuneUntil[p] = nil
 		staggers[p] = nil
 		clearTraps(p)
+		actionBudget[p] = nil
+		kitCooldowns[p] = nil
+		for name, mod in modules do
+			if mod.OnLeave then
+				local ok, err = pcall(mod.OnLeave, p)
+				if not ok then
+					warn("[CombatService] " .. name .. ".OnLeave failed: " .. tostring(err))
+				end
+			end
+		end
 	end)
 end
 
@@ -2402,6 +2446,12 @@ function CombatService:Start()
 	local ds = Registry.DataService
 	if ds and ds.Loaded and ds.Loaded.Connect then
 		ds.Loaded:Connect(function(player: Player)
+			local _, data = svc("DataService", "Get", player)
+			local refund = data and data.WeaponRefund
+			if refund then -- weapons removed from the game, paid back by DataService.reconcile
+				data.WeaponRefund = nil
+				task.delay(8, notify, player, "💸 Old weapons were removed. You got $" .. Config.FormatNumber(refund) .. " back!", Color3.fromRGB(90, 220, 90))
+			end
 			if player.Character then
 				CombatService.GiveWeapons(player)
 			end

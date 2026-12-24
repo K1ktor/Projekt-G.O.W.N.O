@@ -1,5 +1,7 @@
 -- Weapons: shop panel (buy / owned / locked) + client-side tool activation -> WeaponFire.
--- Auto weapons fire while held, Zoom weapons have a scope (hold right mouse). Touch gets FIRE / SCOPE buttons.
+-- Weapons with Config "Module" run their own code (src/client/Weapons/<Module>.luau, contract: docs/weapons.md section 4);
+-- this file gives them input (primary = click, alt = right mouse / L2), aiming, the charge bar and cooldown rings.
+-- Touch gets FIRE / ALT thumb buttons for every weapon.
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -11,6 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local Theme = require(script.Parent.Theme)
+local Feel = require(script.Parent.WeaponFeel)
 
 local Weapons = {}
 
@@ -18,23 +21,18 @@ local ctx: any
 local panel: any
 local cards: { [string]: { btn: TextButton, status: TextLabel, icon: Frame, emoji: TextLabel, w: any } } = {}
 
-local WEAPON_EMOJI = {
-	selfie_stick = "🤳",
-	ring_blaster = "💡",
-	viral_bomb = "💣",
-	ban_hammer = "🔨",
-}
 local TYPE_COLOR = {
 	Melee = Theme.Colors.Orange,
-	Ranged = Theme.Colors.Cyan,
-	Explosive = Theme.Colors.Red,
 	Shotgun = Theme.Colors.Yellow,
 	Freeze = Color3.fromRGB(140, 220, 255),
-	Cone = Color3.fromRGB(255, 170, 90),
 	Rocket = Color3.fromRGB(255, 95, 70),
-	Homing = Theme.Colors.Green,
 	Beam = Color3.fromRGB(205, 130, 255),
 	Trap = Theme.Colors.Pink,
+	Hook = Theme.Colors.Cyan,
+	Gadget = Color3.fromRGB(170, 120, 255),
+	Throw = Color3.fromRGB(255, 110, 225),
+	Physics = Theme.Colors.Orange,
+	Trick = Color3.fromRGB(80, 235, 205),
 }
 local DEFAULT_DESCRIPTION = "Knocks enemies down & makes thieves drop stolen influencers!"
 
@@ -103,7 +101,7 @@ local function makeCard(parent: Instance, w: any, order: number)
 	Theme.Corner(icon, 20)
 	Theme.Stroke(icon, Theme.Colors.Dark, 3)
 	Theme.Gradient(icon, Theme.Lighten(tc, 0.3), Theme.Darken(tc, 0.3), 90)
-	local emoji = Theme.Label({ Text = w.Emoji or WEAPON_EMOJI[w.Id] or "⚔️", TextSize = 54, TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = icon })
+	local emoji = Theme.Label({ Text = w.Emoji or "⚔️", TextSize = 54, TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = icon })
 
 	Theme.Label({
 		Text = w.Name,
@@ -113,10 +111,7 @@ local function makeCard(parent: Instance, w: any, order: number)
 		Size = UDim2.new(1, -16, 0, 28),
 		Parent = card,
 	})
-	local stats = string.format("%s • Range %d • %gs", string.upper(w.Type or "?"), w.Range or 0, w.Cooldown or 0)
-	if w.Radius and w.Type ~= "Trap" and w.Type ~= "Beam" then
-		stats ..= " • AoE " .. tostring(w.Radius)
-	end
+	local stats = if w.Alt then string.format("%s • %s: %s", string.upper(w.Type or "?"), if Theme.IsTouch() then "ALT" else "RIGHT CLICK", w.Alt) else string.format("%s • Range %d • %gs", string.upper(w.Type or "?"), w.Range or 0, w.Cooldown or 0)
 	Theme.Label({
 		Text = stats,
 		TextSize = 14,
@@ -281,11 +276,9 @@ local function aimPosition(range: number?, center: boolean?): Vector3
 end
 
 local equipped: Tool? = nil
-local autoToken = 0
 local touchButtons: Frame? = nil
 local fireButton: TextButton
-local scopeButton: TextButton
-local scopeOverlay: Frame
+local altButton: TextButton
 
 local function weaponDef(tool: Tool?): any?
 	local id = tool and tool:GetAttribute("WeaponId")
@@ -299,7 +292,7 @@ local function canUse(tool: Tool): boolean
 	if not char or not hum or hum.Health <= 0 or tool.Parent ~= char then
 		return false
 	end
-	if char:GetAttribute("Knocked") or char:GetAttribute("InDomainClash") then
+	if char:GetAttribute("Knocked") or char:GetAttribute("Pinned") or char:GetAttribute("InDomainClash") then
 		return false
 	end
 	if ctx.IsOpeningCrate and ctx.IsOpeningCrate() then
@@ -314,190 +307,235 @@ local function canUse(tool: Tool): boolean
 end
 
 ----------------------------------------------------------------------
--- Scope (weapons with Zoom)
+-- Weapon modules
 ----------------------------------------------------------------------
-type ZoomState = {
-	Conn: RBXScriptConnection,
-	Fov: number,
-	Sensitivity: number,
-	MouseIcon: boolean,
-	Hidden: { [any]: number }, -- BasePart / Decal -> previous LocalTransparencyModifier
-}
-local zoom: ZoomState? = nil
+type Aim = { Position: Vector3, Origin: Vector3, Direction: Vector3, Touch: boolean }
+local modules: { [string]: any } = {}
+local held: { Primary: boolean, Alt: boolean } = { Primary = false, Alt = false }
+local kit: any = {}
 
-local function stopZoom()
-	local z = zoom
-	if not z then
-		return
-	end
-	zoom = nil
-	z.Conn:Disconnect()
-	UserInputService.MouseDeltaSensitivity = z.Sensitivity
-	UserInputService.MouseIconEnabled = z.MouseIcon
-	for part, was in z.Hidden do
-		part.LocalTransparencyModifier = was
-	end
-	if scopeOverlay then
-		scopeOverlay.Visible = false
-	end
-	if scopeButton then
-		scopeButton.Text = "🔍"
-	end
-	local function restore()
-		local cam = workspace.CurrentCamera
-		if cam then
-			cam.FieldOfView = z.Fov
+local chargeBar: Frame
+local chargeFill: Frame
+local cooldownBars: { [string]: { Holder: Frame, Fill: Frame, Tween: Tween? } } = {}
+
+local function moduleOf(tool: Tool?): any?
+	local def = weaponDef(tool)
+	return if def and def.Module then modules[def.Module] else nil
+end
+
+local function guarded(mod: any, fn: string, ...: any)
+	if mod and mod[fn] then
+		local ok, err = pcall(mod[fn], ...)
+		if not ok then
+			warn("[Weapons] " .. fn .. " failed: " .. tostring(err))
 		end
 	end
-	if ctx.IsOpeningCrate and ctx.IsOpeningCrate() then
-		-- the crate cutscene owns the camera and will "restore" the zoomed FOV it saw: fix it afterwards
-		task.spawn(function()
-			while ctx.IsOpeningCrate() do
-				task.wait(0.1)
+end
+
+-- center: aim with the middle of the screen (thumb buttons) instead of the cursor / tap
+function kit.Aim(range: number?, center: boolean?): Aim
+	local pos = aimPosition(range, center or Theme.IsTouch())
+	local head = player.Character and player.Character:FindFirstChild("Head") :: BasePart?
+	local origin = if head then head.Position else pos
+	local d = pos - origin
+	return { Position = pos, Origin = origin, Direction = if d.Magnitude > 0.05 then d.Unit else workspace.CurrentCamera.CFrame.LookVector, Touch = lastInputWasTouch }
+end
+function kit.Send(action: string, payload: any?)
+	local def = weaponDef(equipped)
+	if def then
+		ctx.Fire("WeaponAction", def.Id, action, payload)
+	end
+end
+function kit.CanUse(): boolean
+	return equipped ~= nil and canUse(equipped)
+end
+function kit.Tool(): Tool?
+	return equipped
+end
+function kit.Def(): any?
+	return weaponDef(equipped)
+end
+function kit.Muzzle(tool: Tool?): Vector3?
+	local part = tool and (tool:FindFirstChild("Muzzle") or tool:FindFirstChild("Handle")) :: BasePart?
+	return if part then part.Position else nil
+end
+-- 0..1 shows the bar under the crosshair, nil hides it
+function kit.SetCharge(alpha: number?, color: Color3?)
+	chargeBar.Visible = alpha ~= nil
+	if alpha then
+		chargeFill.Size = UDim2.fromScale(math.clamp(alpha, 0, 1), 1)
+		chargeFill.BackgroundColor3 = color or Theme.Colors.Yellow
+	end
+end
+-- a bar that refills while the button ("Primary" | "Alt") is on cooldown
+function kit.SetCooldown(button: string, seconds: number)
+	local e = cooldownBars[button]
+	if e.Tween then
+		e.Tween:Cancel()
+	end
+	e.Holder.Visible = seconds > 0.3
+	e.Fill.Size = UDim2.fromScale(0, 1)
+	local tw = TweenService:Create(e.Fill, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(1, 1) })
+	e.Tween = tw
+	tw.Completed:Connect(function(state)
+		if state == Enum.PlaybackState.Completed then
+			e.Holder.Visible = false
+		end
+	end)
+	tw:Play()
+end
+
+local function release(button: string, cancelled: boolean)
+	if not (held :: any)[button] then
+		return
+	end
+	(held :: any)[button] = false
+	local mod = moduleOf(equipped)
+	if cancelled then
+		guarded(mod, "Cancel", button)
+	else
+		guarded(mod, "End", button, kit.Aim((weaponDef(equipped) :: any).Range))
+	end
+end
+
+local function press(button: string, center: boolean)
+	local mod = moduleOf(equipped)
+	if not mod or (held :: any)[button] or not kit.CanUse() then
+		return
+	end
+	(held :: any)[button] = true
+	guarded(mod, "Begin", button, kit.Aim((weaponDef(equipped) :: any).Range, center))
+end
+
+local function loadModules()
+	local folder = script.Parent.Parent:FindFirstChild("Weapons")
+	for _, w in Config.WeaponList do
+		local source = w.Module and folder and folder:FindFirstChild(w.Module)
+		if source and not modules[w.Module] then
+			local ok, res = pcall(function()
+				local m = require(source)
+				if m.Init then
+					m.Init(ctx, kit)
+				end
+				return m
+			end)
+			if ok then
+				modules[w.Module] = res
+			else
+				warn("[Weapons] module " .. w.Module .. " failed: " .. tostring(res))
 			end
-			if not zoom then
-				restore()
+		end
+	end
+	-- knocked, dead, a panel opened...: whatever is held gets cancelled
+	RunService.Heartbeat:Connect(function()
+		if (held.Primary or held.Alt) and not kit.CanUse() then
+			release("Primary", true)
+			release("Alt", true)
+		end
+	end)
+	task.spawn(function()
+		Remotes.Event("WeaponFx").OnClientEvent:Connect(function(weaponId: any, kind: any, userId: any, data: any)
+			local attacker = if type(userId) == "number" and userId ~= 0 then Players:GetPlayerByUserId(userId) else nil
+			local ok, err = pcall(function()
+				if weaponId == "Core" then
+					Feel.OnCore(kind, attacker, data)
+				else
+					local def = Config.Weapons[weaponId]
+					local mod = def and modules[def.Module]
+					if mod and mod.OnFx then
+						mod.OnFx(kind, attacker, data)
+					end
+				end
+			end)
+			if not ok then
+				warn("[Weapons] effect " .. tostring(weaponId) .. "." .. tostring(kind) .. " failed: " .. tostring(err))
 			end
 		end)
-	else
-		restore()
-	end
-end
-
-local function startZoom(byTouch: boolean)
-	local tool = equipped
-	local def = weaponDef(tool)
-	local cam = workspace.CurrentCamera
-	if zoom or not tool or not def or not def.Zoom or not cam or not canUse(tool) then
-		return
-	end
-	-- look at whatever is under the cursor, because the view zooms towards the middle of the screen
-	if not byTouch then
-		local aim = aimPosition(def.Range)
-		if (aim - cam.CFrame.Position).Magnitude > 1 then
-			cam.CFrame = CFrame.lookAt(cam.CFrame.Position, aim)
-		end
-	end
-	local hidden: { [any]: number } = {}
-	for _, d in (player.Character :: Model):GetDescendants() do
-		if d:IsA("BasePart") or d:IsA("Decal") then
-			hidden[d] = d.LocalTransparencyModifier
-		end
-	end
-	local z = {
-		Fov = if cam.FieldOfView > 40 then cam.FieldOfView else 70, -- never remember a zoomed-in view as the normal one
-		Sensitivity = UserInputService.MouseDeltaSensitivity,
-		MouseIcon = UserInputService.MouseIconEnabled,
-		Hidden = hidden,
-	} :: any
-	zoom = z
-	UserInputService.MouseDeltaSensitivity = z.Sensitivity * def.Zoom / z.Fov
-	UserInputService.MouseIconEnabled = false
-	scopeOverlay.Visible = true
-	scopeButton.Text = "✖"
-	local t0 = os.clock()
-	-- checked every frame, so unequip / death / knock / panel / lost mouse-up can't leave the camera zoomed in
-	z.Conn = RunService.RenderStepped:Connect(function()
-		if not canUse(tool) or not (byTouch or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)) then
-			stopZoom()
-			return
-		end
-		local current = workspace.CurrentCamera
-		if current then
-			current.FieldOfView = z.Fov + (def.Zoom - z.Fov) * math.clamp((os.clock() - t0) / 0.12, 0, 1)
-		end
-		for part in hidden do
-			part.LocalTransparencyModifier = 1 -- own body would fill the scope
-		end
 	end)
 end
 
 ----------------------------------------------------------------------
--- Firing
+-- Firing (weapons without a module)
 ----------------------------------------------------------------------
-local function fireOnce(id: string, def: any, center: boolean?)
-	lastFire[id] = os.clock()
-	ctx.Fire("WeaponFire", id, aimPosition(def.Range, center or zoom ~= nil))
-	if not def.Auto then
-		Theme.PlaySound("Swoosh", 0.35, 1 + math.random() * 0.2)
-	end
-end
-
-local function stopAuto()
-	autoToken += 1
-end
-
--- Keeps firing until stopAuto(), or until the tool can't be used any more.
-local function startAuto(tool: Tool, id: string, def: any, center: boolean, stillHeld: () -> boolean)
-	autoToken += 1
-	local token = autoToken
-	task.spawn(function()
-		while autoToken == token and canUse(tool) and stillHeld() do
-			local left = (lastFire[id] or 0) + def.Cooldown - os.clock()
-			if left > 0 then
-				task.wait(left)
-			else
-				fireOnce(id, def, center)
-			end
-		end
-	end)
-end
+local FIRE_POWER = { Shotgun = 0.7, Rocket = 0.8, Beam = 0.5, Freeze = 0.3 }
 
 local function tryFire(tool: Tool, center: boolean)
 	local def = weaponDef(tool)
-	if not def then
+	if not def or def.Module or not canUse(tool) then
 		return
 	end
-	local id = def.Id
 	-- a refused trap placement costs only a moment, the server keeps the real cooldown
 	local cd = if def.Type == "Trap" then 0.5 else def.Cooldown or 0.3
-	if lastFire[id] and os.clock() - lastFire[id] < cd - 0.05 then
+	if lastFire[def.Id] and os.clock() - lastFire[def.Id] < cd - 0.05 then
 		return
 	end
-	fireOnce(id, def, center)
+	lastFire[def.Id] = os.clock()
+	ctx.Fire("WeaponFire", def.Id, aimPosition(def.Range, center))
+	kit.SetCooldown("Primary", cd)
+	-- at once, without waiting for the server
+	Feel.Play(player.Character, def.Style or "Recoil")
+	if FIRE_POWER[def.Type] and not def.ChargeTime then
+		Feel.Kick(FIRE_POWER[def.Type])
+		local muzzle = kit.Muzzle(tool)
+		if muzzle then
+			Feel.Impact(muzzle, 0.15, def.Color)
+		end
+	end
+	Theme.PlaySound("Swoosh", 0.35, 1 + math.random() * 0.2)
 end
 
 local function setEquipped(tool: Tool?)
+	if equipped ~= tool then
+		release("Primary", true)
+		release("Alt", true)
+		guarded(moduleOf(equipped), "Unequip")
+		kit.SetCharge(nil)
+		for _, e in cooldownBars do
+			e.Holder.Visible = false
+		end
+	end
+	local changed = equipped ~= tool
 	equipped = tool
-	stopAuto()
-	stopZoom()
 	local def = weaponDef(tool)
 	if touchButtons then
-		local show = Theme.IsTouch() and def ~= nil and (def.Auto == true or def.Zoom ~= nil)
-		touchButtons.Visible = show
-		scopeButton.Visible = show and def.Zoom ~= nil
+		touchButtons.Visible = Theme.IsTouch() and def ~= nil
+		altButton.Visible = def ~= nil and def.Alt ~= nil
+	end
+	if changed and tool then
+		guarded(moduleOf(tool), "Equip", tool, def)
 	end
 end
 
--- Scope overlay + thumb buttons left of Roblox's jump button.
-local function buildScopeUI()
-	scopeOverlay = Theme.new("Frame", {
-		Name = "Scope",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.8, 0.8),
-		SizeConstraint = Enum.SizeConstraint.RelativeYY,
-		Visible = false,
-		Active = false,
-		ZIndex = 80,
-		Parent = ctx.Gui,
-	})
-	Theme.Corner(scopeOverlay, 9999)
-	Theme.Stroke(scopeOverlay, Theme.Colors.Dark, 6, 0.2)
-	for _, size in { UDim2.new(1, 0, 0, 2), UDim2.new(0, 2, 1, 0) } do
-		Theme.new("Frame", {
+local function buildBars()
+	local function bar(name: string, y: number, color: Color3): (Frame, Frame)
+		local holder = Theme.new("Frame", {
+			Name = name,
 			BackgroundColor3 = Theme.Colors.Dark,
 			BackgroundTransparency = 0.35,
-			BorderSizePixel = 0,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = size,
-			ZIndex = 80,
-			Parent = scopeOverlay,
+			Position = UDim2.new(0.5, 0, 0.5, y),
+			Size = UDim2.fromOffset(120, 9),
+			Visible = false,
+			Active = false,
+			ZIndex = 70,
+			Parent = ctx.Gui,
 		})
+		Theme.Corner(holder, 5)
+		Theme.Stroke(holder, Theme.Colors.Dark, 2)
+		local fill = Theme.new("Frame", { BackgroundColor3 = color, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), ZIndex = 71, Parent = holder })
+		Theme.Corner(fill, 5)
+		return holder, fill
 	end
+	chargeBar, chargeFill = bar("WeaponCharge", 60, Theme.Colors.Yellow)
+	for i, button in { "Primary", "Alt" } do
+		local holder, fill = bar("Cooldown" .. button, 60 + i * 14, if i == 1 then Theme.Colors.Cyan else Theme.Colors.Purple)
+		holder.Size = UDim2.fromOffset(80, 6)
+		cooldownBars[button] = { Holder = holder, Fill = fill }
+	end
+end
 
+-- Thumb buttons left of Roblox's jump button.
+local function buildTouchButtons()
 	local holder = Theme.new("Frame", {
 		Name = "WeaponButtons",
 		BackgroundTransparency = 1,
@@ -514,24 +552,17 @@ local function buildScopeUI()
 		holder.Position = if small then UDim2.new(1, -110, 1, -20) else UDim2.new(1, -190, 1, -90)
 		sc.Scale = if small then 0.85 else 1.1
 	end)
-	scopeButton = Theme.Button({
-		Name = "ScopeButton",
-		Text = "🔍",
+	altButton = Theme.Button({
+		Name = "AltButton",
+		Text = "ALT",
 		Color = Theme.Colors.Purple,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.fromOffset(72, 72),
-		TextSize = 34,
+		TextSize = 22,
 		Radius = 36,
 		ZIndex = 6,
 		Parent = holder,
-		Callback = function()
-			if zoom then
-				stopZoom()
-			else
-				startZoom(true)
-			end
-		end,
 	})
 	fireButton = Theme.Button({
 		Name = "FireButton",
@@ -545,26 +576,27 @@ local function buildScopeUI()
 		ZIndex = 6,
 		Parent = holder,
 	})
-	fireButton.InputBegan:Connect(function(input)
-		local tool = equipped
-		local def = weaponDef(tool)
-		if input.UserInputType ~= Enum.UserInputType.Touch or input.UserInputState ~= Enum.UserInputState.Begin or not tool or not def or not canUse(tool) then
-			return
-		end
-		if def.Auto then
-			startAuto(tool, def.Id, def, true, function()
-				local state = input.UserInputState
-				return state ~= Enum.UserInputState.End and state ~= Enum.UserInputState.Cancel
-			end)
-		else
-			tryFire(tool, true)
-		end
-	end)
-	fireButton.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch then
-			stopAuto()
-		end
-	end)
+	for button, gui in { Primary = fireButton, Alt = altButton } do
+		local finger: InputObject? = nil
+		gui.InputBegan:Connect(function(input)
+			if input.UserInputType ~= Enum.UserInputType.Touch or input.UserInputState ~= Enum.UserInputState.Begin or finger then
+				return
+			end
+			finger = input
+			if moduleOf(equipped) then
+				press(button, true)
+			elseif button == "Primary" and equipped then
+				tryFire(equipped, true)
+			end
+		end)
+		-- the finger may slide off the button before it lifts
+		UserInputService.InputEnded:Connect(function(input)
+			if input == finger then
+				finger = nil
+				release(button, false)
+			end
+		end)
+	end
 end
 
 local function hookTool(tool: Instance)
@@ -581,21 +613,19 @@ local function hookTool(tool: Instance)
 		end
 	end)
 	tool.Activated:Connect(function()
-		local def = weaponDef(tool)
-		if not def then
-			return
-		end
-		if def.Auto and not lastInputWasTouch then
-			-- a gamepad has no button to poll: Deactivated stops it
-			local byMouse = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-			startAuto(tool, def.Id, def, false, function()
-				return not byMouse or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-			end)
+		if moduleOf(tool) then
+			if not Theme.IsTouch() or not lastInputWasTouch then -- touch uses the thumb buttons (a tap also turns the camera)
+				press("Primary", false)
+			end
 		else
 			tryFire(tool, false)
 		end
 	end)
-	tool.Deactivated:Connect(stopAuto)
+	tool.Deactivated:Connect(function()
+		if equipped == tool and not lastInputWasTouch then
+			release("Primary", false)
+		end
+	end)
 end
 
 local function watchContainer(container: Instance)
@@ -618,20 +648,22 @@ local function initTools()
 		lastInputWasTouch = true
 		lastTouchPos = Vector2.new(input.Position.X, input.Position.Y)
 	end)
-	-- scope on the right mouse button; fail-safe: losing window focus drops everything
+	local function isAlt(input: InputObject): boolean
+		return input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2
+	end
 	UserInputService.InputBegan:Connect(function(input, processed)
-		if input.UserInputType == Enum.UserInputType.MouseButton2 and not processed then
-			startZoom(false)
+		if isAlt(input) and not processed then
+			press("Alt", false)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton2 then
-			stopZoom()
+		if isAlt(input) then
+			release("Alt", false)
 		end
 	end)
 	UserInputService.WindowFocusReleased:Connect(function()
-		stopAuto()
-		stopZoom()
+		release("Primary", true)
+		release("Alt", true)
 	end)
 	local backpack = player:WaitForChild("Backpack", 30)
 	local function onChar(char: Model)
@@ -720,10 +752,11 @@ local function buildHitMarker()
 	end
 end
 
-local function showHitMarker(_targetPos: any, isKillArg: any, isThiefArg: any, _damageArg: any)
+local function showHitMarker(_targetPos: any, isKillArg: any, isThiefArg: any, _damageArg: any, powerArg: any)
 	if not hitHolder then
 		return
 	end
+	Feel.Landed(math.clamp(tonumber(powerArg) or 0.3, 0, 1))
 	local isKill = isKillArg == true
 	local isThief = isThiefArg == true
 	local isImportant = isKill or isThief
@@ -801,7 +834,10 @@ function Weapons.Init(c: any)
 	task.spawn(function()
 		Remotes.Event("HitConfirm").OnClientEvent:Connect(showHitMarker)
 	end)
-	buildScopeUI()
+	buildBars()
+	buildTouchButtons()
+	Feel.Init(ctx)
+	loadModules()
 	task.spawn(initTools)
 end
 
