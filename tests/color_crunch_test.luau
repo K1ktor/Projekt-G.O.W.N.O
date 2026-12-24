@@ -149,6 +149,40 @@ waitFor("Mix")
 w.kick(pro)
 w.run(Service, 0.2)
 check(phase() == "Idle", "left the game: game over")
+
+-- stepping on the floor starts the game; after a played one the floor rests
+local function sign(): string
+	return stageModel:FindFirstChild("CrunchSign"):FindFirstChildOfClass("SurfaceGui"):FindFirstChildOfClass("TextLabel").Text
+end
+w.run(Service, 0.2)
+check(string.find(sign(), "NEXT GAME"), "the sign counts the rest down")
+local amy = w.player("Amy", FLOOR)
+local since = w.clock
+waitFor("Warn")
+check(w.clock - since > C.Cooldown - 3 and w.clock - since <= C.Cooldown + 1, "no new game before the rest is over")
+since = w.clock
+w.run(Service, 0.2)
+check(string.find(sign(), "STARTS IN"), "the sign counts down to the start")
+waitFor("Mix")
+check(math.abs(w.clock - since - C.StartSeconds) < 0.5 and amy:GetAttribute("InColorCrunch"), "starts StartSeconds after stepping on")
+w.move(amy, V3.new(0, 5, 0))
+w.run(Service, C.Cooldown + 1)
+check(phase() == "Idle" and string.find(sign(), "STEP ON"), "ready again: the sign says how to start")
+w.move(amy, FLOOR)
+w.run(Service, 0.2)
+check(phase() == "Warn", "one step is enough")
+w.move(amy, V3.new(0, 5, 0))
+waitFor("Idle")
+w.move(amy, FLOOR)
+w.run(Service, 0.2)
+check(phase() == "Warn", "a countdown nobody waited for costs no rest")
+w.move(amy, V3.new(0, 5, 0))
+waitFor("Idle")
+w.kick(amy)
+local rob = w.player("Rob", FLOOR)
+rob:SetAttribute("CarryingInfluencer", "uid")
+w.run(Service, 5)
+check(phase() == "Idle" and w.told(rob, "loot home"), "a thief does not start it and hears why")
 check(w.warnings == 0, "no warnings")
 
 print(if failed == 0 then "OK" else failed .. " failed")

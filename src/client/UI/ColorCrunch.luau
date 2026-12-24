@@ -1,6 +1,6 @@
 -- ColorCrunch: what players see and hear of the Color Crunch game on Candy Land (server: ColorCrunchService).
 -- * card with the called colour (swatch AND name, for colour-blind players), the time left and "you are safe"
--- * HUD chip with the real countdown to the next game; tap = beam to the stage
+-- * HUD chip: step on the floor to play, or the real countdown; tap = beam to the stage
 -- * wrong tiles drop away as falling copies; the real ones are switched off by the server
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -43,6 +43,11 @@ end
 
 local function locked(): boolean
 	return not Config.PlayerFameUnlocked(player, tonumber(state:GetAttribute("MinLevel")) or 0)
+end
+
+-- s until stepping on the floor starts a game
+local function rest(): number
+	return (tonumber(state:GetAttribute("ReadyAt")) or 0) - Theme.Now()
 end
 
 local function colorOf(i: number): number
@@ -121,7 +126,9 @@ local function showCard(phase: string, left: number)
 	local playing = player:GetAttribute("InColorCrunch") == true
 	local round = tonumber(state:GetAttribute("Round")) or 0
 	if phase == "Warn" and myPlace() and not locked() then
-		card.Show({ Title = "🍬 COLOR CRUNCH", Text = "Stay here! Starts in " .. Theme.Time(math.ceil(left)), Color = PINK, Left = left / C.WarnSeconds })
+		card.Show({ Title = "🍬 COLOR CRUNCH", Text = "Stay here! Starts in " .. Theme.Time(math.ceil(left)), Color = PINK, Left = left / math.max(1, tonumber(state:GetAttribute("Length")) or 1) })
+	elseif phase == "Idle" and myPlace() and rest() > 0 then
+		card.Show({ Title = "🍬 NEXT GAME " .. Theme.Time(math.ceil(rest())), Text = "The floor is resting, stay here to play", Color = WHITE })
 	elseif not playing or phase == "Idle" or phase == "Warn" then
 		card.Hide()
 	elseif phase == "Mix" then
@@ -170,7 +177,7 @@ local function refresh()
 			text = (text :: string) .. (" 🔒 LVL %d"):format(tonumber(state:GetAttribute("MinLevel")) or 0)
 		end
 	elseif here and phase == "Idle" then
-		text = "🍬 Next Color Crunch in " .. Theme.Time(math.ceil(left))
+		text = if rest() > 0 then "🍬 Next Color Crunch in " .. Theme.Time(math.ceil(rest())) else "🍬 Color Crunch: step on the colour floor to play!"
 	elseif here then
 		text = ("🍬 Color Crunch: round %d, %d left"):format(tonumber(state:GetAttribute("Round")) or 0, tonumber(state:GetAttribute("Alive")) or 0)
 	end

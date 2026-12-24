@@ -1,16 +1,19 @@
 -- ColorCrunchService: "Color Crunch", the Candy Land mini-game. A floor of 64 candy tiles: the game calls a colour,
 -- everybody runs to a tile of that colour, and then all other tiles are gone for a moment.
 --
--- Idle -> Warn (WarnSeconds to get on the stage) -> per round: Mix (new colours, nobody knows the safe one yet)
+-- Idle -> Warn (StartSeconds after somebody steps on the floor; without that a game with an invitation for the whole
+--   map comes every PauseMin..Max s, WarnSeconds ahead) -> per round: Mix (new colours, nobody knows the safe one yet)
 --   -> Show (the colour is called, Rounds[r].Show s) -> Fall (wrong tiles gone; CheckAfter s in, whoever is not on
 --   a safe tile is out) -> next round or Idle.
+-- After a game that was played the floor rests for Cooldown s, so prizes can't be farmed without end.
 -- Everybody plays for themselves: the prize depends on how many rounds you survived (Config.ColorCrunch.Prizes), so
 --   nobody has to push anybody off. Who falls lands in whipped cream under the stage, no damage.
 -- A colour is always close enough to walk to from any tile (Shared/ColorCrunchPlan.Roll).
 -- The stage (CrunchTile_1..64, CrunchSign) is built by IslandDecor/CandyLandDecor.
 --
 -- State for clients: ReplicatedStorage.ColorCrunchState (Configuration) attributes, times are server times:
---   Phase "Idle"|"Warn"|"Mix"|"Show"|"Fall", EndsAt (end of this phase), Round, Safe (palette index, 0 = not called
+--   Phase "Idle"|"Warn"|"Mix"|"Show"|"Fall", EndsAt (end of this phase), ReadyAt (Idle: from then on stepping on the
+--   floor starts a game), Length (s of this phase), Round, Safe (palette index, 0 = not called
 --   yet), Grid (one digit per tile), Alive, Center (middle of the floor), MinLevel.
 -- Player + character attribute InColorCrunch = true while playing (CombatService: nobody can hit you),
 --   player attribute ColorCrunchRounds = rounds survived in this game.
@@ -47,6 +50,9 @@ local grid: { number } = {}
 local safe, round = 0, 0
 local phase = "Idle"
 local endsAt = math.huge
+local readyAt = 0 -- the floor rests until then
+local signText = ""
+local toldAt: { [Player]: number } = {} -- last "you can't play because" on an idle floor
 local checked = false
 
 ----------------------------------------------------------------------
@@ -121,6 +127,10 @@ local function paint(shown: boolean)
 end
 
 local function showSign(text: string, color: Color3)
+	if text == signText then
+		return
+	end
+	signText = text
 	if sign then
 		sign.Color = color
 	end
@@ -137,13 +147,27 @@ local function restStage()
 	end
 	safe = 0
 	paint(true)
-	showSign("COLOR\nCRUNCH", PINK)
+end
+
+-- between games the big cube over the stage says how to play
+local function idleSign()
+	local t = now()
+	if phase == "Warn" then
+		showSign(("STARTS IN\n%d"):format(math.max(1, math.ceil(endsAt - t))), PINK)
+	elseif t < readyAt then
+		local left = math.ceil(readyAt - t)
+		showSign(("NEXT GAME\n%d:%02d"):format(left // 60, left % 60), WHITE)
+	else
+		showSign("STEP ON\nTO PLAY", GREEN)
+	end
 end
 
 local function setPhase(name: string, seconds: number)
 	phase = name
 	endsAt = now() + seconds
 	state:SetAttribute("EndsAt", endsAt)
+	state:SetAttribute("ReadyAt", readyAt)
+	state:SetAttribute("Length", seconds)
 	state:SetAttribute("Round", round)
 	state:SetAttribute("Safe", if name == "Show" or name == "Fall" then safe else 0)
 	state:SetAttribute("Grid", table.concat(grid))
@@ -226,8 +250,11 @@ end
 ----------------------------------------------------------------------
 -- Game
 ----------------------------------------------------------------------
-local function idle()
+local function idle(played: boolean)
 	round = 0
+	if played then
+		readyAt = now() + C.Cooldown
+	end
 	restStage()
 	setPhase("Idle", math.random(C.PauseMin, C.PauseMax))
 end
@@ -268,6 +295,31 @@ local function refusal(player: Player, char: Model, hum: Humanoid): string?
 	return nil
 end
 
+-- somebody who may play stands on the resting floor: start the countdown, quietly for the rest of the map
+local function startOnStep()
+	local t = now()
+	for _, player in Players:GetPlayers() do
+		local char, hum, root = parts(player)
+		if not char or not hum or not root or not onFloor(root) then
+			continue
+		end
+		local why = refusal(player, char, hum)
+		if not why then
+			setPhase("Warn", C.StartSeconds)
+			Sounds.PlayAt("Announce", stage, { MaxDistance = 500 })
+			for _, other in Players:GetPlayers() do
+				if onIsland(other) then
+					notify(other, ("COLOR CRUNCH starts in %d seconds! Get on the colour floor!"):format(C.StartSeconds))
+				end
+			end
+			return
+		elseif why ~= "" and t - (toldAt[player] or -math.huge) > 10 then
+			toldAt[player] = t
+			notify(player, why)
+		end
+	end
+end
+
 local function mix()
 	round += 1
 	grid, safe = Plan.Roll(round, math.random)
@@ -295,7 +347,7 @@ local function begin()
 		player:SetAttribute("ColorCrunchRounds", 0)
 	end
 	if next(racers) == nil then
-		idle()
+		idle(false)
 	else
 		mix()
 	end
@@ -335,7 +387,7 @@ local function finish()
 			end
 		end
 	end
-	idle()
+	idle(true)
 end
 
 local function step()
@@ -351,8 +403,14 @@ local function step()
 		check()
 	end
 	if (phase == "Mix" or phase == "Show") and next(racers) == nil then
-		idle()
+		idle(true)
 		return
+	end
+	if phase == "Idle" and t >= readyAt and t < endsAt then
+		startOnStep()
+	end
+	if phase == "Idle" or phase == "Warn" then
+		idleSign()
 	end
 	if t < endsAt then
 		return
@@ -372,7 +430,7 @@ local function step()
 	elseif round >= #C.Rounds then
 		finish()
 	elseif next(racers) == nil then
-		idle()
+		idle(true)
 	else
 		mix()
 	end
@@ -443,10 +501,12 @@ function ColorCrunchService:Init()
 	state:SetAttribute("MinLevel", zone.MinLevel)
 	restStage()
 	setPhase("Idle", C.FirstAfter)
+	idleSign()
 	state.Parent = ReplicatedStorage
 	Players.PlayerRemoving:Connect(function(player)
 		remove(player)
 		invitedAt[player] = nil
+		toldAt[player] = nil
 	end)
 end
 
