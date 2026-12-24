@@ -55,7 +55,7 @@ Remotes.EventNames = {
 	"TradeAction", -- (action: "Request"|"Respond"|"SetOffer"|"Accept"|"Cancel", arg: any, arg2: any?) wymiana influencerów (TradeService)
 	"TradeRequest", -- serwer -> klient: (fromUserId: number, fromName: string, expiresIn: number) zaproszenie do wymiany
 	"InviteAction", -- (action: "PromptSent"|"Claim", arg: number|string) zaproszenia znajomych: zgłoszenie wysłania zaproszenia / otwarcie skrzynki z nagród (InviteService)
-	"ClaimMission", -- (kind: "Daily"|"DailyBonus"|"Story", index: number?) odbiera nagrodę za ukończoną misję (MissionService)
+	"ClaimMission", -- (kind: "Daily"|"DailyBonus"|"Story"|"Pending"|"All", index: number?) odbiera nagrodę za misję; "All" = wszystko naraz, skrzynki bez scenek (MissionService)
 	"BattlePassAction", -- klient -> serwer: (action: "Claim"|"ClaimAll"|"ClaimBonus"|"ClaimOld"|"Equip", arg: any?, arg2: any?) Claim("Free"|"Paid", level), Equip(slot, cosmeticId?) (BattlePassService)
 	"BattlePassEvent", -- serwer -> klient: (info: { Points: number, Reason: string, Level: number, Before: number }) zdobyty Clout / nowy poziom passa
 	"BlackMarketState", -- serwer -> klient: (state: { Active, EndsAt, NextAt, Position?, Mood, Offers = {{ Slot, Id, Price, Stock, MaxStock, Bought }} }, openShop: boolean?) czarny rynek (BlackMarketService)

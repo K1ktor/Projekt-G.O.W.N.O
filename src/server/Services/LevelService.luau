@@ -228,13 +228,23 @@ local function onLevelUp(player: Player, oldLevel: number, newLevel: number)
 	for lvl = oldLevel + 1, newLevel do
 		local ok, ips = call("InfluencerService", "GetIncomePerSecond", player)
 		local cash = math.floor(math.max(L.LevelUpCash.Min, ((ok and type(ips) == "number") and ips or 0) * L.LevelUpCash.Seconds))
-		call("DataService", "AddCash", player, cash)
-		local text = string.format("⭐ LEVEL %d!  +$%s", lvl, Config.FormatNumber(cash))
-		if lvl % L.CrateEvery == 0 then
-			local crateId = crateFor(lvl)
-			call("CrateService", "OpenCrate", player, crateId, true)
-			local crate = Config.Crates[crateId]
-			text ..= " + " .. (crate and crate.Name or "crate")
+		local crateId = if lvl % L.CrateEvery == 0 then crateFor(lvl) else nil
+		local crate = crateId and Config.Crates[crateId]
+		-- Rewards wait in Missions -> "Rewards to claim" (no surprise crate cutscene on level-up)
+		local okC, queued = call("MissionService", "AddPending", player, string.format("Level %d reward", lvl), { Kind = "Cash", Amount = cash }, "Level")
+		if okC and queued and crateId then
+			call("MissionService", "AddPending", player, string.format("Level %d crate", lvl), { Kind = "Crate", CrateId = crateId }, "Level")
+		end
+		local text
+		if okC and queued then
+			text = string.format("⭐ LEVEL %d!  $%s%s waiting in Missions", lvl, Config.FormatNumber(cash), if crate then " + " .. crate.Name else "")
+		else
+			call("DataService", "AddCash", player, cash)
+			text = string.format("⭐ LEVEL %d!  +$%s", lvl, Config.FormatNumber(cash))
+			if crateId then
+				call("CrateService", "OpenCrate", player, crateId, true)
+				text ..= " + " .. (crate and crate.Name or "crate")
+			end
 		end
 		notify(player, text, GOLD, 5)
 		pcall(function()
