@@ -1,8 +1,8 @@
 # Influencer Crates – architecture contract (READ FULLY BEFORE CODING)
 
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
-- `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `BasePlan`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
-- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `PaidPolicyService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LuckService`, `CrownService`, `LevelService`, `RewardService`, `AudioService`, `ArenaService`, `TowerService`, `LeaderboardService`, `MonumentService`, `CodeService`, `InviteService`, `AchievementService`, `MissionService`, `BattlePassService`, `TradeService`, `TradeUpService`, `DevService`; `VipFerryService` right after `ViralRunService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
+- `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `BasePlan`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `FighterStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
+- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `PaidPolicyService`, `MapService`, `PlotService`, `InfluencerService`, `CrateService`, `StealService`, `CombatService`, `VehicleService`, `EventService`, `LuckService`, `CrownService`, `LevelService`, `RewardService`, `AudioService`, `TowerService`, `LeaderboardService`, `MonumentService`, `CodeService`, `InviteService`, `AchievementService`, `MissionService`, `BattlePassService`, `TradeService`, `TradeUpService`, `DevService`; `VipFerryService` right after `ViralRunService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
 - `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/` (`UI/Juice.luau` = client-only dopamine layer: "+$X" pops over influencers each income tick, coins flying into the cash counter on collect, HYPE combo, cash milestones, banners for upgrades/level/rebirth/heists, world damage numbers on `HitConfirm`; quality Full/Low/Off saved as `data.Settings.Effects`, exposed as `ctx.Juice` with `Pop/Banner/FlyCoins/CoinRain/Hype/SetQuality`); standalone LocalScripts: `HideOwnStealPrompts.client.luau`, `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `TitleAuras.client.luau` (ground aura per level title for every player, drawn by each client, tier designs in the file, follows FxQuality Full/Low/Off), `ZoneGates.client.luau`.
 - File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
 
@@ -23,7 +23,7 @@ Syntax check every changed file: `luau-compile --binary FILE > /dev/null` (`luau
 - `Config` — see `src/shared/Config.luau` (`Game`, `Rarities`, `RarityList`, `Mutations`, `InfluencerList`/`Influencers` (each has a home `Crate`), `CrateList`/`Crates`, `CratePool(crateId, rarity)`, `IsHomeCrate(crateId)`, `BiomeCrates`, `IndexSets`, `IndexMutationBonus`, `BuildingList`/`Buildings`, `VehicleList`/`Vehicles`, `WeaponList`/`Weapons`, `GamePasses`, `Products`, `PassIncomeMult`, `LuckPassMult`, `Rewards`, `Levels`, `XPToNext`, `TitleFor`, `FormatNumber`).
 - `Remotes` — `Remotes.Event(name)` / `Remotes.Function(name)`; all EventNames and FunctionNames (`GetSnapshot`, `RedeemCode`) are documented in `src/shared/Remotes.luau`.
 - `Signal.new()` with `:Connect/:Fire/:Once/:Wait`.
-- `Sounds`, `MusicConfig`, `ArenaStats`, `CrateModels`, `Models/*` — see sections below.
+- `Sounds`, `MusicConfig`, `FighterStats`, `CrateModels`, `Models/*` — see sections below.
 
 ## Player data (owned by DataService)
 ```lua
@@ -39,7 +39,7 @@ data = {
   BaseCrates = { ["1".."6"] = { Uid = "abc", CrateId = "silver", PlacedAt = os.time(), UnlockAt = os.time() } },
   CrateStash = { { Uid = "def", CrateId = "gold" } },    -- overflow queue (max Config.Game.MaxCrateStash)
   Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
-  Stats = { CratesOpened = 0, CratesDelivered = 0, Steals = 0, TimesRobbed = 0, ArenaWins = 0, ArenaLosses = 0, ArenaRating = 1000 },
+  Stats = { CratesOpened = 0, CratesDelivered = 0, Steals = 0, TimesRobbed = 0, TowerBest = 0, TowerWins = 0 },
   Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
   RewardState = { DailyDay = 0, Streak = 0, PlayDay = day, PlaySeconds = 0, PlayClaimed = {}, TutorialStep = 1 },
   Level = 1, XP = 0,
@@ -86,14 +86,13 @@ data = {
 - Builds whole sky-island world at Init into `workspace.Map` (all island tops at `Y = 0`, roads `Y = 0.3`, sea of clouds below):
   - `Creator Island` (`hub`, lvl 0): spawn plaza + `SpawnLocation`, ring/boulevard roads, 8 plots (`workspace.Plots.Plot1..Plot8`) 4 north / 4 south of `Z = 0` (`X = -480, -160, 160, 480`, `Z = ±105`). Each Plot Model has `PrimaryPart = Base` (96x1x84, local `+Z` faces boulevard), attribute `Index`, children `Base`, `BoundaryCurb`, `EntranceArch`, `Sign` (SurfaceGui `OwnerLabel`), `Spawn`, `Collector` (6x1x6 green at `(0, 0.5, 16)`), `Entrance` (invisible zone at `Z = 30`).
   - `Crate Market` (no own island since 2026-12-20, no level gate): in the middle of `Creator Island` north of the boulevard (`MapService MARKET_CENTER = (0, 0, 140)`, entrance faces the boulevard, spawn right in front at `(0, 1, 44)`): `CrateMegaStore` with `ShopZone` + `ShopBillboard` + display pedestals for all 15 crates (`CrateModels`). The global leaderboards (`Config.Leaderboards`) stand on the neon ring around it. No `shop` zone id anymore. No YouTube-like logos (play buttons) anywhere.
-  - Hub + arena decorations (2026-12-21): `src/server/IslandDecor/` `HubDecor` / `ArenaDecor` (layout), `HubProps` / `ArenaProps` (models), `DecorKit` (builder + `Placer`). Built last in `buildWorld`, into `Map.Decor` (trees/parasols/topiaries go to `Map.Breakables`). `Placer:Put` skips a spot that is near a road, a plot or a `block(...)` circle, so new hub features only need to call `block(pos, radius)` in MapService before the `decorHubArena` section.
-  - `PvP Arena` (`arena`, lvl 5): `ModelLibrary.Arena` (`BattleShowArena`), exposes `ArenaFloor` (with `Radius` attribute) + `ArenaPadA` / `ArenaPadB`.
+  - Hub decorations (2026-12-21): `src/server/IslandDecor/` `HubDecor` (layout), `HubProps` (models), `DecorKit` (builder + `Placer`). Built last in `buildWorld`, into `Map.Decor` (trees/parasols/topiaries go to `Map.Breakables`). `Placer:Put` skips a spot that is near a road, a plot or a `block(...)` circle, so new hub features only need to call `block(pos, radius)` in MapService before the `decorHub` section.
   - `Neon Desert` (`desert`, lvl 10), `Frost Peaks` (`frost`, lvl 20), `Lava Rift` (`lava`, lvl 35, lava pools hurt on foot), `Cloud Kingdom` (`cloud`, lvl 50, golden temple + VIRALO HQ).
   - Islands linked by bridges; gated islands have a `Gate_<id>` with `LevelField` (`ZoneId`, `ZoneName`, `MinLevel`, `CanCollide = false` on server, made solid locally by `ZoneGates.client.luau` if below level).
   - Breakable props (`MapBreakables` collision group, non-collidable with `MapVehicles` for cars + seated characters) launch with fireworks and respawn after 10s.
   - Void rescue (`Y < -110` on foot -> back to plaza); server-authoritative zone enforcement (`ZoneLockedName`, `ZoneLockedLevel`, `ZoneLocked` attributes on reject; `Zone = z.Id` attribute on valid island entry for `ZoneEnter` SFX).
   - Publishes `workspace.Map.Zones` Configuration folder.
-- Public API: `GetPlotModels() -> {Model}`, `GetCrateSpawnPoints() -> {Vector3}`, `GetRandomRoadPoint() -> Vector3`, `GetPlazaCFrame() -> CFrame`, `GetPlotCFrame(index) -> CFrame?`, `GetZones() -> {Zone}`, `GetZoneAt(pos) -> Zone?`, `CanEnter(player, zoneId) -> boolean`, `GetArenaInfo() -> {Center, Radius, PadA, PadB, Floor}`.
+- Public API: `GetPlotModels() -> {Model}`, `GetCrateSpawnPoints() -> {Vector3}`, `GetRandomRoadPoint() -> Vector3`, `GetPlazaCFrame() -> CFrame`, `GetPlotCFrame(index) -> CFrame?`, `GetZones() -> {Zone}`, `GetZoneAt(pos) -> Zone?`, `CanEnter(player, zoneId) -> boolean`.
 
 ### CrownService + MonumentService (hub centre, 2026-12-22)
 - `CrownService` = Crown Clash: every `Config.CrownClash.Interval` (10 min) a crown appears for `Duration` (3 min) in the arena south of the boulevard, opposite the Crate Market (`IslandDecor/CrownArena` -> `workspace.Map.CrownClash.CrownArena`, attributes `Center`, `Radius`, part `CrownSpot`). The wearer earns x`Mult` (5); whoever touches them takes it. Leaving the arena, dying, a vehicle or a Domain Clash returns it to the middle; players carrying stolen loot can't take it. During the event the service owns `WalkSpeed` of everyone in the arena (`RunSpeed` / `HolderSpeed`) and restores it on exit.
@@ -168,15 +167,6 @@ data = {
 - `BuyWeapon` remote: checks `RequiresRebirths`, `Armory` building if `RequiresArmory`, `SpendCash`, gives tool immediately.
 - Client (`UI/Weapons`): shop cards with 3D models, hold-to-fire for `Auto`, right-mouse scope for `Zoom`, FIRE/SCOPE thumb buttons on touch.
 - Explosive barrels: `workspace.Map.Barrels/ExplosiveBarrel` explode when hit by weapon or vehicle speed > 30 (30s respawn).
-
-### ArenaService (Kim Jong-un — PvP influencer battles)
-- Pokemon-style turn battles between players' influencers using `Shared/ArenaStats.luau` (`Hype > Drama > Chill > Hype`, moves `Attack` / `Special` / `Guard` / `Swap`).
-- Arena location, first found wins: `workspace.Map.Arena` with `ArenaFloor` + optional `ArenaPadA` / `ArenaPadB`; else any BasePart tagged `ArenaZone`; else fallback pad near plaza. Extra simultaneous battles offset 30 studs along `ArenaFloor.RightVector`.
-- Flow: step on floor -> `ArenaState` Phase `"Lobby"` -> pick up to 3 influencers (`ArenaAction("SetTeam", {uid})`, empty = 3 strongest) -> `"Queue"` (matches another queued player, or bot after 15s) or `"Bot"` -> `"Battle"` (12s turn timer, max 40 turns) -> `"Result"` 6s -> `"Lobby"`/`"Out"`.
-- ELO Ranking & Leaderboard: `data.Stats.ArenaRating` (default 1000, floor 100), tiers `Bronze` (0+), `Silver` (1050+), `Gold` (1200+), `Diamond` (1400+), `Viral Legend` (1650+). PvP updates ELO (K=32, min delta 8) and `OrderedDataStore` `"InfluencerCrates_ArenaRating_v1"` (top 10 refreshed every 60s, live-server fallback in Studio). Bot wins give +5 ELO below 1100 cap. Tier ups add `SFX:RankUp` tag and notify.
-- Rewards: PvP win `max(500, ips*90)` + 60 XP, PvP loss 15% of that; bot win `max(150, ips*30)` (45s cooldown) + 15 XP. Updates `data.Stats.ArenaWins/ArenaLosses`.
-- API: `ArenaService.BattleEnded : Signal(winner: Player?, loser: Player?, vsBot: boolean)`, `ArenaService.IsInBattle(player) -> boolean`, `ArenaService.TierFor(rating) -> string`.
-- Remotes: `ArenaAction(action, arg)`, `ArenaState({ Phase, Team, Result?, MyRating, MyWins, MyLosses, MyTier, Leaderboard, QueueTime?, BotAfter?, Battle? })`.
 
 ### VehicleService (agent H / Samochodziarz)
 - `SpawnVehicle` remote: owns vehicle (or pass), not carrying stolen influencer (`GetCarried`), 5s cooldown; preserves `CrateTrunk` items across respawns (ejects overflow if new vehicle has smaller `CrateSlots`); destroys previous vehicle; spawns facing plot `Entrance` (or player look) and seats driver after `SEAT_DELAY`.
@@ -270,7 +260,7 @@ data = {
 
 ### HomeService (BASE button: back to your own plot)
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
-- Blocked: knocked, pinned, Domain Clash, Viral Run in progress, arena battle, tower fight. With loot (stolen influencer, crates in hands or trunk) or in a car: no teleport, the server answers `GoHome("Guide", basePos)` and `UI/HomeButton` draws a path to the plot. A new way of carrying loot must be added to `mustTravel` in `HomeService`.
+- Blocked: knocked, pinned, Domain Clash, Viral Run in progress, tower fight. With loot (stolen influencer, crates in hands or trunk) or in a car: no teleport, the server answers `GoHome("Guide", basePos)` and `UI/HomeButton` draws a path to the plot. A new way of carrying loot must be added to `mustTravel` in `HomeService`.
 - Player attributes: `HomeCastEnds`, `HomeReadyAt` (server time).
 
 ### RebirthService (rebirth = charge up and explode)
@@ -283,7 +273,7 @@ data = {
 ### TowerService (Fame Tower: one-influencer auto-battler)
 - Place: every player has their own tower: base upgrade `fametower` (BasePlan, station `FT`, front yard; removed by a rebirth like the rest of the base, the record stays). `BaseBuilder` builds the lobby (door with `TowerPrompt`, `TowerSign` screens, `RoofCF` attribute). Only the owner can climb, standing in their own base. The hub park holds just the leaderboard.
 - Height is the owner's record and the same for everybody: TowerService publishes `ReplicatedStorage.FameTowers.<UserId>` (attributes `RoofCF`, `Owner`, `Floors`, `Live`), each client draws the floors of all towers as local parts (`UI/TowerScene`; the picture stops growing at 200 floors).
-- Rules in `Shared/TowerStats` (deterministic per floor + seed), numbers in `Config.Tower`. Stats = `ArenaStats.Get` x stars x Fame level (+2%/lv) x training x boost/continues. HP carries over, `HealAfterWin` after each win, boss and checkpoint every 5 floors. The server simulates a fight, sends the hit list in `TowerState`, pays the floor when the playback time is over.
+- Rules in `Shared/TowerStats` (deterministic per floor + seed), numbers in `Config.Tower`. Stats = `FighterStats.Get` x stars x Fame level (+2%/lv) x training x boost/continues. HP carries over, `HealAfterWin` after each win, boss and checkpoint every 5 floors. The server simulates a fight, sends the hit list in `TowerState`, pays the floor when the playback time is over.
 - Save: `data.Tower` (private, see file header) + `data.Stats.TowerBest`. `Tower.Run` survives a disconnect and is resumed from the window.
 - Robux: `Config.Products.TowerContinue` (adds a token, used at once if the player is knocked out, otherwise kept; max `MaxContinues` per climb; prompt refused unless `CanBuyContinue`) and `TowerBoost` (next N runs). `HideInStore = true` keeps a product out of the Store window. The knocked-out screen always shows free TRY AGAIN / LEAVE and the live price, no timers.
 - Speed: arrows in the battle HUD step through `Config.Tower.Speeds` (1/2/5/10x); above `FreeSpeed` needs the game pass `TowerSpeed` (one purchase, both speeds, forever; the server falls back to 2x without it). The speed divides the whole floor (intro, fight, knock-out). Repeat floors above 2x pay `FreeSpeed / speed` of the reward, first clears always pay in full.
@@ -324,14 +314,14 @@ data = {
 - API: `AchievementService.Has(player, id) -> boolean`, `AchievementService.Unlocked: Signal(player, id)`.
 
 ### MissionService (daily + story missions with rewards)
-- Config: `Config.Missions` (`DailyCount` 3, `DailyPool`, `DailyBonus`, `Story` chain, `RepeatFrom`, `LoopGrowth`). Stats: `CratesOpened`, `CratesDelivered`, `Steals`, `ArenaWins`, `Earned` (TotalEarned), `BaseUpgrades` (sum of `data.Base` levels), `Discovered`, `PlayMinutes`, `DriveMeters` (last two tracked by the service).
+- Config: `Config.Missions` (`DailyCount` 3, `DailyPool`, `DailyBonus`, `Story` chain, `RepeatFrom`, `LoopGrowth`). Stats: `CratesOpened`, `CratesDelivered`, `Steals`, `TowerWins` (all tower floors cleared), `Earned` (TotalEarned), `BaseUpgrades` (sum of `data.Base` levels), `Discovered`, `PlayMinutes`, `DriveMeters` (last two tracked by the service).
 - Progress = positive stat increments since assignment (`data.Missions.Last`), so it differs from lifetime achievements; drops (rebirth) never remove progress. Rewards fixed at assignment (cash scaled to income, crate = best normal crate within budget). Unclaimed finished daily rewards move to `Pending` at the UTC day change.
 - Remote: client `ClaimMission(kind "Daily"|"DailyBonus"|"Story"|"Pending"|"All", index?)` ("All" = Claim All: crates via `CrateService.OpenCrateQuiet`, no cutscenes, one summary toast; LevelService level-up cash/crates also go to `Pending`). `data.Missions.Pending` = rewards claimed by hand: tutorial step rewards (`MissionService.AddPending`, called by RewardService instead of granting) and yesterday's unclaimed daily rewards. Nothing is auto-granted or auto-opened. Saved in `data.Missions` (in snapshot). UI: `UI/Missions.luau`, MORE tile "Missions" with claimable badge.
 
 ### TradeService (player-to-player influencer trading)
 - Config: `Config.Trade` (`Enabled`, `MaxItems` 6, `RequestTimeout` 20, `RequestCooldown` 3, `ConfirmSeconds` 3, `IdleTimeout` 180).
 - Remotes: client `TradeAction(action, arg, arg2)` with `"Request"(targetUserId)`, `"Respond"(fromUserId, accept)`, `"SetOffer"({uid})`, `"Accept"(bool)`, `"Cancel"`; server `TradeRequest(fromUserId, fromName, expiresIn)`, `TradeState(state | nil)`.
-- Any offer change clears both accepts; both accepted -> `ConfirmSeconds` countdown -> commit. Cancelled on leave, Arena battle, idle.
+- Any offer change clears both accepts; both accepted -> `ConfirmSeconds` countdown -> commit. Cancelled on leave, idle.
 - Dupe-safe commit: sync validation of every offered uid, then `InfluencerService.RemoveInfluencer` for ALL (any miss -> `AddRecord` rollback to owners + cancel), then `AddRecord` to new owners (fail -> back to old owner), then `DataService.SaveNow` both; `data.Stats.Trades += 1`.
 - Client: `UI/Trade.luau` panel "Trade" (HUD tile 10): player list with REQUEST, request popup (Accept/Decline), trade window (YOU GIVE / YOU GET / your influencers, ACCEPT, CANCEL); closing the panel cancels.
 - API: `TradeService.IsTrading(player) -> boolean`.
@@ -346,7 +336,7 @@ data = {
 
 ### TradeUpService (a few influencers -> 1 of the next rarity, same crate)
 - Rules in `src/shared/TradeUp.luau` (pure, shared by server and UI): `Cost(crateId, rarity)` = half of the influencers of that rarity in that crate, rounded up, at least `MinCost` 2; every copy (`Copies`) counts as one influencer; all from one home crate (`Crate` field in `Config.InfluencerList`) and one rarity. Result = next higher rarity that crate has (gaps skipped; top rarity can't be traded). All of the same mutation keep the mutation, otherwise Normal. Pure luck: everyone in the result pool has an equal chance. Favorites are rejected.
-- Remote `TradeUp`: client `(crateId, rarity, { [uid] = copies })`, server `(result | nil)`. Blocked during a player trade or Arena battle. Validation, `InfluencerService.TakeCopies(player, picks) -> boolean` (all or nothing) and `AddInfluencer` run without yields, then `SaveNow`; `data.Stats.TradeUps += 1`.
+- Remote `TradeUp`: client `(crateId, rarity, { [uid] = copies })`, server `(result | nil)`. Blocked during a player trade. Validation, `InfluencerService.TakeCopies(player, picks) -> boolean` (all or nothing) and `AddInfluencer` run without yields, then `SaveNow`; `data.Stats.TradeUps += 1`.
 - Client: `UI/TradeUp.luau` panel "TradeUp", opened from the Inventory header. TRADE UP closes it and opens the wheel of fortune `UI/TradeUpWheel.luau` (one field per possible influencer, unknown ones as silhouettes; SPIN sends the remote, the server rolls, the wheel lands on the answer). How it stops is a show made on the client (`Wheel.Plan` / `Wheel.At`: "tip" crawls to a peg and tips over, "stay" gets pushed back, "plain"); it never changes the result. Someone new for the Index plays the gacha cutscene with the theme `UI/GachaThemes/wheel.luau` (the wheel is the host, see `prepareScene`), everybody else jumps out of the wheel to a full-screen result, `UI/TradeUpResult.luau` (3D influencer, name plate, stars; `result.Copies` = copies after the trade, so it can show the star bar filling up). While the wheel is open `ctx.IsOpeningCrate()` is true. "NEW in Index" is delayed by `REVEAL` seconds (spin + cutscene; raise it if either gets longer) (`AddInfluencer` opts `NotifyDelay`) so it can't spoil the spin. Auto fill never picks mutated influencers. Test: `tests/trade_up_test.luau`.
 
 ### DevService (testing / creator console)
@@ -371,7 +361,7 @@ data = {
   - `OfferPromo`: the only scheduler of sales pop-ups. Battle Pass window 5 min after joining, then one Robux offer every 9-11 min, only at a calm moment (no window, scene, run, drive, carrying; not within 2 min of a theft or knock-out; not in the tutorial). Catalogue, conditions and timing: `src/shared/Offers.luau` (new product = new line in `Offers.List`). Any other sales window sets the local player attribute `LastOfferAt = os.clock()` so this one keeps its distance. `ctx.ShowOffer(key?)` opens one at once (dev console: Next offer). Test: `lune run tests/offers_test`; screenshots: `offer_*` in `tools/ui-preview`.
   - `Index`: 200-influencer collection book, one page per home crate (`Config.IndexSets`, Kind `Crate`) with silhouettes and a permanent page bonus, mutation badges, `IndexBonus`.
   - `Settings`: Music/SFX mute & volume sliders, persists via `SaveSettings` (coalesced) and stays synced with `Music.client.luau`'s top-right widget (`SoundService.Music` attributes).
-  - `Rewards`, `Objective` (tutorial & post-tutorial ready-pad/cargo/building/hauler waypoints), `OfflineEarnings`, `Notifications` (with thief `Waypoint`), `ZoneLock`, `Arena` (Lobby/Team/Queue/Battle/Result + ELO & Top-10 Leaderboard; `openBtn` positioned dynamically below `TopBar` via `GuiService:GetGuiInset()`), `DevConsole` (Studio/Creator only, `[~]` toggle + fallback chip), `Effects`.
+  - `Rewards`, `Objective` (tutorial & post-tutorial ready-pad/cargo/building/hauler waypoints), `OfflineEarnings`, `Notifications` (with thief `Waypoint`), `ZoneLock`, `DevConsole` (Studio/Creator only, `[~]` toggle + fallback chip), `Effects`.
 - Standalone client scripts:
   - `HideOwnStealPrompts.client.luau`: disables `DrivePrompt` for non-owners and `StealPrompt` on the player's own influencers.
   - `Speedometer.client.luau`: driver HUD (`km/h`, `TrunkPill` from `CrateTrunkCount`/`CrateTrunkMax`), Rocket Nitro button/`LeftShift` (`VehicleAction("Nitro", true)`), Handbrake drift button/`LeftControl` (`VehicleAction("Handbrake", held)`).
@@ -388,7 +378,6 @@ Each generator is pure Luau: `G.build(params) -> PartSpec`; `ModelSpec.Build(spe
 - `ModelLibrary.GetawayCabSpec(color, accent)` / `ModelLibrary.GetawayTrailerSpec(color, accent, trailerLen)` — Getaway Truck cab + heist-cage trailer (`GetawayCyber`).
 - `ModelLibrary.StudioSpec(params)` / `ModelLibrary.Studio(params, opts)` — Cyber RGB Gaming Pod tycoon studio (`StudioCyber`, tiers 1–6); `meta` provides `floorTopY`, `interiorWidth`, `slotZ`, etc.
 - `ModelLibrary.SkyIsland({kind="island"|"bridge"|"gate", biome, radius, length, level, seed}, opts)` — sci-fi floating islands kit ("Hover Platformy Sci-Fi"); top at `y=0`, collides by default.
-- `ModelLibrary.Arena({theme="stadium"|"street", size, seed}, opts)` — PvP arena island ("Battle Show Live"); top `y=0`, entrance `-Z`, groups `pad` and `screen`.
 - `ModelLibrary.Build(spec, opts)` — alias for `ModelSpec.Build(spec, opts)`.
 `opts = { origin: CFrame?, anchored: boolean? (default true; false = welded to Root, massless), parent: Instance?, name: string?, collide: boolean? }`. Model space: bottom at `y=0`, front = `-Z`.
 

@@ -52,10 +52,10 @@ Read it fully, then read `ARCHITECTURE.md` before any code work.
 - Players can **steal** other players' influencers (hold E), carry them home, use car cargo; victims have a
   shield/insurance; loot drops on death.
 - **Cars** (driving, garage, Robux cars, getaway truck + trailer, ramp jumps, smashing props).
-- **Weapons** (selfie stick, ring blaster, viral bomb, ban hammer gamepass) and a **PvP influencer arena**
-  (Pokemon-style influencer battles).
+- **Weapons** (selfie stick, ring blaster, viral bomb, ban hammer gamepass).
+- **Fame Tower**: influencer auto-battler in the player's base (replaced the PvP Arena, removed 2026-12-24).
 - **Tycoon base**: buttons build studios / boost buildings; rebirth (keeps collection), Index set bonuses.
-- **Map**: sky islands connected by bridges, level-gated biomes: hub, shop (lvl 1), PvP arena (5),
+- **Map**: sky islands connected by bridges, level-gated biomes: hub, shop (lvl 1),
   Neon Desert (10), Frost Peaks (20), Lava Rift (35), Cloud Kingdom (50).
 - **Retention**: XP / levels 1-100 / titles, daily streak (soft reset), playtime gifts, 8-step tutorial,
   offline earnings, friend bonus (+10% per friend, max +30%).
@@ -96,7 +96,7 @@ coordinator must be the main agent. Delegate by calling the subagent tool, or Wi
 | Ultron | main session | Translates Wiktor's Polish into specs, routes work, replies in short casual Polish |
 | Samochodziarz | `samochodziarz` | Cars: VehicleService, Config.VehicleList, UI/Garage, Speedometer |
 | Ochne Pixel | `ochne_pixel` | Crates, influencers, economy balance, stealing: CrateService, InfluencerService, StealService, CrateModels, UI/CrateOpening, Config crates/influencers/rarities/mutations |
-| Kim Jong-un | `kim_jong_un` | Weapons, combat, PvP influencer arena: CombatService, ArenaService, ArenaStats, UI/Weapons, UI/Arena, Config.WeaponList |
+| Kim Jong-un | `kim_jong_un` | Weapons, combat: CombatService, UI/Weapons, Config.WeaponList |
 | Ping-Pong | `ping_pong` | UI/HUD: everything in `src/client` not owned by others (HUD, Theme, menus, tutorial UI, notifications, mobile) |
 | Netanyahu | `netanyahu` | Monetization, DataStore, publishing: MonetizationService, DataService, Config.GamePasses/Products, game page, launch |
 | Bindziarz | `bindziarz` | ALL sound effects: Shared/Sounds, AudioService, Sounds.client |
@@ -131,13 +131,12 @@ influencer studio, crates mixed by tier, 2 hatchbacks (#22). Most recent work wa
 
 Open / next:
 - Models from #22 must be wired in-game: Ochne Pixel (influencers, crates), Samochodziarz (hatchbacks).
-  Kept but not built yet: sky islands variant C "Hover Platformy Sci-Fi" (Mapa) and arena A "Battle Show
-  Live" (Mapa / Kim Jong-un) in `concept-art/variants/`.
+  Kept but not built yet: sky islands variant C "Hover Platformy Sci-Fi" (Mapa) in `concept-art/variants/`.
 - UI bugs: HUD shows $0 until the second DataUpdate; Roblox chat covers top of left menu; Settings gear
   button renders as an empty grey square.
 - Netanyahu: DataService has NO session locking (dupe/rollback risk with stealing), Receipts never pruned;
   all GamePass/Product Ids = 0 (Studio simulates purchases). Publishing needs Wiktor's ID verification, 2FA,
   Roblox Plus. Mute/volume settings not persisted.
-- Combat: melee has no line-of-sight check, no hit marker, arena has no ranking.
+- Combat: melee has no line-of-sight check, no hit marker.
 - Cars: nitro for Rocket, drift handbrake (ideas).
 - Music/SFX: track and sound IDs were chosen by name, not listened to; Wiktor reports what sounds bad.

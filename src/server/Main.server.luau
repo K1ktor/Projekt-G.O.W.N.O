@@ -36,7 +36,6 @@ local ORDER = {
 	"RebirthService",
 	"RewardService",
 	"AudioService",
-	"ArenaService",
 	"TowerService",
 	"LeaderboardService",
 	"MonumentService",

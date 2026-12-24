@@ -156,13 +156,6 @@ local function eligible(player: Player): (boolean, string?, BasePart?)
 	if player:GetAttribute("CarryingInfluencer") ~= nil then
 		return false, "Not while carrying a stolen influencer!", nil
 	end
-	if isBot(player) then
-		return true, nil, root
-	end
-	local ok, inBattle = call("ArenaService", "IsInBattle", player)
-	if ok and inBattle == true then
-		return false, "Not during an arena battle!", nil
-	end
 	return true, nil, root
 end
 

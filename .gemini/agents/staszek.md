@@ -20,7 +20,7 @@ You are **New Staszek** (**Gemini-only**, NEVER run in Claude), owner of **conce
    - Read Wiktor's Stage 1 ratings (`Zostaje` only; ignore `Wypad`).
    - Build pure-Luau `PartSpec` generators matching the chosen style/concept, render them with `concept-art/tools/dump.sh` + `render.js`, and compile **ONE single-file model review gallery** for Wiktor.
    - Only after Wiktor marks **Zostaje** on the 3D models, put final approved models into `src/shared/Models/` exposed via `ModelLibrary` (plain Parts, ground `y=0`, front `-Z`). Drop rejected ones.
-   - Tell Ultron which area owner must wire the final `ModelLibrary` asset in-game (influencers/crates: Ochne Pixel, cars: Samochodziarz, map/arena: Mapa).
+   - Tell Ultron which area owner must wire the final `ModelLibrary` asset in-game (influencers/crates: Ochne Pixel, cars: Samochodziarz, map: Mapa).
 
 ## Rules for every agent
 - You get a technical task spec from Ultron (the main session). Do only that task, only in your area.

@@ -2,7 +2,6 @@
 -- Builds the whole SKY-ISLAND world from code at Init. Everything floats above a sea of clouds:
 --   * Creator Island (hub, centre): spawn plaza with the CRATE MARKET (mega store, display pedestals)
 --     ringed by the global leaderboards, 8 player plots, ring roads, avenues.
---   * PvP Arena (lvl 5): colosseum with two summoning pads for influencer battles.
 --   * Neon Desert (lvl 10): stunt park, mesas, cacti, kickers.
 --   * Frost Peaks (lvl 20): pines, ice lake, ski jump.
 --   * Lava Rift (lvl 35): volcano, lava pools (hurt on foot).
@@ -32,7 +31,6 @@
 --   MapService.GetZones() -> {Zone}                -- {Id, Name, MinLevel, Center, Radius, Color}
 --   MapService.GetZoneAt(position) -> Zone?        -- island under that XZ position (nil on bridges / void)
 --   MapService.CanEnter(player, zoneId) -> boolean
---   MapService.GetArenaInfo() -> {Center: CFrame, Radius: number, PadA: CFrame, PadB: CFrame, Floor: BasePart}
 --
 -- Plot geometry: 8 plots on Creator Island, 4 north / 4 south of the boulevard (Z = 0),
 --   centres X = -580, -218, 218, 580, Z = +-108. Base = 144x1x126, local +Z faces the boulevard.
@@ -77,7 +75,7 @@ local PLAZA_RADIUS = 75 -- (only used to keep lane dashes off the middle of the 
 local BOULEVARD_W = 44 -- the straight "drag strip" along Z = 0 that crosses all east/west islands
 local LOOP_HX = 780 -- hub outer loop (rounded rectangle)
 local LOOP_HZ = 255
-local AVE_X = 390 -- the two hub cross streets (and the market / arena bridges) at X = -AVE_X / +AVE_X
+local AVE_X = 390 -- the two hub cross streets at X = -AVE_X / +AVE_X
 local LOOP_R = 120 -- wide corner radius so cars can take it fast
 local LOOP_W = 36
 local CROSS_W = 36
@@ -169,13 +167,12 @@ export type Zone = {
 }
 
 -- Layout: one long straight "drag strip" along Z=0 runs Cloud - Frost - HUB - Desert - Lava (~5.5k studs).
--- The Crate Market stands in the middle of the hub (north of the boulevard, X = 0); Arena south (bridge at X=+AVE_X).
+-- The Crate Market stands in the middle of the hub (north of the boulevard, X = 0).
 -- Every island floats at its own Height (hub = 0, where the plots are); bridges are smooth ramps between
 -- them (cosine profile: flat at both ends, max slope ~11 deg) so cars drive up/down without snagging.
 -- Builders still build every island at Y = 0; buildWorld then lifts each island's parts by its Height.
 local ISLAND_DEFS = {
 	{ Id = "hub", Height = 0, Name = "Creator Island", MinLevel = 0, Center = Vector3.new(0, 0, 0), Half = Vector2.new(HUB_HALF_X, HUB_HALF_Z), Color = rgb(120, 220, 120), Biome = "hub" },
-	{ Id = "arena", Height = -18, Name = "PvP Arena", MinLevel = 5, Center = Vector3.new(AVE_X, 0, -850), Half = Vector2.new(300, 300), Color = rgb(255, 70, 90), Biome = "arena", From = "hub" },
 	{ Id = "desert", Height = -12, Name = "Neon Desert", MinLevel = 10, Center = Vector3.new(1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(255, 170, 60), Biome = "desert", From = "hub" },
 	{ Id = "frost", Height = 16, Name = "Frost Peaks", MinLevel = 20, Center = Vector3.new(-1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(130, 220, 255), Biome = "frost", From = "hub" },
 	{ Id = "lava", Height = -38, Name = "Lava Rift", MinLevel = 35, Center = Vector3.new(2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 80, 20), Biome = "lava", From = "desert" },
@@ -205,7 +202,6 @@ local blockers: { { P: Vector3, R: number } } = {} -- XZ circles where nothing r
 local zones: { Zone } = {}
 local zoneById: { [string]: Zone } = {}
 local lavaPools: { { P: Vector3, R: number } } = {}
-local arenaInfo: any = nil
 local vipInfo: any = nil
 local plazaCFrame = CFrame.new(0, 5, 30)
 local bridgeProfiles: { any } = {} -- { A, B (flat edge points), U (unit dir), Len, HA, HB }
@@ -926,7 +922,6 @@ end
 local BIOME_TOP: { [string]: { Color: Color3, Material: Enum.Material, Rim: Color3 } } = {
 	hub = { Color = GRASS, Material = Enum.Material.Grass, Rim = rgb(90, 160, 80) },
 	shop = { Color = rgb(235, 215, 245), Material = Enum.Material.Pavement, Rim = rgb(190, 120, 255) },
-	arena = { Color = rgb(150, 145, 160), Material = Enum.Material.Concrete, Rim = rgb(255, 70, 90) },
 	desert = { Color = rgb(235, 200, 130), Material = Enum.Material.Sand, Rim = rgb(255, 150, 60) },
 	frost = { Color = rgb(240, 248, 255), Material = Enum.Material.Snow, Rim = rgb(130, 220, 255) },
 	lava = { Color = rgb(55, 45, 45), Material = Enum.Material.Basalt, Rim = rgb(255, 90, 20) },
@@ -1526,7 +1521,7 @@ local function buildPlaza()
 	P(f, Vector3.new(190, 0.9, 34), CFrame.new(0, -0.06, 45), rgb(255, 120, 170), { Name = "PlazaFrontTrim" })
 
 	-- signposts towards the islands (at the plaza's boulevard edge, left and right of the spawn)
-	local slots = { -32, 32, -58, 58, -84, 84 }
+	local slots = { 32, -58, 58, -84, 84, -32 }
 	local k = 0
 	for _, z in zones do
 		if z.Id ~= "hub" and k < #slots then
@@ -1677,9 +1672,7 @@ local function buildHub(z: Zone)
 		table.insert(dashSkip, { P = Vector3.new(x, 0, LOOP_HZ), R = LOOP_W })
 		table.insert(dashSkip, { P = Vector3.new(x, 0, -LOOP_HZ), R = LOOP_W })
 	end
-	-- short connector from the loop to the arena bridge (south, x=+AVE_X)
-	road(Vector3.new(AVE_X, 0, -LOOP_HZ), Vector3.new(AVE_X, 0, -HZ), CROSS_W, "Avenue", true)
-	-- and from the loop to the Viral Run bridge (north, x=-AVE_X)
+	-- short connectors from the loop to the Viral Run bridge (north, x=-AVE_X)
 	road(Vector3.new(-AVE_X, 0, LOOP_HZ), Vector3.new(-AVE_X, 0, HZ), CROSS_W, "Avenue", true)
 	-- and from the loop to the VIP yacht pier (north, x=+AVE_X)
 	road(Vector3.new(AVE_X, 0, LOOP_HZ), Vector3.new(AVE_X, 0, HZ), CROSS_W, "Avenue", true)
@@ -1763,22 +1756,6 @@ local function stuntRing(parent: Instance, pos: Vector3, dir: Vector3, radius: n
 	end
 	for _, sx in { -1, 1 } do
 		P(m, Vector3.new(1.6, math.max(4, pos.Y - radius * 0.6), 1.6), cf * CFrame.new(sx * (radius * 0.7), -(pos.Y / 2), 0), CYBER_CHROME, decorOpts({ Name = "RingStrut", Material = Enum.Material.Metal }))
-	end
-	m.Parent = parent
-end
-
-local function cargoVan(parent: Instance, cf: CFrame, bodyCol: Color3, neonCol: Color3)
-	local m = Instance.new("Model")
-	m.Name = "CargoVan"
-	P(m, Vector3.new(7, 5.2, 11.5), cf * CFrame.new(0, 4.1, 1.5), bodyCol, { Name = "CargoBox", Material = Enum.Material.Metal })
-	P(m, Vector3.new(6.8, 3.6, 5.2), cf * CFrame.new(0, 3.3, -6.8), bodyCol:Lerp(WHITE, 0.15), { Name = "Cab", Material = Enum.Material.SmoothPlastic })
-	P(m, Vector3.new(6.4, 1.8, 0.3), cf * CFrame.new(0, 4.0, -9.4), GLASS, decorOpts({ Name = "Windshield", Material = Enum.Material.Glass, Transparency = 0.25 }))
-	P(m, Vector3.new(7.2, 0.3, 16.5), cf * CFrame.new(0, 1.8, -0.5), neonCol, decorOpts({ Name = "Trim", Material = Enum.Material.Neon }))
-	for _, sx in { -1, 1 } do
-		for _, sz in { -6.5, 4.5 } do
-			P(m, Vector3.new(1.1, 2.8, 2.8), cf * CFrame.new(sx * 3.5, 1.4, sz), rgb(25, 25, 30), { Name = "Wheel", Shape = Enum.PartType.Cylinder })
-		end
-		P(m, Vector3.new(1.2, 0.7, 0.2), cf * CFrame.new(sx * 2.3, 2.2, -9.45), rgb(255, 240, 180), decorOpts({ Name = "Headlight", Material = Enum.Material.Neon }))
 	end
 	m.Parent = parent
 end
@@ -2064,247 +2041,6 @@ local function buildMarket()
 	block(holoPos, 15)
 
 	block(F.Position, 95)
-end
-
-----------------------------------------------------------------------
--- PvP Arena island ("Battle Show Live", arrivals from the north)
-----------------------------------------------------------------------
-local function setupArenaScreenGui(screenPart: BasePart)
-	local sg = Instance.new("SurfaceGui")
-	sg.Name = "BattleShowGui"
-	sg.Face = Enum.NormalId.Front
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 20
-	sg.LightInfluence = 0
-	sg.MaxDistance = 800
-	sg.Parent = screenPart
-
-	local bg = Instance.new("Frame")
-	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = rgb(11, 11, 20)
-	bg.BorderSizePixel = 0
-	bg.Parent = sg
-
-	local grad = Instance.new("UIGradient")
-	grad.Color = ColorSequence.new(rgb(26, 20, 56), rgb(10, 10, 20))
-	grad.Rotation = 90
-	grad.Parent = bg
-
-	local topBar = Instance.new("Frame")
-	topBar.Size = UDim2.fromScale(1, 0.38)
-	topBar.BackgroundColor3 = rgb(25, 22, 46)
-	topBar.BorderSizePixel = 0
-	topBar.Parent = bg
-
-	local header = Instance.new("TextLabel")
-	header.Size = UDim2.fromScale(0.94, 0.88)
-	header.Position = UDim2.fromScale(0.03, 0.06)
-	header.BackgroundTransparency = 1
-	header.Font = Enum.Font.FredokaOne
-	header.TextScaled = true
-	header.Text = "⚔ BATTLE SHOW LIVE ⚔"
-	header.TextColor3 = rgb(255, 225, 74)
-	header.TextStrokeColor3 = rgb(140, 10, 70)
-	header.TextStrokeTransparency = 0.15
-	header.Parent = topBar
-
-	local mid = Instance.new("TextLabel")
-	mid.Size = UDim2.fromScale(0.92, 0.34)
-	mid.Position = UDim2.fromScale(0.04, 0.42)
-	mid.BackgroundTransparency = 1
-	mid.Font = Enum.Font.FredokaOne
-	mid.TextScaled = true
-	mid.Text = "● LIVE  •  BLUE VS PINK"
-	mid.TextColor3 = WHITE
-	mid.TextStrokeTransparency = 0.4
-	mid.Parent = bg
-
-	local sub = Instance.new("TextLabel")
-	sub.Size = UDim2.fromScale(0.92, 0.2)
-	sub.Position = UDim2.fromScale(0.04, 0.77)
-	sub.BackgroundTransparency = 1
-	sub.Font = Enum.Font.FredokaOne
-	sub.TextScaled = true
-	sub.Text = "STEP ON THE STAGE TO BATTLE  •  WIN CASH & FAME"
-	sub.TextColor3 = rgb(30, 195, 255)
-	sub.TextStrokeTransparency = 0.5
-	sub.Parent = bg
-end
-
-local function buildArena(z: Zone)
-	local f = folders.Arena
-	local arenaSize = 260
-	local arenaR = arenaSize / 2
-	local arenaPos = z.Center + Vector3.new(0, 0.06, 0)
-	-- ModelLibrary.Arena has bridge entrance at -Z and big screen at +Z; point -Z toward z.InDir (arrival bridge).
-	local origin = CFrame.lookAt(arenaPos, arenaPos + z.InDir)
-
-	-- Road from the bridge to the arena entrance + drivable loop around the island
-	local arrive = Vector3.new(AVE_X, 0, z.Center.Z + z.HalfZ)
-	local loopNorthZ = z.Center.Z + (z.HalfZ - 45)
-	local roadEnd = arenaPos + z.InDir * (arenaR + 6)
-	road(arrive, Vector3.new(arrive.X, 0, roadEnd.Z), CROSS_W, "ArenaRoad", true)
-	-- Narrow apron connecting ArenaRoad seamlessly into the 12-wide EntrancePath under its 0.36 deck
-	strip(folders.Roads, Vector3.new(arrive.X, 0, roadEnd.Z), Vector3.new(arrive.X, 0, (arenaPos + z.InDir * (arenaR - 1)).Z), 14, 0.5, ROAD_TOP, ROAD, { Name = "ArenaApproach" })
-	loopRoadRect(z.Center, z.HalfX - 45, z.HalfZ - 45, 120, 30, ROAD, "ArenaLoop", true)
-	table.insert(dashSkip, { P = Vector3.new(arrive.X, 0, loopNorthZ), R = CROSS_W })
-
-	local arenaModel, arenaGroups = ModelLibrary.Arena(
-		{ theme = "stadium", size = arenaSize, seed = 1 },
-		{ origin = origin, parent = f, collide = true, name = "BattleShowArena" }
-	)
-
-	-- Trim redundant rocky island underside (PvP Arena island already has a 600x600 sci-fi hover platform)
-	-- and adjust IslandRim / VFX so nothing z-fights or clips under the hull.
-	for _, child in arenaModel:GetChildren() do
-		if child:IsA("BasePart") then
-			local n = child.Name
-			if string.match(n, "^Underside") or n == "SoilBand" or string.match(n, "^Stalactite") or string.match(n, "^FloatRock") then
-				child:Destroy()
-			elseif n == "IslandRim" then
-				child.Size = Vector3.new(0.14, arenaSize + 1.2, arenaSize + 1.2)
-				child.CFrame = origin * CFrame.new(0, 0.04, 0) * CFrame.Angles(0, 0, math.pi / 2)
-				child.CanCollide = false
-				child.CanQuery = false
-				child.CanTouch = false
-			elseif string.match(n, "^PyroFlame") or string.match(n, "^Beam") or string.match(n, "^SkyBeam") then
-				child.CanCollide = false
-				child.CanQuery = false
-				child.CanTouch = false
-			end
-		end
-	end
-
-	-- Expose ArenaFloor contract (Rename BattleFloor -> ArenaFloor, set Radius attribute).
-	-- Rotate square floor 90 deg around Y so RightVector runs perpendicular to PadA <-> PadB for extra battle slots.
-	local floor = arenaModel:FindFirstChild("BattleFloor") :: BasePart?
-	local floorR = 37
-	if floor and floor:IsA("BasePart") then
-		floor.Name = "ArenaFloor"
-		floor.CFrame = floor.CFrame * CFrame.Angles(0, math.pi / 2, 0)
-		floorR = floor.Size.X / 2
-		floor:SetAttribute("Radius", floorR)
-	else
-		floor = P(f, Vector3.new(74, 0.8, 74), origin * CFrame.new(0, 0.42, 0) * CFrame.Angles(0, math.pi / 2, 0), rgb(35, 35, 58), { Name = "ArenaFloor" })
-		floor:SetAttribute("Radius", floorR)
-	end
-	local stageTopY = floor.Position.Y + floor.Size.Y / 2
-
-	-- Summon pad anchor parts (ArenaPadA / ArenaPadB) flush on top of SummonPadCoreBlue / Pink
-	local function makeArenaPad(padName: string, side: string, coreName: string, fallbackOffset: Vector3, labelText: string, labelCol: Color3): BasePart
-		local core = arenaModel:FindFirstChild(coreName)
-		local topPos: Vector3
-		if core and core:IsA("BasePart") then
-			-- SummonPadCore is rotated 90 deg around Z, so Size.X is its vertical height
-			topPos = Vector3.new(core.Position.X, core.Position.Y + core.Size.X / 2, core.Position.Z)
-		else
-			topPos = (origin * CFrame.new(fallbackOffset)).Position
-		end
-		local pad = P(f, Vector3.new(4, 0.2, 4), CFrame.new(topPos - Vector3.new(0, 0.1, 0)), labelCol, decorOpts({ Name = padName, Transparency = 1 }))
-		pad:SetAttribute("Side", side)
-		bigBillboardText(pad, labelText, labelCol, rgb(15, 10, 28), Vector2.new(16, 3), 6, 180)
-		return pad
-	end
-
-	local padX = floorR - 6 * (arenaSize / 140)
-	local padA = makeArenaPad("ArenaPadA", "A", "SummonPadCoreBlue", Vector3.new(-padX, 1.18, 0), "BLUE CORNER", rgb(30, 155, 255))
-	local padB = makeArenaPad("ArenaPadB", "B", "SummonPadCorePink", Vector3.new(padX, 1.18, 0), "PINK CORNER", rgb(255, 46, 154))
-
-	-- Orient PadA and PadB facing each other
-	local posATop = padA.Position + Vector3.new(0, padA.Size.Y / 2, 0)
-	local posBTop = padB.Position + Vector3.new(0, padB.Size.Y / 2, 0)
-	padA.CFrame = CFrame.lookAt(padA.Position, Vector3.new(padB.Position.X, padA.Position.Y, padB.Position.Z))
-	padB.CFrame = CFrame.lookAt(padB.Position, Vector3.new(padA.Position.X, padB.Position.Y, padB.Position.Z))
-
-	-- Crisp SurfaceGui on the big HP screen + billboard above the entrance gate
-	if arenaGroups and type(arenaGroups.screen) == "table" then
-		for _, scr in arenaGroups.screen do
-			if scr:IsA("BasePart") then
-				setupArenaScreenGui(scr)
-			end
-		end
-	end
-	local gateBeam = arenaModel:FindFirstChild("GateBeam")
-	if gateBeam and gateBeam:IsA("BasePart") then
-		bigBillboardText(gateBeam, "⚔ BATTLE SHOW LIVE ⚔", rgb(255, 225, 74), rgb(110, 0, 55), Vector2.new(32, 6.5), 7.5, 500)
-	end
-
-	local stageCenter = Vector3.new(arenaPos.X, stageTopY, arenaPos.Z)
-	arenaInfo = {
-		Center = CFrame.lookAt(stageCenter, stageCenter + z.InDir),
-		Radius = floorR,
-		PadA = CFrame.lookAt(posATop, Vector3.new(posBTop.X, posATop.Y, posBTop.Z)),
-		PadB = CFrame.lookAt(posBTop, Vector3.new(posATop.X, posBTop.Y, posATop.Z)),
-		Floor = floor,
-	}
-	f:SetAttribute("Center", stageCenter)
-	f:SetAttribute("Radius", floorR)
-
-	block(arenaPos, arenaR + 18)
-
-	-- Fan promenade arches over ArenaRoad
-	neonArch(f, CFrame.new(arrive.X, 0, z.Center.Z + 180), CROSS_W + 6, 17, rgb(30, 160, 255), rgb(255, 50, 160), "⚔ BATTLE SHOW")
-	neonArch(f, CFrame.new(arrive.X, 0, z.Center.Z + 220), CROSS_W + 6, 17, rgb(255, 50, 160), rgb(30, 160, 255), nil)
-
-	-- 4 Tall Hype Light Towers around the arena diagonal corners
-	for _, sx in { -1, 1 } do
-		for _, sz in { -1, 1 } do
-			local tp = z.Center + Vector3.new(sx * 168, 0, sz * 168)
-			local tcol = if (sx * sz) > 0 then rgb(30, 160, 255) else rgb(255, 50, 160)
-			P(f, Vector3.new(8, 2.4, 8), CFrame.new(tp + Vector3.new(0, 1.2, 0)), CYBER_DARK, { Name = "LightTowerBase", Material = Enum.Material.Metal })
-			P(f, Vector3.new(3.8, 42, 3.8), CFrame.new(tp + Vector3.new(0, 22, 0)), CYBER_CHROME, { Name = "LightTowerMast", Material = Enum.Material.Metal })
-			P(f, Vector3.new(10, 4.5, 2.2), CFrame.lookAt(tp + Vector3.new(0, 44, 0), z.Center + Vector3.new(0, 20, 0)), CYBER_DARK, { Name = "LightBank", Material = Enum.Material.Metal })
-			P(f, Vector3.new(8.5, 3.2, 0.4), CFrame.lookAt(tp + Vector3.new(0, 44, 0), z.Center + Vector3.new(0, 20, 0)) * CFrame.new(0, 0, -1.2), tcol, decorOpts({ Name = "LightFace", Material = Enum.Material.Neon }))
-			block(tp, 12)
-		end
-	end
-
-	-- Media Broadcast Trucks & Tents flanking the south/side promenade
-	for _, sx in { -1, 1 } do
-		local truckPos = z.Center + Vector3.new(sx * 185, 0, -90)
-		local tcf = CFrame.lookAt(truckPos, z.Center)
-		cargoVan(f, tcf, rgb(28, 32, 48), if sx < 0 then rgb(30, 160, 255) else rgb(255, 50, 160))
-		Cyl(f, (tcf * CFrame.new(0, 8.2, 1.5)).Position, 0.8, 5.2, WHITE, decorOpts({ Name = "SatelliteDish", Material = Enum.Material.Metal }))
-		local tentPos = z.Center + Vector3.new(sx * 185, 0, 50)
-		P(f, Vector3.new(18, 0.5, 16), CFrame.new(tentPos + Vector3.new(0, 0.25, 0)), CYBER_DARK, { Name = "MediaDeck", Material = Enum.Material.Slate })
-		P(f, Vector3.new(18, 1.4, 16), CFrame.new(tentPos + Vector3.new(0, 10, 0)), if sx < 0 then rgb(30, 130, 220) else rgb(210, 40, 135), { Name = "MediaCanopy" })
-		for _, px in { -7.5, 7.5 } do
-			for _, pz in { -6.5, 6.5 } do
-				P(f, Vector3.new(0.8, 9.5, 0.8), CFrame.new(tentPos + Vector3.new(px, 5, pz)), CYBER_CHROME, { Name = "MediaPost", Material = Enum.Material.Metal })
-			end
-		end
-		block(truckPos, 14)
-		block(tentPos, 15)
-	end
-
-	-- Merch & Snack Kiosks flanking the arrival promenade
-	for _, entry in {
-		{ x = -90, col = rgb(30, 160, 255), text = "👕 ARENA MERCH" },
-		{ x = 90, col = rgb(255, 50, 160), text = "🍿 HYPE SNACKS" },
-	} do
-		local kp = z.Center + Vector3.new(entry.x, 0, 185)
-		local kcf = CFrame.lookAt(kp, Vector3.new(arrive.X, 0, kp.Z))
-		P(f, Vector3.new(18, 8, 12), kcf * CFrame.new(0, 4, 0), CYBER_DARK, { Name = "KioskBody", Material = Enum.Material.Metal })
-		P(f, Vector3.new(19, 0.8, 14), kcf * CFrame.new(0, 8.4, -0.5), entry.col, decorOpts({ Name = "KioskRoofNeon", Material = Enum.Material.Neon }))
-		local ksign = P(f, Vector3.new(16, 3.2, 0.5), kcf * CFrame.new(0, 10.6, -6.2), rgb(16, 16, 28), { Name = "KioskSign" })
-		surfaceText(ksign, Enum.NormalId.Front, entry.text, entry.col, nil, 16)
-		block(kp, 15)
-	end
-
-	-- Outer-loop stunt kickers on west and east straights
-	kicker(z.Center + Vector3.new(-(z.HalfX - 45) + 7, ROAD_TOP, 40), Vector3.new(0, 0, -1), 16, 22, rgb(30, 160, 255), "ArenaKickerW")
-	ramp(z.Center + Vector3.new(-(z.HalfX - 45) + 7, ROAD_TOP, -45), Vector3.new(0, 0, 1), 16, 4.5, 20, rgb(30, 160, 255), "Landing")
-	kicker(z.Center + Vector3.new((z.HalfX - 45) - 7, ROAD_TOP, -40), Vector3.new(0, 0, 1), 16, 22, rgb(255, 50, 160), "ArenaKickerE")
-	ramp(z.Center + Vector3.new((z.HalfX - 45) - 7, ROAD_TOP, 45), Vector3.new(0, 0, -1), 16, 4.5, 20, rgb(255, 50, 160), "Landing")
-
-	roadLamps(arrive, Vector3.new(arrive.X, 0, roadEnd.Z + 8), CROSS_W, 50, rgb(255, 120, 140), { Vector3.new(arrive.X, 0, loopNorthZ) })
-	for _ = 1, 20 do
-		local p = randPoint(z, 18)
-		if not isBlocked(p, 6) then
-			tree(p)
-		end
-	end
-	islets(z, 8)
 end
 
 ----------------------------------------------------------------------
@@ -3046,19 +2782,6 @@ local function liftIslands(map: Instance, cloudKeep: { [Instance]: boolean })
 			end
 		end
 	end
-	local arena = zoneById.arena
-	if arenaInfo and arena and arena.Height ~= 0 then
-		local up = Vector3.new(0, arena.Height, 0)
-		arenaInfo.Center += up
-		arenaInfo.PadA += up
-		arenaInfo.PadB += up
-		for _, d in folders.Arena:GetDescendants() do
-			local c = d:GetAttribute("Center")
-			if typeof(c) == "Vector3" then
-				d:SetAttribute("Center", c + up)
-			end
-		end
-	end
 end
 
 local function publishZones(map: Instance)
@@ -3102,7 +2825,7 @@ local function islandDecor(name: string, z: Zone): (any, any)
 end
 
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
-local BRIDGE_LANE: { [string]: number } = { arena = AVE_X, desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X }
+local BRIDGE_LANE: { [string]: number } = { desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X }
 
 local function buildWorld()
 	local old = Workspace:FindFirstChild("Map")
@@ -3130,7 +2853,7 @@ local function buildWorld()
 
 	local map = Instance.new("Folder")
 	map.Name = "Map"
-	for _, n in { "Islands", "Bridges", "Gates", "Roads", "Sidewalks", "Markings", "Plaza", "Shop", "Arena", "Biomes", "Buildings", "Props", "Breakables", "Ramps", "Barrels", "Clouds" } do
+	for _, n in { "Islands", "Bridges", "Gates", "Roads", "Sidewalks", "Markings", "Plaza", "Shop", "Biomes", "Buildings", "Props", "Breakables", "Ramps", "Barrels", "Clouds" } do
 		folders[n] = folder(n, map)
 	end
 	plotsFolder = Instance.new("Folder")
@@ -3166,7 +2889,6 @@ local function buildWorld()
 	runSection("buildHub", buildHub, zoneById.hub)
 	runSection("buildPlaza", buildPlaza)
 	runSection("buildMarket", buildMarket)
-	runSection("buildArena", buildArena, zoneById.arena)
 	local desertDecor, desertCtx = islandDecor("NeonDesertDecor", zoneById.desert)
 	local frostDecor, frostCtx = islandDecor("FrostPeaksDecor", zoneById.frost)
 	runSection("reserveDesertDecor", desertDecor.Reserve, desertCtx)
@@ -3189,8 +2911,8 @@ local function buildWorld()
 	runSection("buildViralRoad", buildViralRoad, zoneById.viral)
 	runSection("buildVip", buildVip, zoneById.vip)
 
-	-- decorations of the hub and the arena (models + layout live in src/server/IslandDecor)
-	runSection("decorHubArena", function()
+	-- decorations of the hub (models + layout live in src/server/IslandDecor)
+	runSection("decorHub", function()
 		local decor = script.Parent.Parent.IslandDecor
 		local ctx = {
 			Parent = folder("Decor", map),
@@ -3204,7 +2926,6 @@ local function buildWorld()
 		require(decor.CrownArena).Build(folder("CrownClash", map))
 		block(require(decor.CrownArena).CENTER, require(decor.CrownArena).OUTER)
 		require(decor.HubDecor).Build(ctx, isInsidePlot)
-		require(decor.ArenaDecor).Build(ctx, zoneById.arena.Center)
 	end)
 
 	runSection("buildDashes", buildDashes)
@@ -3510,10 +3231,6 @@ function MapService.CanEnter(a: any, b: any, c: any): boolean
 		return true
 	end
 	return canEnter(player, z)
-end
-
-function MapService.GetArenaInfo(...: any): any
-	return arenaInfo
 end
 
 -- { HubEdge, IslandEdge: Vector3 (where the piers start), Gifts, Jackpots: { Vector3 } (ground points) }

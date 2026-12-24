@@ -21,7 +21,7 @@ function M.Snapshot(api, profile: string)
 		BaseCrates = {}, CrateStash = {},
 		Buildings = {}, Base = {}, BaseVersion = 2,
 		Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
-		Stats = { CratesOpened = if new then 0 else 64, CratesDelivered = 20, Steals = if new then 0 else 3, TimesRobbed = 1, ArenaWins = 0, ArenaLosses = 0, ArenaRating = 1000, TowerBest = 6 },
+		Stats = { CratesOpened = if new then 0 else 64, CratesDelivered = 20, Steals = if new then 0 else 3, TimesRobbed = 1, TowerBest = 6, TowerWins = 9 },
 		Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
 		ShieldUntil = 0, LuckPotionUntil = 0,
 		SlotCount = 8, UnboxPadCount = 4,
@@ -215,7 +215,7 @@ M.Scenarios = {
 		local id = api.Require(api.Shared.TradeUp).Pool("gold", "Epic")[1]
 		local nothing = function() end
 		api.Require(api.Player.PlayerScripts.Client.UI.TradeUpResult).Show(api.ctx.Gui, { Id = id, Rarity = "Epic", Mutation = "Normal", Copies = 4 }, nothing, nothing)
-	end }, tower = panel("Tower"), arena = panel("Arena"),
+	end }, tower = panel("Tower"),
 	market = { Profile = "mid", Run = function(api)
 		local now, offers = api.Now, {}
 		for i, id in { api.Config.InfluencerList[9].Id, api.Config.InfluencerList[60].Id, api.Config.InfluencerList[120].Id } do

@@ -34,7 +34,7 @@ end
 ----------------------------------------------------------------------
 -- Seasons and rewards
 ----------------------------------------------------------------------
-local STATS = { CratesOpened = true, CratesDelivered = true, DriveMeters = true, PlayMinutes = true, Earned = true, Steals = true, ArenaWins = true }
+local STATS = { CratesOpened = true, CratesDelivered = true, DriveMeters = true, PlayMinutes = true, Earned = true, Steals = true, TowerWins = true }
 local missionSource = fs.readFile("src/server/Services/MissionService.luau")
 for stat in STATS do
 	check(string.find(missionSource, stat, 1, true), "MissionService does not track " .. stat)
@@ -109,7 +109,7 @@ check(casual >= 15 and casual <= 35, "a casual player should get about halfway")
 local clock, unix = 100, season.StartsAt + 3600
 local log = {}
 local baseSpace, openOk = 10, true
-local stats = { CratesOpened = 100, CratesDelivered = 5, DriveMeters = 0, PlayMinutes = 10, Earned = 1000, Steals = 0, ArenaWins = 0 }
+local stats = { CratesOpened = 100, CratesDelivered = 5, DriveMeters = 0, PlayMinutes = 10, Earned = 1000, Steals = 0, TowerWins = 0 }
 local data: any = {}
 local attrs = {}
 local plr: any = { Name = "Tester", DisplayName = "Tester", UserId = 1, SetAttribute = function(_, k, v) attrs[k] = v end }
