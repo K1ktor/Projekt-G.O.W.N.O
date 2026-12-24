@@ -717,9 +717,10 @@ local function buildTier5(room: Model)
 	end
 end
 
-local SHELL_LOOK: { [number]: { Wall: Color3, WallMat: string, Floor: Color3, FloorMat: string, Refl: number } } = {
-	[1] = { Wall = Color3.fromRGB(96, 74, 64), WallMat = "Brick", Floor = Color3.fromRGB(92, 90, 86), FloorMat = "Concrete", Refl = 0 },
-	[2] = { Wall = Color3.fromRGB(46, 28, 34), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(110, 74, 46), FloorMat = "WoodPlanks", Refl = 0 },
+-- Gain = more ambient light for the rooms without neon walls
+local SHELL_LOOK: { [number]: { Wall: Color3, WallMat: string, Floor: Color3, FloorMat: string, Refl: number, Gain: number? } } = {
+	[1] = { Wall = Color3.fromRGB(96, 74, 64), WallMat = "Brick", Floor = Color3.fromRGB(92, 90, 86), FloorMat = "Concrete", Refl = 0, Gain = 1.35 },
+	[2] = { Wall = Color3.fromRGB(46, 28, 34), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(110, 74, 46), FloorMat = "WoodPlanks", Refl = 0, Gain = 1.4 },
 	[3] = { Wall = COL_WALL, WallMat = "SmoothPlastic", Floor = COL_FLOOR, FloorMat = "SmoothPlastic", Refl = 0.15 },
 	[4] = { Wall = COL_WALL, WallMat = "SmoothPlastic", Floor = COL_FLOOR, FloorMat = "SmoothPlastic", Refl = 0.28 },
 	[5] = { Wall = Color3.fromRGB(12, 8, 20), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(10, 8, 16), FloorMat = "Glass", Refl = 0.4 },
@@ -1217,7 +1218,10 @@ end
 
 -- The ambient light lights the room: it is there from the first frame, lamps would load late.
 local function setRoomDim(k: number, time: number)
-	SceneLight.Set("Room", ROOM_DARK:Lerp(ROOM_LIGHT, math.clamp(k, 0, 1)), 0.9 * k, time)
+	local look = SHELL_LOOK[currentSceneTier] or SHELL_LOOK[3]
+	local c = ROOM_DARK:Lerp(ROOM_LIGHT, math.clamp(k, 0, 1))
+	local gain = look.Gain or 1
+	SceneLight.Set("Room", Color3.new(math.min(1, c.R * gain), math.min(1, c.G * gain), math.min(1, c.B * gain)), 0.9 * k, time)
 	if dimmer then
 		Theme.Tween(dimmer, time, { BackgroundTransparency = 1 - (1 - k) * 0.3 })
 	end
@@ -2134,7 +2138,6 @@ local function runSession(firstEntry: Entry)
 		local crateBottom = 0
 		local crateHeight = CRATE_SIZE
 		local crateFrontZ = -CRATE_SIZE / 2
-		local glow: PointLight?
 		local cracks = 0
 		local accent = CrateModels.AccentColor(curCrate.Id)
 
@@ -2168,9 +2171,10 @@ local function runSession(firstEntry: Entry)
 			crateBottom = rel.Y - bsize.Y / 2
 			crateHeight = bsize.Y
 			crateFrontZ = rel.Z - bsize.Z / 2
-			glow = built.PrimaryPart and built.PrimaryPart:FindFirstChild("Glow") :: PointLight?
-			if glow then
-				glow.Brightness = 0 -- comes with the first hit
+			-- the crate's own lamp would light up the whole room bit by bit
+			local lamp = built.PrimaryPart and built.PrimaryPart:FindFirstChild("Glow")
+			if lamp then
+				lamp:Destroy()
 			end
 			built.Parent = dynFolder
 			local c = cracks
@@ -2348,11 +2352,6 @@ local function runSession(firstEntry: Entry)
 				ctx.Effects.Shake(0.18 + hits * 0.04, 0.9 + hits * 0.35 + power * 0.25)
 			end
 			addCrack(2)
-			if glow then
-				glow.Color = accent
-				glow.Brightness = 1.5 + hits * 1.5
-				glow.Range = CRATE_SIZE * (3 + hits)
-			end
 			setHint(if hits < HITS then (if isTouch then "TAP THE CRATE!" else "CLICK THE CRATE!") else "", hits)
 			if ctx and ctx.Juice and ctx.Juice.Pop then
 				local vp = if workspace.CurrentCamera then workspace.CurrentCamera.ViewportSize else Vector2.new(1280, 720)
@@ -2389,11 +2388,6 @@ local function runSession(firstEntry: Entry)
 					crateY = riseTo * easeOutCubic(u)
 					crateYaw += (0.05 + e * 0.55)
 					jitter = e * 0.35
-					if glow then
-						glow.Color = accent:Lerp(newAccent, u)
-						glow.Brightness = 3 + e * 10
-						glow.Range = CRATE_SIZE * (4 + e * 4)
-					end
 					setAccent(accent:Lerp(newAccent, u))
 					if u >= tickNext then
 						tickN += 1
@@ -2467,9 +2461,6 @@ local function runSession(firstEntry: Entry)
 				Theme.PlaySound("Land", 0.8, 0.9)
 				if ctx and ctx.Effects and ctx.Effects.Shake then
 					ctx.Effects.Shake(0.3, 1.6)
-				end
-				if glow then
-					glow.Brightness = 2 + hits * 1.5
 				end
 				animate(0.25, function(u)
 					hammerTheta = math.rad(35) + (math.rad(25) - math.rad(35)) * u
@@ -2617,10 +2608,6 @@ local function runSession(firstEntry: Entry)
 				end
 				for _, p in cracksOn do
 					p.Color = magic:Lerp(Color3.new(1, 1, 1), 0.35)
-				end
-				if glow then
-					glow.Color = magic
-					glow.Brightness = 3 + charge * 9
 				end
 				if launched and not opened then
 					opened = true
@@ -2827,10 +2814,6 @@ local function runSession(firstEntry: Entry)
 				end
 				jitter = 0.08 + i * 0.05
 				jolt = 0.6
-				if glow then
-					glow.Color = col
-					glow.Brightness = 3 + i
-				end
 				setAccent(col)
 				Theme.PlaySound("Boom", 0.55, 0.9 + i * 0.05)
 				Theme.PlaySound("HeavyHit", 0.4, 1.2 + i * 0.06)
