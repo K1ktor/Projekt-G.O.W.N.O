@@ -74,7 +74,7 @@ function G.build(p)
 	local zRack0, zRack1 = -3.95, 7.05
 
 	-- ===== wheels (steel wheels, white-painted rims for the camper look) =====
-	K.wheels(b, track, r, ww, { { z = zF }, { z = zR } }, { style = "alloy5", rim = "#e9edf2", hub = "#9aa1aa" })
+	K.wheels(b, track, r, ww, { { z = zF }, { z = zR } }, { style = "alloy5", rim = p.rim or "#e9edf2", hub = "#9aa1aa" })
 
 	-- ===== lower body: solid nose, hollow cab well, solid camper box =====
 	archBlock(b, { name = "LowerNose", x = 0, w = W, y0 = yB, y1 = yBelt, z0 = zFace + 0.4, z1 = zDash, arches = arches, color = col })

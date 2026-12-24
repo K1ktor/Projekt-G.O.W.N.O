@@ -18,8 +18,8 @@ local GUN = "#6a717d" -- gunmetal trim
 local RIM = "#4b515c"
 
 -- one super-single truck wheel (+ cyan glow ring that spins with it)
-local function wheel(b, x, z, sx, accent)
-	K.wheel(b, { x = x, z = z, r = R_W, w = W_W, side = sx, style = "truck", rim = RIM, hub = accent })
+local function wheel(b, x, z, sx, accent, rim)
+	K.wheel(b, { x = x, z = z, r = R_W, w = W_W, side = sx, style = "truck", rim = rim or RIM, hub = accent })
 	local face = x + sx * W_W / 2
 	b:cylX("RimGlow", 0.06, 2.12, { face + sx * 0.04, R_W, z }, accent, "Neon", "wheel")
 end
@@ -55,7 +55,7 @@ function G.build(p)
 	-- ===== wheels: steer + tandem drive (front drive axle is decorative) =====
 	for _, z in ipairs({ zF, zRd, zR }) do
 		K.sym(function(sx)
-			wheel(b, sx * WX, z, sx, acc)
+			wheel(b, sx * WX, z, sx, acc, p.rim)
 		end)
 	end
 	-- hub carriers / diff (static, hidden behind the tyres)
@@ -412,7 +412,7 @@ function G.buildTrailer(p)
 	-- ===== tandem axle: physical rear axle + decorative front axle =====
 	for _, z in ipairs({ zAxleD, zAxle }) do
 		K.sym(function(sx)
-			wheel(b, sx * WX, z, sx, acc)
+			wheel(b, sx * WX, z, sx, acc, p.rim)
 			b:P("SpringHanger", "Block", { 0.25, deckB - 2.15, 0.3 }, { sx * beamX, (deckB + 2.15) / 2, z - 1.2 }, "#1b1c21")
 			b:P("Spring", "Block", { 0.35, 0.3, 2.6 }, { sx * beamX, 2.05, z }, "#2c2d33", "Metal")
 			b:P("AirBag", "Block", { 0.5, 0.9, 0.5 }, { sx * beamX, 2.4, z + 1.1 }, "#141418")

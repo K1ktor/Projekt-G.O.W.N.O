@@ -288,23 +288,24 @@ local function driveGen(vehicleId)
 	end
 	return require(mod)
 end
--- returns spec (or nil when this vehicle has no drive model)
+-- returns spec (or nil when this vehicle has no drive model). Colours never change the list of parts: VehicleService
+-- repaints a car on the road by comparing two specs part by part.
 function ModelLibrary.DriveSpec(...)
-	local vehicleId, color, accent = args(...)
+	local vehicleId, color, accent, rim = args(...)
 	local gen = driveGen(vehicleId)
 	if not gen then
 		return nil
 	end
-	return gen.build({ id = "drive_" .. tostring(vehicleId), color = if color ~= nil then hex(color) else nil, accent = if accent ~= nil then hex(accent) else nil })
+	return gen.build({ id = "drive_" .. tostring(vehicleId), color = if color ~= nil then hex(color) else nil, accent = if accent ~= nil then hex(accent) else nil, rim = if rim ~= nil then hex(rim) else nil })
 end
 -- trailer spec for vehicles with a trailer (getaway); same contract as GetawayTrailerSpec
 function ModelLibrary.DriveTrailerSpec(...)
-	local vehicleId, color, accent, trailerLen = args(...)
+	local vehicleId, color, accent, trailerLen, rim = args(...)
 	local gen = driveGen(vehicleId)
 	if not gen or type(gen.buildTrailer) ~= "function" then
 		return nil
 	end
-	return gen.buildTrailer({ id = "drive_" .. tostring(vehicleId) .. "_trailer", color = if color ~= nil then hex(color) else nil, accent = if accent ~= nil then hex(accent) else nil, trailerLen = trailerLen })
+	return gen.buildTrailer({ id = "drive_" .. tostring(vehicleId) .. "_trailer", color = if color ~= nil then hex(color) else nil, accent = if accent ~= nil then hex(accent) else nil, trailerLen = trailerLen, rim = if rim ~= nil then hex(rim) else nil })
 end
 
 -- Held weapons and their projectiles/trap (contract: docs/weapons.md). Hand space: origin = grip, front -Z, +Y up.

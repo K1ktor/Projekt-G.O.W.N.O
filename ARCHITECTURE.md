@@ -39,6 +39,7 @@ data = {
   BaseCrates = { ["1".."6"] = { Uid = "abc", CrateId = "silver", PlacedAt = os.time(), UnlockAt = os.time() } },
   CrateStash = { { Uid = "def", CrateId = "gold" } },    -- overflow queue (max Config.Game.MaxCrateStash)
   Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
+  VehiclePaint = { [vehicleId] = { Body = "red", Accent = "gold", Rims = "white", Glow = "lime", GlowOwned = true } }, -- colour ids of Shared/VehiclePaint, missing = stock
   Stats = { CratesOpened = 0, CratesDelivered = 0, Steals = 0, TimesRobbed = 0, TowerBest = 0, TowerWins = 0 },
   Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
   RewardState = { DailyDay = 0, Streak = 0, PlayDay = day, PlaySeconds = 0, PlayClaimed = {}, TutorialStep = 1 },
@@ -176,6 +177,7 @@ data = {
   - `"Handbrake"` (non-scooter): enters drift >20 speed / exits <15 or release; lowers rear wheel friction, loosens stabilizer torque, enables tire smoke, sets model attribute `Drifting`.
 - Ramming: speed > 25 checks bounds box -> `CombatService.Knock(victim, driver)`.
 - `BuyVehicle` remote: price + `Garage` building check -> `data.Vehicles[id] = true`.
+- `PaintVehicle` remote (rules, palette and prices: `Shared/VehiclePaint.luau`): body, details, rims (free) and neon under the car (bought once per car with Cash). Saved per car; a car on the road is repainted in place (`paintVehicle` compares the old and new spec part by part, so colours must never change the list of parts in `Models/Cars/Drive*`). The Garage preview uses the same rules.
 - `GetVehicle(player) -> Model?` ; `DespawnVehicle(player)`.
 - Stolen-influencer Cargo API (`Item = { Record, OwnerUserId, OwnerName }`): `GetCargoCapacity(player) -> number`, `GetCargo(player) -> {item}`, `LoadCargo(player, item) -> boolean`, `UnloadCargo(player) -> {item}`, `RemoveCargo(player, uid) -> item?`.
 - Crate Trunk API (`{ Uid, CrateId }`): `GetCrateCapacity(player) -> number`, `GetCrateTrunk(player) -> {item}`, `LoadCrate(player, item) -> boolean`, `UnloadAllCrates(player) -> {item}`.
