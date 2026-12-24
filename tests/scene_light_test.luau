@@ -19,12 +19,17 @@ local MAP = {
 	OutdoorAmbient = C(175, 176, 190),
 	Brightness = 2,
 	ClockTime = 14.5,
+	GeographicLatitude = 41.733,
 	GlobalShadows = true,
 	EnvironmentDiffuseScale = 0.35,
 	EnvironmentSpecularScale = 0.25,
 	ExposureCompensation = 0,
 }
 local Lighting: any = table.clone(MAP)
+Lighting.GetSunDirection = function(self) -- roughly like the engine
+	local a, l = math.rad((self.ClockTime - 12) * 15), math.rad(self.GeographicLatitude)
+	return roblox.Vector3.new(-math.sin(a), math.cos(a) * math.cos(l), math.cos(a) * math.sin(l))
+end
 local grade = { Saturation = 0.02, Contrast = 0 }
 function Lighting:FindFirstChild(name)
 	return if name == "MapColor" then grade else nil
@@ -67,6 +72,8 @@ local ROOM, GACHA = C(200, 196, 208), C(205, 150, 180)
 Light.Begin("Room")
 Light.Set("Room", ROOM, 0.9, 0)
 check(Lighting.Ambient == ROOM and Lighting.OutdoorAmbient == ROOM, "room is not lit before the first frame")
+Light.FrontLight(true)
+check(Lighting:GetSunDirection().Z < -0.4 and Lighting:GetSunDirection().Y > 0.5, "no key light on the stage")
 check(not Lighting.GlobalShadows and Lighting.EnvironmentDiffuseScale == 0, "room still waits for shadows or the sky")
 Light.Begin("Gacha")
 Light.Set("Gacha", GACHA, 1.1, 0.3)
@@ -97,8 +104,11 @@ frame(1)
 Light.End("Room")
 isMap("after a server moment")
 
--- the crate's own lamp grew with every hammer hit and made the light look late
-check(fs.readFile("src/client/UI/CrateOpening.luau"):find("lamp:Destroy()", 1, true), "the crate still lights up the room")
+-- lamps light up to a second late in the game: only the short spark of a hammer hit may be one
+local source = fs.readFile("src/client/UI/CrateOpening.luau")
+local _, lamps = source:gsub('Instance%.new%("%a+Light"%)', "")
+check(lamps == 1, "a lamp in the crate room")
+check(source:find("lamp:Destroy()", 1, true), "the crate brings its own lamp")
 
 if failed > 0 then
 	error(failed .. " failed")
