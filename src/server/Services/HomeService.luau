@@ -101,7 +101,7 @@ local function mustTravel(player: Player, hum: Humanoid): string?
 	return nil
 end
 
-local function cast(player: Player, char: Model, hum: Humanoid, root: BasePart, target: CFrame)
+local function cast(player: Player, char: Model, hum: Humanoid, root: BasePart, target: CFrame, crew: boolean)
 	local endsAt = os.clock() + H.CastSeconds
 	local startPos, health = root.Position, hum.Health
 	player:SetAttribute("HomeCastEnds", workspace:GetServerTimeNow() + H.CastSeconds)
@@ -137,10 +137,10 @@ local function cast(player: Player, char: Model, hum: Humanoid, root: BasePart, 
 	char:PivotTo(target)
 	root.AssemblyLinearVelocity = Vector3.zero
 	player:SetAttribute("HomeReadyAt", workspace:GetServerTimeNow() + H.Cooldown)
-	notify(player, "🏠 Home sweet home!", GREEN)
+	notify(player, if crew then "👥 Welcome to your crew's base!" else "🏠 Home sweet home!", GREEN)
 end
 
-local function onGoHome(player: Player)
+local function onGoHome(player: Player, where: any)
 	local now = os.clock()
 	if casting[player] or now - (lastRequest[player] or -math.huge) < 0.5 then
 		return
@@ -151,13 +151,17 @@ local function onGoHome(player: Player)
 	if not char or not hum or not root then
 		return
 	end
-	local target = call("PlotService", "GetSpawnCFrame", player)
+	local host = if where == "Crew" then call("CoopService", "GetHost", player) else nil
+	if where == "Crew" and not host then
+		return
+	end
+	local target = call("PlotService", "GetSpawnCFrame", host or player)
 	if not target then
 		notify(player, "🏠 You don't have a base on this server yet!")
 		return
 	end
-	if call("PlotService", "IsInPlot", player, root.Position) == true then
-		notify(player, "🏠 You're already at your base!", GREEN)
+	if call("PlotService", "IsInPlot", host or player, root.Position) == true then
+		notify(player, if host then "👥 You're already at your crew's base!" else "🏠 You're already at your base!", GREEN)
 		return
 	end
 	local why = refusal(player, char)
@@ -178,7 +182,7 @@ local function onGoHome(player: Player)
 	end
 
 	casting[player] = true
-	local ok, err = pcall(cast, player, char, hum, root, target)
+	local ok, err = pcall(cast, player, char, hum, root, target, host ~= nil)
 	casting[player] = nil
 	player:SetAttribute("HomeCastEnds", nil)
 	if not ok then

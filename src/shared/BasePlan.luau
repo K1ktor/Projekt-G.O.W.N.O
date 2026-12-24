@@ -1,7 +1,7 @@
 --!strict
 -- BasePlan (v2, 2026-12-19): the player's base is built with classic tycoon BUY CIRCLES on the floor.
 --
---   * 60 upgrades (Wiktor's list) + Fame Tower + Airship + Base Expansion, most with several levels = 262 purchases.
+--   * 60 upgrades (Wiktor's list) + Fame Tower + Fusion Machine + Airship + Base Expansion, most with several levels = 263 purchases.
 --   * Everything is neon / futuristic from the start (no material tiers anymore).
 --   * Each level is its own circle. Circles stand on fixed STATIONS; the model they build always
 --     appears next to / behind the circle (never on it, never under the player).
@@ -82,6 +82,8 @@ BasePlan.Stations = {
 	LK = { X = 14, Z = 2 },
 	-- Fame Tower (left of the main path, model centre (-16, 4.5), radius 7; the door faces the gate)
 	FT = { X = -15, Z = -6 },
+	-- Fusion Machine (right of the main path, model X 15..22.5, Z 5..20; the front faces the path)
+	FU = { X = 12.5, Z = 9 },
 }
 
 ----------------------------------------------------------------------
@@ -89,7 +91,7 @@ BasePlan.Stations = {
 ----------------------------------------------------------------------
 -- Stats: a number = added per level; an array = cumulative value at that level.
 --   Slots      influencer slots           Income   +income multiplier (0.02 = +2%)
---   Lock       gate lock seconds          Offline  extra offline-earnings cap (seconds)
+--   Lock       gate lock seconds          Offline  extra offline cash cap ($)
 --   Speed/Jump WalkSpeed / JumpPower      UnboxPads extra unboxing pads (base 4, max 6)
 --   Stash      extra crate stash space    UnboxSpeed open-time reduction (0.05 = -5%)
 --   TurretRange / TurretDamage / TurretRate (turret needs Watchtowers)
@@ -265,7 +267,8 @@ BasePlan.Upgrades = {
 
 	-- 8. Special tech (Back deck)
 	{ Id = "generator", Name = "Power Generator", Cat = "Tech", Emoji = "🔋", Max = 5, Station = "K1", Kind = "Offline", Rank = 115, Gap = 14,
-		Needs = { [0] = { expand = 3 } }, Desc = "Earn longer while offline.", Offline = 3600 },
+		Needs = { [0] = { expand = 3 } }, Desc = "Store more cash while offline.",
+		Offline = { 15e6, 50e6, 140e6, 390e6, 990e6 } },
 	{ Id = "fame", Name = "Fame Center", Cat = "Tech", Emoji = "🌟", Max = 5, Station = "K2", Kind = "Income", Rank = 138, Gap = 15,
 		Needs = { [0] = { expand = 3 } }, Desc = "Turns fame into money.", Income = 0.04 },
 	{ Id = "techlab", Name = "Tech Lab", Cat = "Tech", Emoji = "🔬", Max = 5, Station = "K3", Kind = "Income", Rank = 158, Gap = 16,
@@ -300,6 +303,10 @@ BasePlan.Upgrades = {
 	-- FAME TOWER (TowerService: auto-battler; stands in the front yard, grows with the owner's record)
 	{ Id = "fametower", Name = "Fame Tower", Cat = "VIP", Emoji = "🗼", Max = 1, Station = "FT", Kind = "Tower", Rank = 28.5, Gap = 1,
 		Desc = "Your own tower: send an influencer up, floor by floor.", Income = 0.02 },
+
+	-- FUSION MACHINE (Wiktor 2026-12-24, FusionService): two influencers in, one hybrid out (rules: Config.Fusion)
+	{ Id = "fusion", Name = "Fusion Machine", Cat = "Tech", Emoji = "🧬", Max = 1, Station = "FU", Kind = "Fusion", Rank = 32.5, Gap = 1,
+		Desc = "Put in two influencers, pull the lever, get a hybrid." },
 
 	-- AIRSHIP (Wiktor 2026-12-22): hovers over the base with the owner's name and level title for the whole
 	-- server; clear of the Fame Tower, which can grow to any height (see L.airship in BaseBuilder)
@@ -537,13 +544,6 @@ function BasePlan.Totals(data: any): Totals
 	return t :: Totals
 end
 
-local function fmtTime(s: number): string
-	if s >= 3600 then
-		return string.format("%gh", math.floor(s / 360 + 0.5) / 10)
-	end
-	return string.format("%ds", s)
-end
-
 -- Crate Drones per level: how many drones fly and which islands (MapService zone ids) they reach.
 -- Upgraded drones go for the most valuable crate (highest Crate Order) they can reach.
 BasePlan.DroneLevels = {
@@ -594,6 +594,9 @@ function BasePlan.Describe(id: string, level: number): string
 		end
 		return "+1 drone, reaches " .. d.Label
 	end
+	if u.Kind == "Fusion" then
+		return "Fuses 2 influencers into 1"
+	end
 	local function delta(stat: string): number
 		return BasePlan.StatAt(u, stat, level) - BasePlan.StatAt(u, stat, level - 1)
 	end
@@ -612,7 +615,7 @@ function BasePlan.Describe(id: string, level: number): string
 	end
 	d = delta("Offline")
 	if d > 0 then
-		table.insert(parts, "+" .. fmtTime(d) .. " offline")
+		table.insert(parts, string.format("+$%gM offline cash", d / 1e6))
 	end
 	d = delta("Speed")
 	if d > 0 then

@@ -12,8 +12,10 @@ Config.Game = {
 	StartCash = 150,
 	MaxPlots = 8,
 	BaseSlots = 3, -- sloty na start (bez budynków)
-	OfflineCapSeconds = 2 * 60 * 60,
-	OfflineIncomeRate = 0.5, -- offline zarabia 50%
+	-- Offline: 100% dochodu bez limitu czasu, ale tylko do pułapu kasy (Wiktor 2026-12-24).
+	-- Pułap podnosi Power Generator w bazie (BasePlan "generator", stat Offline).
+	OfflineCashCap = 10_000_000,
+	OfflineIncomeRate = 1,
 	IncomeTick = 1, -- co ile sekund nalicza się dochód
 	MapCrateMax = 18, -- ile skrzynek naraz leży na mapie
 	MapCrateRespawn = 5, -- co ile sekund nowa skrzynka
@@ -441,6 +443,169 @@ function Config.IsLimited(id: any): boolean
 end
 
 ----------------------------------------------------------------------
+-- Fuzja (FusionService, maszyna "fusion" w bazie): dwóch influencerów -> jedna hybryda.
+-- Hybryda nie ma wpisu na liście, wszystko siedzi w jej Id:
+--   fuse:<id>.<mutacja><gwiazdki>+<id>.<mutacja><gwiazdki>   np. "fuse:leo_messy.21+mrfeast.13"
+-- (mutacja = numer w Config.Mutations, więc tej listy nie wolno przestawiać). Config.Influencers[Id] sam składa z tego
+-- postać, dlatego kradzież, wymiana, zapis, ikony i orszak działają bez zmian. Pierwszy jest ten, kto bazowo więcej
+-- zarabia. Dochód = (oboje razem z mutacjami i gwiazdkami) * Bonus. Hybryda jest poza Indeksem i nie łączy się dalej.
+----------------------------------------------------------------------
+Config.Fusion = {
+	Upgrade = "fusion", -- id w BasePlan
+	Bonus = 1.25,
+	CostSeconds = 600, -- cena = tyle sekund bazowego dochodu hybrydy
+	ReturnSeconds = 120, -- nieużyty influencer wraca z maszyny na stojak (w maszynie nie zarabia i nikt go nie ukradnie)
+}
+
+-- Tego nie wolno złożyć z kawałków nazw (szukane bez spacji i wielkości liter).
+local BAD_WORDS = { "nig", "fag", "rape", "cum", "sex", "tit", "tits", "ass", "cock", "dick", "slut", "cunt", "nazi", "kkk", "fuck", "shit", "porn", "anal", "piss", "gay", "homo", "retard", "pedo", "whore", "bitch", "coon", "spic", "penis", "arse" }
+
+local function cleanName(name: string, a: string, b: string): boolean
+	local function flat(s: string): string
+		return (string.lower(s):gsub("[^%a]", ""))
+	end
+	local text, fa, fb = flat(name), flat(a), flat(b)
+	if text == fa or text == fb then
+		return false -- to by było imię jednego z nich
+	end
+	for _, bad in BAD_WORDS do
+		-- słowo, które było już w prawdziwej nazwie, nie jest winą sklejania
+		if string.find(text, bad, 1, true) and not string.find(fa, bad, 1, true) and not string.find(fb, bad, 1, true) then
+			return false
+		end
+	end
+	return true
+end
+
+local TITLES = { The = true, DJ = true, Mr = true, Dr = true, Just = true, A = true, Brain = true, Low = true }
+
+-- "Skibidi Dancer" + "Taylor Swiftie" = "Skibidi Swiftie"; dwa pojedyncze słowa sklejają się w jedno
+local function fusedName(a: string, b: string): string
+	local wa, wb = string.split(a, " "), string.split(b, " ")
+	local tries = {}
+	local function front(w: { string }): string
+		return if #w > 2 and TITLES[w[1]] then w[1] .. " " .. w[2] elseif #w == 2 and TITLES[w[1]] then w[2] else w[1]
+	end
+	local function half(s: string, first: boolean): string
+		local n = math.ceil(#s / 2)
+		return if first then string.sub(s, 1, math.max(n, 3)) else string.lower(string.sub(s, n + 1))
+	end
+	if #wa == 1 and #wb == 1 then
+		table.insert(tries, half(a, true) .. half(b, false))
+		table.insert(tries, half(b, true) .. half(a, false))
+	end
+	table.insert(tries, front(wa) .. " " .. wb[#wb])
+	table.insert(tries, front(wb) .. " " .. wa[#wa])
+	for _, name in tries do
+		if cleanName(name, a, b) and string.split(name, " ")[1] ~= string.split(name, " ")[2] then
+			return name
+		end
+	end
+	return a .. " x " .. b
+end
+
+local normalInfluencers = table.clone(Config.Influencers)
+
+function Config.IsFusion(id: any): boolean
+	return type(id) == "string" and string.sub(id, 1, 5) == "fuse:"
+end
+
+local function fusionPart(text: string?): any
+	local id, mutation, stars = string.match(text or "", "^([%w_]+)%.(%d)(%d)$")
+	if not id then
+		return nil
+	end
+	local inf = normalInfluencers[Config.ReplacedInfluencers[id] or id]
+	local m = Config.Mutations[tonumber(mutation) :: number]
+	local n = tonumber(stars) :: number
+	if not inf or (inf :: any).Limited or not m or n < 1 or n > Config.Stars.Max then
+		return nil
+	end
+	return { Id = inf.Id, Inf = inf, Mutation = m, Stars = n, Income = inf.Income * m.Mult * Config.Stars.Mult[n] }
+end
+
+local function readFusion(id: string): any
+	local halves = string.split(string.sub(id, 6), "+")
+	local a, b = fusionPart(halves[1]), fusionPart(halves[2])
+	if #halves ~= 2 or not a or not b or a.Id == b.Id then
+		return nil
+	end
+	local top = if Config.Rarities[b.Inf.Rarity].Order > Config.Rarities[a.Inf.Rarity].Order then b else a
+	return {
+		Id = id,
+		Name = fusedName(a.Inf.Name, b.Inf.Name),
+		Crate = "",
+		Rarity = top.Inf.Rarity,
+		Income = math.ceil((a.Income + b.Income) * Config.Fusion.Bonus),
+		Color = b.Inf.Color,
+		Quote = a.Inf.Quote,
+		Tags = {},
+		Fusion = { A = a.Id, B = b.Id },
+		Glow = if a.Mutation.Mult >= b.Mutation.Mult then a.Mutation.Name else b.Mutation.Name, -- tylko wygląd
+	}
+end
+
+local fusions: { [string]: any } = {}
+setmetatable(Config.Influencers :: any, {
+	__index = function(_, id)
+		if not Config.IsFusion(id) then
+			return nil
+		end
+		if fusions[id] == nil then
+			fusions[id] = readFusion(id) or false
+		end
+		return fusions[id] or nil
+	end,
+})
+
+-- Czy ten rekord może wejść do maszyny: (true) albo (false, powód)
+function Config.CanFuse(record: any): (boolean, string?)
+	local inf: any = type(record) == "table" and Config.Influencers[record.Id] or nil
+	if not inf then
+		return false, "That influencer is no longer available."
+	elseif Config.IsFusion(record.Id) then
+		return false, "Hybrids can't be fused again."
+	elseif inf.Limited then
+		return false, "Limited influencers can't be fused."
+	elseif record.Favorite then
+		return false, "Favorites can't be fused. Unstar them first."
+	end
+	return true, nil
+end
+
+-- Id hybrydy z dwóch rekordów (całych, z mutacją i gwiazdkami) albo (nil, powód). Kolejność nie gra roli.
+function Config.FusionId(one: any, two: any): (string?, string?)
+	for _, record in { one, two } do
+		local ok, why = Config.CanFuse(record)
+		if not ok then
+			return nil, why
+		end
+	end
+	if one.Id == two.Id then
+		return nil, "Pick two different influencers."
+	end
+	local a, b = Config.Influencers[one.Id], Config.Influencers[two.Id]
+	if b.Income > a.Income or (b.Income == a.Income and b.Id < a.Id) then
+		one, two = two, one
+	end
+	local function part(record: any): string
+		local index = 1
+		for i, m in Config.Mutations do
+			if m.Name == record.Mutation then
+				index = i
+			end
+		end
+		return string.format("%s.%d%d", record.Id, index, Config.StarsFromCopies(record.Copies))
+	end
+	return "fuse:" .. part(one) .. "+" .. part(two), nil
+end
+
+function Config.FusionCost(id: string): number
+	local inf = Config.Influencers[id]
+	return if inf then math.ceil(inf.Income * Config.Fusion.CostSeconds) else 0
+end
+
+----------------------------------------------------------------------
 -- Skrzynki
 -- Odds: wagi rzadkości (nie muszą sumować się do 100).
 -- Pula: influencerzy z Crate == Id skrzynki (Config.CratePool). Skrzynki bez własnych postaci (Robux,
@@ -471,34 +636,35 @@ export type Crate = {
 	Order: number,
 }
 
+-- OpenTime rośnie z ceną: 20 s (Silver) .. 2 h (Golden Trophy). Czas leci też, gdy gracza nie ma w grze.
 Config.CrateList = {
 	{ Id = "cardboard", Name = "Cardboard Crate", Theme = "Bedroom Beginners", Order = 1, OpenTime = 0, Price = 50, Color = C(170, 130, 80), MapSpawnWeight = 60,
 		Odds = { Common = 85, Uncommon = 14, Rare = 1 } },
 	{ Id = "basic", Name = "Basic Crate", Theme = "Vlogs & Pranks", Order = 2, OpenTime = 0, Price = 250, Color = C(200, 200, 200), MapSpawnWeight = 25,
 		Odds = { Common = 65, Uncommon = 27, Rare = 7, Epic = 1 } },
-	{ Id = "silver", Name = "Silver Crate", Theme = "Streamers", Order = 3, OpenTime = 15, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
+	{ Id = "silver", Name = "Silver Crate", Theme = "Streamers", Order = 3, OpenTime = 20, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
 		Odds = { Common = 35, Uncommon = 38, Rare = 20, Epic = 6, Legendary = 1 } },
-	{ Id = "gold", Name = "Gold Crate", Theme = "Gym & Food", Order = 4, OpenTime = 60, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
+	{ Id = "gold", Name = "Gold Crate", Theme = "Gym & Food", Order = 4, OpenTime = 90, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
 		Odds = { Common = 10, Uncommon = 25, Rare = 37, Epic = 21, Legendary = 6, Mythic = 1 } },
-	{ Id = "neon", Name = "Neon Crate", Theme = "Music & Dance", Order = 5, OpenTime = 120, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
+	{ Id = "neon", Name = "Neon Crate", Theme = "Music & Dance", Order = 5, OpenTime = 240, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
 		Odds = { Uncommon = 15, Rare = 40, Epic = 32, Legendary = 11, Mythic = 2 }, MutationBoost = 2 },
-	{ Id = "brainrot", Name = "Brainrot Crate", Theme = "Pure Brainrot", Order = 6, OpenTime = 180, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
+	{ Id = "brainrot", Name = "Brainrot Crate", Theme = "Pure Brainrot", Order = 6, OpenTime = 420, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
 		Odds = { Common = 2, Uncommon = 4, Rare = 44, Epic = 25, Legendary = 18, Mythic = 5.5, Godly = 1, Secret = 0.5 } },
-	{ Id = "bedrock", Name = "Bedrock Crate", Theme = "Block Builders", Order = 7, OpenTime = 240, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
+	{ Id = "bedrock", Name = "Bedrock Crate", Theme = "Block Builders", Order = 7, OpenTime = 600, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
 		Odds = { Uncommon = 10, Rare = 30, Epic = 30, Legendary = 20, Mythic = 7, Godly = 2.5, Secret = 0.5 } },
-	{ Id = "diamond", Name = "Diamond Crate", Theme = "Luxury & Beauty", Order = 8, OpenTime = 300, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
+	{ Id = "diamond", Name = "Diamond Crate", Theme = "Luxury & Beauty", Order = 8, OpenTime = 900, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
 		Odds = { Rare = 8, Epic = 32, Legendary = 35, Mythic = 18, Godly = 7 } },
-	{ Id = "galaxy", Name = "Galaxy Crate", Theme = "Space & Science", Order = 9, OpenTime = 420, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
+	{ Id = "galaxy", Name = "Galaxy Crate", Theme = "Space & Science", Order = 9, OpenTime = 1500, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
 		Odds = { Epic = 30, Legendary = 38, Mythic = 22, Godly = 8, Secret = 2 } },
-	{ Id = "influencer", Name = "Influencer Crate", Theme = "Famous Faces", Order = 10, OpenTime = 540, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
+	{ Id = "influencer", Name = "Influencer Crate", Theme = "Famous Faces", Order = 10, OpenTime = 2400, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
 		Odds = { Legendary = 30, Mythic = 42, Godly = 23, Secret = 5 } },
-	{ Id = "void", Name = "Void Crate", Theme = "Horror & Mystery", Order = 11, OpenTime = 600, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
+	{ Id = "void", Name = "Void Crate", Theme = "Horror & Mystery", Order = 11, OpenTime = 2700, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
 		Odds = { Mythic = 30, Godly = 50, Secret = 20 } },
-	{ Id = "celebrity", Name = "Celebrity Crate", Theme = "Superstars", Order = 12, OpenTime = 720, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
+	{ Id = "celebrity", Name = "Celebrity Crate", Theme = "Superstars", Order = 12, OpenTime = 3600, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
 		Odds = { Godly = 55, Secret = 45 } },
-	{ Id = "algorithm", Name = "Algorithm Crate", Theme = "Viral Machines", Order = 13, OpenTime = 780, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
+	{ Id = "algorithm", Name = "Algorithm Crate", Theme = "Viral Machines", Order = 13, OpenTime = 5400, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
 		Odds = { Godly = 30, Secret = 70 } },
-	{ Id = "golden_button", Name = "Golden Trophy Crate", Theme = "Legends", Order = 14, OpenTime = 900, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
+	{ Id = "golden_button", Name = "Golden Trophy Crate", Theme = "Legends", Order = 14, OpenTime = 7200, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
 		Odds = { Secret = 100 } },
 	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6, NoNormalMutation = true,
 		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
@@ -513,7 +679,7 @@ Config.CrateList = {
 	{ Id = "ultra_squad", Name = "ULTRA Squad Crate", Order = 17, OpenTime = 0, Price = 0, Color = C(255, 60, 220), RewardOnly = true, MutationBoost = 25, NoNormalMutation = true,
 		Odds = { Godly = 40, Secret = 60 } },
 	-- Tylko z wyspy VIP (VipFerryService). Średnio tyle warta co Void, ale zawsze z mutacją.
-	{ Id = "vip", Name = "VIP Crate", Order = 20, OpenTime = 600, Price = 0, Color = C(255, 205, 90), RewardOnly = true, PriceLabel = "🛥️ ONLY ON VIP ISLAND", NoNormalMutation = true,
+	{ Id = "vip", Name = "VIP Crate", Order = 20, OpenTime = 2700, Price = 0, Color = C(255, 205, 90), RewardOnly = true, PriceLabel = "🛥️ ONLY ON VIP ISLAND", NoNormalMutation = true,
 		Odds = { Legendary = 10, Mythic = 45, Godly = 37, Secret = 8 } },
 } :: { Crate }
 
@@ -1231,6 +1397,58 @@ Config.Codes = {
 }
 
 ----------------------------------------------------------------------
+-- Licznik światowy (WorldCountService): ile sztuk danego influencera wypadło na wszystkich serwerach.
+-- Liczą się tylko NOWE losowania (skrzynki, trade-up, dealer, nagrody), nie kradzieże i wymiany.
+-- Przed premierą zmień Store na nową nazwę, wtedy licznik rusza od zera.
+----------------------------------------------------------------------
+Config.WorldCount = {
+	Store = "WorldPulls_v1",
+	MinOrder = 5, -- od Legendary w górę (Config.Rarities Order)
+	FlushEvery = 3, -- s między zapisami (jeden influencer na zapis)
+	RefreshEvery = 90, -- s między odczytami liczników z całego świata
+	TellBelow = 100, -- numer do tej liczby gracz zobaczy zawsze, wyższy tylko przy pierwszej sztuce w Indeksie
+}
+
+----------------------------------------------------------------------
+-- Eventy na żywo na WSZYSTKICH serwerach naraz (LiveEventService). Start: konsola dev, sekcja LIVE EVENTS,
+-- albo wpis w Schedule: { Id = "crate_storm", StartAt = os.time w UTC }.
+-- Steps: At = sekunda eventu, Do = akcja z LiveEventService.ACTIONS, Seconds = czas trwania boosta,
+-- Every = powtarzaj co tyle sekund do końca eventu.
+----------------------------------------------------------------------
+Config.LiveEvents = {
+	Lead = 120, -- s odliczania po kliknięciu w konsoli
+	ScheduleLead = 15 * 60, -- s odliczania przed eventem z Schedule
+	Schedule = {} :: { { Id: string, StartAt: number } },
+	List = {
+		{ Id = "luck_party", Name = "Luck Party", Emoji = "🍀", Color = C(80, 230, 120), Seconds = 600, Desc = "x5 luck on every crate!",
+			Steps = { { At = 0, Do = "Luck", Seconds = 600 } } },
+		{ Id = "crate_storm", Name = "Crate Storm", Emoji = "📦", Color = C(80, 200, 255), Seconds = 300, Desc = "Great crates fall from the sky every 30 seconds!",
+			Steps = { { At = 0, Do = "Crates", Every = 30 } } },
+		{ Id = "double_cash", Name = "Double Cash", Emoji = "💸", Color = C(110, 220, 60), Seconds = 900, Desc = "x2 income for everyone!",
+			Steps = { { At = 0, Do = "Cash", Seconds = 900 } } },
+		{ Id = "island_chaos", Name = "Island Chaos", Emoji = "🌋", Color = C(240, 90, 30), Seconds = 360, Desc = "Volcano, sandstorm, fresh ice and a Swelling Crate at once!",
+			Steps = { { At = 0, Do = "Volcano" }, { At = 0, Do = "Sandstorm" }, { At = 0, Do = "IceBlocks" }, { At = 30, Do = "SwellCrate" }, { At = 210, Do = "Sandstorm" }, { At = 240, Do = "IceBlocks" } } },
+		{ Id = "crown_rush", Name = "Crown Rush", Emoji = "👑", Color = C(255, 200, 40), Seconds = 480, Desc = "Fight for the crown while the dealer sells rare stars!",
+			Steps = { { At = 0, Do = "Crown" }, { At = 10, Do = "Dealer" }, { At = 240, Do = "Crates" } } },
+		{ Id = "grand_finale", Name = "Grand Finale", Emoji = "🎆", Color = C(255, 70, 170), Seconds = 600, Desc = "x5 luck, x2 income, crates from the sky and a volcano!",
+			Steps = { { At = 0, Do = "Luck", Seconds = 600 }, { At = 5, Do = "Cash", Seconds = 595 }, { At = 60, Do = "Crates", Every = 60 }, { At = 90, Do = "Volcano" }, { At = 200, Do = "Sandstorm" }, { At = 300, Do = "Crown" } } },
+	},
+}
+
+----------------------------------------------------------------------
+-- Nagroda za dołączenie do społeczności Roblox (CommunityService): skrzynka na placu obok spawnu, raz na konto.
+-- GroupId = liczba z adresu społeczności (roblox.com/communities/<GroupId>/...). 0 = skrzynki nie ma na mapie.
+-- Nagroda ma być mała: członek może w każdej chwili odejść.
+----------------------------------------------------------------------
+Config.Community = {
+	GroupId = 0,
+	Rewards = {
+		{ Kind = "Cash", Amount = 5_000 },
+		{ Kind = "Crate", CrateId = "gold" },
+	},
+}
+
+----------------------------------------------------------------------
 -- Osiągnięcia / odznaki (AchievementService). Stat = ścieżka w danych gracza, Count = liczy klucze tabeli.
 -- BadgeId = Id odznaki Roblox (utwórz na create.roblox.com -> Badges); 0 = tylko osiągnięcie w grze.
 ----------------------------------------------------------------------
@@ -1316,6 +1534,23 @@ Config.Missions = {
 	MetersPerStud = 0.28,
 	MaxStudsPerTick = 250, -- teleport / respawn auta nie liczy się jako jazda
 	ClaimXP = 30, -- XP za odebranie misji (LevelService)
+}
+
+----------------------------------------------------------------------
+-- Ekipa: jedna baza prowadzona z kumplami (CoopService, UI/Coop).
+-- Gospodarz zaprasza graczy z serwera. Każdy trzyma swój zapis, swoją bazę i swoich influencerów.
+----------------------------------------------------------------------
+Config.Coop = {
+	MaxPartners = 3, -- kumple w jednej ekipie (bez gospodarza)
+	GuestSlots = 2, -- dodatkowe sloty kumpla na Crew Stage w bazie gospodarza (rekordy zostają u kumpla)
+	PartnerCut = 0.2, -- kumpel dostaje dodatkowo tyle dochodu bazy (gospodarz nic nie traci)
+	CutMin = 25, -- $/s: limit działki dla kogoś, kto sam prawie nic nie zarabia...
+	CutMaxOwn = 1, -- ...a potem działka to max x1 własnego dochodu (nowy gracz nie przeskoczy całej gry)
+	HostBonus = 0.1, -- +10% dochodu gospodarza za każdego kumpla na serwerze
+	InviteTimeout = 30, -- s
+	InviteCooldown = 5, -- s między zaproszeniami tej samej osoby
+	LeaveProtection = 600, -- s po rozstaniu nie można się nawzajem okradać
+	BuyDwell = 0.8, -- s stania w kółku, zanim kumpel zapłaci (żeby nie kupić niechcący)
 }
 
 ----------------------------------------------------------------------

@@ -313,6 +313,18 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		end
 	end,
 	ServerMoment = handleServerMoment,
+	SponsorCall = function(player: Player)
+		local ok, done = callService("SponsorService", "ForceCall", player)
+		if not (ok and done) then
+			notify(player, "🛠️ [DEV] No call: finish the tutorial and place an influencer first", Color3.fromRGB(255, 90, 90))
+		end
+	end,
+	-- arg1 = id from Config.LiveEvents.List, "" = stop. Goes to ALL servers (in Studio only to this one)
+	LiveEvent = function(player: Player, _data: any, arg1: any)
+		local ok, done = callService("LiveEventService", "StartGlobal", arg1)
+		local good = ok and done
+		notify(player, if not good then "🛠️ [DEV] Live event failed" elseif arg1 == "" then "🛠️ [DEV] Live event stopped" else "🛠️ [DEV] Live event is on its way!", if good then nil else Color3.fromRGB(255, 90, 90))
+	end,
 	-- arg1 = CLOUT to add, or "Premium" / "Reset"
 	BattlePass = function(player: Player, data: any, arg1: any)
 		if arg1 == "Premium" then

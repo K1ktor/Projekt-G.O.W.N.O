@@ -117,7 +117,7 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 		Size = UDim2.new(0.45, -86, 0, 30),
 		Parent = row,
 	})
-	local sub = string.upper(rarity)
+	local sub = (if Config.IsFusion(rec.Id) then "🧬 HYBRID  •  " else "") .. string.upper(rarity)
 	if limited then
 		sub = "★ LIMITED • CAN'T BE STOLEN"
 	elseif rec.Favorite then

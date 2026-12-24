@@ -17,7 +17,7 @@ Remotes.EventNames = {
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego
 	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
-	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
+	"OfflineEarnings", -- (amount: number, seconds: number, cap: number) zarobek offline po wejściu; seconds = czas nieobecności, cap = pułap kasy za jedną nieobecność
 	"AuraFarmTick", -- (fame: number, mult: number, tired: boolean) serwer -> klient: wypłata Fame za aura farming (AuraFarmService)
 	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
 	"ViralRunState", -- (state: { Kind: "Gate"|"GateClose"|"Start"|"Stage"|"Safe"|"Loot"|"Caught"|"Secured"|"Cancel"|"Boost", ... }) wydarzenia Viral Run dla biegnącego gracza (ViralRunService)
@@ -26,13 +26,18 @@ Remotes.EventNames = {
 	"ServerMoment", -- (moment: { Kind: "Secret"|"MegaLuck", Seconds, UserId?, Name?, Id?, Mutation?, CrateId?, Mult?, LuckSeconds? }) chwila dla całego serwera (CrateEventService -> UI/ServerMoments)
 	"VolcanoThrow", -- (throw: { Kind: "Crate"|"Bomb", From: Vector3, To: Vector3, At: number, Land: number (server time), CrateId? }) coś wyleciało z wulkanu (VolcanoService -> UI/Volcano)
 	"DinoNestCaught", -- (at: Vector3) T-Rex kogoś przyłapał (DinoNestService -> UI/DinoNest)
+	"SponsorCall", -- (call: { Phase: "Ring"|"Talk"|"Deal"|"HungUp"|"End", InfluencerId, Mutation, Brand, Step, Offer, Next?, Risk?, Until }) telefon od sponsora (SponsorService -> UI/SponsorPhone)
+	"WorldNumber", -- (influencerId: string, number: number) która to sztuka na świecie (WorldCountService -> UI/WorldNumber)
+	"CommunityPrompt", -- (groupId: number) pokaż okno dołączania do społeczności (CommunityService -> UI/Community)
 	-- klient -> serwer
+	"SponsorAction", -- (action: "Ready"|"Answer"|"Decline"|"Take"|"More", step: number?) rozmowa ze sponsorem; oferty i losowanie są na serwerze (SponsorService)
+	"CommunityClaim", -- () gracz zamknął okno dołączania; serwer sam sprawdza członkostwo (CommunityService)
 	"BuyCrate", -- (crateId: string)
 	"IceClick", -- (block: Model) kliknięcie w bryłę lodu (UI/IceBlocks -> IceBlockService)
 	"CollectCash", -- ()
 	"SellInfluencer", -- (uid: string)
 	"ToggleLock", -- ()
-	"GoHome", -- () przycisk BASE: teleport do własnej bazy; serwer odsyła klientowi ("Guide", basePos: Vector3), gdy gracz ma łup albo prowadzi i ma dostać ścieżkę zamiast teleportu (HomeService)
+	"GoHome", -- (where: "Crew"?) przycisk BASE: teleport do własnej bazy ("Crew" = do wspólnej bazy ekipy); serwer odsyła klientowi ("Guide", basePos: Vector3), gdy gracz ma łup albo prowadzi i ma dostać ścieżkę zamiast teleportu (HomeService)
 	"BuyVehicle", -- (vehicleId: string)
 	"SpawnVehicle", -- (vehicleId: string)
 	"PaintVehicle", -- (vehicleId: string, paint: { Body: string?, Accent: string?, Rims: string?, Glow: string? }) color ids from Shared/VehiclePaint; nil = stock (VehicleService)
@@ -53,6 +58,8 @@ Remotes.EventNames = {
 	"DevCommand", -- (cmd: string, arg1: any?, arg2: any?) temporary Studio/Creator dev console (DevService)
 	"CrateCutsceneDone", -- (uid: string?) client finished/skipped FIFA crate cutscene; clears server opening lock early (CrateService)
 	"TradeAction", -- (action: "Request"|"Respond"|"SetOffer"|"Accept"|"Cancel", arg: any, arg2: any?) wymiana influencerów (TradeService)
+	"CoopAction", -- klient -> serwer: (action: "Invite"|"Respond"|"Leave"|"Kick"|"ChipIn"|"Lock", arg: any?, arg2: any?) wspólna baza: Invite(userId), Respond(hostUserId, accept), Kick(userId), ChipIn(on) (CoopService)
+	"CoopInvite", -- serwer -> klient: (hostUserId: number, hostName: string, expiresIn: number) zaproszenie do ekipy
 	"TradeRequest", -- serwer -> klient: (fromUserId: number, fromName: string, expiresIn: number) zaproszenie do wymiany
 	"InviteAction", -- (action: "PromptSent"|"Claim", arg: number|string) zaproszenia znajomych: zgłoszenie wysłania zaproszenia / otwarcie skrzynki z nagród (InviteService)
 	"ClaimMission", -- (kind: "Daily"|"DailyBonus"|"Story"|"Pending"|"All", index: number?) odbiera nagrodę za misję; "All" = wszystko naraz, skrzynki bez scenek (MissionService)
@@ -66,6 +73,8 @@ Remotes.EventNames = {
 	"TowerAction", -- klient -> serwer: (action: "Open"|"Start"|"Resume"|"Continue"|"Leave"|"Speed"|"Upgrade", arg: any?, arg2: any?) Wieża Fame (TowerService): Start(uid, fromFloorOne: boolean?), Speed(1|2), Upgrade(key)
 	"TowerState", -- serwer -> klient: (state: { Phase: "Menu"|"Fight"|"Lost", Open: boolean?, Meta, Fight?, Cleared?, Lost?, Summary? }) opis pól w TowerService
 	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) TradeUp.Cost influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash }?) nil = odmowa (TradeUpService)
+	"FusionAction", -- klient -> serwer: ("Put", side: "A"|"B", uid) influencer z listy do maszyny; serwer -> klient: ("Pick", side, uid z drugiej tuby?) pokaż listę (FusionService)
+	"FusionShow", -- serwer -> wszyscy: ({ UserId, Machine: Model, At: number (server time), A, B = { Id, Mutation }, Result = { Id, Mutation, Rarity, Copies, IsNew, Cash } }) scena fuzji (UI/Fusion)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 

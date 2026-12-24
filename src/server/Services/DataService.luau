@@ -50,7 +50,7 @@ local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:Generate
 -- Fields that only live for the session and are never written to the DataStore.
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
-local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, Invites = true, Tower = true } -- Invites -> snapshot.Invite (InviteService); Tower -> TowerState remote -- pity threshold stays server-only
+local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, Invites = true, Tower = true, Coop = true } -- Invites -> snapshot.Invite (InviteService); Coop -> snapshot.Crew (CoopService); Tower -> TowerState remote -- pity threshold stays server-only
 local VALID_BASE_CRATE_KEYS = {
 	["1"] = true,
 	["2"] = true,
@@ -239,6 +239,8 @@ local function defaultData(): any
 			MusicVolume = 0.5,
 			SfxVolume = 1,
 		},
+		-- shared base (CoopService): Members = my crew { [userId string] = { Name, Paid } }, Host = whose crew I am in (0 = none)
+		Coop = { Host = 0, HostName = "", ChipIn = true, Members = {} },
 		LastOnline = now,
 		JoinTime = now,
 		FirstJoin = now,
@@ -365,14 +367,14 @@ local function reconcile(data: any): any
 	local discovered = {}
 	for id, v in data.Discovered do
 		id = replaced[id] or id
-		if v == true and type(id) == "string" and Config.Influencers[id] and not Config.IsLimited(id) then
+		if v == true and type(id) == "string" and Config.Influencers[id] and not Config.IsLimited(id) and not Config.IsFusion(id) then
 			discovered[id] = true
 		end
 	end
 	local discoveredMuts = {}
 	for id, muts in data.DiscoveredMutations do
 		id = replaced[id] or id
-		if type(id) == "string" and Config.Influencers[id] and not Config.IsLimited(id) and type(muts) == "table" then
+		if type(id) == "string" and Config.Influencers[id] and not Config.IsLimited(id) and not Config.IsFusion(id) and type(muts) == "table" then
 			local m = {}
 			for name, v in muts do
 				if v == true and validMutations[name] then
@@ -383,7 +385,7 @@ local function reconcile(data: any): any
 		end
 	end
 	for _, rec in cleaned do
-		if Config.IsLimited(rec.Id) then
+		if Config.IsLimited(rec.Id) or Config.IsFusion(rec.Id) then
 			continue
 		end
 		discovered[rec.Id] = true
@@ -896,7 +898,7 @@ end
 -- Offline income
 ----------------------------------------------------------------------
 local function offlineCap(data: any): number
-	return Config.Game.OfflineCapSeconds + Config.BasePlan.Totals(data).Offline
+	return Config.Game.OfflineCashCap + Config.BasePlan.Totals(data).Offline
 end
 
 local function grantOfflineIncome(player: Player)
@@ -907,7 +909,7 @@ local function grantOfflineIncome(player: Player)
 	session.OfflineGranted = true
 
 	local data = session.Data
-	local seconds = math.min(session.OfflineSeconds, offlineCap(data))
+	local seconds = session.OfflineSeconds
 	if seconds < 60 then
 		return
 	end
@@ -915,7 +917,8 @@ local function grantOfflineIncome(player: Player)
 	if not ok or not isFiniteNumber(ips) or ips <= 0 then
 		return
 	end
-	local amount = math.floor(seconds * ips * Config.Game.OfflineIncomeRate)
+	local cap = offlineCap(data)
+	local amount = math.floor(math.min(seconds * ips * Config.Game.OfflineIncomeRate, cap))
 	if amount <= 0 then
 		return
 	end
@@ -923,8 +926,8 @@ local function grantOfflineIncome(player: Player)
 	data.TotalEarned += amount
 	DataService.Push(player)
 	-- Client (UI) shows a "while you were away" popup; seconds = real time away,
-	-- capSeconds = offline cap, amount = money added to Pending.
-	Remotes.Event("OfflineEarnings"):FireClient(player, amount, session.OfflineSeconds, offlineCap(data))
+	-- cap = the most cash one absence can make, amount = money added to Pending.
+	Remotes.Event("OfflineEarnings"):FireClient(player, amount, seconds, cap)
 end
 
 ----------------------------------------------------------------------
@@ -959,6 +962,10 @@ function DataService.BuildSnapshot(player: Player): any
 	local okCrown, crownMult = safeGet("CrownService", "GetIncomeMult", player)
 	crownMult = (okCrown and isFiniteNumber(crownMult)) and crownMult or 1
 	snap.IncomePerSecond *= crownMult
+	ok, v = safeGet("CoopService", "GetCut", player)
+	snap.IncomePerSecond += (ok and isFiniteNumber(v)) and v or 0
+	ok, v = safeGet("CoopService", "GetSnapshot", player)
+	snap.Crew = (ok and type(v) == "table") and v or nil
 
 	ok, v = safeGet("PlotService", "GetSlotCount", player)
 	snap.SlotCount = (ok and type(v) == "number") and v or Config.Game.BaseSlots

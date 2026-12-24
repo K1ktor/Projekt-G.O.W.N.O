@@ -82,10 +82,114 @@ local function addFigure(spec, inf, look, scale, x)
 	end
 end
 
+local function halfHeight(ps)
+	local r = ps.r or { 0, 0, 0 }
+	local cf = CFrame.Angles(math.rad(r[1]), math.rad(r[2]), math.rad(r[3]))
+	local x, y, z = cf.XVector.Y * ps.size[1] / 2, cf.YVector.Y * ps.size[2] / 2, cf.ZVector.Y * ps.size[3] / 2
+	if ps.s == "Ball" or ps.s == "Ellipsoid" then
+		return math.sqrt(x * x + y * y + z * z)
+	end
+	return math.abs(x) + math.abs(y) + math.abs(z)
+end
+
+-- bottom, top and middle of a head: its part called Head (or its pixels) or else its biggest part, so hats, hair and
+-- fins don't count
+local function skull(spec)
+	local best, volume = nil, 0
+	local lo, hi, z, n = math.huge, -math.huge, 0, 0
+	local function add(ps)
+		local h = halfHeight(ps)
+		lo, hi = math.min(lo, ps.p[2] - h), math.max(hi, ps.p[2] + h)
+		z, n = z + ps.p[3], n + 1
+	end
+	for _, ps in ipairs(spec.parts) do
+		if ps.g == "head" then
+			local v = ps.size[1] * ps.size[2] * ps.size[3]
+			if ps.n == "Head" or string.sub(ps.n or "", 1, 3) == "Px_" then
+				add(ps)
+			elseif v > volume and (ps.t or 0) < 0.5 then
+				best, volume = ps, v
+			end
+		end
+	end
+	if n == 0 then
+		add(best)
+	end
+	return lo, hi, z / n
+end
+
+-- the highest point of a group near the middle of the figure
+local function topOf(spec, group)
+	local top = -math.huge
+	for _, ps in ipairs(spec.parts) do
+		if ps.g == group and math.abs(ps.p[1]) < 0.7 and (ps.t or 0) < 0.5 then
+			top = math.max(top, ps.p[2] + halfHeight(ps))
+		end
+	end
+	return top
+end
+
+-- A hybrid (Config.Fusion): the head of one parent on the body of the other, on the hybrid's own podium.
+local LOW_NECK = 2.4 -- somebody whose head starts lower is nearly all head: without it only arms and legs would be left
+local function fusionSpec(inf)
+	local from, to = ModelLibrary.InfluencerSpec(inf.Fusion.A), ModelLibrary.InfluencerSpec(inf.Fusion.B)
+	local fromDuo, toDuo = InfluencerLooks.List[inf.Fusion.A].duo ~= nil, InfluencerLooks.List[inf.Fusion.B].duo ~= nil
+	local function allHead(spec)
+		return skull(spec) - spec.floor < LOW_NECK
+	end
+	-- two heads on one body, never one head on two bodies; otherwise the one with a proper body gives it
+	if toDuo and not fromDuo or fromDuo == toDuo and allHead(to) and not allHead(from) then
+		from, to = to, from
+		fromDuo, toDuo = toDuo, fromDuo
+	end
+	local whole = not toDuo and allHead(to) -- nobody has a proper body: the small head rides on top of the other one
+	local base = InfluencerStudio.build({
+		id = inf.Id, name = inf.Name, rarity = inf.Rarity, color = hex(inf.Color), quote = inf.Quote, tags = {},
+	})
+	local spec = { id = inf.Id, title = inf.Name, parts = {}, floor = base.floor, flat = to.flat }
+	for _, ps in ipairs(base.parts) do
+		if ps.g == "set" then
+			table.insert(spec.parts, ps)
+		end
+	end
+	local lo, hi, z = skull(from)
+	local neck, _, neckZ = skull(to)
+	local k = math.clamp(2.1 / (hi - lo), 0.7, 1.35) -- giant faces shrink, tiny heads grow
+	if whole then
+		neck, k = topOf(to, "head") - 0.15, math.min(1.5 / (hi - lo), 1)
+	elseif not toDuo then
+		neck = math.min(neck, topOf(to, "body")) -- no gap under the head
+	end
+	local lift = base.floor - to.floor
+	for _, ps in ipairs(to.parts) do
+		if ps.g ~= "set" and (whole or ps.g ~= "head") then
+			local c = table.clone(ps)
+			c.p = { ps.p[1], ps.p[2] + lift, ps.p[3] }
+			table.insert(spec.parts, c)
+		end
+	end
+	for _, ps in ipairs(from.parts) do
+		if ps.g == "head" then
+			local c = table.clone(ps)
+			local x = if fromDuo and not toDuo then ps.p[1] - 0.6 * math.sign(ps.p[1]) else ps.p[1]
+			c.size = { ps.size[1] * k, ps.size[2] * k, ps.size[3] * k }
+			c.p = { x * k, (ps.p[2] - lo) * k + neck + lift, (ps.p[3] - z) * k + neckZ }
+			table.insert(spec.parts, c)
+		end
+	end
+	if to.shoulder then
+		spec.shoulder = { to.shoulder[1], to.shoulder[2] + lift, to.shoulder[3] }
+	end
+	return spec
+end
+
 -- spec.floor = height of the podium top (0 for the person's feet), spec.shoulder = pivot of the armR group
 function ModelLibrary.InfluencerSpec(...)
 	local id = args(...)
 	local inf = Config.Influencers[id] or Config.InfluencerList[1]
+	if inf.Fusion then
+		return fusionSpec(inf)
+	end
 	local look = InfluencerLooks.List[inf.Id] or { "block" }
 	local base = InfluencerStudio.build({
 		id = inf.Id,

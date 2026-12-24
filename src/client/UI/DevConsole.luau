@@ -1,7 +1,9 @@
 -- Studio / Creator-only Dev Console for fast testing (invisible & unbound for normal players).
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Theme = require(script.Parent.Theme)
 local Icons = require(script.Parent.Icons)
 
@@ -216,6 +218,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Crate Rain", Color = Theme.Colors.Blue, Cmd = "ServerEvent", Arg = "Crate Rain" },
 		{ Label = "Viral Hour", Color = Theme.Colors.Pink, Cmd = "ServerEvent", Arg = "Viral Hour" },
 		{ Label = "Lucky Hour", Color = Theme.Colors.Green, Cmd = "ServerEvent", Arg = "Lucky Hour" },
+		{ Label = "Sponsor Call", Color = Theme.Colors.Cash, Cmd = "SponsorCall" },
 	}
 	local eventRows = math.ceil(#events / 3)
 	local eventsCard = makeSection(scroller, "EVENTS  (START NOW)", Theme.Colors.Orange, 2, 26 + eventRows * 34)
@@ -238,6 +241,35 @@ function DevConsole.Init(ctx: any)
 			panel:Close()
 		end)
 	end
+
+	-- Live events: the same one on every server at once (LiveEventService). The list is in Config.LiveEvents.
+	local live = Config.LiveEvents
+	local liveRows = math.ceil((#live.List + 1) / 3)
+	local liveCard = makeSection(scroller, string.format("LIVE EVENTS ON ALL SERVERS  (START IN %d MIN)", live.Lead // 60), Theme.Colors.Red, 2, 26 + liveRows * 34)
+	local liveGrid = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 16),
+		Size = UDim2.new(1, 0, 0, liveRows * 34 - 4),
+		Parent = liveCard,
+	})
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.fromOffset(148, 30),
+		CellPadding = UDim2.fromOffset(6, 4),
+		FillDirectionMaxCells = 3,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = liveGrid,
+	})
+	for i, def in live.List do
+		makeChip(liveGrid, def.Name, Theme.Darken(def.Color, 0.25), 148, i, function()
+			panel:Close()
+			ctx.Confirm(def.Name .. "?", "Starts for EVERY player on ALL servers. " .. def.Desc, "START", Theme.Colors.Green, function()
+				ctx.Fire("DevCommand", "LiveEvent", def.Id)
+			end)
+		end)
+	end
+	makeChip(liveGrid, "STOP EVENT", Theme.Colors.Grey, 148, #live.List + 1, function()
+		ctx.Fire("DevCommand", "LiveEvent", "")
+	end)
 
 	-- 1. Level Section
 	local levelCard = makeSection(scroller, "LEVEL", Theme.Colors.Cyan, 3, 58)

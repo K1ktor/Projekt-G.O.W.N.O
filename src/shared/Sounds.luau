@@ -38,6 +38,7 @@ Sounds.Library = {
 	Error = { Id = rbx(10066926605), Volume = 0.45 }, -- RBLX UI Delete
 	Whoosh = { Id = rbx(15675024286), Volume = 0.45, Jitter = 0.08 }, -- Roblox_UI_Whoosh_01
 	Notify = { Id = rbx(15675055424), Volume = 0.45 }, -- Roblox_UI_Cute_Pop
+	PhoneRing = { Layers = { { "Notify", 0, 1.5, 0.6 }, { "Notify", 0.12, 1.8, 0.6 }, { "Notify", 0.24, 1.5, 0.6 }, { "Notify", 0.36, 1.8, 0.6 } } }, -- a brand is calling (UI/SponsorPhone)
 	Announce = { Id = rbx(15675043410), Volume = 0.6 }, -- Roblox_UI_Tonal_Stinger
 	Camera = { Id = rbx(10066921516), Volume = 0.5 }, -- RBLX UI Camera
 
