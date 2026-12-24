@@ -590,7 +590,6 @@ end
 -- Pule skrzynek pojawiających się na wyspach w zależności od biomu (MapService zone.Id)
 Config.BiomeCrates = {
 	hub = { cardboard = 52, basic = 30, silver = 14, gold = 4 },
-	arena = { silver = 35, gold = 38, neon = 20, brainrot = 7 },
 	desert = { gold = 30, neon = 35, brainrot = 20, diamond = 15 },
 	frost = { neon = 20, bedrock = 30, diamond = 35, galaxy = 15 },
 	lava = { diamond = 25, galaxy = 35, influencer = 25, void = 15 },
@@ -1252,7 +1251,6 @@ Config.Achievements = {
 		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
 		{ Id = "tower_10", Name = "Tower Climber", Desc = "Clear floor 10 of the Fame Tower", Stat = "Stats.TowerBest", Min = 10, BadgeId = 0 },
 		{ Id = "tower_50", Name = "Top of the Feed", Desc = "Clear floor 50 of the Fame Tower", Stat = "Stats.TowerBest", Min = 50, BadgeId = 0 },
-		{ Id = "arena_win", Name = "Arena Champion", Desc = "Win a PvP Arena battle", Stat = "Stats.ArenaWins", Min = 1, BadgeId = 0 },
 	},
 }
 
@@ -1262,7 +1260,7 @@ Config.Achievements = {
 -- Postęp liczy się od momentu przydzielenia misji (przyrost statystyki), nie z całego życia
 -- jak achievementy. Ukończonej misji nic nie zabiera: niezebrane dzienne nagrody serwer
 -- wypłaca sam przy zmianie dnia (żadnych ukrytych resetów / sztucznych timerów).
--- Stat: CratesOpened, CratesDelivered, Steals, ArenaWins, Earned, BaseUpgrades, Discovered,
+-- Stat: CratesOpened, CratesDelivered, Steals, TowerWins, Earned, BaseUpgrades, Discovered,
 --       PlayMinutes, DriveMeters.
 -- Target: liczba albo { Seconds, Min } = max(Min, dochód/s * Seconds) (dla Earned).
 -- Reward: { Kind = "Cash", Seconds, Min } (skaluje się z dochodem) albo
@@ -1287,7 +1285,7 @@ Config.Missions = {
 		{ Id = "d_drive_far", Stat = "DriveMeters", Text = "Drive %s m in any vehicle", Target = 2_500, Reward = { Kind = "Crate", Seconds = 600, Floor = "basic" } },
 		{ Id = "d_play15", Stat = "PlayMinutes", Text = "Play for %s minutes", Target = 15, Reward = { Kind = "Cash", Seconds = 300, Min = 500 } },
 		{ Id = "d_new2", Stat = "Discovered", Text = "Discover %s new influencers", Target = 2, Reward = { Kind = "Crate", Seconds = 600, Floor = "basic" } },
-		{ Id = "d_arena", Stat = "ArenaWins", Text = "Win %s PvP Arena battle", Target = 1, Reward = { Kind = "Crate", Seconds = 900, Floor = "silver" }, MinLevel = 5 },
+		{ Id = "d_tower", Stat = "TowerWins", Text = "Clear %s Fame Tower floors", Target = 5, Reward = { Kind = "Crate", Seconds = 900, Floor = "silver" }, MinLevel = 5 },
 	},
 	-- za ukończenie wszystkich dziennych misji
 	DailyBonus = { Kind = "Crate", Seconds = 3_600, Floor = "gold" },
@@ -1344,7 +1342,6 @@ Config.SwellCrate = {
 	-- co z niej wypada na kolejnych etapach (klucz = zone.Id z MapService)
 	Ladders = {
 		hub = { "basic", "silver", "gold", "neon", "brainrot", "bedrock" },
-		arena = { "silver", "gold", "neon", "brainrot", "bedrock", "diamond" },
 		desert = { "gold", "neon", "brainrot", "bedrock", "diamond", "galaxy" },
 		frost = { "neon", "brainrot", "bedrock", "diamond", "galaxy", "influencer" },
 		lava = { "brainrot", "bedrock", "diamond", "galaxy", "influencer", "void" },
@@ -1503,7 +1500,7 @@ end
 -- Każdy gracz ma WŁASNĄ wieżę: ulepszenie bazy "fametower" (BasePlan), grywalne tylko we własnej bazie.
 -- Jej wysokość = rekord właściciela, widzą ją wszyscy na serwerze.
 -- Gracz wystawia JEDNEGO influencera, ten sam bije losowych rywali, piętro po piętrze, a wieża rośnie.
--- HP przechodzi z piętra na piętro (po wygranej wraca HealAfterWin). Statystyki bazowe = ArenaStats
+-- HP przechodzi z piętra na piętro (po wygranej wraca HealAfterWin). Statystyki bazowe = FighterStats
 -- (rzadkość + mutacja), mnożone przez gwiazdki, Fame (level gracza), trening za kasę i boost.
 -- Przegrana nic nie zabiera: nagrody za piętra są już wypłacone, darmowy restart od checkpointu.
 ----------------------------------------------------------------------

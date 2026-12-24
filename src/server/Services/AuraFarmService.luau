@@ -2,7 +2,7 @@
 -- (level progress, LevelService.AddXP) while particles swirl around you (AuraFarm.client).
 --   * Server-authoritative: the server samples the character's root position itself; the client
 --     only draws. Farming needs: alive, not seated (car / scooter / seat), not knocked down,
---     not in an arena battle, and the root moving less than Config.AuraFarm.Tolerance per sample.
+--     and the root moving less than Config.AuraFarm.Tolerance per sample.
 --   * Fame per tick = (Base + PerLevel * level) * mult. mult ramps 1 -> RampMax over RampSeconds
 --     of standing; after TiredAfter seconds of non-stop farming it drops to TiredMult until the
 --     player moves again (stops whole-night AFK farms from breaking progression).
@@ -53,10 +53,6 @@ local function canFarm(player: Player): (boolean, BasePart?)
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local root = char:FindFirstChild("HumanoidRootPart")
 	if not hum or not root or not root:IsA("BasePart") or hum.Health <= 0 or hum.SeatPart ~= nil or hum.Sit then
-		return false, nil
-	end
-	local ok, inBattle = call("ArenaService", "IsInBattle", player)
-	if ok and inBattle == true then
 		return false, nil
 	end
 	return true, root

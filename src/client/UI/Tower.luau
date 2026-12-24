@@ -9,7 +9,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
-local ArenaStats = require(Shared:WaitForChild("ArenaStats"))
+local FighterStats = require(Shared:WaitForChild("FighterStats"))
 local TowerStats = require(Shared:WaitForChild("TowerStats"))
 local Theme = require(script.Parent.Theme)
 local Scene = require(script.Parent.TowerScene)
@@ -84,7 +84,7 @@ local function fighterOf(rec: any): any
 end
 
 local function typeText(kind: string): string
-	local t = ArenaStats.Types[kind]
+	local t = FighterStats.Types[kind]
 	return t.Emoji .. " " .. t.Name
 end
 
@@ -202,7 +202,7 @@ local function makeCard(entry: any, order: number)
 	av.Position = UDim2.new(0.5, 0, 0, 6)
 	Theme.Label({ Text = inf.Name, TextSize = 13, Position = UDim2.fromOffset(3, 74), Size = UDim2.new(1, -6, 0, 30), Parent = card })
 	Theme.Label({
-		Text = ArenaStats.Types[entry.F.Type].Emoji .. " " .. Config.FormatNumber(TowerStats.Power(entry.F)),
+		Text = FighterStats.Types[entry.F.Type].Emoji .. " " .. Config.FormatNumber(TowerStats.Power(entry.F)),
 		TextSize = 17,
 		TextColor3 = C.Yellow,
 		TextStrokeTransparency = 0,
@@ -706,7 +706,7 @@ local function showFight(state: any)
 		bar.Name.Text = mutationPrefix(f.Mutation) .. f.Name
 		bar.Name.TextColor3 = if i == 1 then C.White elseif f.Boss then C.Yellow else Color3.fromRGB(255, 150, 150)
 		bar.Kind.Text = typeText(f.Type)
-		bar.Kind.TextColor3 = ArenaStats.Types[f.Type].Color
+		bar.Kind.TextColor3 = FighterStats.Types[f.Type].Color
 		setBar(bar, f.MaxHP * hp, i == 2)
 	end
 	-- the type triangle in plain words

@@ -14,7 +14,7 @@ Multiplayerowy tycoon na Robloxa: zbierasz skrzynki, losujesz fikcyjnych influen
 
 - `src/shared/Config.luau` – CAŁA zawartość: influencerzy, skrzynki, szanse, budynki, auta, bronie, ceny, ID gamepassów.
 - `src/server/Services/` – logika serwera (dane, mapa, baza, skrzynki, dochód, kradzież, walka, auta, eventy, monetyzacja).
-- `src/client/` – UI i sterowanie (`UI/` – ekrany: garaż, skrzynki, bronie, arena).
+- `src/client/` – UI i sterowanie (`UI/` – ekrany: garaż, skrzynki, bronie).
 - `src/shared/Models/` – zatwierdzone modele 3D (PartSpec w Luau).
 - `tools/` – skrypty pomocnicze (`studio-sync`, `cars`); `docs/` – notatki techniczne.
 - `play.bat` / `fix-sync.bat` – szybkie odpalenie / naprawa synchronizacji ze Studio.

@@ -37,7 +37,6 @@ local ShowroomTests = require(UI:WaitForChild("ShowroomTests"))
 local Settings = require(UI:WaitForChild("Settings"))
 local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
 local ZoneLock = require(UI:WaitForChild("ZoneLock"))
-local Arena = require(UI:WaitForChild("Arena"))
 local DevConsole = require(UI:WaitForChild("DevConsole"))
 local Juice = require(UI:WaitForChild("Juice"))
 local RebirthFx = require(UI:WaitForChild("RebirthFx"))
@@ -187,7 +186,6 @@ local modules = {
 	{ "Settings", Settings },
 	{ "OfflineEarnings", OfflineEarnings },
 	{ "ZoneLock", ZoneLock },
-	{ "Arena", Arena },
 	{ "DevConsole", DevConsole },
 	{ "Juice", Juice },
 	{ "RebirthFx", RebirthFx },

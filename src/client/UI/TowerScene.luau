@@ -12,7 +12,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
-local ArenaStats = require(Shared:WaitForChild("ArenaStats"))
+local FighterStats = require(Shared:WaitForChild("FighterStats"))
 local Models = Shared:WaitForChild("Models")
 local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
 local ModelSpec = require(Models:WaitForChild("ModelSpec"))
@@ -507,7 +507,7 @@ local function onHit(p: any, index: number)
 	attacker.Next = nextHitOf(p, hit.By, index + 1)
 	target.HurtAt = os.clock()
 	local pos = target.Pos + Vector3.new(0, target.Height * 0.6, 0)
-	local color = ArenaStats.Types[attacker.F.Type].Color
+	local color = FighterStats.Types[attacker.F.Type].Color
 	burst(pos, color, if hit.Special then 40 else 16, if hit.Special then 34 else 20)
 	damageText(target.Pos + Vector3.new(0, target.Height + 1, 0), hit, if hit.By == 1 then Color3.new(1, 1, 1) else Color3.fromRGB(255, 110, 110))
 	if hit.Special then
@@ -573,7 +573,7 @@ local function step(dt: number)
 			cf += Vector3.new(0, 70 * (1 - k * k), 0)
 		elseif not s.Landed then
 			s.Landed = true
-			ring(s.Pos + Vector3.new(0, 0.3, 0), ArenaStats.Types[s.F.Type].Color, if s.F.Boss then 22 else 12)
+			ring(s.Pos + Vector3.new(0, 0.3, 0), FighterStats.Types[s.F.Type].Color, if s.F.Boss then 22 else 12)
 			Theme.PlaySound("Summon", 0.4)
 			addShake(p, if s.F.Boss then 0.9 else 0.3)
 		end

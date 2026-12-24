@@ -32,7 +32,7 @@ local claimBusy: { [Player]: boolean } = {}
 local lastPush: { [Player]: number } = {}
 local PROGRESS_PUSH_EVERY = 4
 
-local STATS = { "CratesOpened", "CratesDelivered", "Steals", "ArenaWins", "Earned", "BaseUpgrades", "Discovered", "PlayMinutes", "DriveMeters" }
+local STATS = { "CratesOpened", "CratesDelivered", "Steals", "TowerWins", "Earned", "BaseUpgrades", "Discovered", "PlayMinutes", "DriveMeters" }
 
 ----------------------------------------------------------------------
 -- Helpers
@@ -297,6 +297,30 @@ local function rollDaily(player: Player, data: any, s: any)
 	s.Bonus = { Reward = bonus, RewardText = rewardText(bonus), Claimed = false }
 end
 
+-- A saved daily mission can count a stat the game no longer has (a removed feature): it could never be
+-- finished and would block the daily bonus, so it is swapped for another one. Finished ones stay claimable.
+local function replaceRetired(player: Player, data: any, s: any): boolean
+	local level = tonumber(data.Level) or 1
+	local changed = false
+	for i, m in s.Daily do
+		if m.Done or table.find(STATS, m.Stat) then
+			continue
+		end
+		for _, def in M.DailyPool do
+			local used = false
+			for _, other in s.Daily do
+				used = used or other.Stat == def.Stat
+			end
+			if not used and Config.FameUnlocked(level, data.Rebirths, def.MinLevel or 0) then
+				s.Daily[i] = instance(player, data, def)
+				changed = true
+				break
+			end
+		end
+	end
+	return changed
+end
+
 local function storyDef(s: any): (any, number)
 	local def = M.Story[s.StoryIndex]
 	if not def then
@@ -401,6 +425,9 @@ local function tickPlayer(player: Player)
 	local before = s.DailyDay
 	checkDay(player, data, s)
 	if s.DailyDay ~= before then
+		changed = true
+	end
+	if replaceRetired(player, data, s) then
 		changed = true
 	end
 	if type(s.Story) ~= "table" or type(s.Story.Target) ~= "number" then

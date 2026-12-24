@@ -43,10 +43,6 @@ local function run(player: Player, crateId: any, rarity: any, picks: any): (any,
 	if trading == true then
 		return nil, "Finish your trade first."
 	end
-	local _, battle = call("ArenaService", "IsInBattle", player)
-	if battle == true then
-		return nil, "Can't trade up during an Arena battle."
-	end
 	local nextRarity, mutation = TradeUp.Check(data.Influencers, crateId, rarity, picks)
 	if not nextRarity then
 		return nil, mutation

@@ -77,9 +77,6 @@ local function refusal(player: Player, char: Model): string?
 	if type(vip) == "string" then
 		return vip
 	end
-	if call("ArenaService", "IsInBattle", player) == true then
-		return "Finish your arena battle first!"
-	end
 	if call("TowerService", "IsClimbing", player) == true then
 		return "Finish the tower fight first!"
 	end

@@ -226,10 +226,8 @@ local function defaultData(): any
 			CratesDelivered = 0,
 			Steals = 0,
 			TimesRobbed = 0,
-			ArenaWins = 0,
-			ArenaLosses = 0,
-			ArenaRating = 1000,
 			TowerBest = 0, -- highest Fame Tower floor cleared
+			TowerWins = 0, -- all Fame Tower floors cleared, repeats too
 		},
 		-- Fame Tower (TowerService): Tokens = paid Continues not used yet, Run = current climb (resumable after a disconnect)
 		Tower = { Tokens = 0, BoostRuns = 0, Speed = 1, Upgrades = {}, PendingCrates = {} },
@@ -281,16 +279,13 @@ local function reconcile(data: any): any
 	data.Rebirths = math.floor(data.Rebirths)
 	data.Cash = math.floor(data.Cash)
 
-	-- Stats (including Arena stats) must be finite non-negative numbers.
-	for _, statField in { "CratesOpened", "CratesDelivered", "Steals", "TimesRobbed", "ArenaWins", "ArenaLosses", "TowerBest" } do
+	-- Stats must be finite non-negative numbers.
+	for _, statField in { "CratesOpened", "CratesDelivered", "Steals", "TimesRobbed", "TowerBest", "TowerWins" } do
 		if not isFiniteNumber(data.Stats[statField]) or data.Stats[statField] < 0 then
 			data.Stats[statField] = defaults.Stats[statField]
 		else
 			data.Stats[statField] = math.floor(data.Stats[statField])
 		end
-	end
-	if not isFiniteNumber(data.Stats.ArenaRating) or data.Stats.ArenaRating < 0 then
-		data.Stats.ArenaRating = defaults.Stats.ArenaRating
 	end
 
 	-- Settings must be valid booleans and finite clamped 0..1 volumes.

@@ -8,7 +8,7 @@ timeout_mins: 30
 You are **Ping-Pong**, owner of the **UI / HUD** (client) in "Influencer Crates: Steal & Stream".
 
 ## Your files
-`src/client/**` EXCEPT: UI/CrateOpening (Ochne Pixel), UI/Weapons + UI/Arena (Kim Jong-un), UI/Garage +
+`src/client/**` EXCEPT: UI/CrateOpening (Ochne Pixel), UI/Weapons (Kim Jong-un), UI/Garage +
 Speedometer.client (Samochodziarz), Music.client (Beethoven), Sounds.client (Bindziarz), ZoneGates.client (Mapa).
 Yours: `Main.client.luau`, `UI/Theme`, `HUD`, `Objective`, `Rewards`, `Index`, `Settings`, `OfflineEarnings`,
 `Waypoint`, `Notifications`, `Store`, `Inventory`, `CrateShop`, `Effects`, `ZoneLock`, `HideOwnStealPrompts.client`.

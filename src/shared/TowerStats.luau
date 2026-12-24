@@ -3,7 +3,7 @@
 -- Everything is deterministic: the same (floor, seed) gives the same rival and the same fight, so a
 -- climb saved before a disconnect continues exactly where it was. Tuning: Config.Tower.
 local Config = require(script.Parent.Config)
-local ArenaStats = require(script.Parent.ArenaStats)
+local FighterStats = require(script.Parent.FighterStats)
 
 local TowerStats = {}
 
@@ -41,7 +41,7 @@ end
 -- opts: Level (player's Fame level), Copies (stars), Upgrades (training), Power (extra multiplier: boost, continues)
 function TowerStats.Fighter(id: string, mutation: string?, opts: { Level: number?, Copies: number?, Upgrades: { [string]: number }?, Power: number? }): Fighter
 	local inf = Config.Influencers[id]
-	local st = ArenaStats.Get(id, mutation)
+	local st = FighterStats.Get(id, mutation)
 	local mult = (1 + T.FamePerLevel * math.max(0, (opts.Level or 1) - 1))
 		* (1 + T.PerStar * (Config.StarsFromCopies(opts.Copies) - 1))
 		* (opts.Power or 1)
@@ -93,7 +93,7 @@ function TowerStats.Foe(floor: number, seed: number): Fighter
 		Id = inf.Id,
 		Mutation = mutation,
 		Name = inf.Name,
-		Type = ArenaStats.TypeOf(inf.Id),
+		Type = FighterStats.TypeOf(inf.Id),
 		MaxHP = math.floor(T.Foe.HP * scale * vary() * (if boss then T.Foe.BossHP else 1)),
 		Atk = T.Foe.Atk * scale * vary() * (if boss then T.Foe.BossAtk else 1),
 		Spd = rng:NextInteger(10, 20),
@@ -103,7 +103,7 @@ function TowerStats.Foe(floor: number, seed: number): Fighter
 end
 
 function TowerStats.TypeMult(attackerType: string, defenderType: string): number
-	local m = ArenaStats.TypeMult(attackerType, defenderType)
+	local m = FighterStats.TypeMult(attackerType, defenderType)
 	return if m > 1 then T.TypeStrong elseif m < 1 then T.TypeWeak else 1
 end
 
