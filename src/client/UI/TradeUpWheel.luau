@@ -7,14 +7,14 @@
 --    little show (Wheel.Plan): most spins crawl up to the edge of a field and hang there on a peg. The
 --    result is already known, the show only decides how the wheel gets to it.
 --  * Someone new for the Index: the 2D wheel turns into the 3D one of UI/GachaThemes/wheel and the influencer
---    drops out of it. Everybody else gets the small result card.
+--    drops out of it. Everybody else gets UI/TradeUpResult.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
-local Sounds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Sounds"))
 local GachaScene = require(script.Parent.GachaScene)
 local Theme = require(script.Parent.Theme)
+local TradeUpResult = require(script.Parent.TradeUpResult)
 
 local Wheel = {}
 
@@ -60,6 +60,8 @@ local shadeOf: { Color3 } = {} -- [field] = its colour
 local hot: number? = nil -- highlighted field
 local host: any = nil -- cutscene waiting to be played
 local inScene = false
+local party: ((number) -> ())? = nil -- confetti of the winning field
+local partyAge = 0
 local fields: { string } = {}
 local opts: any = nil
 local connection: any = nil
@@ -397,87 +399,23 @@ end
 -- Result
 ----------------------------------------------------------------------
 local function showResult(result: any)
-	local inf = Config.Influencers[result.Id]
-	if not root or not inf then
+	if not root or not Config.Influencers[result.Id] then
 		Wheel.Close()
 		return
 	end
-	local shade = Theme.new("TextButton", {
-		Text = "",
-		AutoButtonColor = false,
-		BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.45,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 10,
-		Parent = root,
-	})
-	local holder = Theme.new("Frame", {
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(440, 420),
-		Parent = shade,
-	})
-	Theme.AutoScale(holder, 440, 420)
-	local color = Theme.RarityColor(result.Rarity)
-	local box = Theme.new("Frame", {
-		Name = "Result",
-		BackgroundColor3 = Theme.Colors.CardLight,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		Parent = holder,
-	})
-	Theme.Corner(box, 20)
-	Theme.Stroke(box, color, 5)
-	local pop = Theme.new("UIScale", { Scale = 0.4, Parent = box })
-	Theme.Tween(pop, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
-	local cash = tonumber(result.Cash) or 0
-	Theme.Label({
-		Text = if result.IsNew then "NEW IN INDEX!"
-			elseif cash > 0 then "ALREADY MAX: +" .. Theme.Money(cash)
-			elseif result.StarUp then string.format("UPGRADED TO %d★!", result.Stars)
-			else "DUPLICATE!",
-		TextSize = 30,
-		TextColor3 = if result.IsNew then Theme.Colors.Cyan else Config.Stars.Color,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(0, 16),
-		Size = UDim2.new(1, 0, 0, 40),
-		Parent = box,
-	})
-	local av = Theme.Avatar(box, result.Id, UDim2.fromOffset(150, 175), result.Mutation)
-	av.AnchorPoint = Vector2.new(0.5, 0)
-	av.Position = UDim2.new(0.5, 0, 0, 64)
-	Theme.Label({
-		Text = (if result.Mutation ~= "Normal" then result.Mutation .. " " else "") .. inf.Name,
-		TextSize = 32,
-		TextWrapped = true,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(10, 246),
-		Size = UDim2.new(1, -20, 0, 46),
-		Parent = box,
-	})
-	Theme.Label({
-		Text = string.upper(result.Rarity) .. "   " .. Config.StarText(result.Stars),
-		TextSize = 22,
-		TextColor3 = color,
-		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(0, 294),
-		Size = UDim2.new(1, 0, 0, 30),
-		Parent = box,
-	})
-	Theme.Button({
-		Text = "NICE!",
-		Color = Theme.Colors.Green,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -20),
-		Size = UDim2.fromOffset(220, 58),
-		TextSize = 26,
-		Parent = box,
-		Callback = Wheel.Close,
-	})
-	local order = Theme.RarityOrder(result.Rarity)
-	Theme.PlaySound(Sounds.DropKey(order) or "WinRare")
+	local myRoot = root
+	TradeUpResult.Show(root, result, function(t: number)
+		if party then
+			party(partyAge + t)
+		end
+		for i, bulb in bulbs do
+			bulb.BackgroundColor3 = if (i + math.floor(t * 4)) % 2 == 0 then WHITE else GOLD
+		end
+	end, function()
+		if root == myRoot then
+			Wheel.Close()
+		end
+	end)
 end
 
 ----------------------------------------------------------------------
@@ -678,7 +616,7 @@ function Wheel.Spin()
 	local kick, kickAge = 0, 1 -- the pointer springs back after a peg
 	local phase = "fast"
 	local won: number? = nil -- seconds since the wheel stopped
-	local party: any = nil
+	party = nil
 
 	stopLoop()
 	connection = RunService.RenderStepped:Connect(function(dt: number)
@@ -789,7 +727,10 @@ function Wheel.Spin()
 			end
 			won = (won :: number) + dt
 			local w = won :: number
-			party(w)
+			partyAge = w
+			if party then
+				party(w)
+			end
 			-- the winning field flashes
 			paint(spot, if math.floor(w * 5) % 2 == 0 then WHITE else Theme.RarityColor(opts.Rarity))
 			if not host then

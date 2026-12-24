@@ -1,7 +1,7 @@
 -- TradeUpService: kilku influencerów (TradeUp.Cost) jednej rzadkości z jednej skrzynki -> 1 influencer następnej
 -- rzadkości z tej samej skrzynki. Zasady i pule: Shared/TradeUp.
 --   Remote TradeUp: klient -> serwer (crateId, rarity, picks: { [uid] = kopie })
---                   serwer -> klient (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash } | nil) nil = odmowa
+--                   serwer -> klient (result: { Id, Mutation, Rarity, IsNew, Copies, Stars, StarUp, Cash } | nil) nil = odmowa
 -- Cała wymiana (walidacja, zabranie, dodanie) idzie bez yieldów, więc nic nie da się zduplikować.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -73,6 +73,7 @@ local function run(player: Player, crateId: any, rarity: any, picks: any): (any,
 		Mutation = mutation,
 		Rarity = nextRarity,
 		IsNew = isNew,
+		Copies = Config.SanitizeCopies(record.Copies),
 		Stars = Config.StarsFromCopies(record.Copies),
 		StarUp = type(info) == "table" and info.Duplicate == true and info.StarUp == true,
 		Cash = if type(info) == "table" then tonumber(info.OverflowCash) or 0 else 0, -- duplikat kogoś z MAX★
