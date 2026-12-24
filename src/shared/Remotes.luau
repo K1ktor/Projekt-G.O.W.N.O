@@ -65,6 +65,8 @@ Remotes.EventNames = {
 	"TowerAction", -- klient -> serwer: (action: "Open"|"Start"|"Resume"|"Continue"|"Leave"|"Speed"|"Upgrade", arg: any?, arg2: any?) Wieża Fame (TowerService): Start(uid, fromFloorOne: boolean?), Speed(1|2), Upgrade(key)
 	"TowerState", -- serwer -> klient: (state: { Phase: "Menu"|"Fight"|"Lost", Open: boolean?, Meta, Fight?, Cleared?, Lost?, Summary? }) opis pól w TowerService
 	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) TradeUp.Cost influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash }?) nil = odmowa (TradeUpService)
+	"FusionAction", -- klient -> serwer: ("Put", side: "A"|"B", uid) influencer z listy do maszyny; serwer -> klient: ("Pick", side, uid z drugiej tuby?) pokaż listę (FusionService)
+	"FusionShow", -- serwer -> wszyscy: ({ UserId, Machine: Model, At: number (server time), A, B = { Id, Mutation }, Result = { Id, Mutation, Rarity, Copies, IsNew, Cash } }) scena fuzji (UI/Fusion)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 

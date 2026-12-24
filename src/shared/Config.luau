@@ -441,6 +441,169 @@ function Config.IsLimited(id: any): boolean
 end
 
 ----------------------------------------------------------------------
+-- Fuzja (FusionService, maszyna "fusion" w bazie): dwóch influencerów -> jedna hybryda.
+-- Hybryda nie ma wpisu na liście, wszystko siedzi w jej Id:
+--   fuse:<id>.<mutacja><gwiazdki>+<id>.<mutacja><gwiazdki>   np. "fuse:leo_messy.21+mrfeast.13"
+-- (mutacja = numer w Config.Mutations, więc tej listy nie wolno przestawiać). Config.Influencers[Id] sam składa z tego
+-- postać, dlatego kradzież, wymiana, zapis, ikony i orszak działają bez zmian. Pierwszy jest ten, kto bazowo więcej
+-- zarabia. Dochód = (oboje razem z mutacjami i gwiazdkami) * Bonus. Hybryda jest poza Indeksem i nie łączy się dalej.
+----------------------------------------------------------------------
+Config.Fusion = {
+	Upgrade = "fusion", -- id w BasePlan
+	Bonus = 1.25,
+	CostSeconds = 600, -- cena = tyle sekund bazowego dochodu hybrydy
+	ReturnSeconds = 120, -- nieużyty influencer wraca z maszyny na stojak (w maszynie nie zarabia i nikt go nie ukradnie)
+}
+
+-- Tego nie wolno złożyć z kawałków nazw (szukane bez spacji i wielkości liter).
+local BAD_WORDS = { "nig", "fag", "rape", "cum", "sex", "tit", "tits", "ass", "cock", "dick", "slut", "cunt", "nazi", "kkk", "fuck", "shit", "porn", "anal", "piss", "gay", "homo", "retard", "pedo", "whore", "bitch", "coon", "spic", "penis", "arse" }
+
+local function cleanName(name: string, a: string, b: string): boolean
+	local function flat(s: string): string
+		return (string.lower(s):gsub("[^%a]", ""))
+	end
+	local text, fa, fb = flat(name), flat(a), flat(b)
+	if text == fa or text == fb then
+		return false -- to by było imię jednego z nich
+	end
+	for _, bad in BAD_WORDS do
+		-- słowo, które było już w prawdziwej nazwie, nie jest winą sklejania
+		if string.find(text, bad, 1, true) and not string.find(fa, bad, 1, true) and not string.find(fb, bad, 1, true) then
+			return false
+		end
+	end
+	return true
+end
+
+local TITLES = { The = true, DJ = true, Mr = true, Dr = true, Just = true, A = true, Brain = true, Low = true }
+
+-- "Skibidi Dancer" + "Taylor Swiftie" = "Skibidi Swiftie"; dwa pojedyncze słowa sklejają się w jedno
+local function fusedName(a: string, b: string): string
+	local wa, wb = string.split(a, " "), string.split(b, " ")
+	local tries = {}
+	local function front(w: { string }): string
+		return if #w > 2 and TITLES[w[1]] then w[1] .. " " .. w[2] elseif #w == 2 and TITLES[w[1]] then w[2] else w[1]
+	end
+	local function half(s: string, first: boolean): string
+		local n = math.ceil(#s / 2)
+		return if first then string.sub(s, 1, math.max(n, 3)) else string.lower(string.sub(s, n + 1))
+	end
+	if #wa == 1 and #wb == 1 then
+		table.insert(tries, half(a, true) .. half(b, false))
+		table.insert(tries, half(b, true) .. half(a, false))
+	end
+	table.insert(tries, front(wa) .. " " .. wb[#wb])
+	table.insert(tries, front(wb) .. " " .. wa[#wa])
+	for _, name in tries do
+		if cleanName(name, a, b) and string.split(name, " ")[1] ~= string.split(name, " ")[2] then
+			return name
+		end
+	end
+	return a .. " x " .. b
+end
+
+local normalInfluencers = table.clone(Config.Influencers)
+
+function Config.IsFusion(id: any): boolean
+	return type(id) == "string" and string.sub(id, 1, 5) == "fuse:"
+end
+
+local function fusionPart(text: string?): any
+	local id, mutation, stars = string.match(text or "", "^([%w_]+)%.(%d)(%d)$")
+	if not id then
+		return nil
+	end
+	local inf = normalInfluencers[Config.ReplacedInfluencers[id] or id]
+	local m = Config.Mutations[tonumber(mutation) :: number]
+	local n = tonumber(stars) :: number
+	if not inf or (inf :: any).Limited or not m or n < 1 or n > Config.Stars.Max then
+		return nil
+	end
+	return { Id = inf.Id, Inf = inf, Mutation = m, Stars = n, Income = inf.Income * m.Mult * Config.Stars.Mult[n] }
+end
+
+local function readFusion(id: string): any
+	local halves = string.split(string.sub(id, 6), "+")
+	local a, b = fusionPart(halves[1]), fusionPart(halves[2])
+	if #halves ~= 2 or not a or not b or a.Id == b.Id then
+		return nil
+	end
+	local top = if Config.Rarities[b.Inf.Rarity].Order > Config.Rarities[a.Inf.Rarity].Order then b else a
+	return {
+		Id = id,
+		Name = fusedName(a.Inf.Name, b.Inf.Name),
+		Crate = "",
+		Rarity = top.Inf.Rarity,
+		Income = math.ceil((a.Income + b.Income) * Config.Fusion.Bonus),
+		Color = b.Inf.Color,
+		Quote = a.Inf.Quote,
+		Tags = {},
+		Fusion = { A = a.Id, B = b.Id },
+		Glow = if a.Mutation.Mult >= b.Mutation.Mult then a.Mutation.Name else b.Mutation.Name, -- tylko wygląd
+	}
+end
+
+local fusions: { [string]: any } = {}
+setmetatable(Config.Influencers :: any, {
+	__index = function(_, id)
+		if not Config.IsFusion(id) then
+			return nil
+		end
+		if fusions[id] == nil then
+			fusions[id] = readFusion(id) or false
+		end
+		return fusions[id] or nil
+	end,
+})
+
+-- Czy ten rekord może wejść do maszyny: (true) albo (false, powód)
+function Config.CanFuse(record: any): (boolean, string?)
+	local inf: any = type(record) == "table" and Config.Influencers[record.Id] or nil
+	if not inf then
+		return false, "That influencer is no longer available."
+	elseif Config.IsFusion(record.Id) then
+		return false, "Hybrids can't be fused again."
+	elseif inf.Limited then
+		return false, "Limited influencers can't be fused."
+	elseif record.Favorite then
+		return false, "Favorites can't be fused. Unstar them first."
+	end
+	return true, nil
+end
+
+-- Id hybrydy z dwóch rekordów (całych, z mutacją i gwiazdkami) albo (nil, powód). Kolejność nie gra roli.
+function Config.FusionId(one: any, two: any): (string?, string?)
+	for _, record in { one, two } do
+		local ok, why = Config.CanFuse(record)
+		if not ok then
+			return nil, why
+		end
+	end
+	if one.Id == two.Id then
+		return nil, "Pick two different influencers."
+	end
+	local a, b = Config.Influencers[one.Id], Config.Influencers[two.Id]
+	if b.Income > a.Income or (b.Income == a.Income and b.Id < a.Id) then
+		one, two = two, one
+	end
+	local function part(record: any): string
+		local index = 1
+		for i, m in Config.Mutations do
+			if m.Name == record.Mutation then
+				index = i
+			end
+		end
+		return string.format("%s.%d%d", record.Id, index, Config.StarsFromCopies(record.Copies))
+	end
+	return "fuse:" .. part(one) .. "+" .. part(two), nil
+end
+
+function Config.FusionCost(id: string): number
+	local inf = Config.Influencers[id]
+	return if inf then math.ceil(inf.Income * Config.Fusion.CostSeconds) else 0
+end
+
+----------------------------------------------------------------------
 -- Skrzynki
 -- Odds: wagi rzadkości (nie muszą sumować się do 100).
 -- Pula: influencerzy z Crate == Id skrzynki (Config.CratePool). Skrzynki bez własnych postaci (Robux,

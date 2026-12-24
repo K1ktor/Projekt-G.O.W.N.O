@@ -1,4 +1,4 @@
--- Hides the "Steal" prompt on your own influencers (server also refuses it).
+-- Hides the "Steal" prompt on your own influencers and owner-only prompts from everybody else (server also refuses them).
 local Players = game:GetService("Players")
 local localPlayer = Players.LocalPlayer
 
@@ -14,9 +14,10 @@ local function ownerOf(prompt: ProximityPrompt): number?
 	return nil
 end
 
+local OWNER_ONLY = { DrivePrompt = true, TakePrompt = true, FusePromptA = true, FusePromptB = true, LeverPrompt = true }
+
 local function handle(inst: Instance)
-	if inst:IsA("ProximityPrompt") and inst.Name == "DrivePrompt" then
-		-- only the car owner sees "Drive"
+	if inst:IsA("ProximityPrompt") and OWNER_ONLY[inst.Name] then
 		task.defer(function()
 			if inst.Parent and ownerOf(inst) ~= localPlayer.UserId then
 				inst.Enabled = false

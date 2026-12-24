@@ -46,6 +46,7 @@ local ORDER = {
 	"BattlePassService",
 	"TradeService",
 	"TradeUpService",
+	"FusionService",
 	"DevService",
 }
 

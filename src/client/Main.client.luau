@@ -32,6 +32,7 @@ local PassPromo = require(UI:WaitForChild("PassPromo"))
 local OfferPromo = require(UI:WaitForChild("OfferPromo"))
 local Trade = require(UI:WaitForChild("Trade"))
 local TradeUp = require(UI:WaitForChild("TradeUp"))
+local Fusion = require(UI:WaitForChild("Fusion"))
 local GachaScene = require(UI:WaitForChild("GachaScene"))
 local ShowroomTests = require(UI:WaitForChild("ShowroomTests"))
 local Settings = require(UI:WaitForChild("Settings"))
@@ -182,6 +183,7 @@ local modules = {
 	{ "Trade", Trade },
 	{ "TradeUp", TradeUp },
 	{ "GachaScene", GachaScene }, -- after TradeUp: wraps ctx.IsOpeningCrate
+	{ "Fusion", Fusion }, -- after GachaScene: wraps ctx.IsOpeningCrate too
 	{ "ShowroomTests", ShowroomTests },
 	{ "Settings", Settings },
 	{ "OfflineEarnings", OfflineEarnings },

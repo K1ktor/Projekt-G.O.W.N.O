@@ -1,7 +1,7 @@
 --!strict
 -- BasePlan (v2, 2026-12-19): the player's base is built with classic tycoon BUY CIRCLES on the floor.
 --
---   * 60 upgrades (Wiktor's list) + Fame Tower + Airship + Base Expansion, most with several levels = 262 purchases.
+--   * 60 upgrades (Wiktor's list) + Fame Tower + Fusion Machine + Airship + Base Expansion, most with several levels = 263 purchases.
 --   * Everything is neon / futuristic from the start (no material tiers anymore).
 --   * Each level is its own circle. Circles stand on fixed STATIONS; the model they build always
 --     appears next to / behind the circle (never on it, never under the player).
@@ -82,6 +82,8 @@ BasePlan.Stations = {
 	LK = { X = 14, Z = 2 },
 	-- Fame Tower (left of the main path, model centre (-16, 4.5), radius 7; the door faces the gate)
 	FT = { X = -15, Z = -6 },
+	-- Fusion Machine (right of the main path, model X 15..22.5, Z 5..20; the front faces the path)
+	FU = { X = 12.5, Z = 9 },
 }
 
 ----------------------------------------------------------------------
@@ -300,6 +302,10 @@ BasePlan.Upgrades = {
 	-- FAME TOWER (TowerService: auto-battler; stands in the front yard, grows with the owner's record)
 	{ Id = "fametower", Name = "Fame Tower", Cat = "VIP", Emoji = "🗼", Max = 1, Station = "FT", Kind = "Tower", Rank = 28.5, Gap = 1,
 		Desc = "Your own tower: send an influencer up, floor by floor.", Income = 0.02 },
+
+	-- FUSION MACHINE (Wiktor 2026-12-24, FusionService): two influencers in, one hybrid out (rules: Config.Fusion)
+	{ Id = "fusion", Name = "Fusion Machine", Cat = "Tech", Emoji = "🧬", Max = 1, Station = "FU", Kind = "Fusion", Rank = 32.5, Gap = 1,
+		Desc = "Put in two influencers, pull the lever, get a hybrid." },
 
 	-- AIRSHIP (Wiktor 2026-12-22): hovers over the base with the owner's name and level title for the whole
 	-- server; clear of the Fame Tower, which can grow to any height (see L.airship in BaseBuilder)
@@ -593,6 +599,9 @@ function BasePlan.Describe(id: string, level: number): string
 			return "1 crate drone: " .. d.Label
 		end
 		return "+1 drone, reaches " .. d.Label
+	end
+	if u.Kind == "Fusion" then
+		return "Fuses 2 influencers into 1"
 	end
 	local function delta(stat: string): number
 		return BasePlan.StatAt(u, stat, level) - BasePlan.StatAt(u, stat, level - 1)

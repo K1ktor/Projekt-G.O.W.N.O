@@ -180,6 +180,9 @@ local function buildCarryModel(record: any, head: BasePart, char: Model): Model?
 	return model
 end
 
+-- także FusionService: własny influencer niesiony do maszyny
+StealService.BuildCarryModel = buildCarryModel
+
 local function buildThiefVisuals(char: Model, head: BasePart, extraHeight: number): { Instance }
 	local out = {}
 	local hl = Instance.new("Highlight")
