@@ -42,6 +42,7 @@ local Juice = require(UI:WaitForChild("Juice"))
 local RebirthFx = require(UI:WaitForChild("RebirthFx"))
 local RebirthPanel = require(UI:WaitForChild("RebirthPanel"))
 local Invite = require(UI:WaitForChild("Invite"))
+local Coop = require(UI:WaitForChild("Coop"))
 local BlackMarket = require(UI:WaitForChild("BlackMarket"))
 local SwellCrate = require(UI:WaitForChild("SwellCrate"))
 local IceBlocks = require(UI:WaitForChild("IceBlocks"))
@@ -191,6 +192,7 @@ local modules = {
 	{ "RebirthFx", RebirthFx },
 	{ "RebirthPanel", RebirthPanel },
 	{ "Invite", Invite },
+	{ "Coop", Coop },
 	{ "BlackMarket", BlackMarket },
 	{ "SwellCrate", SwellCrate },
 	{ "IceBlocks", IceBlocks },

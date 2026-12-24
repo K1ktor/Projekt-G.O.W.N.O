@@ -1,4 +1,4 @@
--- Hides the "Steal" prompt on your own influencers (server also refuses it).
+-- Hides the "Steal" prompt on your own influencers and those of your crew (server also refuses it).
 local Players = game:GetService("Players")
 local localPlayer = Players.LocalPlayer
 
@@ -12,6 +12,16 @@ local function ownerOf(prompt: ProximityPrompt): number?
 		node = node.Parent
 	end
 	return nil
+end
+
+local stealPrompts: { [ProximityPrompt]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function refreshSteal(prompt: ProximityPrompt)
+	local owner = ownerOf(prompt)
+	local crew = localPlayer:GetAttribute("CrewId")
+	local other = owner and Players:GetPlayerByUserId(owner)
+	local mate = crew ~= nil and other ~= nil and other:GetAttribute("CrewId") == crew
+	prompt.Enabled = owner ~= localPlayer.UserId and not mate
 end
 
 local function handle(inst: Instance)
@@ -29,12 +39,28 @@ local function handle(inst: Instance)
 		end)
 	elseif inst:IsA("ProximityPrompt") and inst.Name == "StealPrompt" then
 		task.defer(function()
-			if inst.Parent and ownerOf(inst) == localPlayer.UserId then
-				inst.Enabled = false
+			if inst.Parent then
+				stealPrompts[inst] = true
+				refreshSteal(inst)
 			end
 		end)
 	end
 end
+
+-- somebody joined or left a crew
+local function watch(p: Player)
+	p:GetAttributeChangedSignal("CrewId"):Connect(function()
+		for prompt in stealPrompts do
+			if prompt.Parent then
+				refreshSteal(prompt)
+			end
+		end
+	end)
+end
+for _, p in Players:GetPlayers() do
+	watch(p)
+end
+Players.PlayerAdded:Connect(watch)
 
 for _, d in workspace:GetDescendants() do
 	handle(d)

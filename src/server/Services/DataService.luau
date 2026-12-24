@@ -50,7 +50,7 @@ local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:Generate
 -- Fields that only live for the session and are never written to the DataStore.
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
-local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, Invites = true, Tower = true } -- Invites -> snapshot.Invite (InviteService); Tower -> TowerState remote -- pity threshold stays server-only
+local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, Invites = true, Tower = true, Coop = true } -- Invites -> snapshot.Invite (InviteService); Coop -> snapshot.Crew (CoopService); Tower -> TowerState remote -- pity threshold stays server-only
 local VALID_BASE_CRATE_KEYS = {
 	["1"] = true,
 	["2"] = true,
@@ -239,6 +239,8 @@ local function defaultData(): any
 			MusicVolume = 0.5,
 			SfxVolume = 1,
 		},
+		-- shared base (CoopService): Members = my crew { [userId string] = { Name, Paid } }, Host = whose crew I am in (0 = none)
+		Coop = { Host = 0, HostName = "", ChipIn = true, Members = {} },
 		LastOnline = now,
 		JoinTime = now,
 		FirstJoin = now,
@@ -959,6 +961,10 @@ function DataService.BuildSnapshot(player: Player): any
 	local okCrown, crownMult = safeGet("CrownService", "GetIncomeMult", player)
 	crownMult = (okCrown and isFiniteNumber(crownMult)) and crownMult or 1
 	snap.IncomePerSecond *= crownMult
+	ok, v = safeGet("CoopService", "GetCut", player)
+	snap.IncomePerSecond += (ok and isFiniteNumber(v)) and v or 0
+	ok, v = safeGet("CoopService", "GetSnapshot", player)
+	snap.Crew = (ok and type(v) == "table") and v or nil
 
 	ok, v = safeGet("PlotService", "GetSlotCount", player)
 	snap.SlotCount = (ok and type(v) == "number") and v or Config.Game.BaseSlots
