@@ -209,6 +209,12 @@ M.Scenarios = {
 		end
 		local nothing = function() end
 		api.Require(api.Player.PlayerScripts.Client.UI.TradeUpWheel).Open({ Rarity = "Epic", Pool = pool, Known = known, OnSpin = nothing, OnClose = nothing })
+	end },
+	-- the wheel stopped on somebody the player has: 4th copy = a new star
+	wheel_result = { Profile = "mid", Run = function(api)
+		local id = api.Require(api.Shared.TradeUp).Pool("gold", "Epic")[1]
+		local nothing = function() end
+		api.Require(api.Player.PlayerScripts.Client.UI.TradeUpResult).Show(api.ctx.Gui, { Id = id, Rarity = "Epic", Mutation = "Normal", Copies = 4 }, nothing, nothing)
 	end }, tower = panel("Tower"), arena = panel("Arena"),
 	market = { Profile = "mid", Run = function(api)
 		local now, offers = api.Now, {}

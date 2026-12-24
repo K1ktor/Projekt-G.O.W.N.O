@@ -423,7 +423,7 @@ local function sandboxTrade(box: any, id: string, r: string, send: { [string]: n
 	local isNew = not box.Discovered[won]
 	box.Discovered[won] = true
 	local stars = Config.StarsFromCopies(rec.Copies)
-	return { Id = won, Mutation = mutation, Rarity = nextRarity, IsNew = isNew, Stars = stars, StarUp = before > 0 and stars > before, Cash = 0 }
+	return { Id = won, Mutation = mutation, Rarity = nextRarity, IsNew = isNew, Copies = rec.Copies, Stars = stars, StarUp = before > 0 and stars > before, Cash = 0 }
 end
 
 local function openWheel()
