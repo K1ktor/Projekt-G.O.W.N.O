@@ -535,7 +535,8 @@ end
 ----------------------------------------------------------------------
 -- Opening
 ----------------------------------------------------------------------
-local function openCrateInternal(player: Player, crateId: string, free: boolean?, padPos: Vector3?, skipPush: boolean?, source: string?): any?
+-- quiet = no cutscene (no reel / reveal model / CrateOpened to the client), e.g. Missions "Claim All"
+local function openCrateInternal(player: Player, crateId: string, free: boolean?, padPos: Vector3?, skipPush: boolean?, source: string?, quiet: boolean?): any?
 	if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent ~= Players then
 		return nil
 	end
@@ -582,6 +583,20 @@ local function openCrateInternal(player: Player, crateId: string, free: boolean?
 	end
 
 	tryCall("CrateEventService", "CrateOpened", player) -- shared server luck bar
+
+	if quiet then
+		if not skipPush then
+			tryCall("DataService", "Push", player)
+		end
+		local inf = Config.Influencers[infId]
+		local rarity = inf and Config.Rarities[inf.Rarity]
+		if inf and rarity and rarity.Order >= Config.Game.AnnounceRarityOrder then
+			local mutText = if mutation and mutation ~= "Normal" then mutation .. " " else ""
+			local color = if rarity.Name == "Secret" then Color3.fromRGB(255, 0, 255) else rarity.Color
+			announcePull(player, infId, mutation, finalCrateId, string.format("%s pulled %s %s%s from %s!", player.Name, string.upper(rarity.Name), mutText, inf.Name, finalCrate.Name), color)
+		end
+		return record, { IsNew = not wasDiscovered, CrateId = finalCrateId, Dupe = if type(dupe) == "table" and dupe.Duplicate then dupe else nil }
+	end
 
 	-- Reel: 30 ids, winner at index 25
 	local reelIds = table.create(REEL_LENGTH)
@@ -2548,6 +2563,14 @@ function CrateService.OpenCrate(a: any, b: any, c: any, d: any): any?
 		return openCrateInternal(b, c, d, nil, false)
 	end
 	return openCrateInternal(a, b, c, nil, false)
+end
+
+-- Opens a free crate with no cutscene. Returns (record, { IsNew, CrateId, Dupe }) or nil.
+function CrateService.OpenCrateQuiet(a: any, b: any, c: any): (any?, any?)
+	if a == CrateService then
+		return openCrateInternal(b, c, true, nil, false, nil, true)
+	end
+	return openCrateInternal(a, b, true, nil, false, nil, true)
 end
 
 function CrateService.Roll(a: any, b: any, c: any): (string?, string?)

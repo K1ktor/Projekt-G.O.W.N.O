@@ -9,7 +9,8 @@
 --   * Kwoty i skrzynki ustalane przy przydzieleniu (UI pokazuje konkretną nagrodę).
 --   * Zapis w data.Missions (DataService, trafia też do snapshotu).
 --
--- Remote: ClaimMission(kind: "Daily"|"DailyBonus"|"Story"|"Pending", index: number?)
+-- Remote: ClaimMission(kind: "Daily"|"DailyBonus"|"Story"|"Pending"|"All", index: number?)
+--   "All" = Claim All: everything finished at once, crates open without cutscenes, one summary toast.
 -- API: MissionService.AddPending(player, text, rewardDef, source?) -> boolean
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -203,9 +204,17 @@ local function rewardText(r: any): string
 	return "$" .. Config.FormatNumber(tonumber(r.Amount) or 0)
 end
 
-local function grant(player: Player, r: any): string
+-- quiet = crate opens without a cutscene (Claim All); the 2nd return is the pulled influencer record.
+-- noXP = no claim XP (level-up rewards: claiming them must not chain into more level-ups)
+local function grant(player: Player, r: any, quiet: boolean?, noXP: boolean?): (string, any?)
 	if r.Kind == "Crate" and Config.Crates[r.CrateId] then
-		local ok, res = call("CrateService", "OpenCrate", player, r.CrateId, true)
+		local ok, res = call("CrateService", if quiet then "OpenCrateQuiet" else "OpenCrate", player, r.CrateId, true)
+		if ok and res ~= nil and quiet then
+			if not noXP then
+				call("LevelService", "AddXP", player, M.ClaimXP or 0)
+			end
+			return rewardText(r), res
+		end
 		if not ok or res == nil then
 			-- couldn't open (e.g. no free slot): pay the crate's price instead, never lose a reward
 			local price = Config.Crates[r.CrateId].Price or 0
@@ -215,7 +224,9 @@ local function grant(player: Player, r: any): string
 	else
 		call("DataService", "AddCash", player, tonumber(r.Amount) or 0)
 	end
-	call("LevelService", "AddXP", player, M.ClaimXP or 0)
+	if not noXP then
+		call("LevelService", "AddXP", player, M.ClaimXP or 0)
+	end
 	return rewardText(r)
 end
 
@@ -457,7 +468,7 @@ local function claim(player: Player, kind: any, index: any)
 		end
 		claimBusy[player] = true
 		table.remove(list, i) -- remove first: a failing grant can't be claimed twice
-		local ok, text = pcall(grant, player, p.Reward)
+		local ok, text = pcall(grant, player, p.Reward, false, p.Source == "Level")
 		notify(player, "📋 Reward claimed: " .. (if ok then text else tostring(p.RewardText)) .. "!", GREEN, 5)
 		if p.Source == "Daily" then
 			call("BattlePassService", "MissionClaimed", player, "Daily")
@@ -493,6 +504,99 @@ local function claim(player: Player, kind: any, index: any)
 		s.StoryIndex += 1
 		assignStory(player, data, s)
 	end
+	claimBusy[player] = nil
+	push(player)
+end
+
+-- Claim All: every finished, unclaimed reward at once. Cash is summed, crates open quietly (no chain of
+-- cutscenes) and one summary toast lists what came out.
+local function claimAll(player: Player)
+	if claimBusy[player] then
+		return
+	end
+	local data = getData(player)
+	if not data then
+		return
+	end
+	local s = state(data)
+	-- collect + mark claimed first, so nothing can be claimed twice
+	local items = {} -- { Reward, NoXP, Pass (BattlePass kind) }
+	if type(s.Pending) == "table" then
+		for _, p in s.Pending do
+			if type(p) == "table" and type(p.Reward) == "table" then
+				table.insert(items, { Reward = p.Reward, NoXP = p.Source == "Level", Pass = if p.Source == "Daily" then "Daily" else nil })
+			end
+		end
+		s.Pending = {}
+	end
+	for _, m in s.Daily do
+		if m.Done and not m.Claimed and type(m.Reward) == "table" then
+			m.Claimed = true
+			table.insert(items, { Reward = m.Reward, Pass = "Daily" })
+		end
+	end
+	if type(s.Bonus) == "table" and not s.Bonus.Claimed and allDailyDone(s) and type(s.Bonus.Reward) == "table" then
+		s.Bonus.Claimed = true
+		table.insert(items, { Reward = s.Bonus.Reward, Pass = "DailyBonus" })
+	end
+	local storyDone = type(s.Story) == "table" and s.Story.Done and not s.Story.Claimed and type(s.Story.Reward) == "table"
+	if storyDone then
+		s.Story.Claimed = true
+		table.insert(items, { Reward = s.Story.Reward, Pass = "Story" })
+	end
+	if #items == 0 then
+		return
+	end
+	claimBusy[player] = true
+
+	local cash, crates, pulls = 0, 0, {}
+	local bestColor, bestOrder = GREEN, -1
+	for _, it in items do
+		local r = it.Reward
+		if r.Kind == "Crate" then
+			local ok, text, record = pcall(grant, player, r, true, it.NoXP)
+			crates += 1
+			if ok and type(record) == "table" then
+				local inf = Config.Influencers[record.Id]
+				local rarity = inf and Config.Rarities[inf.Rarity]
+				local mut = if record.Mutation and record.Mutation ~= "Normal" then record.Mutation .. " " else ""
+				table.insert(pulls, string.format("%s%s%s", if rarity then rarity.Name .. " " else "", mut, inf and inf.Name or tostring(record.Id)))
+				if rarity and (rarity.Order or 0) > bestOrder then
+					bestOrder, bestColor = rarity.Order or 0, rarity.Color
+				end
+			elseif ok then
+				table.insert(pulls, tostring(text))
+			end
+		else
+			local amount = tonumber(r.Amount) or 0
+			cash += amount
+			call("DataService", "AddCash", player, amount)
+			if not it.NoXP then
+				call("LevelService", "AddXP", player, M.ClaimXP or 0)
+			end
+		end
+		if it.Pass then
+			call("BattlePassService", "MissionClaimed", player, it.Pass)
+		end
+	end
+	if storyDone then
+		s.StoryIndex += 1
+		assignStory(player, data, s)
+	end
+
+	local parts = {}
+	if cash > 0 then
+		table.insert(parts, "+$" .. Config.FormatNumber(cash))
+	end
+	if crates > 0 then
+		local shown = {}
+		for i = 1, math.min(#pulls, 4) do
+			shown[i] = pulls[i]
+		end
+		local more = if #pulls > 4 then string.format(" +%d more", #pulls - 4) else ""
+		table.insert(parts, string.format("%d crate%s: %s%s", crates, if crates == 1 then "" else "s", table.concat(shown, ", "), more))
+	end
+	notify(player, string.format("📋 Claimed %d rewards! %s", #items, table.concat(parts, " · ")), bestColor, 7)
 	claimBusy[player] = nil
 	push(player)
 end
@@ -541,7 +645,7 @@ end
 ----------------------------------------------------------------------
 function MissionService:Init()
 	Remotes.Event("ClaimMission").OnServerEvent:Connect(function(player, kind, index)
-		local ok, err = pcall(claim, player, kind, index)
+		local ok, err = pcall(if kind == "All" then claimAll else claim, player, kind, index)
 		if not ok then
 			claimBusy[player] = nil
 			warn("[MissionService] claim: " .. tostring(err))
