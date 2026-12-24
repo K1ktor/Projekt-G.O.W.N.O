@@ -89,8 +89,6 @@ local HYPE_COLORS = {
 local sceneFolder: Folder
 local dynFolder: Folder
 local accentParts: { BasePart } = {}
-local accentLights: { Light } = {}
-local roomLights: { { Light: Light, Base: number } } = {}
 -- animated decor (LED wall rays, moving-head beams, marquee bulbs, twinkling stars)
 local ledGradients: { UIGradient } = {}
 local ledRays: Frame? = nil
@@ -102,10 +100,8 @@ type SceneGroup = { Folder: Folder, Min: number, Max: number }
 local sceneGroups: { [string]: SceneGroup } = {}
 local sceneRoom: Model? = nil
 local shell: { [string]: BasePart } = {}
-local tierLightMult = 1
-local LAMPS = 0.6 -- of their old strength, the ambient light does the rest
-local ROOM_LIGHT = Color3.fromRGB(200, 196, 208)
-local ROOM_DARK = Color3.fromRGB(130, 124, 150) -- suspense moments: darker, but everything stays visible
+local ROOM_LIGHT = Color3.fromRGB(165, 160, 172)
+local ROOM_DARK = Color3.fromRGB(110, 104, 128) -- suspense moments: darker, but everything stays visible
 local currentSceneTier = 0
 local GROUP_RANGE: { [string]: { number } } = {
 	gT1 = { 1, 1 }, -- garage junk
@@ -496,12 +492,6 @@ local function accentPart(p: BasePart): BasePart
 	return p
 end
 
-local function roomLight(l: Light): Light
-	table.insert(roomLights, { Light = l, Base = l.Brightness })
-	return l
-end
-
-
 -- Crate -> scene tier (1 = shabby garage ... 5 = gold mega show). Upgrades raise the scene with the crate.
 local SCENE_TIER: { [string]: number } = {
 	cardboard = 1,
@@ -551,7 +541,6 @@ local function sceneTierFor(crateId: string): number
 end
 
 -- tier-specific animated bits
-local t1Lights: { { Light: PointLight, Base: number, Seed: number } } = {}
 local t1Flicker: { BasePart } = {}
 local t5Lasers: { { Target: Attachment, Seed: number } } = {}
 local t5Fireworks: { ParticleEmitter } = {}
@@ -602,22 +591,9 @@ local function buildTier1(room: Model)
 	-- bare bulb on a cable
 	makePart(f, "Cable", Enum.PartType.Block, Vector3.new(0.08, 30, 0.08), at(0, 31, -1), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic)
 	local bulb = makePart(f, "BareBulb", Enum.PartType.Ball, Vector3.new(0.9, 1.1, 0.9), at(0, 15.6, -1), Color3.fromRGB(255, 220, 150), Enum.Material.Neon)
-	local bl = Instance.new("PointLight")
-	bl.Color = Color3.fromRGB(255, 200, 130)
-	bl.Range = 34
-	bl.Brightness = 2.6
-	bl.Shadows = true
-	bl.Parent = bulb
-	table.insert(t1Lights, { Light = bl, Base = bl.Brightness, Seed = 1 })
 	table.insert(t1Flicker, bulb)
 	-- broken fluorescent tube
 	local tube = makePart(f, "Tube", Enum.PartType.Block, Vector3.new(8, 0.35, 0.35), at(-12, 30, 10), Color3.fromRGB(220, 255, 240), Enum.Material.Neon)
-	local tl = Instance.new("PointLight")
-	tl.Color = Color3.fromRGB(200, 255, 230)
-	tl.Range = 24
-	tl.Brightness = 1.2
-	tl.Parent = tube
-	table.insert(t1Lights, { Light = tl, Base = tl.Brightness, Seed = 9 })
 	table.insert(t1Flicker, tube)
 	-- faded painted sign on the back wall
 	local sign = makePart(f, "Sign", Enum.PartType.Block, Vector3.new(22, 5, 0.05), at(0, 22, 23.45), Color3.new(0, 0, 0), Enum.Material.SmoothPlastic, 1)
@@ -654,13 +630,7 @@ local function buildTier2(room: Model)
 		makePart(f, "Stand", Enum.PartType.Block, Vector3.new(0.25, 8, 0.25), at(x, 4, 4), Color3.fromRGB(30, 30, 36), Enum.Material.Metal)
 		local ringCF = CFrame.lookAt(at(x, 8.5, 4).Position, at(0, 3, -6).Position) * CFrame.Angles(0, math.rad(90), 0)
 		makePart(f, "RingLight", Enum.PartType.Cylinder, Vector3.new(0.2, 3.4, 3.4), ringCF, Color3.new(1, 1, 1), Enum.Material.Neon)
-		local inner = makePart(f, "RingInner", Enum.PartType.Cylinder, Vector3.new(0.25, 2.6, 2.6), ringCF, Color3.fromRGB(25, 25, 30), Enum.Material.SmoothPlastic)
-		local rl = Instance.new("SpotLight")
-		rl.Face = Enum.NormalId.Right
-		rl.Range = 22
-		rl.Brightness = 1.5
-		rl.Angle = 70
-		rl.Parent = inner
+		makePart(f, "RingInner", Enum.PartType.Cylinder, Vector3.new(0.25, 2.6, 2.6), ringCF, Color3.fromRGB(25, 25, 30), Enum.Material.SmoothPlastic)
 	end
 	-- fairy lights
 	for i = 0, 22 do
@@ -747,13 +717,12 @@ local function buildTier5(room: Model)
 	end
 end
 
--- Bright enough to be seen in plain ambient light.
-local SHELL_LOOK: { [number]: { Wall: Color3, WallMat: string, Floor: Color3, FloorMat: string, Refl: number, Light: number } } = {
-	[1] = { Wall = Color3.fromRGB(138, 104, 88), WallMat = "Brick", Floor = Color3.fromRGB(130, 126, 120), FloorMat = "Concrete", Refl = 0, Light = 0.5 },
-	[2] = { Wall = Color3.fromRGB(96, 56, 70), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(158, 108, 68), FloorMat = "WoodPlanks", Refl = 0, Light = 0.8 },
-	[3] = { Wall = Color3.fromRGB(70, 58, 130), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(66, 58, 118), FloorMat = "SmoothPlastic", Refl = 0.15, Light = 1 },
-	[4] = { Wall = Color3.fromRGB(70, 58, 130), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(66, 58, 118), FloorMat = "SmoothPlastic", Refl = 0.28, Light = 1 },
-	[5] = { Wall = Color3.fromRGB(58, 38, 98), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(50, 38, 84), FloorMat = "Glass", Refl = 0.4, Light = 1.1 },
+local SHELL_LOOK: { [number]: { Wall: Color3, WallMat: string, Floor: Color3, FloorMat: string, Refl: number } } = {
+	[1] = { Wall = Color3.fromRGB(96, 74, 64), WallMat = "Brick", Floor = Color3.fromRGB(92, 90, 86), FloorMat = "Concrete", Refl = 0 },
+	[2] = { Wall = Color3.fromRGB(46, 28, 34), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(110, 74, 46), FloorMat = "WoodPlanks", Refl = 0 },
+	[3] = { Wall = COL_WALL, WallMat = "SmoothPlastic", Floor = COL_FLOOR, FloorMat = "SmoothPlastic", Refl = 0.15 },
+	[4] = { Wall = COL_WALL, WallMat = "SmoothPlastic", Floor = COL_FLOOR, FloorMat = "SmoothPlastic", Refl = 0.28 },
+	[5] = { Wall = Color3.fromRGB(12, 8, 20), WallMat = "SmoothPlastic", Floor = Color3.fromRGB(10, 8, 16), FloorMat = "Glass", Refl = 0.4 },
 }
 
 -- Extra detail so the studio feels like a live show, not an empty box.
@@ -767,10 +736,9 @@ local function decorateRoom(room: Model)
 	local floor = room:FindFirstChild("Floor") :: BasePart?
 
 	-- LED video wall behind the halo: gradient + slowly spinning sunburst
-	local screen = makePart(G("gLed"), "LEDWall", Enum.PartType.Block, Vector3.new(70, 32, 0.05), at(0, 17, 23.45), Color3.fromRGB(80, 44, 150), Enum.Material.SmoothPlastic)
+	local screen = makePart(G("gLed"), "LEDWall", Enum.PartType.Block, Vector3.new(70, 32, 0.05), at(0, 17, 23.45), Color3.fromRGB(30, 14, 60), Enum.Material.SmoothPlastic)
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
-	sg.LightInfluence = 0
 	sg.LightInfluence = 0
 	sg.MaxDistance = 0
 	sg.Brightness = 1.6
@@ -785,7 +753,7 @@ local function decorateRoom(room: Model)
 	bg.Parent = sg
 	local g = Instance.new("UIGradient")
 	g.Rotation = 90
-	g.Color = ColorSequence.new(Color3.fromRGB(110, 55, 200), Color3.fromRGB(62, 36, 120))
+	g.Color = ColorSequence.new(Color3.fromRGB(70, 30, 140), Color3.fromRGB(14, 8, 34))
 	g.Parent = bg
 	table.insert(ledGradients, g)
 	local rays = Instance.new("Frame")
@@ -861,7 +829,7 @@ local function decorateRoom(room: Model)
 		accentPart(makePart(G("gShow"), "TrussNeon", Enum.PartType.Block, Vector3.new(0.2, 28, 0.2), at(x - sx * 0.9, 15, 3.1), COL_GOLD, Enum.Material.Neon, 0.2))
 		-- speaker stack
 		for k = 0, 2 do
-			local box = makePart(G("gSpeak"), "Speaker", Enum.PartType.Block, Vector3.new(4, 3.6, 3), at(sx * 15.5, 1.8 + k * 3.7, 9), Color3.fromRGB(46, 46, 66), Enum.Material.SmoothPlastic)
+			local box = makePart(G("gSpeak"), "Speaker", Enum.PartType.Block, Vector3.new(4, 3.6, 3), at(sx * 15.5, 1.8 + k * 3.7, 9), Color3.fromRGB(20, 20, 28), Enum.Material.SmoothPlastic)
 			makePart(G("gSpeak"), "Cone", Enum.PartType.Cylinder, Vector3.new(0.3, 2.6, 2.6), box.CFrame * CFrame.new(0, 0, -1.5) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(40, 40, 52), Enum.Material.Metal)
 			accentPart(makePart(G("gSpeak"), "ConeRim", Enum.PartType.Cylinder, Vector3.new(0.2, 2.9, 2.9), box.CFrame * CFrame.new(0, 0, -1.45) * CFrame.Angles(0, math.rad(90), 0), COL_GOLD, Enum.Material.Neon, 0.3))
 		end
@@ -925,12 +893,6 @@ end
 
 local function animateRoom(t: number)
 	if currentSceneTier == 1 then
-		for _, e in t1Lights do
-			if e.Light.Parent then
-				local n = math.noise(t * 7, e.Seed)
-				e.Light.Brightness = if n > 0.32 then e.Base * 0.15 else e.Base
-			end
-		end
 		for i, p in t1Flicker do
 			if p.Parent then
 				p.Transparency = if math.noise(t * 7, if i == 1 then 1 else 9) > 0.32 then 0.6 else 0
@@ -976,8 +938,6 @@ end
 local function buildRoom()
 	sceneFolder:ClearAllChildren()
 	table.clear(accentParts)
-	table.clear(accentLights)
-	table.clear(roomLights)
 
 	local room = Instance.new("Model")
 	room.Name = "Room"
@@ -985,7 +945,6 @@ local function buildRoom()
 	sceneRoom = room
 	table.clear(sceneGroups)
 	table.clear(shell)
-	table.clear(t1Lights)
 	table.clear(t1Flicker)
 	table.clear(t5Lasers)
 	table.clear(t5Fireworks)
@@ -1022,44 +981,11 @@ local function buildRoom()
 		makePart(G("gFloorNeon"), "GridX", Enum.PartType.Block, Vector3.new(0.12, 0.02, 80), at(i * 9, 0.01, -10), Color3.fromRGB(60, 50, 110), Enum.Material.Neon, 0.7)
 	end
 
-	-- lights: key light near the camera, top spots on the crate, coloured rim lights
-	local key = makePart(room, "KeyLight", Enum.PartType.Block, Vector3.new(0.5, 0.5, 0.5), at(0, 14, -16), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
-	local kl = Instance.new("PointLight")
-	kl.Range = 60
-	kl.Brightness = 2.4
-	kl.Color = Color3.fromRGB(255, 246, 235)
-	kl.Shadows = false
-	kl.Parent = key
-	roomLight(kl)
+	-- No lamps in the room, the light is UI/SceneLight: lamps come on late after the camera jumps here, and close to the
+	-- crate they burn the influencers out.
 	for _, sx in { -1, 1 } do
-		local head = makePart(room, "Spot", Enum.PartType.Block, Vector3.new(1, 1, 1), CFrame.lookAt(at(sx * 14, 30, -6).Position, at(0, 2, 0).Position), Color3.fromRGB(16, 18, 28), Enum.Material.Metal)
-		local sl = Instance.new("SpotLight")
-		sl.Face = Enum.NormalId.Front
-		sl.Range = 50
-		sl.Angle = 40
-		sl.Brightness = 4
-		sl.Shadows = true
-		sl.Color = Color3.new(1, 1, 1)
-		sl.Parent = head
-		roomLight(sl)
-		local rim = makePart(room, "Rim", Enum.PartType.Block, Vector3.new(0.5, 0.5, 0.5), at(sx * 9, 6, 8), COL_GOLD, Enum.Material.Neon, 1)
-		local rl = Instance.new("PointLight")
-		rl.Range = 26
-		rl.Brightness = 2.2
-		rl.Color = COL_GOLD
-		rl.Shadows = false
-		rl.Parent = rim
-		roomLight(rl)
-		table.insert(accentLights, rl)
+		makePart(room, "Spot", Enum.PartType.Block, Vector3.new(1, 1, 1), CFrame.lookAt(at(sx * 14, 30, -6).Position, at(0, 2, 0).Position), Color3.fromRGB(16, 18, 28), Enum.Material.Metal)
 	end
-	local fill = makePart(room, "Fill", Enum.PartType.Block, Vector3.new(0.5, 0.5, 0.5), at(0, 30, 0), Color3.new(1, 1, 1), Enum.Material.Neon, 1)
-	local fl = Instance.new("PointLight")
-	fl.Range = 60
-	fl.Brightness = 1.2
-	fl.Color = Color3.fromRGB(190, 180, 255)
-	fl.Shadows = false
-	fl.Parent = fill
-	roomLight(fl)
 
 	-- light shafts from the ceiling onto the pedestal
 	for _, sx in { -1, 1 } do
@@ -1269,7 +1195,7 @@ end
 local function setAccent(color: Color3)
 	for _, g in ledGradients do
 		if g.Parent then
-			g.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(80, 35, 150), 0.45), Color3.fromRGB(58, 34, 112))
+			g.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(40, 10, 80), 0.45), Color3.fromRGB(12, 6, 30))
 		end
 	end
 	for i, mh in movingHeads do
@@ -1287,21 +1213,11 @@ local function setAccent(color: Color3)
 			p.Color = color
 		end
 	end
-	for _, l in accentLights do
-		if l.Parent then
-			l.Color = color
-		end
-	end
 end
 
--- The ambient light lights the room (it is there from the first frame, lamps load late), the lamps add colour and shine.
+-- The ambient light lights the room: it is there from the first frame, lamps would load late.
 local function setRoomDim(k: number, time: number)
 	SceneLight.Set("Room", ROOM_DARK:Lerp(ROOM_LIGHT, math.clamp(k, 0, 1)), 0.9 * k, time)
-	for _, e in roomLights do
-		if e.Light.Parent then
-			TweenService:Create(e.Light, TweenInfo.new(time), { Brightness = e.Base * k * tierLightMult * LAMPS }):Play()
-		end
-	end
 	if dimmer then
 		Theme.Tween(dimmer, time, { BackgroundTransparency = 1 - (1 - k) * 0.3 })
 	end
@@ -1331,7 +1247,6 @@ local function applySceneTier(t: number)
 			end
 		end
 	end
-	tierLightMult = look.Light
 	setRoomDim(1, 0)
 end
 
@@ -2254,6 +2169,9 @@ local function runSession(firstEntry: Entry)
 			crateHeight = bsize.Y
 			crateFrontZ = rel.Z - bsize.Z / 2
 			glow = built.PrimaryPart and built.PrimaryPart:FindFirstChild("Glow") :: PointLight?
+			if glow then
+				glow.Brightness = 0 -- comes with the first hit
+			end
 			built.Parent = dynFolder
 			local c = cracks
 			cracks = 0

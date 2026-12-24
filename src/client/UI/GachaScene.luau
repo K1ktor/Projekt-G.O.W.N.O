@@ -1124,8 +1124,8 @@ end
 ----------------------------------------------------------------------
 -- Night sky while the scene runs (client only, everything is put back)
 ----------------------------------------------------------------------
--- The scene has its full light from the first frame (UI/SceneLight); night(1) swaps the sky when the room is gone.
-local AMBIENT = 205 / 255 -- brightest channel of the ambient light: it has to light the scene on its own
+-- The scene has its full light from the first frame (UI/SceneLight); night(1, t) swaps the sky and sets the bloom when the room is gone.
+local AMBIENT = 178 / 255 -- brightest channel of the ambient light: it has to light the scene on its own
 local SUN = 0.55 -- the sun only shapes things, the ambient light already does most of the work
 
 -- the theme's Ambient gives the hue, the strength is the same for every theme (a dark one says Glow = 0.85)
@@ -1135,7 +1135,12 @@ function GachaScene.AmbientFor(look: any): Color3
 	return Color3.new(c.R * k, c.G * k, c.B * k)
 end
 
-local function setNight(look: any, fade: number): ((number) -> (), () -> (), ColorCorrectionEffect)
+-- Bloom: strong while the camera flies, so everything bright glows. Gone when the influencer is on screen, or pale ones
+-- turn into a white blob.
+local BLOOM_FLY = { Intensity = 0.6, Size = 30, Threshold = 0.95 }
+local BLOOM_HERO = { Intensity = 0.25, Size = 14, Threshold = 2 }
+
+local function setNight(look: any, fade: number): ((number, number) -> (), () -> (), ColorCorrectionEffect)
 	local saved: { { any } } = {}
 	local temp: { Instance } = {}
 	local parked: { Instance } = {}
@@ -1152,14 +1157,21 @@ local function setNight(look: any, fade: number): ((number) -> (), () -> (), Col
 	SceneLight.Set("Gacha", GachaScene.AmbientFor(look), (look.Sun or 2) * SUN, fade)
 	local impact = Instance.new("ColorCorrectionEffect")
 	local dark = false
-	local function night(u: number)
+	local bloom: any = Lighting:FindFirstChildOfClass("BloomEffect")
+	local function night(u: number, t: number)
+		if dark and bloom then
+			local k = span(t, T.LAUNCH, T.LAUNCH + 0.4) * (1 - span(t, T.IMPACT - 0.3, T.IMPACT))
+			for name, v in BLOOM_HERO do
+				bloom[name] = lerp(v, (BLOOM_FLY :: any)[name], k)
+			end
+		end
 		if dark or u < 1 then
 			return
 		end
 		dark = true
 		-- no haze, it washes the colours out of everything a few hundred studs away
 		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0, Haze = 0, Glare = 0 })
-		set(Lighting:FindFirstChildOfClass("BloomEffect"), { Intensity = 0.4, Size = 18, Threshold = 2 })
+		set(bloom, BLOOM_HERO)
 		set(Workspace.Terrain:FindFirstChildOfClass("Clouds"), { Enabled = false })
 		for _, inst in Lighting:GetChildren() do
 			if inst:IsA("Sky") then
@@ -1463,7 +1475,7 @@ function GachaScene.Play(influencerId: string, host: any?): boolean
 				end
 				return a, b
 			end)
-			night(if host then span(t, stage.From, T.LAUNCH) else 1)
+			night(if host then span(t, stage.From, T.LAUNCH) else 1, t)
 			if not okFrame then
 				warn("[GachaScene] frame failed:", cf)
 				if host then
