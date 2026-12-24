@@ -1169,6 +1169,7 @@ local function setNight(look: any, fade: number): ((number, number) -> (), () ->
 			return
 		end
 		dark = true
+		SceneLight.FrontLight(false) -- under the launch flash
 		-- no haze, it washes the colours out of everything a few hundred studs away
 		set(Lighting:FindFirstChildOfClass("Atmosphere"), { Density = 0, Haze = 0, Glare = 0 })
 		set(bloom, BLOOM_HERO)

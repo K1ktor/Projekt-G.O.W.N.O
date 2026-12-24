@@ -3,7 +3,7 @@
 -- Roblox computes lamps, sun shadows and the sky's share of the light in a grid around the camera, and fills that grid
 -- over many frames. After a jump of thousands of studs, or while the camera races through a scene, everything it has
 -- not reached yet is dark. Only Lighting.Ambient is the same everywhere at once. So while a scene runs the ambient
--- light carries the picture and lamps are only an accent: Ambient = OutdoorAmbient (indoors and outdoors look alike),
+-- light and an unshadowed sun carry the picture, never lamps (on low graphics they lag by a second): Ambient = OutdoorAmbient (indoors and outdoors look alike),
 -- no shadows, no light from the sky picture. The map's colour grading (Lighting.MapColor) is swapped for GRADE too, so
 -- tuning the look of the map does not change the scenes.
 --
@@ -22,6 +22,7 @@ local PROPS = {
 	"OutdoorAmbient",
 	"Brightness",
 	"ClockTime",
+	"GeographicLatitude",
 	"GlobalShadows",
 	"EnvironmentDiffuseScale",
 	"EnvironmentSpecularScale",
@@ -30,6 +31,27 @@ local PROPS = {
 
 -- colour grading the scenes were tuned with
 local GRADE = { Saturation = 0.15, Contrast = 0.04 }
+
+-- Unlike lamps the sun is instant too (without shadows). FrontLight turns it into the key light of a stage: from above,
+-- a little from the left, from behind the camera (scenes look along +Z).
+local KEY = Vector3.new(0.3, 0.72, -0.62).Unit
+local keySun: { Clock: number, Latitude: number }? = nil
+local front = false
+
+local function findKeySun(): { Clock: number, Latitude: number }
+	local best, bestDot = { Clock = 14.5, Latitude = 41.733 }, -1
+	for latitude = -75, 75, 15 do
+		for clock = 8, 16 do
+			Lighting.GeographicLatitude = latitude
+			Lighting.ClockTime = clock
+			local dot = Lighting:GetSunDirection():Dot(KEY)
+			if dot > bestDot then
+				best, bestDot = { Clock = clock, Latitude = latitude }, dot
+			end
+		end
+	end
+	return best
+end
 
 local stack: { Level } = {}
 local mapGrade: { [string]: number }? = nil -- the map's own grading while a scene runs
@@ -79,7 +101,9 @@ local function apply()
 	Lighting.Ambient = ambient
 	Lighting.OutdoorAmbient = ambient
 	Lighting.Brightness = sun
-	Lighting.ClockTime = 14.5
+	local key = front and keySun
+	Lighting.ClockTime = if key then key.Clock else 14.5
+	Lighting.GeographicLatitude = if key then key.Latitude else (world :: any).GeographicLatitude
 	Lighting.GlobalShadows = false
 	Lighting.EnvironmentDiffuseScale = 0
 	Lighting.EnvironmentSpecularScale = 0
@@ -140,6 +164,18 @@ function SceneLight.Set(key: string, ambient: Color3, sun: number, time: number?
 	apply()
 end
 
+-- on = the sun shines on the stage from behind the camera; off = where it stands on the map. Off again after the last End.
+function SceneLight.FrontLight(on: boolean)
+	if #stack == 0 or front == on then
+		return
+	end
+	if on and not keySun then
+		keySun = findKeySun()
+	end
+	front = on
+	apply()
+end
+
 function SceneLight.End(key: string)
 	local l, i = find(key)
 	if not l then
@@ -151,6 +187,7 @@ function SceneLight.End(key: string)
 		return
 	end
 	RunService:UnbindFromRenderStep(STEP)
+	front = false
 	setGrade(false)
 	for k, v in world :: { [string]: any } do
 		(Lighting :: any)[k] = v
