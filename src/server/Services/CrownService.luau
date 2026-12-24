@@ -268,7 +268,7 @@ local function runEvent()
 		if not ok then
 			warn("[CrownService] " .. tostring(err))
 		end
-		setStatus(string.format("👑 %s\n%s", if holder then string.upper(holder.DisplayName) .. " IS KING" else "GRAB THE CROWN!", clock(endsAt - os.time())))
+		setStatus(string.format("👑 %s\n%s", if holder then string.upper(holder.DisplayName) .. " IS KING, TOUCH TO STEAL!" else ("GRAB THE CROWN: x%d CASH!"):format(C.Mult), clock(endsAt - os.time())))
 		task.wait(STEP)
 	end
 

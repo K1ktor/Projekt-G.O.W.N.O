@@ -212,7 +212,8 @@ local function chestText(): (string, boolean)
 	return "CHEST READY!", true
 end
 
-local function buildSign(pos: Vector3, title: string, parent: Instance)
+-- `how` = one more line at the bottom: what to do here
+local function buildSign(pos: Vector3, title: string, parent: Instance, how: string?)
 	local anchor = Instance.new("Part")
 	anchor.Name = "CloudClimbSign"
 	anchor.Transparency = 1
@@ -226,14 +227,17 @@ local function buildSign(pos: Vector3, title: string, parent: Instance)
 	local bb = Theme.new("BillboardGui", {
 		Name = "CloudClimbSign",
 		Adornee = anchor,
-		Size = UDim2.new(22, 0, 7, 0),
+		Size = UDim2.new(22, 0, if how then 9.5 else 7, 0),
 		LightInfluence = 0,
 		MaxDistance = 260,
 		ResetOnSpawn = false,
 		Parent = player:WaitForChild("PlayerGui"),
 	})
-	Theme.Label({ Text = title, TextScaled = true, TextColor3 = GOLD, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, 0.55), Parent = bb })
-	table.insert(signs, Theme.Label({ Text = "", TextScaled = true, TextStrokeTransparency = 0, Position = UDim2.fromScale(0, 0.58), Size = UDim2.fromScale(1, 0.36), Parent = bb }))
+	Theme.Label({ Text = title, TextScaled = true, TextColor3 = GOLD, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, if how then 0.42 else 0.55), Parent = bb })
+	if how then
+		Theme.Label({ Text = how, TextScaled = true, TextStrokeTransparency = 0, Position = UDim2.fromScale(0, 0.43), Size = UDim2.fromScale(1, 0.27), Parent = bb })
+	end
+	table.insert(signs, Theme.Label({ Text = "", TextScaled = true, TextStrokeTransparency = 0, Position = UDim2.fromScale(0, if how then 0.72 else 0.58), Size = UDim2.fromScale(1, if how then 0.27 else 0.36), Parent = bb }))
 end
 
 local function buildChip(name: string, color: Color3, order: number, onTap: () -> ()): (TextButton, TextLabel)
@@ -368,7 +372,7 @@ local function start()
 	for _, def in Plan.Clouds do
 		buildCloud(def, folder)
 	end
-	buildSign(Vector3.new(0, Plan.DockTop + 17.5, Plan.DockFrom + 2), "☁️ CLOUD CLIMB", folder)
+	buildSign(Vector3.new(0, Plan.DockTop + 17.5, Plan.DockFrom + 2), "☁️ CLOUD CLIMB", folder, "JUMP UP THE CLOUDS TO THE CHEST!")
 	buildSign(top + Vector3.new(0, 12, 0), "🎁 " .. string.upper(Config.Crates[C.Reward].Name), folder)
 
 	waypoint = Waypoint.new(GOLD)
