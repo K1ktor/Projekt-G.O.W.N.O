@@ -13,7 +13,8 @@
 --   * Server-authoritative: fee, progress, wave, level doors, loot and a speed budget (no teleporting to
 --     the last stage). The client draws the wave / hazards / HUD, applies WalkSpeed, mud and boost, and
 --     decides whether its own runner was hit by a hazard (a hit only costs time).
---   * Robux: two boosts (GrantBoost) and an occasional offer window, only at the gate or after a
+--   * The VIP game pass gives extra loot slots in every run (Config.ViralRun.VipSlots).
+--   * Robux: a speed boost (GrantBoost) and an occasional offer window, only at the gate or after a
 --     successful run.
 -- Tuning: Config.ViralRun. Track geometry, hazards and wave maths: Shared/ViralRunPlan.
 --
@@ -26,7 +27,7 @@
 --   Tags: ViralDoor (MinLevel), ViralBelt (Velocity).
 --
 -- Public API (both "." and ":" calls work): IsRunning(player) -> boolean,
---   GrantBoost(player, "Speed" | "Slots", runs), EntryFee(player) -> number
+--   GrantBoost(player, "Speed", runs), EntryFee(player) -> number
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
@@ -137,7 +138,7 @@ local function record(data: any): any
 		data.ViralRun = {}
 	end
 	local r = data.ViralRun
-	for _, k in { "Best", "Runs", "Caught", "Secured", "SpeedRuns", "SlotsRuns" } do
+	for _, k in { "Best", "Runs", "Caught", "Secured", "SpeedRuns" } do
 		r[k] = math.max(0, math.floor(tonumber(r[k]) or 0))
 	end
 	if type(r.Pending) ~= "table" then
@@ -793,10 +794,10 @@ local function startRun(player: Player, char: Model, hum: Humanoid, x: number, s
 			r.SpeedRuns -= 1
 			speed *= 1 + V.BoostSpeed
 		end
-		if r.SlotsRuns > 0 then
-			r.SlotsRuns -= 1
-			slots += V.BoostSlots
-		end
+	end
+	local okVip, vip = call("MonetizationService", "HasPass", player, "VIP")
+	if okVip and vip == true then
+		slots += V.VipSlots
 	end
 	local conf = Instance.new("Configuration")
 	conf.Name = tostring(player.UserId)
@@ -1018,7 +1019,7 @@ local function openGate(player: Player)
 	local r = data and record(data)
 	send(player, {
 		Kind = "Gate", Fee = fee, Cash = data and data.Cash, Why = canStart(player), Best = r and r.Best or 0,
-		SpeedRuns = r and r.SpeedRuns or 0, SlotsRuns = r and r.SlotsRuns or 0, Offer = takeOffer(player),
+		SpeedRuns = r and r.SpeedRuns or 0, Offer = takeOffer(player),
 	})
 end
 
@@ -1302,14 +1303,14 @@ function ViralRunService.GrantBoost(a: any, b: any, c: any, d: any)
 	if a == ViralRunService then
 		player, boost, count = b, c, d
 	end
-	assert(boost == "Speed" or boost == "Slots", "unknown boost " .. tostring(boost))
+	assert(boost == "Speed", "unknown boost " .. tostring(boost))
 	local data = getData(player)
 	assert(data, "player data not loaded")
 	local r = record(data)
 	r[boost .. "Runs"] += count
 	local runsLeft = r[boost .. "Runs"]
 	notify(player, string.format("🔥 Viral Run boost ready for your next %d runs!", runsLeft), GREEN, 5)
-	send(player, { Kind = "Boost", SpeedRuns = r.SpeedRuns, SlotsRuns = r.SlotsRuns })
+	send(player, { Kind = "Boost", SpeedRuns = r.SpeedRuns })
 end
 
 -- Shared delivery queue: crates go to the pads / stash, the rest waits in data.ViralRun.Pending and arrives

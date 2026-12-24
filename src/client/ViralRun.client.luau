@@ -769,6 +769,7 @@ end
 ----------------------------------------------------------------------
 local RARITY_FALLBACK = Color3.fromRGB(180, 180, 200)
 local livePrices: any = nil
+local isVip = false -- owns the VIP game pass: extra loot slots in every run
 local cash = 0
 local gateState: any = nil
 local gateLabels: any = {}
@@ -859,7 +860,6 @@ end
 -- offer ------------------------------------------------------------
 local OFFERS: { [string]: { Icon: string, Text: string } } = {
 	ViralSpeed = { Icon = "⚡", Text = string.format("Run %d%% FASTER than the haters\nin your next %d runs!", V.BoostSpeed * 100, Config.Products.ViralSpeed.Runs) },
-	ViralSlots = { Icon = "🎒", Text = string.format("Take %d MORE items home\nin each of your next %d runs!", V.BoostSlots, Config.Products.ViralSlots.Runs) },
 	ViralCrate = { Icon = "🔥", Text = "Legendary or better,\nevery single time!" },
 }
 local offerKey: string? = nil
@@ -901,13 +901,24 @@ gateLabels.Why = text(gate, UDim2.new(1, -40, 0, 22), UDim2.new(0.5, 0, 0, 160),
 local play = button(gate, UDim2.fromOffset(280, 64), UDim2.new(0.5, 0, 0, 188), "PLAY!", Color3.fromRGB(50, 190, 90), 38, function()
 	Remotes.Event("ViralRunAction"):FireServer("Enter")
 end)
-local boostButtons: { [string]: TextButton } = {}
-for k, key in { "ViralSpeed", "ViralSlots" } do
-	boostButtons[key] = button(gate, UDim2.fromOffset(210, 78), UDim2.new(if k == 1 then 0.26 else 0.74, 0, 0, 280), "", Color3.fromRGB(110, 70, 210), 18, function()
-		if sellable(key) then
-			buy(key)
-		end
-	end)
+local speedButton = button(gate, UDim2.fromOffset(210, 78), UDim2.new(0.26, 0, 0, 280), "", Color3.fromRGB(110, 70, 210), 18, function()
+	if sellable("ViralSpeed") then
+		buy("ViralSpeed")
+	end
+end)
+local function vipSellable(): boolean
+	local pass = Config.GamePasses.VIP
+	return (pass.Id > 0 or RunService:IsStudio()) and not (pass.PaidRandom and localPlayer:GetAttribute("PaidRandomOff"))
+end
+local vipButton = button(gate, UDim2.fromOffset(210, 78), UDim2.new(0.74, 0, 0, 280), "", Color3.fromRGB(110, 70, 210), 18, function()
+	if not isVip and vipSellable() then
+		Remotes.Event("PromptPurchase"):FireServer("Pass", "VIP")
+	end
+end)
+
+local function paintPerk(b: TextButton, active: boolean, canBuy: boolean, label: string)
+	b.Text = label
+	b.BackgroundColor3 = if active then Color3.fromRGB(40, 140, 80) elseif canBuy then Color3.fromRGB(110, 70, 210) else Color3.fromRGB(70, 66, 96)
 end
 
 local function refreshGate()
@@ -916,17 +927,22 @@ local function refreshGate()
 		return
 	end
 	local fee = tonumber(g.Fee) or 0
-	gateLabels.Info.Text = string.format("Outrun the haters, grab up to %d items.\nEXIT in a safe zone sends them to your base!", V.Slots + (if (tonumber(g.SlotsRuns) or 0) > 0 then V.BoostSlots else 0))
+	gateLabels.Info.Text = string.format("Outrun the haters, grab up to %d items.\nEXIT in a safe zone sends them to your base!", V.Slots + (if isVip then V.VipSlots else 0))
 	gateLabels.Fee.Text = "ENTRY: $" .. Config.FormatNumber(fee)
 	local missing = fee - cash
 	gateLabels.Why.Text = if type(g.Why) == "string" then g.Why elseif missing > 0 then "You need $" .. Config.FormatNumber(missing) .. " more" else ""
 	play.BackgroundColor3 = if gateLabels.Why.Text == "" then Color3.fromRGB(50, 190, 90) else Color3.fromRGB(90, 84, 120)
-	for key, b in boostButtons do
-		local runsLeft = tonumber(if key == "ViralSpeed" then g.SpeedRuns else g.SlotsRuns) or 0
-		local what = if key == "ViralSpeed" then string.format("+%d%% SPEED", V.BoostSpeed * 100) else string.format("+%d LOOT SLOTS", V.BoostSlots)
-		b.Text = if runsLeft > 0 then string.format("%s\nACTIVE: %d RUNS", what, runsLeft) else string.format("%s, %d RUNS\n%s", what, Config.Products[key].Runs, if sellable(key) then priceOf(key) else "SOON")
-		b.BackgroundColor3 = if runsLeft > 0 then Color3.fromRGB(40, 140, 80) elseif sellable(key) then Color3.fromRGB(110, 70, 210) else Color3.fromRGB(70, 66, 96)
-	end
+	local runsLeft = tonumber(g.SpeedRuns) or 0
+	local speed = string.format("+%d%% SPEED", V.BoostSpeed * 100)
+	local canSpeed = sellable("ViralSpeed")
+	paintPerk(speedButton, runsLeft > 0, canSpeed, if runsLeft > 0
+		then string.format("%s\nACTIVE: %d RUNS", speed, runsLeft)
+		else string.format("%s, %d RUNS\n%s", speed, Config.Products.ViralSpeed.Runs, if canSpeed then priceOf("ViralSpeed") else "SOON"))
+	-- VIP: yours forever, or a way to get it. Players who may not buy it (PaidPolicyService) don't see it.
+	vipButton.Visible = isVip or not localPlayer:GetAttribute("PaidRandomOff")
+	local live = type(livePrices) == "table" and type(livePrices.Passes) == "table" and livePrices.Passes.VIP
+	local price = "R$ " .. tostring(if type(live) == "number" and live > 0 then live else Config.GamePasses.VIP.Price)
+	paintPerk(vipButton, isVip, vipSellable(), string.format("VIP: +%d LOOT SLOTS\n%s", V.VipSlots, if isVip then "ACTIVE FOREVER" elseif vipSellable() then price else "SOON"))
 end
 
 function handlers.Gate(st)
@@ -944,7 +960,7 @@ end
 
 function handlers.Boost(st)
 	if gateState then
-		gateState.SpeedRuns, gateState.SlotsRuns = st.SpeedRuns, st.SlotsRuns
+		gateState.SpeedRuns = st.SpeedRuns
 		refreshGate()
 	end
 end
@@ -953,6 +969,9 @@ Remotes.Event("DataUpdate").OnClientEvent:Connect(function(snap)
 	if type(snap) == "table" then
 		livePrices = snap.LivePrices or livePrices
 		cash = tonumber(snap.Cash) or cash
+		if type(snap.Passes) == "table" then
+			isVip = snap.Passes.VIP == true
+		end
 		if gate.Visible then
 			refreshGate()
 		end

@@ -76,6 +76,8 @@ check(next(allowed(state(function(st) st.Studio = false end))) == nil or Config.
 for key in allowed(state(function(st) st.RandomOff = true end)) do
 	check(not (Config.GamePasses[key] or Config.Products[key]).PaidRandom, "restricted player is offered " .. key)
 end
+local vipSlots = "+" .. Config.ViralRun.VipSlots .. " loot slots"
+check(string.find(Config.GamePasses.VIP.Description, vipSlots, 1, true) and string.find(table.concat(Offers.List[1].Lines, "\n"), vipSlots, 1, true), "VIP texts don't match Config.ViralRun.VipSlots")
 check(not allowed(state(function(_, s) s.Passes.VIP = true end)).VIP, "owned pass is offered")
 check(not allowed(state(function(_, s) s.Base = {} end)).TowerSpeed, "tower speed without a tower")
 local running = allowed(state(function(st, s)
