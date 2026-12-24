@@ -35,6 +35,7 @@ Remotes.EventNames = {
 	"GoHome", -- () przycisk BASE: teleport do własnej bazy; serwer odsyła klientowi ("Guide", basePos: Vector3), gdy gracz ma łup albo prowadzi i ma dostać ścieżkę zamiast teleportu (HomeService)
 	"BuyVehicle", -- (vehicleId: string)
 	"SpawnVehicle", -- (vehicleId: string)
+	"PaintVehicle", -- (vehicleId: string, paint: { Body: string?, Accent: string?, Rims: string?, Glow: string? }) color ids from Shared/VehiclePaint; nil = stock (VehicleService)
 	"BuyWeapon", -- (weaponId: string)
 	"WeaponFire", -- (weaponId: string, targetPosition: Vector3)
 	"ArenaAction", -- (action: "SetTeam"|"Queue"|"Bot"|"Cancel"|"Forfeit"|"Move"|"Swap"|"Refresh", arg: any)

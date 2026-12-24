@@ -12,7 +12,7 @@ G.info = { name = "Monster Truck", category = "garage" }
 function G.build(p)
 	local col = p.color or "#28a028"
 	local flameA = p.accent or "#ff5a14" -- outer flame (orange-red)
-	local flameB = "#ffa01e"
+	local flameB = p.accent and K.mix(p.accent, "#ffffff", 0.35) or "#ffa01e"
 	local flameC = "#ffe14a"
 	local b = K.new()
 	local C = K.C
@@ -46,7 +46,7 @@ function G.build(p)
 	local yFloor = seatY - 0.15
 
 	-- ===== wheels: huge offroad tyres, chrome beadlock rims =====
-	K.wheels(b, track, r, ww, { { z = zF }, { z = zR } }, { style = "offroad", rim = "#c9ccd2", hub = "#2a2b30" })
+	K.wheels(b, track, r, ww, { { z = zF }, { z = zR } }, { style = "offroad", rim = p.rim or "#c9ccd2", hub = "#2a2b30" })
 
 	-- ===== frame: tube rails, crossmembers, skid plate around the physics chassis box =====
 	K.sym(function(sx)

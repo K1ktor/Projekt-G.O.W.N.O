@@ -22,6 +22,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local VehiclePaint = require(ReplicatedStorage.Shared.VehiclePaint)
 
 local DataService = {}
 
@@ -220,6 +221,7 @@ local function defaultData(): any
 		Base = {}, -- baza v2 (kółeczka): { [upgradeId] = level } (Shared/BasePlan)
 		BaseVersion = 2, -- 2 = baza z kółeczkami; brak/1 = stara baza tierowa z PR #40
 		Vehicles = { scooter = true },
+		VehiclePaint = {}, -- [vehicleId] = { Body, Accent, Rims, Glow = colorId, GlowOwned } (Shared/VehiclePaint)
 		Weapons = { selfie_stick = true },
 		Stats = {
 			CratesOpened = 0,
@@ -487,6 +489,7 @@ local function reconcile(data: any): any
 			data.Vehicles[id] = nil
 		end
 	end
+	data.VehiclePaint = VehiclePaint.CleanSave(data.VehiclePaint, Config.Vehicles)
 	for id in data.Weapons do
 		if not Config.Weapons[id] then
 			data.Weapons[id] = nil

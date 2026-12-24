@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local VehiclePaint = require(Shared:WaitForChild("VehiclePaint"))
 local Theme = require(script.Parent.Theme)
 
 local ModelsFolder = Shared:FindFirstChild("Models")
@@ -35,6 +36,7 @@ type PreviewEntry = {
 	model: Model,
 	ext: Vector3,
 	accent: Color3,
+	paint: any, -- the paint it was built with
 }
 
 local previewCache: { [string]: PreviewEntry } = {}
@@ -68,6 +70,18 @@ local priceTagLabel: TextLabel
 local statusLabel: TextLabel
 local ctaBtn: TextButton
 local ctaStroke: UIStroke
+local paintBtn: TextButton
+
+-- Paint shop: replaces the stats card while the player picks colours for an owned car. `draft` is only on the preview until SAVE.
+local paintCard: Frame
+local statsCard: Frame
+local carouselParts: { GuiObject } = {} -- hidden while painting
+local draft: any = nil -- nil = the paint shop is closed
+local paintSlot = "Body"
+local slotButtons: { [string]: TextButton } = {}
+local swatches: { { btn: TextButton, stroke: UIStroke, id: string? } } = {}
+local paintNote: TextLabel
+local saveBtn: TextButton
 
 local dotButtons: { { btn: TextButton, stroke: UIStroke, v: any } } = {}
 local navCounterLabel: TextLabel
@@ -128,6 +142,7 @@ end
 -- Client-side 3D preview builders (all 8 vehicles via ModelSpec.Build)
 ----------------------------------------------------------------------
 local function buildCustomPreviewSpec(v: any)
+	local rimHex = if v.RimColor then toHex(v.RimColor) else nil
 	local colHex = toHex(v.Color or Color3.fromRGB(220, 220, 230))
 	local darkBody = darkenHex(v.Color or Color3.fromRGB(220, 220, 230), 0.72)
 	local accHex = if v.AccentColor then toHex(v.AccentColor) else "#00f0ff"
@@ -173,16 +188,16 @@ local function buildCustomPreviewSpec(v: any)
 	end
 
 	if v.Id == "scooter" then
-		addWheel("F", 0, 0.9, -2.1, 0.65, 0.9, steel, cyan)
-		addWheel("R", 0, 0.9, 2.1, 0.65, 0.9, steel, cyan)
+		addWheel("F", 0, 0.9, -2.1, 0.65, 0.9, rimHex or steel, accHex)
+		addWheel("R", 0, 0.9, 2.1, 0.65, 0.9, rimHex or steel, accHex)
 		P("Deck", "Block", { 2.2, 0.28, 5.0 }, { 0, 1.05, 0 }, colHex, "SmoothPlastic")
 		P("DeckGrip", "Block", { 1.7, 0.08, 3.4 }, { 0, 1.22, 0.35 }, dark, "Fabric")
 		for _, sx in { -1, 1 } do
-			P("UnderNeon" .. sx, "Block", { 0.14, 0.10, 4.2 }, { sx * 1.05, 0.92, 0 }, cyan, "Neon")
+			P("UnderNeon" .. sx, "Block", { 0.14, 0.10, 4.2 }, { sx * 1.05, 0.92, 0 }, accHex, "Neon")
 		end
 		P("Stem", "Block", { 0.38, 3.6, 0.38 }, { 0, 2.75, -1.75 }, steel, "Metal", { -12, 0, 0 })
 		P("FrontShield", "Block", { 1.25, 1.25, 0.26 }, { 0, 1.8, -2.05 }, colHex, "SmoothPlastic", { -12, 0, 0 })
-		P("Headlight", "Block", { 0.75, 0.42, 0.18 }, { 0, 3.35, -2.02 }, cyan, "Neon", { -12, 0, 0 })
+		P("Headlight", "Block", { 0.75, 0.42, 0.18 }, { 0, 3.35, -2.02 }, accHex, "Neon", { -12, 0, 0 })
 		P("Handlebar", "Block", { 3.1, 0.28, 0.28 }, { 0, 4.45, -1.42 }, chrome, "Metal")
 		for _, sx in { -1, 1 } do
 			P("Grip" .. sx, "Block", { 0.62, 0.36, 0.36 }, { sx * 1.45, 4.45, -1.42 }, dark, "Rubber")
@@ -274,18 +289,34 @@ local function buildCustomPreviewSpec(v: any)
 	return { id = v.Id, title = v.Name, parts = parts }
 end
 
-local function buildPreviewEntry(v: any): PreviewEntry?
+local function savedPaint(v: any): any
+	local s = ctx.Snapshot
+	return s and s.VehiclePaint and s.VehiclePaint[v.Id] or {}
+end
+
+local function buildPreviewEntry(v: any, paint: any): PreviewEntry?
 	if not ModelSpec then
 		return nil
+	end
+	local colors = VehiclePaint.Colors(v, paint)
+	local glows: { any } = {}
+	local function addGlow(dims: any, z: number)
+		if colors.Glow then
+			for _, ps in VehiclePaint.GlowParts(dims, colors.Glow) do
+				ps.p[3] += z
+				table.insert(glows, ps)
+			end
+		end
 	end
 	local spec: any = nil
 	-- Te same modele co jeżdżące auta (Models/Cars/Drive*.luau przez ModelLibrary.DriveSpec, jak VehicleService).
 	if ModelLibrary and ModelLibrary.DriveSpec then
-		local ok, res = pcall(ModelLibrary.DriveSpec, v.Id, v.Color, v.AccentColor)
+		local ok, res = pcall(ModelLibrary.DriveSpec, v.Id, colors.Body, colors.Accent, colors.Rims)
 		if ok and type(res) == "table" and type(res.parts) == "table" then
 			spec = res
+			addGlow(res.dims, 0)
 			if v.Trailer and ModelLibrary.DriveTrailerSpec then
-				local okTr, trSpec = pcall(ModelLibrary.DriveTrailerSpec, v.Id, v.Color, v.AccentColor, 11.5)
+				local okTr, trSpec = pcall(ModelLibrary.DriveTrailerSpec, v.Id, colors.Body, colors.Accent, 11.5, colors.Rims)
 				if okTr and type(trSpec) == "table" and type(trSpec.parts) == "table" then
 					local zOff = ((res.meta and res.meta.hitchZ) or 4.80) - ((trSpec.meta and trSpec.meta.kingpinZ) or -5.20)
 					local combined = { id = tostring(v.Id) .. "_preview", title = v.Name, parts = table.clone(res.parts) }
@@ -295,6 +326,7 @@ local function buildPreviewEntry(v: any): PreviewEntry?
 						table.insert(combined.parts, copy)
 					end
 					spec = combined
+					addGlow(trSpec.dims, zOff)
 				end
 			end
 		elseif not ok then
@@ -302,7 +334,8 @@ local function buildPreviewEntry(v: any): PreviewEntry?
 		end
 	end
 	if not spec then
-		spec = buildCustomPreviewSpec(v)
+		spec = buildCustomPreviewSpec({ Id = v.Id, Name = v.Name, Color = colors.Body, AccentColor = colors.Accent, RimColor = colors.Rims })
+		addGlow(VehiclePaint.ScooterDims, 0)
 	end
 
 	local okBuild, model = pcall(ModelSpec.Build, spec, {
@@ -328,12 +361,19 @@ local function buildPreviewEntry(v: any): PreviewEntry?
 	pivot.Parent = model
 	model.PrimaryPart = pivot
 	model.WorldPivot = pivot.CFrame
+	if #glows > 0 then -- after the bounding box: the neon must not move the camera
+		local okGlow, glow = pcall(ModelSpec.Build, { id = "glow", parts = glows }, { origin = CFrame.new(), anchored = true, name = "PaintGlow" })
+		if okGlow then
+			glow.Parent = model
+		end
+	end
 
-	local accent = v.AccentColor or (if v.Id == "rocket" or v.Id == "getaway" then Theme.Colors.Cyan else v.Color) or Theme.Colors.Cyan
+	local accent = colors.Glow or colors.Accent or (if v.Id == "rocket" or v.Id == "getaway" then Theme.Colors.Cyan else colors.Body) or Theme.Colors.Cyan
 	return {
 		model = model,
 		ext = ext,
 		accent = accent,
+		paint = table.clone(paint),
 	}
 end
 
@@ -524,6 +564,8 @@ local function refresh()
 	perkLabel.Text = perkSummary(v)
 
 	-- Price + Primary CTA
+	paintBtn.Visible = isOwned
+	ctaBtn.Size = UDim2.new(if isOwned then 0.6 else 1, if isOwned then -4 else 0, 0, 52)
 	if isOwned then
 		priceTagLabel.Text = "STATUS"
 		priceLabel.Text = if ctx.LastVehicle == v.Id then "LAST DRIVEN" else "IN GARAGE"
@@ -594,25 +636,28 @@ local function refresh()
 	end
 end
 
-local function selectIndex(idx: number)
-	if #vehicles == 0 then
-		return
-	end
-	currentIdx = ((idx - 1) % #vehicles) + 1
+-- Shows the current car with the paint being tried on, or the saved one. Rebuilds only when the colours changed.
+local function syncPreview()
 	local v = vehicles[currentIdx]
-
-	if currentPreview and currentPreview.model then
-		currentPreview.model.Parent = nil
+	local paint = draft or savedPaint(v)
+	local entry: PreviewEntry? = previewCache[v.Id]
+	if entry and not VehiclePaint.Same(entry.paint, paint) then
+		entry.model:Destroy()
+		previewCache[v.Id] = nil
+		entry = nil
 	end
-
-	local entry = previewCache[v.Id]
 	if not entry then
-		entry = buildPreviewEntry(v)
+		entry = buildPreviewEntry(v, paint)
 		if entry then
 			previewCache[v.Id] = entry
 		end
 	end
-
+	if entry == currentPreview then
+		return
+	end
+	if currentPreview then
+		currentPreview.model.Parent = nil
+	end
 	currentPreview = entry
 	if entry then
 		entry.model.Parent = worldModel
@@ -620,11 +665,206 @@ local function selectIndex(idx: number)
 		updatePedestal(entry.ext, entry.accent)
 		updateCamera()
 	end
+end
 
+local function selectIndex(idx: number)
+	if #vehicles == 0 then
+		return
+	end
+	currentIdx = ((idx - 1) % #vehicles) + 1
+	syncPreview()
 	refresh()
 end
 
+----------------------------------------------------------------------
+-- Paint shop
+----------------------------------------------------------------------
+local function refreshPaint()
+	statsCard.Visible = draft == nil
+	paintCard.Visible = draft ~= nil
+	for _, part in carouselParts do
+		part.Visible = draft == nil
+	end
+	if not draft then
+		return
+	end
+	local v = vehicles[currentIdx]
+	local saved = savedPaint(v)
+	for id, btn in slotButtons do
+		Theme.SetButtonColor(btn, if id == paintSlot then Theme.Colors.Cyan else Theme.Colors.Grey)
+	end
+	for _, sw in swatches do
+		sw.btn.Visible = sw.id == nil or VehiclePaint.Allowed(paintSlot, sw.id)
+		local on = draft[paintSlot] == sw.id
+		sw.stroke.Color = if on then Theme.Colors.White else Theme.Colors.Dark
+		sw.stroke.Thickness = if on then 5 else 2
+		if sw.id == nil then
+			sw.btn.Text = if paintSlot == "Glow" then "OFF" else "STOCK"
+		end
+	end
+	local price = if draft.Glow and not saved.GlowOwned then VehiclePaint.GlowPrice(v) else 0
+	local changed = not VehiclePaint.Same(draft, saved)
+	if price > 0 then
+		paintNote.Text = "Neon: pay once, then every color is free"
+	elseif paintSlot == "Glow" and not saved.GlowOwned then
+		paintNote.Text = "Neon for this car: " .. Theme.Money(VehiclePaint.GlowPrice(v)) .. " once"
+	else
+		paintNote.Text = if changed then "Looks good? Save it!" else "Tap a color to try it"
+	end
+	saveBtn.Text = if not changed then "SAVED" elseif price > 0 then "SAVE • " .. Theme.Money(price) else "SAVE"
+	Theme.SetButtonEnabled(saveBtn, changed)
+end
+
+local function setDraft(paint: any)
+	draft = paint
+	syncPreview()
+	refreshPaint()
+end
+
+local function savePaint()
+	local v = vehicles[currentIdx]
+	local s = ctx.Snapshot
+	local price = if draft.Glow and not savedPaint(v).GlowOwned then VehiclePaint.GlowPrice(v) else 0
+	if price > (s and s.Cash or 0) then
+		ctx.Toast("Not enough cash for the neon! Need " .. Theme.Money(price - (s and s.Cash or 0)) .. " more.", Theme.Colors.Red)
+		return
+	end
+	ctx.Fire("PaintVehicle", v.Id, draft)
+end
+
+local function randomPaint()
+	local new = { Glow = draft.Glow } -- never adds the paid neon on its own
+	for _, slot in VehiclePaint.Slots do
+		if slot.Id ~= "Glow" or new.Glow then
+			repeat
+				new[slot.Id] = VehiclePaint.ColorList[math.random(#VehiclePaint.ColorList)].Id
+			until VehiclePaint.Allowed(slot.Id, new[slot.Id])
+		end
+	end
+	setDraft(new)
+end
+
+local function buildPaintCard(parent: Instance)
+	paintCard = Theme.new("Frame", {
+		Name = "PaintCard",
+		BackgroundColor3 = Theme.Colors.Card,
+		Position = UDim2.new(0.58, 6, 0, 0),
+		Size = UDim2.new(0.42, -6, 1, 0),
+		Visible = false,
+		Parent = parent,
+	})
+	Theme.Corner(paintCard, 18)
+	Theme.Stroke(paintCard, Theme.Colors.Dark, 3.5)
+	Theme.Gradient(paintCard, Theme.Colors.CardLight, Theme.Colors.Bg, 90)
+	Theme.Padding(paintCard, 12)
+
+	local tabs = Theme.new("Frame", { Name = "Slots", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), Parent = paintCard })
+	for i, slot in VehiclePaint.Slots do
+		slotButtons[slot.Id] = Theme.Button({
+			Name = slot.Id,
+			Text = slot.Text,
+			TextSize = 15,
+			Position = UDim2.new((i - 1) / 4, 2, 0, 0),
+			Size = UDim2.new(0.25, -4, 1, 0),
+			Parent = tabs,
+			Callback = function()
+				paintSlot = slot.Id
+				refreshPaint()
+			end,
+		})
+	end
+
+	local grid = Theme.new("Frame", {
+		Name = "Colors",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(4, 54),
+		Size = UDim2.new(1, -8, 1, -196),
+		Parent = paintCard,
+	})
+	Theme.new("UIGridLayout", {
+		CellSize = UDim2.new(0.2, -8, 0.25, -8),
+		CellPadding = UDim2.fromOffset(10, 10),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = grid,
+	})
+	local function swatch(order: number, id: string?, color: Color3)
+		local btn: TextButton = Theme.new("TextButton", {
+			Name = id or "Stock",
+			AutoButtonColor = false,
+			BackgroundColor3 = color,
+			Text = "",
+			Font = Theme.FontTitle,
+			TextSize = 14,
+			TextColor3 = Theme.Colors.White,
+			LayoutOrder = order,
+			Parent = grid,
+		})
+		Theme.Corner(btn, 12)
+		table.insert(swatches, { btn = btn, stroke = Theme.Stroke(btn, Theme.Colors.Dark, 2), id = id })
+		btn.Activated:Connect(function()
+			Theme.PlaySound("Click", 0.4)
+			local new = table.clone(draft)
+			new[paintSlot] = id
+			setDraft(new)
+		end)
+	end
+	swatch(0, nil, Theme.Colors.Grey)
+	for i, c in VehiclePaint.ColorList do
+		swatch(i, c.Id, Color3.fromHex(c.Hex))
+	end
+
+	paintNote = Theme.Label({
+		Name = "PaintNote",
+		TextSize = 14,
+		TextWrapped = false,
+		TextColor3 = Theme.Colors.SubText,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 1, -112),
+		Size = UDim2.new(1, 0, 0, 22),
+		Parent = paintCard,
+	})
+	Theme.Button({
+		Name = "Random",
+		Text = "🎲 RANDOM",
+		Color = Theme.Colors.Purple,
+		TextSize = 18,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, 0, 1, -60),
+		Size = UDim2.new(0.5, -4, 0, 46),
+		Parent = paintCard,
+		Callback = randomPaint,
+	})
+	Theme.Button({
+		Name = "Back",
+		Text = "BACK",
+		Color = Theme.Colors.Grey,
+		TextSize = 18,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 1, -60),
+		Size = UDim2.new(0.5, -4, 0, 46),
+		Parent = paintCard,
+		Callback = function()
+			setDraft(nil)
+			refresh()
+		end,
+	})
+	saveBtn = Theme.Button({
+		Name = "Save",
+		Text = "SAVE",
+		TextSize = 21,
+		Radius = 14,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 52),
+		Parent = paintCard,
+		Callback = savePaint,
+	})
+end
+
 local function stepIndex(delta: number)
+	if draft then -- another car would throw the picked colours away
+		return
+	end
 	Theme.PlaySound("Tick", 0.3, 1.1)
 	selectIndex(currentIdx + delta)
 end
@@ -836,7 +1076,7 @@ function Garage.Init(c: any)
 	end
 
 	if not Theme.IsTouch() then
-		Theme.Label({
+		carouselParts[1] = Theme.Label({
 			Text = "◀ / ▶ or A / D to browse",
 			TextSize = 12,
 			Font = Theme.FontBody,
@@ -851,7 +1091,8 @@ function Garage.Init(c: any)
 	end
 
 	-- Right Stats & Action Card
-	local statsCard = Theme.new("Frame", {
+	buildPaintCard(mainRow)
+	statsCard = Theme.new("Frame", {
 		Name = "StatsCard",
 		BackgroundColor3 = Theme.Colors.Card,
 		Position = UDim2.new(0.58, 6, 0, 0),
@@ -1060,8 +1301,8 @@ function Garage.Init(c: any)
 	ctaBtn = Theme.Button({
 		Name = "ActionButton",
 		Text = "",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, 0),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
 		Size = UDim2.new(1, 0, 0, 52),
 		TextSize = 21,
 		Radius = 14,
@@ -1074,6 +1315,22 @@ function Garage.Init(c: any)
 		end,
 	})
 	ctaStroke = ctaBtn:FindFirstChild("Stroke") :: UIStroke
+	paintBtn = Theme.Button({
+		Name = "PaintButton",
+		Text = "🎨 PAINT",
+		Color = Theme.Colors.Pink,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.fromScale(1, 1),
+		Size = UDim2.new(0.4, -4, 0, 52),
+		TextSize = 19,
+		Radius = 14,
+		StrokeThickness = 3.5,
+		Parent = ctaBox,
+		Callback = function()
+			paintSlot = "Body"
+			setDraft(VehiclePaint.Clean(savedPaint(vehicles[currentIdx])))
+		end,
+	})
 
 	-- Bottom Indicator Dots + Counter Bar
 	local navBar = Theme.new("Frame", {
@@ -1119,6 +1376,10 @@ function Garage.Init(c: any)
 		table.insert(dotButtons, { btn = dot, stroke = st, v = v })
 	end
 
+	for _, part in { prevBtn, nextBtn, navBar } do
+		table.insert(carouselParts, part)
+	end
+
 	-- Spin turntable only when Garage panel is open
 	RunService.RenderStepped:Connect(function(dt)
 		if not panel.IsOpen or not currentPreview then
@@ -1152,12 +1413,16 @@ function Garage.Init(c: any)
 				end
 			end
 		end
+		draft = nil
+		refreshPaint()
 		selectIndex(currentIdx)
 		task.defer(updateCamera)
 	end)
 	ctx.SnapshotChanged:Connect(function()
 		if panel.IsOpen then
+			syncPreview()
 			refresh()
+			refreshPaint()
 		end
 	end)
 

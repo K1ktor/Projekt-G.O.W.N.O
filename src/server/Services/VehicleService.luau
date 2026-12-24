@@ -24,6 +24,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local VehicleDrive = require(ReplicatedStorage.Shared.VehicleDrive)
+local VehiclePaint = require(ReplicatedStorage.Shared.VehiclePaint)
 -- Modele Staszka (opcjonalne: jak moduł padnie, auto dostaje starą karoserię z klocków)
 local okLib, ModelLibrary = pcall(function()
 	return require(ReplicatedStorage.Shared.Models.ModelLibrary)
@@ -55,6 +56,7 @@ VehicleService.CrateTrunkEjected = Signal.new() -- (player, items, reason) auto 
 ----------------------------------------------------------------------
 local SPAWN_COOLDOWN = 5
 local SPAWN_DISTANCE = 10
+local PAINT_COOLDOWN = 0.4
 local SEAT_DELAY = 0.6 -- s: czas na replikację nowego auta zanim posadzimy gracza
 local EMPTY_DESPAWN = 120
 local RAM_SPEED = 25
@@ -114,6 +116,13 @@ end
 ----------------------------------------------------------------------
 -- Stan
 ----------------------------------------------------------------------
+-- Do przemalowania stojącego auta: PartOf[część specu] = Part, listy części specu auta i naczepy
+type Paintable = {
+	PartOf: { [any]: BasePart },
+	Car: any?, -- spec z DriveSpec
+	Trailer: { Spec: any, Deck: BasePart, CenterY: number }?,
+}
+
 type VState = {
 	Model: Model,
 	Owner: Player,
@@ -154,10 +163,13 @@ type VState = {
 	CrateTrunk: { { Item: { Uid: string, CrateId: string }, Visual: Model? } },
 	CrateMounts: { CargoSlot },
 	CrateTrunkMax: number,
+	Paintable: Paintable,
+	GlowParts: { BasePart },
 }
 
 local vehicles: { [Player]: VState } = {}
 local lastSpawn: { [Player]: number } = {}
+local lastPaint: { [Player]: number } = {}
 local vehiclesFolder: Folder
 
 ----------------------------------------------------------------------
@@ -252,6 +264,7 @@ type Builder = {
 	WheelX: number?,
 	WheelDecor: { any }?, -- części kół z modelu (g="wheel"), spawane potem do fizycznych kół
 	HideSeat: boolean?,
+	Paintable: Paintable,
 }
 
 -- Część karoserii przyspawana do podwozia (Massless). localCF względem podwozia.
@@ -337,6 +350,13 @@ local function specPartAt(ps: any, worldCF: CFrame, weldTo: BasePart, parent: In
 	w.Part0 = weldTo
 	w.Part1 = p
 	w.Parent = p
+	if ps.light then
+		local l = Instance.new("PointLight")
+		l.Color = p.Color
+		l.Range = ps.light.range or 8
+		l.Brightness = ps.light.brightness or 1
+		l.Parent = p
+	end
 	return p
 end
 
@@ -416,6 +436,7 @@ local function buildSpecBody(b: Builder, spec: any, v: any, bodySpec: any, specO
 			addTailLight(b, localCF.Position, size)
 		else
 			local p = addPart(b, name, size, localCF, col, material, opts)
+			b.Paintable.PartOf[ps] = p
 			if ps.m == "Glass" and t == 0 then
 				p.Transparency = 0.25
 			end
@@ -633,6 +654,7 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 			local seatCF = CFrame.new(tonumber(meta.seatX) or 0, (tonumber(meta.seatY) or (wheelR + 1.3)) - wheelR, tonumber(meta.seatZ) or 0)
 			buildSpecBody(b, spec, v, bodySpec, { skipCrateMounts = true, seatCF = seatCF, wheelDecor = true })
 			b.HideSeat = true
+			b.Paintable.Car = bodySpec
 			if type(meta.wheelX) == "number" then
 				b.WheelX = meta.wheelX
 			end
@@ -924,6 +946,10 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 		deck.CustomPhysicalProperties = physProps(trailerMass * 0.85 / (deckW * deckH * tLen), 0.3, 0)
 		deck.Parent = b.Model
 
+		if driveTrailer then
+			b.Paintable.Trailer = { Spec = cyberTrailerSpec, Deck = deck, CenterY = deckCenterY }
+		end
+
 		-- Wszystkie części klatki cybernetycznej / ramp / lamp przyspawane do deck (CanCollide=false, Massless=true)
 		local trailerDecor: { any } = {}
 		for _, ps in cyberTrailerSpec.parts do
@@ -964,6 +990,7 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 			local name = ps.n or "TrailerPart"
 			p.Name = name
 			p.Size = size
+			b.Paintable.PartOf[ps] = p
 			p.CFrame = deckCF * localCF
 			p.Color = Color3.fromHex(ps.c or "#a3a2a5")
 			p.Material = if okMat and mat then mat else Enum.Material.SmoothPlastic
@@ -1019,7 +1046,7 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 						ps._used = true
 						if not string.find(ps.n or "", "^Tyre") then
 							local rot = ps.r or { 0, 0, 0 }
-							specPartAt(ps, deckCF * CFrame.new(ps.p[1], ps.p[2] - deckCenterY, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3])), wheel, b.Model)
+							b.Paintable.PartOf[ps] = specPartAt(ps, deckCF * CFrame.new(ps.p[1], ps.p[2] - deckCenterY, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3])), wheel, b.Model)
 						end
 					end
 				end
@@ -1079,7 +1106,7 @@ local function buildTrailer(b: Builder, spec: any, v: any, truckMass: number): n
 		for _, ps in trailerDecor do -- ozdobne osie naczepy (bez fizyki)
 			if not ps._used then
 				local rot = ps.r or { 0, 0, 0 }
-				specPartAt(ps, deckCF * CFrame.new(ps.p[1], ps.p[2] - deckCenterY, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3])), deck, b.Model)
+				b.Paintable.PartOf[ps] = specPartAt(ps, deckCF * CFrame.new(ps.p[1], ps.p[2] - deckCenterY, ps.p[3]) * CFrame.Angles(math.rad(rot[1]), math.rad(rot[2]), math.rad(rot[3])), deck, b.Model)
 			end
 		end
 
@@ -1406,6 +1433,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		NitroFires = {},
 		HitchLocalPos = nil,
 		WheelX = nil,
+		Paintable = { PartOf = {} },
 	}
 
 	local seatCF = buildBody(b, style, v, spec)
@@ -1519,7 +1547,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 				if not d.used and math.abs(pos.Z - localPos.Z) < r and math.sign(pos.X) == sx and math.abs(math.abs(pos.X) - wx) < spec.WheelW + 1.2 then
 					d.used = true
 					if not string.find(d.ps.n or "", "^Tyre") then -- opona = fizyczne koło
-						specPartAt(d.ps, cf * d.localCF, wheel, model)
+						b.Paintable.PartOf[d.ps] = specPartAt(d.ps, cf * d.localCF, wheel, model)
 					end
 				end
 			end
@@ -1706,7 +1734,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 	if b.WheelDecor then
 		for _, d in b.WheelDecor :: { any } do
 			if not d.used then
-				specPartAt(d.ps, cf * d.localCF, chassis, model)
+				b.Paintable.PartOf[d.ps] = specPartAt(d.ps, cf * d.localCF, chassis, model)
 			end
 		end
 	end
@@ -1840,11 +1868,76 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		CrateTrunk = {},
 		CrateMounts = b.CrateMounts,
 		CrateTrunkMax = crateMax,
+		Paintable = b.Paintable,
+		GlowParts = {},
 	}
 	local drive = VehicleDrive.Bind(model)
 	assert(drive, "VehicleDrive.Bind failed for " .. tostring(v.Id))
 	state.Drive = drive
 	return state
+end
+
+----------------------------------------------------------------------
+-- Lakier (Shared/VehiclePaint): przemalowuje gotowe auto w miejscu, bez przebudowy fizyki, łupu i skrzynek
+----------------------------------------------------------------------
+-- Kukirin nie ma modelu ze specu: część -> slot
+local SCOOTER_SLOT = {
+	Deck = "Body", Neck = "Body", RearFender = "Body", FrontFender = "Body", Spoke = "Body",
+	UnderGlow = "Accent", Display = "Accent",
+	Rim = "Rims",
+}
+local SCOOTER_STOCK = { Accent = Color3.fromRGB(80, 220, 255), Rims = Color3.fromRGB(200, 200, 205) }
+
+local function recolor(partOf: { [any]: BasePart }, built: any, painted: any)
+	for i, ps in built.parts do
+		local part, new = partOf[ps], painted.parts[i]
+		if part and new and new.c then
+			part.Color = Color3.fromHex(new.c)
+		end
+	end
+end
+
+local function paintVehicle(st: VState, paint: any)
+	local v, pt = st.Def, st.Paintable
+	local c = VehiclePaint.Colors(v, paint)
+	if st.TwoWheel then
+		for _, p in st.Model:GetChildren() do
+			local slot = SCOOTER_SLOT[p.Name]
+			if slot and p:IsA("BasePart") then
+				p.Color = c[slot] or SCOOTER_STOCK[slot]
+			end
+		end
+	end
+	if pt.Car then
+		recolor(pt.PartOf, pt.Car, ModelLibrary.DriveSpec(v.Id, c.Body, c.Accent, c.Rims))
+	end
+	if pt.Trailer then
+		recolor(pt.PartOf, pt.Trailer.Spec, ModelLibrary.DriveTrailerSpec(v.Id, c.Body, c.Accent, st.Spec.TrailerLen, c.Rims))
+	end
+
+	for _, p in st.GlowParts do
+		p:Destroy()
+	end
+	table.clear(st.GlowParts)
+	if not c.Glow then
+		return
+	end
+	local function glow(dims: any, anchor: BasePart, groundY: number)
+		for _, ps in VehiclePaint.GlowParts(dims, c.Glow) do
+			table.insert(st.GlowParts, specPartAt(ps, anchor.CFrame * CFrame.new(ps.p[1], ps.p[2] - groundY, ps.p[3]), anchor, st.Model))
+		end
+	end
+	glow(if pt.Car then pt.Car.dims else VehiclePaint.ScooterDims, st.Chassis, st.Spec.WheelR)
+	if pt.Trailer then
+		glow(pt.Trailer.Spec.dims, pt.Trailer.Deck, pt.Trailer.CenterY)
+	end
+end
+
+local function tryPaint(st: VState, paint: any)
+	local ok, err = pcall(paintVehicle, st, paint)
+	if not ok then
+		warn("[VehicleService] paint failed for " .. tostring(st.Def.Id) .. ": " .. tostring(err))
+	end
 end
 
 ----------------------------------------------------------------------
@@ -2359,6 +2452,10 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 	end
 
 	local st = buildVehicle(v, cf, player)
+	local paints = callSvc("DataService", "Get", player).VehiclePaint
+	if paints and paints[v.Id] then
+		tryPaint(st, paints[v.Id])
+	end
 	st.Model.Parent = vehiclesFolder
 	vehicles[player] = st
 
@@ -2526,6 +2623,43 @@ function VehicleService.BuyVehicle(player: Player, vehicleId: string): boolean
 	end
 	callSvc("DataService", "Push", player)
 	notify(player, ("Bought %s! Spawn it from the Garage menu."):format(v.Name), GREEN)
+	return true
+end
+
+-- paint = { slot = colorId } z Shared/VehiclePaint; brak slotu = fabryczny wygląd. Kolory są darmowe, neon kupuje się raz na auto.
+function VehicleService.PaintVehicle(player: Player, vehicleId: string, paint: any): boolean
+	if player == (VehicleService :: any) then
+		return false
+	end
+	local v = Config.Vehicles[vehicleId]
+	local data = callSvc("DataService", "Get", player)
+	if not v or not data then
+		return false
+	end
+	if not ownsVehicle(player, v) then
+		notify(player, ("You don't own %s!"):format(v.Name), RED)
+		return false
+	end
+	if type(data.VehiclePaint) ~= "table" then
+		data.VehiclePaint = {}
+	end
+	local new = VehiclePaint.Clean(paint)
+	local old = data.VehiclePaint[v.Id]
+	new.GlowOwned = old and old.GlowOwned or nil
+	if new.Glow and not new.GlowOwned then
+		if callSvc("DataService", "SpendCash", player, VehiclePaint.GlowPrice(v)) ~= true then
+			notify(player, "Not enough cash for the neon!", RED)
+			return false
+		end
+		new.GlowOwned = true
+	end
+	data.VehiclePaint[v.Id] = if next(new) then new else nil
+	local st = vehicles[player]
+	if st and st.Def.Id == v.Id then
+		tryPaint(st, new)
+	end
+	callSvc("DataService", "Push", player)
+	notify(player, ("%s painted!"):format(v.Name), GREEN)
 	return true
 end
 
@@ -2844,6 +2978,17 @@ function VehicleService:Init()
 		end
 		VehicleService.BuyVehicle(player, vehicleId)
 	end)
+	Remotes.Event("PaintVehicle").OnServerEvent:Connect(function(player, vehicleId, paint)
+		if type(vehicleId) ~= "string" or #vehicleId > 64 or type(paint) ~= "table" then
+			return
+		end
+		local now = os.clock()
+		if now - (lastPaint[player] or 0) < PAINT_COOLDOWN then
+			return
+		end
+		lastPaint[player] = now
+		VehicleService.PaintVehicle(player, vehicleId, paint)
+	end)
 	Remotes.Event("VehicleAction").OnServerEvent:Connect(function(player, action, active)
 		if type(action) ~= "string" or type(active) ~= "boolean" or #action > 32 then
 			return
@@ -2916,6 +3061,7 @@ function VehicleService:Init()
 	Players.PlayerRemoving:Connect(function(player)
 		destroyVehicle(player, "leave")
 		lastSpawn[player] = nil
+		lastPaint[player] = nil
 	end)
 end
 
