@@ -5,6 +5,7 @@ local Debris = game:GetService("Debris")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local SpecialArea = require(Shared:WaitForChild("SpecialArea"))
 local T = require(Shared:WaitForChild("Weapons"):WaitForChild("ClapbackGlove"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local Feel = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("WeaponFeel"))
@@ -377,10 +378,8 @@ local function freeRoot(): (Model?, BasePart?)
 	if not char or not root or not hum or hum.SeatPart or root.Anchored then
 		return nil, nil
 	end
-	for _, name in { "InViralRun", "InCloudClimb", "OnFerry", "Ascending" } do
-		if char:GetAttribute(name) then
-			return nil, nil
-		end
+	if SpecialArea(char) then
+		return nil, nil
 	end
 	return char, root
 end

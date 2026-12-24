@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local ContextActionService = game:GetService("ContextActionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local SpecialArea = require(Shared:WaitForChild("SpecialArea"))
 local Def = require(Shared:WaitForChild("Config")).Weapons.dance_challenge
 local T = require(Shared:WaitForChild("Weapons"):WaitForChild("DanceChallenge"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
@@ -718,10 +719,8 @@ function DanceChallenge.Begin(button: string)
 	if button ~= "Primary" or os.clock() < readyAt or not char or not hum or hum.SeatPart then
 		return
 	end
-	for _, name in { "InViralRun", "InCloudClimb", "OnFerry", "Ascending" } do
-		if char:GetAttribute(name) then
-			return
-		end
+	if SpecialArea(char) then
+		return
 	end
 	Feel.Hold(char, "OverheadHold", 1)
 	Sounds.PlayAt("Whoosh", (rootOf(char) :: BasePart).Position)

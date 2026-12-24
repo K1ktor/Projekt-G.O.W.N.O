@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local SpecialArea = require(Shared:WaitForChild("SpecialArea"))
 local T = require(Shared:WaitForChild("Weapons"):WaitForChild("BanHammer"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local Feel = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("WeaponFeel"))
@@ -68,10 +69,8 @@ local function leap(aim: any)
 	if not char or not hum or not root or os.clock() < leapReady or hum.SeatPart or hum.FloorMaterial == Enum.Material.Air then
 		return
 	end
-	for _, name in { "InViralRun", "InCloudClimb", "OnFerry", "Ascending" } do
-		if char:GetAttribute(name) then
-			return
-		end
+	if SpecialArea(char) then
+		return
 	end
 	leapReady = os.clock() + T.LeapCooldown
 	kit.SetCooldown("Alt", T.LeapCooldown)

@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local SpecialArea = require(Shared:WaitForChild("SpecialArea"))
 local T = require(Shared:WaitForChild("Weapons"):WaitForChild("CloutVacuum"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local ModelLibrary = require(Shared:WaitForChild("Models"):WaitForChild("ModelLibrary"))
@@ -53,12 +54,7 @@ local function rootOf(char: Model?): BasePart?
 end
 
 local function blocked(char: Model): boolean
-	for _, name in { "InViralRun", "InCloudClimb", "OnFerry", "Ascending", "Pinned" } do
-		if char:GetAttribute(name) then
-			return true
-		end
-	end
-	return false
+	return char:GetAttribute("Pinned") ~= nil or SpecialArea(char)
 end
 
 ----------------------------------------------------------------------
