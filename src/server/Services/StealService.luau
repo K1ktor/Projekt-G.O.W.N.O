@@ -486,6 +486,12 @@ local function spawnPickup(item: Item, position: Vector3, killer: Player, index:
 	end
 end
 
+-- crew mates (and people who just split up) can't rob each other, not even with loot grabbed earlier
+local function areCrew(player: Player, ownerUserId: number): boolean
+	local ok, crew = svcCall("CoopService", "AreProtected", player.UserId, ownerUserId)
+	return ok and crew == true
+end
+
 local function claimPickup(uid: string, player: Player)
 	local p = pickups[uid]
 	if not p then
@@ -549,12 +555,6 @@ local function settle(items: { Item }, killer: Player?, position: Vector3?)
 	if killer and i > 0 then
 		notify(killer, ("%d influencer(s) dropped! Grab your loot (E) within %ds."):format(i, LOOT_LIFETIME), GREEN, 5)
 	end
-end
-
--- crew mates (and people who just split up) can't rob each other, not even with loot grabbed earlier
-local function areCrew(player: Player, ownerUserId: number): boolean
-	local ok, crew = svcCall("CoopService", "AreProtected", player.UserId, ownerUserId)
-	return ok and crew == true
 end
 
 local function unloadAllCargo(player: Player): { Item }

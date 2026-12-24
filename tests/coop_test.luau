@@ -258,8 +258,9 @@ check(saves[1].Coop.Members["2"].Paid == step.Price, "the host sees who paid")
 ----------------------------------------------------------------------
 local stealSrc = read("src/server/Services/StealService.luau")
 local returned, dropped, added = 0, 0, 0
-local settle, deliverItem = luau.load(cut(stealSrc, "local function areCrew", "local function unloadAllCargo") .. cut(stealSrc, "local function settle(", "-- crew mates (and")
-	.. cut(stealSrc, "local function deliverItem", "local function deliver(") .. "\nreturn settle, deliverItem", { debugName = "loot", injectGlobals = true, environment = {
+local ground: any = {} -- loot lying on the ground
+-- one piece of the real file, in the real order: a helper defined below its first use must fail here
+local settle, deliverItem, claimPickup = luau.load(cut(stealSrc, "-- crew mates (and", "local function deliver(") .. "\nreturn settle, deliverItem, claimPickup", { debugName = "loot", injectGlobals = true, environment = {
 	svcCall = function(_, fn, ...)
 		if fn == "AreProtected" then return true, Coop.AreProtected(...) end
 		if fn == "AddRecord" then added += 1 return true, true end
@@ -267,6 +268,9 @@ local settle, deliverItem = luau.load(cut(stealSrc, "local function areCrew", "l
 	end,
 	returnToOwner = function() returned += 1 end, spawnPickup = function() dropped += 1 end, isOnline = function() return true end,
 	finalizeLoss = noop, getInfo = function() return "", nil end, notify = noop, GREEN = 0, LOOT_LIFETIME = 30, Config = Config,
+	pickups = ground, removePickup = function(uid) ground[uid] = nil end, getHumanoid = function() return { Health = 100 }, {} end,
+	isKnocked = function() return false end, carried = {}, pushData = noop, displayName = function() return "" end, ORANGE = 0,
+	cargoSince = {},
 } } :: any)()
 local item = { Record = { Uid = "x" }, OwnerUserId = 1 }
 settle({ item }, bob, {})
@@ -275,6 +279,12 @@ settle({ item }, eve, {})
 check(dropped == 1, "a stranger still gets the loot")
 check(deliverItem(bob, item) == false and returned == 2 and added == 0, "loot grabbed before joining goes home too")
 check(deliverItem(eve, item) == true and added == 1, "normal stealing works as before")
+ground.x = { Item = item, Killer = eve }
+claimPickup("x", eve)
+check(added == 2 and ground.x == nil, "a stranger picks the loot up and keeps it")
+ground.x = { Item = item, Killer = bob }
+claimPickup("x", bob)
+check(added == 2 and returned == 3 and ground.x == nil, "loot picked up after joining the crew goes home")
 
 ----------------------------------------------------------------------
 -- Crew Stage: inside the plot, on free ground, also when everything is built
