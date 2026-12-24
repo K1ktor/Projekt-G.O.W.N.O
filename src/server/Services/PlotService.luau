@@ -85,6 +85,7 @@ type CircleRec = {
 	CF: CFrame,
 	PriceLabel: TextLabel,
 	Armed: boolean,
+	Crew: { [Player]: number }, -- crew mate -> os.clock() when they stepped in (0 = outside, armed)
 	Afford: boolean?,
 }
 
@@ -209,6 +210,16 @@ local function playerFromHit(hit: BasePart): Player?
 		model = model:FindFirstAncestorOfClass("Model")
 	end
 	return nil
+end
+
+-- Players of the crew that shares `owner`'s base (CoopService); empty when they play solo.
+local function partnersOf(owner: Player): { Player }
+	local ok, list = call("CoopService", "GetPartners", owner)
+	return if ok and type(list) == "table" then list else {}
+end
+
+local function isPartner(owner: Player, p: Player?): boolean
+	return p ~= nil and table.find(partnersOf(owner), p) ~= nil
 end
 
 local function aliveRoot(player: Player): BasePart?
@@ -839,7 +850,7 @@ local function setupPlot(plot: Model): PlotInfo?
 				return
 			end
 			local p = playerFromHit(hit)
-			if p ~= owner then
+			if not p or (p ~= owner and not isPartner(owner, p)) then
 				return
 			end
 			local now = os.clock()
@@ -847,6 +858,13 @@ local function setupPlot(plot: Model): PlotInfo?
 				return
 			end
 			collectDebounce[p] = now + 1.5
+			if p ~= owner then
+				-- a crew mate collects for both: the base's money goes to the owner, their own to them
+				local od = getData(owner)
+				if od and (tonumber(od.Pending) or 0) > 0 then
+					call("InfluencerService", "Collect", owner)
+				end
+			end
 			local data = getData(p)
 			if data and (tonumber(data.Pending) or 0) > 0 then
 				call("InfluencerService", "Collect", p)
@@ -854,14 +872,14 @@ local function setupPlot(plot: Model): PlotInfo?
 		end)
 	end
 
-	-- owner passes through the locked barrier
+	-- owner and crew pass through the locked barrier
 	barrier.Touched:Connect(function(hit)
 		local owner = info.Owner
 		if not owner or not barrier.CanCollide then
 			return
 		end
 		local p = playerFromHit(hit)
-		if p ~= owner then
+		if not p or (p ~= owner and not isPartner(owner, p)) then
 			return
 		end
 		local now = os.clock()
@@ -1133,7 +1151,7 @@ end
 -- Buy circles
 ----------------------------------------------------------------------
 local CIRCLE_R = 2.2 * S
-local tryBuy: (PlayerState, string) -> ()
+local tryBuy: (PlayerState, string, Player?) -> ()
 
 local function destroyCircle(state: PlayerState, station: string)
 	local rec = state.Circles[station]
@@ -1235,6 +1253,7 @@ local function makeCircle(state: PlayerState, step: any): CircleRec?
 		CF = base,
 		PriceLabel = priceLbl,
 		Armed = false,
+		Crew = {},
 		Afford = nil,
 	}
 	hitbox.Touched:Connect(function(hit)
@@ -1274,8 +1293,35 @@ local function refreshCircles(state: PlayerState)
 end
 
 -- arming (the owner must step out and back in for the next level) + affordability colours
+-- crew mates build the shared base with their own cash: step out of a new circle once, then stand in it
+local function crewCircleTick(state: PlayerState): boolean
+	for _, p in partnersOf(state.Player) do
+		local okChip, chip = call("CoopService", "ChipsIn", p)
+		local root = okChip and chip == true and aliveRoot(p)
+		if not root then
+			continue
+		end
+		for _, rec in state.Circles do
+			local lp = rec.CF:PointToObjectSpace(root.Position)
+			local inside = (lp.X * lp.X + lp.Z * lp.Z) < CIRCLE_R ^ 2 and lp.Y > -2 and lp.Y < 8
+			local since = rec.Crew[p]
+			if not inside then
+				rec.Crew[p] = 0
+			elseif since == 0 then
+				rec.Crew[p] = os.clock()
+			elseif since and os.clock() - since >= Config.Coop.BuyDwell and not state.BuyBusy then
+				tryBuy(state, rec.Id, p)
+				if state.Circles[rec.Station] ~= rec then
+					return true -- bought: the list of circles changed
+				end
+			end
+		end
+	end
+	return false
+end
+
 local function circleTick(state: PlayerState)
-	if next(state.Circles) == nil then
+	if next(state.Circles) == nil or crewCircleTick(state) then
 		return
 	end
 	local root = aliveRoot(state.Player)
@@ -1397,7 +1443,7 @@ local function jumpGate(player: Player)
 		return
 	end
 	local _, owner = PlotService.GetPlotAt(root.Position)
-	local want = if owner ~= nil and owner ~= player then 50 else 50 + jumpBonus
+	local want = if owner ~= nil and owner ~= player and not isPartner(owner, player) then 50 else 50 + jumpBonus
 	if hum.JumpPower ~= want then
 		hum.UseJumpPower = true
 		hum.JumpPower = want
@@ -1458,8 +1504,10 @@ end
 ----------------------------------------------------------------------
 local MILESTONES = { 25, 50, 75, 100 }
 
-tryBuy = function(state: PlayerState, id: string)
+-- payer = crew mate who pays instead of the owner; the upgrade always belongs to the owner's base
+tryBuy = function(state: PlayerState, id: string, payer: Player?)
 	local player = state.Player
+	local buyer = payer or player
 	local u = BasePlan.ById[id]
 	if not u or state.BuyBusy then
 		return
@@ -1474,13 +1522,14 @@ tryBuy = function(state: PlayerState, id: string)
 	end
 	local level, price = step.Level, step.Price
 	state.BuyBusy = true
-	local okSpend, spent = call("DataService", "SpendCash", player, price)
+	local okSpend, spent = call("DataService", "SpendCash", buyer, price)
 	if not okSpend or spent ~= true then
 		local now = os.clock()
 		if now - state.LastNeedMsg > 1.5 then
 			state.LastNeedMsg = now
-			local need = price - (tonumber(data.Cash) or 0)
-			notify(player, string.format("You need $%s more for %s!", Config.FormatNumber(math.max(need, 0)), BasePlan.StepName(id, level)), COL_BAD, 3)
+			local wallet = getData(buyer)
+			local need = price - (wallet and tonumber(wallet.Cash) or 0)
+			notify(buyer, string.format("You need $%s more for %s!", Config.FormatNumber(math.max(need, 0)), BasePlan.StepName(id, level)), COL_BAD, 3)
 		end
 		state.BuyBusy = false
 		return
@@ -1494,6 +1543,9 @@ tryBuy = function(state: PlayerState, id: string)
 	end
 	data.Buildings[id] = true
 	state.BuyBusy = false
+	if payer then
+		call("CoopService", "AddPaid", player, payer, price, BasePlan.StepName(id, level))
+	end
 	if states[player] ~= state then
 		return -- player left during purchase
 	end
@@ -1684,6 +1736,64 @@ local function assign(player: Player)
 	notify(player, "Welcome! Step into the glowing circles in your base to build it up.", COL_INFO, 6)
 end
 
+-- Crew Stage: guest places for the influencers of crew mates, only there while a crew is active.
+-- Free ground right of the unboxing pads (world studs, plot-local): X 17.7..31.3, Z 15.5..24.5.
+local function crewStage(info: PlotInfo, on: boolean): Folder?
+	local root = info.Decor.Parent
+	local old = root and root:FindFirstChild("CrewStage")
+	if not on then
+		if old then
+			old:Destroy()
+		end
+		return nil
+	end
+	if old then
+		return old :: Folder
+	end
+	local f = Instance.new("Folder")
+	f.Name = "CrewStage"
+	local cx, cz, w, d = 24.5, 20, 13.6, 9
+	local function L(x: number, y: number, z: number): CFrame
+		return info.Frame * CFrame.new(cx + x, y, cz + z)
+	end
+	mk(f, "Stage", Vector3.new(w, 0.6, d), L(0, 0.3, 0), Color3.fromRGB(18, 34, 52), Enum.Material.Metal)
+	ghost(mk(f, "Trim", Vector3.new(w + 0.3, 0.2, d + 0.3), L(0, 0.42, 0), COL_CYAN, NEON))
+	local back = mk(f, "Sign", Vector3.new(w, 2.4, 0.4), L(0, 9.4, -d / 2 + 0.2), Color3.fromRGB(12, 18, 30), Enum.Material.Metal)
+	surfaceText(back, FRONT_FACE, "👥 CREW STAGE", COL_CYAN)
+	for _, sx in { -1, 1 } do
+		mk(f, "Post", Vector3.new(0.4, 10, 0.4), L(sx * (w / 2 - 0.2), 5.6, -d / 2 + 0.2), COL_CYAN, NEON)
+	end
+	f.Parent = root
+	return f
+end
+
+-- Switches the Crew Stage of `owner`'s base on or off (CoopService).
+function PlotService.SetCrewStage(...: any)
+	local owner, on = norm(...)
+	local s = isPlayer(owner) and states[owner]
+	if s then
+		crewStage(s.Info, on == true)
+	end
+end
+
+-- Places of crew mate number `seat` (1..MaxPartners) on that stage: { Folder, CFrames }, nil = no stage.
+function PlotService.GetCrewPlaces(...: any): any
+	local owner, seat = norm(...)
+	local s = isPlayer(owner) and states[owner]
+	local root = s and s.Info.Decor.Parent
+	local folder = root and root:FindFirstChild("CrewStage")
+	if not s or not folder then
+		return nil
+	end
+	local out: { CFrame } = {}
+	for i = 1, Config.Coop.GuestSlots do
+		-- one column per crew mate, back row first
+		local cf = s.Info.Frame * CFrame.new(24.5 + (seat - 2) * 4.4, 0.6, 20 + (i - 1.5) * 4.4)
+		table.insert(out, cf * CFrame.Angles(0, math.pi, 0))
+	end
+	return { Folder = folder, CFrames = out }
+end
+
 local function free(player: Player)
 	local state = states[player]
 	if not state then
@@ -1707,6 +1817,7 @@ local function free(player: Player)
 	info.Owned:ClearAllChildren()
 	info.Circles:ClearAllChildren()
 	info.Expansion = 0
+	crewStage(info, false)
 	local inf = plot:FindFirstChild("Influencers")
 	if inf then
 		inf:ClearAllChildren()
@@ -1777,6 +1888,10 @@ function PlotService.GetSlotCount(...: any): number
 	if hasPass(player, "ExtraSlots") then
 		n += EXTRA_SLOTS
 	end
+	local okCrew, guests = call("CoopService", "GetGuestSlots", player)
+	if okCrew and type(guests) == "number" then
+		n += guests -- places on the Crew Stage of the shared base
+	end
 	return n
 end
 
@@ -1837,6 +1952,16 @@ function PlotService.IsInPlot(...: any): boolean
 	return isPointInPlotInfo(s.Info, position)
 end
 
+-- In their own plot, or in the shared base they help to run.
+function PlotService.IsHome(...: any): boolean
+	local player, position = norm(...)
+	if PlotService.IsInPlot(player, position) then
+		return true
+	end
+	local ok, host = call("CoopService", "GetHost", player)
+	return ok and host ~= nil and PlotService.IsInPlot(host, position)
+end
+
 function PlotService.GetUnboxPadCount(...: any): number
 	local player = norm(...)
 	local baseCount = Config.Game.BaseUnboxPads or 4
@@ -1888,17 +2013,20 @@ function PlotService.IsAtDeliveryZone(...: any): boolean
 	if not isPlayer(player) or typeof(position) ~= "Vector3" then
 		return false
 	end
-	if PlotService.IsInPlot(player, position) then
+	if PlotService.IsHome(player, position) then
 		return true
 	end
-	local dropZone = PlotService.GetCrateDropZone(player)
-	if not dropZone then
-		return false
-	end
-	local dx = position.X - dropZone.Position.X
-	local dz = position.Z - dropZone.Position.Z
-	if (dx * dx + dz * dz) <= (18 * 18) and math.abs(position.Y - dropZone.Position.Y) <= 22 then
-		return true
+	-- a crew mate can drop crates off at the shared base; they land on their own pads
+	local okHost, host = call("CoopService", "GetHost", player)
+	for _, owner in { player, if okHost then host else nil } do
+		local dropZone = PlotService.GetCrateDropZone(owner)
+		if dropZone then
+			local dx = position.X - dropZone.Position.X
+			local dz = position.Z - dropZone.Position.Z
+			if (dx * dx + dz * dz) <= (18 * 18) and math.abs(position.Y - dropZone.Position.Y) <= 22 then
+				return true
+			end
+		end
 	end
 	return false
 end
@@ -2194,7 +2322,7 @@ local function turretTick(state: PlayerState)
 	local plot = state.Info.Plot
 	local now = os.clock()
 	for _, p in Players:GetPlayers() do
-		if p ~= owner then
+		if p ~= owner and not isPartner(owner, p) then
 			local root = aliveRoot(p)
 			if root and (state.TurretCooldown[p] or 0) <= now and Vector2.new(root.Position.X - head.Position.X, root.Position.Z - head.Position.Z).Magnitude <= range then
 				local inPlot = PlotService.GetPlotAt(root.Position)
@@ -2249,6 +2377,10 @@ local function tickState(state: PlayerState)
 	-- status line over the entrance
 	if info.StatusLabel then
 		local parts = { player.DisplayName }
+		local crew = #partnersOf(player)
+		if crew > 0 then
+			table.insert(parts, "👥 +" .. crew)
+		end
 		if locked then
 			table.insert(parts, string.format("🔒 %ds", state.LockedUntil - now))
 		end

@@ -712,6 +712,13 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 	if char:GetAttribute("InDomainClash") then
 		return nil
 	end
+	-- no friendly fire inside a crew (CoopService)
+	if attacker and attacker ~= target then
+		local _, crew = svc("CoopService", "AreCrew", attacker, target)
+		if crew == true then
+			return nil
+		end
+	end
 	-- thieves carrying loot don't get knocked: they take damage and can be killed
 	if attacker ~= target then
 		local _, carrying = svc("StealService", "IsCarrying", target)
@@ -729,7 +736,7 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 	end
 	-- base safety: inside your own plot you can't be hit by others, unless you're a thief carrying loot
 	if attacker ~= target then
-		local _, inPlot = svc("PlotService", "IsInPlot", target, root.Position)
+		local _, inPlot = svc("PlotService", "IsHome", target, root.Position)
 		if inPlot == true then
 			if attacker and not silent and (safeNoticeAt[attacker] or 0) < now then
 				safeNoticeAt[attacker] = now + 2.5

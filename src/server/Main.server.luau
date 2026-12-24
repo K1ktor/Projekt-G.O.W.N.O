@@ -11,6 +11,7 @@ local ORDER = {
 	"PaidPolicyService",
 	"MapService",
 	"PlotService",
+	"CoopService",
 	"InfluencerService",
 	"CrateService",
 	"CrateDroneService",

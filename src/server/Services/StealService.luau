@@ -509,6 +509,10 @@ local function claimPickup(uid: string, player: Player)
 		return
 	end
 	removePickup(uid)
+	if areCrew(player, p.Item.OwnerUserId) then
+		returnToOwner(p.Item)
+		return
+	end
 	local ok, added = svcCall("InfluencerService", "AddRecord", player, p.Item.Record)
 	if not ok or not added then
 		returnToOwner(p.Item)
@@ -532,7 +536,7 @@ local function settle(items: { Item }, killer: Player?, position: Vector3?)
 		if type(item) ~= "table" or type(item.Record) ~= "table" then
 			continue
 		end
-		if killer and isOnline(killer) and position and item.OwnerUserId ~= killer.UserId then
+		if killer and isOnline(killer) and position and item.OwnerUserId ~= killer.UserId and not areCrew(killer, item.OwnerUserId) then
 			i += 1
 			spawnPickup(item, position, killer, i)
 		else
@@ -542,6 +546,12 @@ local function settle(items: { Item }, killer: Player?, position: Vector3?)
 	if killer and i > 0 then
 		notify(killer, ("%d influencer(s) dropped! Grab your loot (E) within %ds."):format(i, LOOT_LIFETIME), GREEN, 5)
 	end
+end
+
+-- crew mates (and people who just split up) can't rob each other, not even with loot grabbed earlier
+local function areCrew(player: Player, ownerUserId: number): boolean
+	local ok, crew = svcCall("CoopService", "AreProtected", player.UserId, ownerUserId)
+	return ok and crew == true
 end
 
 local function unloadAllCargo(player: Player): { Item }
@@ -557,6 +567,10 @@ end
 -- Dostawa
 ----------------------------------------------------------------------
 local function deliverItem(thief: Player, item: Item): boolean
+	if areCrew(thief, item.OwnerUserId) then
+		returnToOwner(item)
+		return false
+	end
 	local ok, added = svcCall("InfluencerService", "AddRecord", thief, item.Record)
 	if not ok or not added then
 		returnToOwner(item)
@@ -810,6 +824,10 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 		notify(thief, "That influencer is protected, it can't be stolen!", ORANGE, 3)
 		return
 	end
+	if areCrew(thief, ownerUserId) then
+		notify(thief, "That's your crew! You can't steal from them.", ORANGE, 3)
+		return
+	end
 	local owner = Players:GetPlayerByUserId(ownerUserId)
 	if not owner or not isOnline(owner) then
 		return
@@ -846,13 +864,19 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 		notify(thief, "You need your own base to steal!", ORANGE, 3)
 		return
 	end
-	local _, locked = svcCall("PlotService", "IsLocked", owner)
+	-- influencers on a Crew Stage stand in the host's base: its lock and shield cover them too
+	local okBase, baseOwner = svcCall("CoopService", "GetBaseOwner", owner, model)
+	if not okBase or typeof(baseOwner) ~= "Instance" then
+		baseOwner = owner
+	end
+	local _, locked = svcCall("PlotService", "IsLocked", baseOwner)
 	if locked then
 		notify(thief, "Base is locked!", RED, 3)
 		return
 	end
 	local _, shielded = svcCall("PlotService", "IsShielded", owner)
-	if shielded then
+	local _, baseShielded = svcCall("PlotService", "IsShielded", baseOwner)
+	if shielded or baseShielded then
 		notify(thief, "Base is shielded!", RED, 3)
 		return
 	end
@@ -940,6 +964,7 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 	local dname = displayName(record)
 	StealAlertEvent:FireClient(owner, thief.DisplayName, dname, thief.UserId)
 	notify(owner, ("%s is stealing your %s! Stop them!"):format(thief.DisplayName, dname), RED, 5)
+	svcCall("CoopService", "OnTheft", baseOwner, owner, thief, dname)
 	notify(thief, ("You grabbed %s! Run to your base!"):format(dname), GREEN, 4)
 	for _, p in Players:GetPlayers() do
 		if p ~= thief and p ~= owner then
@@ -985,7 +1010,7 @@ local function onHeartbeat(dt: number)
 		if hum.Sit then
 			ejectFromSeat(hum)
 		end
-		local ok, inPlot = svcCall("PlotService", "IsInPlot", thief, root.Position)
+		local ok, inPlot = svcCall("PlotService", "IsHome", thief, root.Position)
 		if ok and inPlot and carried[thief] == c then
 			deliver(thief)
 		end
@@ -1010,7 +1035,7 @@ local function onHeartbeat(dt: number)
 			notify(thief, "Too slow! Your cargo escaped back home.", ORANGE, 4)
 			continue
 		end
-		local ok, inPlot = svcCall("PlotService", "IsInPlot", thief, vehiclePosition(vehicle))
+		local ok, inPlot = svcCall("PlotService", "IsHome", thief, vehiclePosition(vehicle))
 		if ok and inPlot then
 			deliverCargo(thief)
 		end

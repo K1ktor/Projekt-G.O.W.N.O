@@ -1040,6 +1040,14 @@ function InfluencerService.RefreshPlot(...: any)
 		slots = {}
 	end
 
+	-- the best ones stand on the Crew Stage of the shared base, the rest at home (CoopService)
+	local guestFolder: Instance? = nil
+	local guests: { CFrame } = {}
+	local okStage, stage = svcCall("CoopService", "GetGuestStage", 1, player)
+	if okStage and type(stage) == "table" then
+		guestFolder, guests = stage.Folder, stage.CFrames
+	end
+
 	local placed = InfluencerService.GetPlaced(player)
 	local map = plotModels[player]
 	if not map then
@@ -1049,11 +1057,13 @@ function InfluencerService.RefreshPlot(...: any)
 
 	local keep: { [string]: boolean } = {}
 	for i, rec in placed do
-		local cf = slots[i]
+		local away = i <= #guests
+		local cf = if away then guests[i] else slots[i - #guests]
+		local parent: Instance = if away and guestFolder then guestFolder else folder
 		if typeof(cf) ~= "CFrame" then
 			continue -- brak slotu fizycznego (nie powinno się zdarzyć)
 		end
-		local key = `{rec.Id}|{rec.Mutation}|{Config.SanitizeCopies(rec.Copies)}|{i}|{tostring(cf)}|{folder:GetFullName()}|{rec.Favorite and "F" or ""}`
+		local key = `{rec.Id}|{rec.Mutation}|{Config.SanitizeCopies(rec.Copies)}|{i}|{tostring(cf)}|{parent:GetFullName()}|{rec.Favorite and "F" or ""}`
 		local entry = map[rec.Uid]
 		if entry and (entry.Key ~= key or not entry.Model.Parent) then
 			cancelTweens(entry)
@@ -1090,7 +1100,7 @@ function InfluencerService.RefreshPlot(...: any)
 				prompt.Parent = promptAnchor
 			end
 
-			model.Parent = folder
+			model.Parent = parent
 			local newEntry = { Model = model, Slot = i, Key = key, Tweens = {} :: { Tween } }
 			newEntry.Tweens = startAnimation(model, hashString(rec.Uid))
 			map[rec.Uid] = newEntry
@@ -1504,6 +1514,10 @@ local function incomeTick(dt: number)
 			local okCrown, crownMult = svcCall("CrownService", "GetIncomeMult", 1, player)
 			if okCrown and type(crownMult) == "number" then
 				ips *= crownMult
+			end
+			local okCut, cut = svcCall("CoopService", "GetCut", 1, player)
+			if okCut and type(cut) == "number" then
+				ips += cut
 			end
 			if ips > 0 then
 				local exact = ips * dt + (incomeRemainder[player] or 0)

@@ -36,7 +36,7 @@ Remotes.EventNames = {
 	"CollectCash", -- ()
 	"SellInfluencer", -- (uid: string)
 	"ToggleLock", -- ()
-	"GoHome", -- () przycisk BASE: teleport do własnej bazy; serwer odsyła klientowi ("Guide", basePos: Vector3), gdy gracz ma łup albo prowadzi i ma dostać ścieżkę zamiast teleportu (HomeService)
+	"GoHome", -- (where: "Crew"?) przycisk BASE: teleport do własnej bazy ("Crew" = do wspólnej bazy ekipy); serwer odsyła klientowi ("Guide", basePos: Vector3), gdy gracz ma łup albo prowadzi i ma dostać ścieżkę zamiast teleportu (HomeService)
 	"BuyVehicle", -- (vehicleId: string)
 	"SpawnVehicle", -- (vehicleId: string)
 	"PaintVehicle", -- (vehicleId: string, paint: { Body: string?, Accent: string?, Rims: string?, Glow: string? }) color ids from Shared/VehiclePaint; nil = stock (VehicleService)
@@ -57,6 +57,8 @@ Remotes.EventNames = {
 	"DevCommand", -- (cmd: string, arg1: any?, arg2: any?) temporary Studio/Creator dev console (DevService)
 	"CrateCutsceneDone", -- (uid: string?) client finished/skipped FIFA crate cutscene; clears server opening lock early (CrateService)
 	"TradeAction", -- (action: "Request"|"Respond"|"SetOffer"|"Accept"|"Cancel", arg: any, arg2: any?) wymiana influencerów (TradeService)
+	"CoopAction", -- klient -> serwer: (action: "Invite"|"Respond"|"Leave"|"Kick"|"ChipIn"|"Lock", arg: any?, arg2: any?) wspólna baza: Invite(userId), Respond(hostUserId, accept), Kick(userId), ChipIn(on) (CoopService)
+	"CoopInvite", -- serwer -> klient: (hostUserId: number, hostName: string, expiresIn: number) zaproszenie do ekipy
 	"TradeRequest", -- serwer -> klient: (fromUserId: number, fromName: string, expiresIn: number) zaproszenie do wymiany
 	"InviteAction", -- (action: "PromptSent"|"Claim", arg: number|string) zaproszenia znajomych: zgłoszenie wysłania zaproszenia / otwarcie skrzynki z nagród (InviteService)
 	"ClaimMission", -- (kind: "Daily"|"DailyBonus"|"Story"|"Pending"|"All", index: number?) odbiera nagrodę za misję; "All" = wszystko naraz, skrzynki bez scenek (MissionService)

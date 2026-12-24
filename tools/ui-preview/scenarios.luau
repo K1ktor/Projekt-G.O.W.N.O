@@ -282,6 +282,26 @@ M.Scenarios = {
 		api.Remotes.BlackMarketState.OnClientEvent:Fire({ Active = true, EndsAt = now + 200, NextAt = now + 900, Mood = "Normal", Offers = offers }, true)
 	end }, inventory_new = panel("Inventory", "new"), index_new = panel("Index", "new"), inventory_rich = panel("Inventory", "rich"),
 }
+-- crew panel: no crew yet / host with friends / helping in somebody's base / the invite popup
+local function crew(fields: any, run: ((any) -> ())?)
+	return { Profile = "mid", Snapshot = function(st)
+		st.Crew = { HostId = 0, HostName = "", HostOnline = false, ChipIn = true, Members = {}, Cut = 0, HostBonus = 0 }
+		for k, v in fields do
+			st.Crew[k] = v
+		end
+	end, Run = run or function(api)
+		api.ctx.OpenPanel("Crew")
+	end }
+end
+M.Scenarios.crew = crew({})
+M.Scenarios.crew_host = crew({ HostBonus = 0.1, Members = {
+	{ UserId = 2, Name = "PixelKuba", Paid = 1_250_000, Online = true }, { UserId = 3, Name = "xX_LongNickname_2015_Xx", Paid = 0, Online = false },
+} })
+M.Scenarios.crew_partner = crew({ HostId = 2, HostName = "PixelKuba", HostOnline = true, Cut = 312 })
+M.Scenarios.crew_away = crew({ HostId = 2, HostName = "PixelKuba" })
+M.Scenarios.crew_invite = crew({}, function(api)
+	api.Remotes.CoopInvite.OnClientEvent:Fire(2, "xX_LongNickname_2015_Xx", 30)
+end)
 local freePass = M.Scenarios.pass_free
 M.Scenarios.restricted_pass = { Profile = "mid", Snapshot = freePass.Snapshot, Run = function(api)
 	api.Player:SetAttribute("PaidRandomOff", true)
