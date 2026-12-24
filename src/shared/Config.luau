@@ -1535,6 +1535,23 @@ Config.Missions = {
 }
 
 ----------------------------------------------------------------------
+-- Ekipa: jedna baza prowadzona z kumplami (CoopService, UI/Coop).
+-- Gospodarz zaprasza graczy z serwera. Każdy trzyma swój zapis, swoją bazę i swoich influencerów.
+----------------------------------------------------------------------
+Config.Coop = {
+	MaxPartners = 3, -- kumple w jednej ekipie (bez gospodarza)
+	GuestSlots = 2, -- dodatkowe sloty kumpla na Crew Stage w bazie gospodarza (rekordy zostają u kumpla)
+	PartnerCut = 0.2, -- kumpel dostaje dodatkowo tyle dochodu bazy (gospodarz nic nie traci)
+	CutMin = 25, -- $/s: limit działki dla kogoś, kto sam prawie nic nie zarabia...
+	CutMaxOwn = 1, -- ...a potem działka to max x1 własnego dochodu (nowy gracz nie przeskoczy całej gry)
+	HostBonus = 0.1, -- +10% dochodu gospodarza za każdego kumpla na serwerze
+	InviteTimeout = 30, -- s
+	InviteCooldown = 5, -- s między zaproszeniami tej samej osoby
+	LeaveProtection = 600, -- s po rozstaniu nie można się nawzajem okradać
+	BuyDwell = 0.8, -- s stania w kółku, zanim kumpel zapłaci (żeby nie kupić niechcący)
+}
+
+----------------------------------------------------------------------
 -- Wymiana influencerów między graczami (TradeService).
 ----------------------------------------------------------------------
 Config.Trade = {
