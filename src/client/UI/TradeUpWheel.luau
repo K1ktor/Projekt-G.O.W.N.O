@@ -33,7 +33,8 @@ local TOP = 18 - R -- the wheel sits a bit low, the pointer needs room above it
 local MIN_FIELDS = 8
 local BARS = 96 -- the coloured fields are built from thin bars (no image assets)
 local SPEED = 800 -- degrees per second at full speed
-local MIN_TIME = 0.6 -- full speed at least this long
+local MIN_TIME = 0.5 -- s at full speed before it may slow down
+local ZOOM_AT = 0.2 -- part of the slowing down after which the camera starts to zoom in
 local TIMEOUT = 8 -- no answer from the server
 local GOLD = Color3.fromRGB(255, 205, 60)
 local WHITE = Color3.new(1, 1, 1)
@@ -129,7 +130,7 @@ function Wheel.Plan(from: number, i: number, count: number, kind: string, rnd: n
 	local near = math.min(1.6, step * 0.06)
 	local off = if kind == "tip" then 0.5 + near / step elseif kind == "stay" then -0.5 + near / step else (rnd - 0.5) * 0.6
 	local want = -((i - 1) + off) * step
-	local hold = from + 1440 + (want - from) % 360
+	local hold = from + 1080 + (want - from) % 360
 	local to = hold
 	if kind == "tip" then
 		to = hold + near + step * (0.18 + 0.2 * rnd)
@@ -142,6 +143,7 @@ function Wheel.Plan(from: number, i: number, count: number, kind: string, rnd: n
 		Hold = hold,
 		To = to,
 		SlowTime = 3 * (hold - from) / SPEED, -- the cubic ease-out starts exactly at SPEED
+		ZoomAfter = MIN_TIME + ZOOM_AT * 3 * (hold - from) / SPEED, -- s from the click to the zoom
 		HoldTime = if kind == "plain" then 0 else 0.7,
 		EndTime = if kind == "plain" then 0 else 0.8,
 	}
@@ -696,7 +698,7 @@ function Wheel.Spin()
 		pivot.Rotation = -bend
 
 		-- the closer to the end, the closer the camera, the darker the rest and the faster the heart
-		local tense = if plan then math.clamp((planTime / plan.SlowTime - 0.4) / 0.45, 0, 1) else 0
+		local tense = if plan then math.clamp((planTime / plan.SlowTime - ZOOM_AT) / 0.55, 0, 1) else 0
 		tense = tense * tense * (3 - 2 * tense)
 		root.BackgroundTransparency = 0.12 * (1 - tense)
 		setHot(if tense > 0.05 then Wheel.FieldAt(rot, count) else nil)
