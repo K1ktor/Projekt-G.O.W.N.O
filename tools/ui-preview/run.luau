@@ -668,6 +668,14 @@ end
 -- Boot
 ----------------------------------------------------------------------
 local Config = env.require(shared.Config)
+-- influencer portraits: show the sheets from assets/ whether they have an id or not (PORTRAITS=live: as in the game now)
+local PREVIEW_SHEET = 900000000
+local sheets = env.require(shared.InfluencerIconSheets)
+if process.env.PORTRAITS ~= "live" then
+	for name in sheets do
+		sheets[name] = PREVIEW_SHEET + tonumber(name:sub(6))
+	end
+end
 local Remotes = env.require(shared.Remotes)
 local remoteFolder = newInst("Folder", "Remotes", RS)
 for _, n in Remotes.EventNames do
@@ -762,6 +770,9 @@ local function dump(n)
 			o.xa, o.ya, o.trunc = n.TextXAlignment.Name, n.TextYAlignment.Name, n.TextTruncate.Name
 		elseif string.sub(c, 1, 5) == "Image" then
 			o.img, o.ic, o.it = tostring(n.Image), col(n.ImageColor3), n.ImageTransparency
+			if n.ImageRectSize and n.ImageRectSize.X > 0 then
+				o.rect = { n.ImageRectOffset.X, n.ImageRectOffset.Y, n.ImageRectSize.X, n.ImageRectSize.Y }
+			end
 		elseif c == "ScrollingFrame" then
 			o.canvas, o.cpos, o.acs, o.sbt = u2(n.CanvasSize), v2(n.CanvasPosition), n.AutomaticCanvasSize.Name, n.ScrollBarThickness
 		elseif c == "CanvasGroup" then
@@ -821,6 +832,9 @@ end
 local icons = {}
 for name, id in env.require(shared.IconAssets) do
 	icons[tostring(id)] = name
+end
+for name, id in sheets do
+	icons[tostring(id)] = "../influencer-icons/" .. name
 end
 fs.writeFile(OUT, serde.encode("json", { w = W, h = H, guis = guis, icons = icons, emoji = env.require(client.UI.Icons).Emoji }))
 process.exit(0)

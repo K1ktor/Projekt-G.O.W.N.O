@@ -55,17 +55,11 @@ local function makeCard(inf: any, order: number, known: boolean, crateName: stri
 	})
 	Theme.Corner(card, 14)
 	Theme.Stroke(card, Theme.RarityBg(inf.Rarity), 3)
-	local av = Theme.Avatar(card, inf.Id, UDim2.fromOffset(64, 78))
+	local av = Theme.Avatar(card, inf.Id, UDim2.fromOffset(64, 76))
 	av.AnchorPoint = Vector2.new(0.5, 0)
-	av.Position = UDim2.new(0.5, 0, 0, 14)
+	av.Position = UDim2.new(0.5, 0, 0, 20) -- below the row of stars
 	if not known then
-		for _, d in av:GetDescendants() do
-			if d:IsA("TextLabel") or d:IsA("ImageLabel") then
-				d.Visible = false
-			elseif d:IsA("Frame") then
-				d.BackgroundColor3 = Theme.Colors.Dark
-			end
-		end
+		Theme.AvatarSilhouette(av)
 	end
 	Theme.Label({
 		Text = if known then inf.Name else "???",
