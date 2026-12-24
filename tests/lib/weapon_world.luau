@@ -1069,6 +1069,9 @@ local function startServer(weaponId: string?)
 			IsInPlot = function(p, pos)
 				return plotOwnerAt(pos) == p
 			end,
+			IsHome = function(p, pos)
+				return plotOwnerAt(pos) == p
+			end,
 			GetPlotAt = function(pos)
 				local o = plotOwnerAt(pos)
 				return if o then newInst("Model", "Plot") else nil, o

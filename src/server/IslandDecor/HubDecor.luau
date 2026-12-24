@@ -64,7 +64,8 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 		walk:B(x, 0.04, z, sx, 0.2, sz, c, "Pavement").CastShadow = false
 	end
 	for _, sz in { -1, 1 } do
-		for _, seg in { { -660, -418 }, { -362, 362 }, { 418, 660 } } do
+		-- gaps only in the north, where the bridge roads cross it
+		for _, seg in if sz > 0 then { { -660, -418 }, { -362, 362 }, { 418, 660 } } else { { -660, 660 } } do
 			slab((seg[1] + seg[2]) / 2, sz * 280.5, seg[2] - seg[1], 9, "#F3E3CC")
 			slab((seg[1] + seg[2]) / 2, sz * 285.5, seg[2] - seg[1], 1, PINK)
 		end
@@ -90,9 +91,9 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	for _, sx in { -1, 1 } do -- signs next to the bridge heads
 		for _, sz in { -1, 1 } do
 			pl:Reserve(sx * 877, sz * 40, 10)
-			pl:Reserve(sx * AVE_X - 36, sz * 319, 10)
-			pl:Reserve(sx * AVE_X + 36, sz * 319, 10)
 		end
+		pl:Reserve(sx * AVE_X - 36, 319, 10)
+		pl:Reserve(sx * AVE_X + 36, 319, 10)
 	end
 	pl:Reserve(0, -40, 18)
 	pl:Reserve(0, 44, 22) -- spawn
@@ -166,6 +167,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(H.IceCream, 222, S, 180, 9, { Pad = { 30, "#FFDCEA" } })
 	pl:Put(H.MiniGolf, 270, S, 180, 18)
 	pl:Put(truck("PIZZA PREMIERE", RED, MINT), 322, -304, 180, 11)
+	pl:Put(H.Headphones, 390, S, 180, 16, { Pad = { 44, "#CFE9FF" } })
 	pl:Put(tinted(H.SelfieBooth, CYAN), 446, -312, 180, 8)
 	pl:Put(H.Donut, 490, S, 180, 11, { Pad = { 34, "#FFE9B8" } })
 	pl:Put(H.Carousel, 640, S, 180, 17, { Pad = { 46, "#DCCBFF" } })

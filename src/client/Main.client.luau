@@ -32,17 +32,18 @@ local PassPromo = require(UI:WaitForChild("PassPromo"))
 local OfferPromo = require(UI:WaitForChild("OfferPromo"))
 local Trade = require(UI:WaitForChild("Trade"))
 local TradeUp = require(UI:WaitForChild("TradeUp"))
+local Fusion = require(UI:WaitForChild("Fusion"))
 local GachaScene = require(UI:WaitForChild("GachaScene"))
 local ShowroomTests = require(UI:WaitForChild("ShowroomTests"))
 local Settings = require(UI:WaitForChild("Settings"))
 local OfflineEarnings = require(UI:WaitForChild("OfflineEarnings"))
 local ZoneLock = require(UI:WaitForChild("ZoneLock"))
-local Arena = require(UI:WaitForChild("Arena"))
 local DevConsole = require(UI:WaitForChild("DevConsole"))
 local Juice = require(UI:WaitForChild("Juice"))
 local RebirthFx = require(UI:WaitForChild("RebirthFx"))
 local RebirthPanel = require(UI:WaitForChild("RebirthPanel"))
 local Invite = require(UI:WaitForChild("Invite"))
+local Coop = require(UI:WaitForChild("Coop"))
 local BlackMarket = require(UI:WaitForChild("BlackMarket"))
 local SwellCrate = require(UI:WaitForChild("SwellCrate"))
 local IceBlocks = require(UI:WaitForChild("IceBlocks"))
@@ -52,6 +53,10 @@ local Sandstorm = require(UI:WaitForChild("Sandstorm"))
 local Volcano = require(UI:WaitForChild("Volcano"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
+local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
+local WorldNumber = require(UI:WaitForChild("WorldNumber"))
+local LiveEvent = require(UI:WaitForChild("LiveEvent"))
+local Community = require(UI:WaitForChild("Community"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -183,16 +188,17 @@ local modules = {
 	{ "Trade", Trade },
 	{ "TradeUp", TradeUp },
 	{ "GachaScene", GachaScene }, -- after TradeUp: wraps ctx.IsOpeningCrate
+	{ "Fusion", Fusion }, -- after GachaScene: wraps ctx.IsOpeningCrate too
 	{ "ShowroomTests", ShowroomTests },
 	{ "Settings", Settings },
 	{ "OfflineEarnings", OfflineEarnings },
 	{ "ZoneLock", ZoneLock },
-	{ "Arena", Arena },
 	{ "DevConsole", DevConsole },
 	{ "Juice", Juice },
 	{ "RebirthFx", RebirthFx },
 	{ "RebirthPanel", RebirthPanel },
 	{ "Invite", Invite },
+	{ "Coop", Coop },
 	{ "BlackMarket", BlackMarket },
 	{ "SwellCrate", SwellCrate },
 	{ "IceBlocks", IceBlocks },
@@ -202,6 +208,10 @@ local modules = {
 	{ "Volcano", Volcano },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
+	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
+	{ "WorldNumber", WorldNumber },
+	{ "LiveEvent", LiveEvent },
+	{ "Community", Community },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)

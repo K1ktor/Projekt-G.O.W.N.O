@@ -19,6 +19,7 @@ local CREATE_IMAGE: { [string]: string } = {
 	Rebirth = "Rebirth",
 	Rewards = "Gift",
 	Invite = "Friends",
+	Crew = "Hammer",
 	Index = "Book",
 	Achievements = "Trophy",
 	Missions = "Target",

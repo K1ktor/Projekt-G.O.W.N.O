@@ -4,7 +4,7 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
-local InfluencerLooks = require(ReplicatedStorage.Shared:WaitForChild("Models"):WaitForChild("InfluencerLooks"))
+local Portrait = require(script.Parent:WaitForChild("Portrait"))
 
 local Theme = {}
 
@@ -463,19 +463,8 @@ function Theme.SetButtonEnabled(btn: TextButton, enabled: boolean)
 end
 
 ----------------------------------------------------------------------
--- Mini blocky avatar made of frames (no images)
+-- Influencer avatar: portrait of the 3D model on a plate in the colour of its rarity; a mutation colours the rim
 ----------------------------------------------------------------------
-local HatEmoji = {
-	Cap = "🧢",
-	Crown = "👑",
-	Headset = "🎧",
-	Halo = "😇",
-	Horns = "😈",
-	Beanie = "🧶",
-	TopHat = "🎩",
-	Cowboy = "🤠",
-}
-
 function Theme.Avatar(parent: Instance, influencerId: string, size: UDim2?, mutation: string?): Frame
 	local inf = Config.Influencers[influencerId]
 	local holder: Frame = Theme.new("Frame", {
@@ -485,106 +474,36 @@ function Theme.Avatar(parent: Instance, influencerId: string, size: UDim2?, muta
 		Parent = parent,
 	})
 	Theme.new("UIAspectRatioConstraint", { AspectRatio = 6 / 7, Parent = holder })
-	local look = InfluencerLooks.List[influencerId] or {}
-	if look.emoji then -- animals and objects from the Brainrot Crate: a badge instead of a human face
-		local badge = Theme.new("Frame", {
-			BackgroundColor3 = Color3.fromHex(look.color),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.9, 0.78),
-			Parent = holder,
-		})
-		Theme.Corner(badge, 10)
-		local m = Theme.Mutation(mutation)
-		Theme.Stroke(badge, if m and m.Color then m.Color else Theme.Colors.Dark, if m and m.Color then 3 else 2)
-		Theme.Label({
-			Text = look.emoji,
-			TextScaled = true,
-			TextStrokeTransparency = 1,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.8, 0.8),
-			Parent = badge,
-		})
-		return holder
-	end
-	local hat = look.hat or (inf and inf.Hat)
-	local shirt = if look.color then Color3.fromHex(look.color) elseif inf then inf.Color else Theme.Colors.Grey
-	local skin = if look[2] then Color3.fromHex(look[2]) else Color3.fromRGB(255, 205, 160)
-	-- torso
-	local torso = Theme.new("Frame", {
-		BackgroundColor3 = shirt,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromScale(0.5, 1),
-		Size = UDim2.fromScale(0.62, 0.42),
+	local plate: Frame = Theme.new("Frame", {
+		Name = "Plate",
+		Size = UDim2.fromScale(1, 1),
 		Parent = holder,
 	})
-	Theme.Corner(torso, 6)
-	Theme.Stroke(torso, Theme.Colors.Dark, 2)
-	-- head
-	local head = Theme.new("Frame", {
-		BackgroundColor3 = skin,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromScale(0.5, 0.6),
-		Size = UDim2.fromScale(0.5, 0.43),
-		Parent = holder,
-	})
-	Theme.Corner(head, 6)
-	Theme.Stroke(head, Theme.Colors.Dark, 2)
-	if look[3] and look.hairStyle ~= "bald" and not look.mask then
-		local hair = Theme.new("Frame", {
-			Name = "Hair",
-			BackgroundColor3 = Color3.fromHex(look[3]),
-			Position = UDim2.fromScale(0, 0),
-			Size = UDim2.fromScale(1, 0.26),
-			Parent = head,
-		})
-		Theme.Corner(hair, 6)
+	local round = UDim.new(0.16, 0)
+	Theme.new("UICorner", { CornerRadius = round, Parent = plate })
+	local color = if inf then Theme.RarityBg(inf.Rarity) else Theme.Colors.Grey
+	if inf and inf.Rarity == "Secret" then -- its colour is black, dark hair would vanish on it
+		Theme.Gradient(plate, Color3.fromRGB(228, 222, 255), Color3.fromRGB(62, 38, 98), 90)
+	else
+		Theme.Gradient(plate, color:Lerp(Color3.new(1, 1, 1), 0.35), Theme.Darken(color, 0.7), 90)
 	end
-	-- eyes
-	for i, x in { 0.3, 0.7 } do
-		local eye = Theme.new("Frame", {
-			Name = "Eye" .. i,
-			BackgroundColor3 = Theme.Colors.Dark,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(x, 0.42),
-			Size = UDim2.fromScale(0.14, 0.2),
-			Parent = head,
-		})
-		Theme.Corner(eye, 3)
-	end
-	local mouth = Theme.new("Frame", {
-		BackgroundColor3 = Theme.Colors.Dark,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.74),
-		Size = UDim2.fromScale(0.4, 0.08),
-		BorderSizePixel = 0,
-		Parent = head,
-	})
-	Theme.Corner(mouth, 2)
-	-- hat
-	if hat and HatEmoji[hat] then
-		Theme.Label({
-			Text = HatEmoji[hat],
-			TextScaled = true,
-			TextStrokeTransparency = 1,
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.fromScale(0.5, 0.3),
-			Size = UDim2.fromScale(0.6, 0.32),
-			Parent = holder,
-		})
-	end
-	-- mutation glow
 	local mut = Theme.Mutation(mutation)
-	if mut and mut.Color then
-		Theme.Stroke(torso, mut.Color, 3)
-		local glow = head:FindFirstChildOfClass("UIStroke")
-		if glow then
-			glow.Color = mut.Color
-			glow.Thickness = 3
-		end
+	Theme.Stroke(plate, if mut and mut.Color then mut.Color else Theme.Colors.Dark, if mut and mut.Color then 3 else 2)
+	if inf then
+		Theme.new("UICorner", { CornerRadius = round, Parent = Portrait.Create(plate, influencerId) })
 	end
 	return holder
+end
+
+-- Someone the player does not have yet: a black shape on a dull plate.
+function Theme.AvatarSilhouette(avatar: Frame)
+	local plate = avatar:FindFirstChild("Plate") :: Frame
+	local fill = plate:FindFirstChildOfClass("UIGradient") :: UIGradient
+	fill.Color = ColorSequence.new(Color3.fromRGB(104, 104, 150), Color3.fromRGB(58, 56, 96))
+	local portrait = plate:FindFirstChild("Portrait")
+	if portrait then
+		(portrait :: ImageLabel).ImageColor3 = Color3.fromRGB(12, 9, 22)
+	end
 end
 
 ----------------------------------------------------------------------

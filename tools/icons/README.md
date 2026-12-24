@@ -11,6 +11,6 @@ Until ids are uploaded the game looks exactly as before (emoji + vector icons).
 
 1. https://create.roblox.com/dashboard/credentials -> **Create API Key**: add API system **Assets** with **Read + Write**, IP `0.0.0.0/0`, save, copy the key.
 2. Double-click `tools/icons/upload-icons.bat`, paste the key and your Roblox user id (or run `upload-icons.ps1 -ApiKey ... -GroupId ...` for a group game).
-3. Commit + push `src/shared/IconAssets.luau`. Re-running only uploads icons that still have id 0.
+3. Commit + push `src/shared/IconAssets.luau`. Re-running only uploads icons that still have id 0. The same run uploads the influencer portraits (`assets/influencer-icons`, ids in `src/shared/InfluencerIconSheets.luau`; commit it too).
 
 New icon: copy a PNG into `assets/icons/<Name>.png`, add emoji -> `<Name>` in `Icons.Emoji` (or `CREATE_IMAGE`), run the script again.

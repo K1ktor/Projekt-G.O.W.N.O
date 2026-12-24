@@ -45,7 +45,7 @@ local function percent(bonus: any): string
 	return string.format("+%d%%", math.floor((tonumber(bonus) or 0) * 100 + 0.5))
 end
 
-local function makeCard(inf: any, order: number, known: boolean, crateName: string, dots: string, stars: number?)
+local function makeCard(inf: any, order: number, known: boolean, crateName: string, dots: string, stars: number?, world: number?)
 	local card = Theme.new("Frame", {
 		Name = inf.Id,
 		BackgroundColor3 = Theme.Colors.Card,
@@ -55,17 +55,11 @@ local function makeCard(inf: any, order: number, known: boolean, crateName: stri
 	})
 	Theme.Corner(card, 14)
 	Theme.Stroke(card, Theme.RarityBg(inf.Rarity), 3)
-	local av = Theme.Avatar(card, inf.Id, UDim2.fromOffset(64, 78))
+	local av = Theme.Avatar(card, inf.Id, UDim2.fromOffset(64, 76))
 	av.AnchorPoint = Vector2.new(0.5, 0)
-	av.Position = UDim2.new(0.5, 0, 0, 14)
+	av.Position = UDim2.new(0.5, 0, 0, 20) -- below the row of stars
 	if not known then
-		for _, d in av:GetDescendants() do
-			if d:IsA("TextLabel") or d:IsA("ImageLabel") then
-				d.Visible = false
-			elseif d:IsA("Frame") then
-				d.BackgroundColor3 = Theme.Colors.Dark
-			end
-		end
+		Theme.AvatarSilhouette(av)
 	end
 	Theme.Label({
 		Text = if known then inf.Name else "???",
@@ -95,6 +89,19 @@ local function makeCard(inf: any, order: number, known: boolean, crateName: stri
 		Size = UDim2.new(1, -4, 0, 18),
 		Parent = card,
 	})
+	if world then -- copies pulled on all servers (WorldCountService)
+		Theme.Label({
+			Text = if world == 0 then "Nobody has it yet!" elseif world < 1000 then string.format("🌍 Only %d exist!", world) else "🌍 " .. Config.FormatNumber(world) .. " exist",
+			TextSize = 12,
+			Font = Theme.FontBold,
+			TextColor3 = if world < 1000 then Theme.Colors.Yellow else Theme.Colors.SubText,
+			TextStrokeTransparency = 0.4,
+			TextWrapped = false,
+			Position = UDim2.fromOffset(0, 166),
+			Size = UDim2.new(1, 0, 0, 16),
+			Parent = card,
+		})
+	end
 	-- best duplicate stars you own of this influencer (any mutation)
 	if stars then
 		Theme.Label({
@@ -108,6 +115,15 @@ local function makeCard(inf: any, order: number, known: boolean, crateName: stri
 			Parent = card,
 		})
 	end
+end
+
+-- nil = not counted (below Legendary) or the totals are not known yet
+local function worldCount(inf: any): number?
+	local counts = ReplicatedStorage:FindFirstChild("WorldCounts")
+	if not counts or not counts:GetAttribute("Ready") or Theme.RarityOrder(inf.Rarity) < Config.WorldCount.MinOrder then
+		return nil
+	end
+	return counts:GetAttribute(inf.Id) or 0
 end
 
 local function bestStars(s: any): { [string]: number }
@@ -164,7 +180,7 @@ local function refresh()
 
 	gridFrame:ClearAllChildren()
 	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(118, 170),
+		CellSize = UDim2.fromOffset(118, 188),
 		CellPadding = UDim2.fromOffset(8, 8),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -200,7 +216,7 @@ local function refresh()
 						dots ..= (MUT_DOT[m.Name] or "✨")
 					end
 				end
-				makeCard(inf, i, found[inf.Id] == true, crate.Name, dots, owned[inf.Id])
+				makeCard(inf, i, found[inf.Id] == true, crate.Name, dots, owned[inf.Id], worldCount(inf))
 			end
 		end
 	end

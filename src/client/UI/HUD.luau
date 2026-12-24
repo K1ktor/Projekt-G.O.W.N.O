@@ -17,7 +17,7 @@ local HUD = {}
 
 local STATUS_W = 620 -- timer pills: this wide, then the next row
 
--- Top bar geometry (read by Notifications/Arena to stack cleanly under it).
+-- Top bar geometry (read by Notifications to stack cleanly under it).
 HUD.TOP_W = 500
 HUD.TOP_Y = 6
 HUD.TOP_H = 78
@@ -531,6 +531,10 @@ function HUD.ToggleLock()
 	if not s then
 		return
 	end
+	if Players.LocalPlayer:GetAttribute("AtCrewBase") then
+		ctx.Fire("CoopAction", "Lock") -- inside the shared base the button locks that one
+		return
+	end
 	if not ctx.HasBuildingKind("Lock") then
 		ctx.Toast("🔒 Build a Gate on your plot first to lock your base!", Theme.Colors.Orange)
 		return
@@ -926,9 +930,10 @@ function HUD.Init(c: any)
 	-- behind "Menu"
 	ctx.MenuButtons = {
 		Invite = moreTile("Invite", "Invite", 0, openFromMenu("Invite")),
-		Index = moreTile("Index", "Index", 1, openFromMenu("Index")),
-		Achievements = moreTile("Achievements", "Trophies", 2, openFromMenu("Achievements")),
-		Settings = moreTile("Settings", "Settings", 3, openFromMenu("Settings")),
+		Crew = moreTile("Crew", "Crew", 1, openFromMenu("Crew")),
+		Index = moreTile("Index", "Index", 2, openFromMenu("Index")),
+		Achievements = moreTile("Achievements", "Trophies", 3, openFromMenu("Achievements")),
+		Settings = moreTile("Settings", "Settings", 4, openFromMenu("Settings")),
 		Rewards = rewardsBtn,
 		Missions = missionsBtn,
 		Weapons = weaponsBtn,

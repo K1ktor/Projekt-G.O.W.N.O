@@ -1,7 +1,7 @@
 -- CombatService (agent G): weapons as Tools, WeaponFire validation, knockdowns, explosive barrels.
 -- Public API (dot-call; colon-call also accepted):
 --   CombatService.Knock(player, attacker?, damage?) -> boolean
---       Non-thieves: knocked down (fling, 2.5s). Thieves carrying loot: take `damage` HP
+--       Non-thieves: knocked down (fling, 1.5s). Thieves carrying loot: take `damage` HP
 --       (default THIEF_DEFAULT_DAMAGE) and can die. Returns true if the hit landed.
 --   CombatService.GetLastAttacker(player) -> Player?   (who hit them in the last KILL_CREDIT_WINDOW s)
 --   CombatService.PlayerKilled : Signal(victim, killer?, wasCarrying)  (any character death)
@@ -11,8 +11,8 @@
 --   CombatService.GiveWeapons(player) ; CombatService.GiveWeapon(player, weaponId)
 --   CombatService.Explode(position, radius, attacker?)
 --   CombatService.PlayerKnocked : Signal(player, attacker?)
--- Weapon types (Config.WeaponList, docs/weapons.md): Melee, Ranged, Shotgun, Freeze, Cone, Explosive, Rocket,
--- Homing, Beam, Trap. Every hit goes through affectState(), the one place with the protection rules.
+-- Weapon types (Config.WeaponList, docs/weapons.md): Shotgun, Freeze, Rocket, Beam, Trap; the rest are modules in
+-- src/server/Weapons. Every hit goes through affectState(), the one place with the protection rules.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -634,6 +634,13 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 	if char:GetAttribute("InDomainClash") then
 		return nil
 	end
+	-- no friendly fire inside a crew (CoopService)
+	if attacker and attacker ~= target then
+		local _, crew = svc("CoopService", "AreCrew", attacker, target)
+		if crew == true then
+			return nil
+		end
+	end
 	-- thieves carrying loot don't get knocked: they take damage and can be killed
 	if attacker ~= target then
 		local _, carrying = svc("StealService", "IsCarrying", target)
@@ -651,7 +658,7 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 	end
 	-- base safety: inside your own plot you can't be hit by others, unless you're a thief carrying loot
 	if attacker ~= target then
-		local _, inPlot = svc("PlotService", "IsInPlot", target, root.Position)
+		local _, inPlot = svc("PlotService", "IsHome", target, root.Position)
 		if inPlot == true then
 			if attacker and not silent and (safeNoticeAt[attacker] or 0) < now then
 				safeNoticeAt[attacker] = now + 2.5
@@ -2093,8 +2100,13 @@ kit.MayEnter = function(player: Player, position: Vector3, allowPlots: boolean?)
 		local plots = Registry.PlotService
 		if plots and plots.GetPlotAt then
 			local ok, plot, owner = pcall(plots.GetPlotAt, position)
-			if not ok or (plot and owner and owner ~= player) then
+			if not ok then
 				return false
+			elseif plot and owner and owner ~= player then
+				local _, home = svc("PlotService", "IsHome", player, position) -- the shared base of a crew
+				if home ~= true then
+					return false
+				end
 			end
 		end
 	end

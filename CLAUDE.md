@@ -25,7 +25,7 @@ Read `GEMINI.md` and `ARCHITECTURE.md` for the full project rules, tech stack, a
 
 - `Samochodziarz` — Cars (`VehicleService`, `Config.VehicleList`, `UI/Garage`, `Speedometer`)
 - `Ochne Pixel` — Crates, influencers, economy, stealing (`CrateService`, `InfluencerService`, `StealService`, `CrateModels`, `UI/CrateOpening`)
-- `Kim Jong-un` — Weapons, combat, PvP Arena (`CombatService`, `ArenaService`, `ArenaStats`, `UI/Weapons`, `UI/Arena`)
+- `Kim Jong-un` — Weapons, combat (`CombatService`, `UI/Weapons`)
 - `Ping-Pong` — UI/HUD (`src/client/**` not owned by others)
 - `Netanyahu` — Monetization, DataStore, publishing (`MonetizationService`, `DataService`)
 - `Bindziarz` — All SFX (`Shared/Sounds`, `AudioService`, `Sounds.client`)

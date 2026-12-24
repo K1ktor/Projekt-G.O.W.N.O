@@ -38,6 +38,7 @@ Sounds.Library = {
 	Error = { Id = rbx(10066926605), Volume = 0.45 }, -- RBLX UI Delete
 	Whoosh = { Id = rbx(15675024286), Volume = 0.45, Jitter = 0.08 }, -- Roblox_UI_Whoosh_01
 	Notify = { Id = rbx(15675055424), Volume = 0.45 }, -- Roblox_UI_Cute_Pop
+	PhoneRing = { Layers = { { "Notify", 0, 1.5, 0.6 }, { "Notify", 0.12, 1.8, 0.6 }, { "Notify", 0.24, 1.5, 0.6 }, { "Notify", 0.36, 1.8, 0.6 } } }, -- a brand is calling (UI/SponsorPhone)
 	Announce = { Id = rbx(15675043410), Volume = 0.6 }, -- Roblox_UI_Tonal_Stinger
 	Camera = { Id = rbx(10066921516), Volume = 0.5 }, -- RBLX UI Camera
 
@@ -117,7 +118,7 @@ Sounds.Library = {
 	ZoneLocked = { Layers = { { "Denied", 0, 1, 0.5 }, { "Error", 0.05, 0.9, 0.5 } } },
 	ZoneEnter = { Id = rbx(15675043410), Volume = 0.5, Pitch = 0.85 }, -- tonal stinger, new biome
 
-	-- PvP influencer battles
+	-- Influencer battles (Fame Tower, Domain Clash)
 	BattleStart = { Layers = { { "Announce", 0, 0.8, 0.7 }, { "AlarmBeep", 0.1, 1.3, 0.4 } } },
 	Summon = { Layers = { { "StealGrab", 0, 0.9, 0.7 }, { "Unlock", 0.1, 1.2, 0.5 } } },
 	BattleHit = { Id = rbx(9117969717), Volume = 0.8, Jitter = 0.12, Dist = 120 },

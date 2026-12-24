@@ -2,7 +2,8 @@
 -- Data: snapshot.Missions (MissionService): Daily = { {Text, Target, Progress, RewardText, Reward, Done, Claimed} },
 -- Bonus = {RewardText, Claimed}, Story = {Text, Target, Progress, RewardText, Done, Claimed, Step}, DailyDay.
 -- Pending = { {Text, Reward, RewardText, Source} } rewards claimed by hand (tutorial steps, yesterday's missions).
--- Claim: ClaimMission("Daily", i) / ("DailyBonus") / ("Story") / ("Pending", i). Badge on the Missions tile = claimable count.
+-- Pending also holds level-up rewards (LevelService). CLAIM ALL button on top = ClaimMission("All").
+-- Claim: ClaimMission("Daily", i) / ("DailyBonus") / ("Story") / ("Pending", i) / ("All"). Badge on the Missions tile = claimable count.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -25,6 +26,8 @@ local storyRow: any
 local pendingHead: TextLabel
 local pendingRows: { any } = {}
 local scroller: ScrollingFrame
+local claimAllHolder: Frame
+local claimAllBtn: TextButton
 local serverOffset = 0
 
 local function count(s: any): number
@@ -192,11 +195,14 @@ local function refresh()
 		return
 	end
 	refreshTimer()
+	local claimable = count(s)
+	claimAllHolder.Visible = claimable > 0
+	claimAllBtn.Text = string.format("🎁 CLAIM ALL (%d)", claimable)
 	-- rewards waiting to be claimed by hand (tutorial steps, yesterday's missions)
 	local pending = if type(m.Pending) == "table" then m.Pending else {}
 	pendingHead.Visible = #pending > 0
 	for i = #pendingRows + 1, #pending do
-		pendingRows[i] = makeRow(scroller, -100 + i, function()
+		pendingRows[i] = makeRow(scroller, -10000 + i, function()
 			ctx.Fire("ClaimMission", "Pending", i)
 		end)
 	end
@@ -264,7 +270,28 @@ function Missions.Init(c: any)
 		})
 	end
 
-	pendingHead = header(-100, "🎁 REWARDS TO CLAIM", Theme.Colors.Green)
+	-- CLAIM ALL: one tap takes every finished reward (crates open without cutscenes, one summary toast)
+	claimAllHolder = Theme.new("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 60),
+		LayoutOrder = -20000,
+		Visible = false,
+		Parent = scroller,
+	})
+	claimAllBtn = Theme.Button({
+		Text = "🎁 CLAIM ALL",
+		Color = Theme.Colors.Green,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -8, 0, 54),
+		TextSize = 28,
+		Parent = claimAllHolder,
+		Callback = function()
+			ctx.Fire("ClaimMission", "All")
+			claimAllHolder.Visible = false -- server push brings it back if anything is left
+		end,
+	})
+	pendingHead = header(-10001, "🎁 REWARDS TO CLAIM", Theme.Colors.Green)
 	pendingHead.Visible = false
 	dailyHead = header(0, "📅 DAILY MISSIONS", Theme.Colors.Cyan)
 	for i = 1, Config.Missions.DailyCount do

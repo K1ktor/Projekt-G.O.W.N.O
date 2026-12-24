@@ -94,8 +94,10 @@ end
 
 local players = inst("Players", { List = {} })
 -- an old save: owns a character that was replaced later (Config.ReplacedInfluencers)
+local HYBRID = "fuse:lirili_larila.21+trippi_troppi.13"
 local saved = {
-	Influencers = { a = { Uid = "a", Id = "rizz_lord", Mutation = "Normal", Copies = 3 } },
+	Influencers = { a = { Uid = "a", Id = "rizz_lord", Mutation = "Normal", Copies = 3 },
+		h = { Uid = "h", Id = HYBRID, Mutation = "Normal", Copies = 2 } },
 	Discovered = { rizz_lord = true, npc_norbert = true },
 	DiscoveredMutations = { npc_norbert = { Normal = true } },
 }
@@ -109,7 +111,7 @@ local services: any = {
 	DataStoreService = { GetDataStore = function() return store end, GetRequestBudgetForRequestType = function() return 100 end },
 	HttpService = { GenerateGUID = function() return tostring(math.random(1e9)) .. "-aaaa-bbbb" end, JSONEncode = function() return "{}" end },
 	RunService = { IsStudio = function() return true end, IsServer = function() return true end },
-	ReplicatedStorage = { Shared = { Config = "Config", Remotes = "Remotes", Signal = "Signal", Sounds = "Sounds" } },
+	ReplicatedStorage = { Shared = { Config = "Config", Remotes = "Remotes", Signal = "Signal", Sounds = "Sounds", VehiclePaint = "VehiclePaint" } },
 }
 local fakeGame: any = { JobId = "test", PlaceId = 0, PrivateServerId = "" }
 function fakeGame:GetService(n)
@@ -198,6 +200,7 @@ local data = Registry.DataService.Get(p)
 check(data ~= nil, "player loaded")
 check(data.Influencers.a and data.Influencers.a.Id == "lirili_larila" and data.Influencers.a.Copies == 3, "an old save gets the new character with its copies")
 check(data.Discovered.trippi_troppi and data.DiscoveredMutations.trippi_troppi.Normal and not data.Discovered.npc_norbert, "the Index follows the swap")
+check(data.Influencers.h and data.Influencers.h.Id == HYBRID and data.Influencers.h.Copies == 2 and not data.Discovered[HYBRID], "a hybrid survives a save and stays out of the Index")
 -- everything from the Battle Pass must live through a rebirth
 data.Influencers.clout = { Uid = "clout", Id = "captain_clout", Mutation = "Normal", Copies = 1 }
 data.BattlePass = { Season = "s1", Points = 10_000, Premium = true, Free = {}, Paid = { ["50"] = true } }

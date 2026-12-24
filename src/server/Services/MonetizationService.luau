@@ -350,6 +350,10 @@ function MonetizationService.GetIncomeMultiplier(player: Player): number
 	end
 
 	mult *= 1 + (MonetizationService.GetFriendBonus(player))
+	local okCrew, crew = safeGet("CoopService", "GetHostBonus", player)
+	if okCrew and type(crew) == "number" then
+		mult *= 1 + crew
+	end
 	return mult
 end
 
