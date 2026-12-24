@@ -268,6 +268,15 @@ M.Scenarios = {
 		local nothing = function() end
 		api.Require(api.Player.PlayerScripts.Client.UI.TradeUpWheel).Open({ Rarity = "Epic", Pool = pool, Known = known, OnSpin = nothing, OnClose = nothing })
 	end },
+	-- the pick window of the fusion machine and its result screen
+	fusion = { Profile = "rich", Run = function(api)
+		api.Remotes.FusionAction.OnClientEvent:Fire("Pick", "A")
+	end },
+	fusion_result = { Profile = "mid", Run = function(api)
+		local id = api.Config.FusionId({ Id = "leo_messy", Mutation = "Normal", Copies = 1 }, { Id = "tung_tung_tung_sahur", Mutation = "Normal", Copies = 1 })
+		local nothing = function() end
+		api.Require(api.Player.PlayerScripts.Client.UI.TradeUpResult).Show(api.ctx.Gui, { Id = id, Rarity = api.Config.Influencers[id].Rarity, Mutation = "Normal", Copies = 1, IsNew = true }, nothing, nothing)
+	end },
 	-- the wheel stopped on somebody the player has: 4th copy = a new star
 	wheel_result = { Profile = "mid", Run = function(api)
 		local id = api.Require(api.Shared.TradeUp).Pool("gold", "Epic")[1]

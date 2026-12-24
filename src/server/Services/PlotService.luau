@@ -1737,7 +1737,9 @@ local function assign(player: Player)
 end
 
 -- Crew Stage: guest places for the influencers of crew mates, only there while a crew is active.
--- Free ground right of the unboxing pads (world studs, plot-local): X 17.7..31.3, Z 15.5..24.5.
+-- Free ground between the circles of the two right studios (world studs, plot-local): X 31.2..44.8, Z -26.2..-17.2.
+-- (The Fusion Machine stands right of the unboxing pads.)
+local CREW_X, CREW_Z = 38, -21.7
 local function crewStage(info: PlotInfo, on: boolean): Folder?
 	local root = info.Decor.Parent
 	local old = root and root:FindFirstChild("CrewStage")
@@ -1752,7 +1754,7 @@ local function crewStage(info: PlotInfo, on: boolean): Folder?
 	end
 	local f = Instance.new("Folder")
 	f.Name = "CrewStage"
-	local cx, cz, w, d = 24.5, 20, 13.6, 9
+	local cx, cz, w, d = CREW_X, CREW_Z, 13.6, 9
 	local function L(x: number, y: number, z: number): CFrame
 		return info.Frame * CFrame.new(cx + x, y, cz + z)
 	end
@@ -1788,7 +1790,7 @@ function PlotService.GetCrewPlaces(...: any): any
 	local out: { CFrame } = {}
 	for i = 1, Config.Coop.GuestSlots do
 		-- one column per crew mate, back row first
-		local cf = s.Info.Frame * CFrame.new(24.5 + (seat - 2) * 4.4, 0.6, 20 + (i - 1.5) * 4.4)
+		local cf = s.Info.Frame * CFrame.new(CREW_X + (seat - 2) * 4.4, 0.6, CREW_Z + (i - 1.5) * 4.4)
 		table.insert(out, cf * CFrame.Angles(0, math.pi, 0))
 	end
 	return { Folder = folder, CFrames = out }

@@ -290,8 +290,8 @@ local all = {}
 for _, u in BasePlan.Upgrades do
 	all[u.Id] = u.Max
 end
-local X0, X1, Z0, Z1 = 17.7, 31.3, 15.5, 24.5
-assert(string.find(plotSrc, "local cx, cz, w, d = 24.5, 20, 13.6, 9", 1, true), "Crew Stage moved, update this test")
+local X0, X1, Z0, Z1 = 31.2, 44.8, -26.2, -17.2
+assert(string.find(plotSrc, "local CREW_X, CREW_Z = 38, -21.7", 1, true), "Crew Stage moved, update this test")
 local hits = {}
 local function scan(model: any, id: string)
 	for _, d in model:GetDescendants() do

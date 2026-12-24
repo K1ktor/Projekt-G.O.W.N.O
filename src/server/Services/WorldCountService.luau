@@ -26,6 +26,9 @@ local waiting: { [string]: { any } } = {} -- [id] = { { Player, IsNew, TellAt } 
 local order: { string } = {} -- ids with something waiting, oldest first
 
 local function counted(id: any): boolean
+	if Config.IsFusion(id) then
+		return false -- hybrids are made, not pulled, and their ids don't fit attribute names
+	end
 	local inf = Config.Influencers[id]
 	local rarity = inf and Config.Rarities[inf.Rarity]
 	return rarity ~= nil and rarity.Order >= W.MinOrder

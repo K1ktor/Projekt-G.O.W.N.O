@@ -40,6 +40,8 @@ local lastFav: { [Player]: number } = {}
 local rainbowItems: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local liveLabels: { [Instance]: { Views: number, Rate: number, Rec: TextLabel?, ViewsLabel: TextLabel } } =
 	setmetatable({}, { __mode = "k" }) :: any
+-- maszyna do fuzji (FusionService): kto chwilowo zszedł ze stojaka i czy właściciel ma maszynę
+local fusion: { [Player]: { Enabled: boolean, Away: { [string]: boolean } } } = {}
 local animParts: { [Model]: { Bob: { BasePart }, Arm: BasePart? } } = setmetatable({}, { __mode = "k" }) :: any
 
 local NotifyEvent: RemoteEvent? = nil
@@ -231,11 +233,19 @@ function InfluencerService.IsPlaced(...: any): boolean
 	return false
 end
 
+-- zdjęty ze stojaka (w rękach, w maszynie do fuzji)
+local function isAway(player: Player, uid: string): boolean
+	local st = fusion[player]
+	return st ~= nil and st.Away[uid] == true
+end
+
 function InfluencerService.GetBaseIncome(...: any): number
 	local player = strip(...)
 	local sum = 0
 	for _, rec in InfluencerService.GetPlaced(player) do
-		sum += InfluencerService.GetRecordIncome(rec)
+		if not isAway(player, rec.Uid) then
+			sum += InfluencerService.GetRecordIncome(rec)
+		end
 	end
 	return sum
 end
@@ -340,8 +350,8 @@ local function discover(player: Player, data: any, id: string, mutation: string,
 	if type(data.DiscoveredMutations) ~= "table" then
 		data.DiscoveredMutations = {}
 	end
-	if Config.IsLimited(id) then
-		return false -- limited characters are not part of the Index
+	if Config.IsLimited(id) or Config.IsFusion(id) then
+		return false -- limited characters and hybrids are not part of the Index
 	end
 	local isNew = not data.Discovered[id]
 	data.Discovered[id] = true
@@ -708,6 +718,9 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 		local mc = mutation.Color or Color3.new(1, 1, 1)
 		info ..= ` • <font color="#{toHex(mc)}">{string.upper(mutation.Name)}</font>`
 	end
+	if inf.Fusion then
+		info = `<font color="#d9a0ff">🧬 HYBRID</font> • ` .. info
+	end
 	local infoLabel = label("InfoLabel", 2, 18, info, Color3.new(1, 1, 1), Enum.Font.GothamBold)
 	if inf.Rarity == "Secret" then
 		infoLabel.Text = `<font color="{if inf.Limited then "#ffd640" else "#ffffff"}">{if inf.Limited then "★ LIMITED ★" else "SECRET"}</font>` .. (mutation.Name ~= "Normal" and ` • <font color="#{toHex(mutation.Color or Color3.new(1, 1, 1))}">{string.upper(mutation.Name)}</font>` or "")
@@ -914,7 +927,7 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 		end
 	end
 
-	addMutationVisuals(model, rootPart, torso, mutation)
+	addMutationVisuals(model, rootPart, torso, if inf.Glow then mutationOf(inf.Glow) else mutation)
 	buildBillboard(model, head, inf, mutation, rarity, 0.5, opts.Copies)
 	model:SetAttribute("Copies", Config.SanitizeCopies(opts.Copies))
 	model:SetAttribute("Stars", Config.StarsFromCopies(opts.Copies))
@@ -1010,8 +1023,23 @@ end
 -- Orszak: atrybut gracza "Retinue" = najlepsi influencerzy z bazy (rysuje ich Retinue.client).
 local function updateRetinue(player: Player)
 	if Config.Retinue.Enabled then
-		player:SetAttribute("Retinue", Retinue.Encode(InfluencerService.GetPlaced(player)))
+		local here = {}
+		for _, rec in InfluencerService.GetPlaced(player) do
+			if not isAway(player, rec.Uid) then
+				table.insert(here, rec)
+			end
+		end
+		player:SetAttribute("Retinue", Retinue.Encode(here))
 	end
+end
+
+-- Maszyna do fuzji: enabled = stoi w bazie (własne postacie dostają "TakePrompt"), away = { [uid] = true } zdjęci ze
+-- stojaka. Ich stojak stoi pusty, nie zarabiają i nie da się ich ukraść.
+function InfluencerService.SetFusion(...: any)
+	local player, enabled, away = strip(...)
+	fusion[player] = { Enabled = enabled == true, Away = away }
+	InfluencerService.RefreshPlot(player)
+	push(player)
 end
 
 function InfluencerService.RefreshPlot(...: any)
@@ -1063,7 +1091,11 @@ function InfluencerService.RefreshPlot(...: any)
 		if typeof(cf) ~= "CFrame" then
 			continue -- brak slotu fizycznego (nie powinno się zdarzyć)
 		end
-		local key = `{rec.Id}|{rec.Mutation}|{Config.SanitizeCopies(rec.Copies)}|{i}|{tostring(cf)}|{parent:GetFullName()}|{rec.Favorite and "F" or ""}`
+		if isAway(player, rec.Uid) then
+			continue
+		end
+		local canTake = not away and fusion[player] ~= nil and fusion[player].Enabled and Config.CanFuse(rec)
+		local key = `{rec.Id}|{rec.Mutation}|{Config.SanitizeCopies(rec.Copies)}|{i}|{tostring(cf)}|{parent:GetFullName()}|{rec.Favorite and "F" or ""}{canTake and "T" or ""}`
 		local entry = map[rec.Uid]
 		if entry and (entry.Key ~= key or not entry.Model.Parent) then
 			cancelTweens(entry)
@@ -1098,6 +1130,17 @@ function InfluencerService.RefreshPlot(...: any)
 				prompt.RequiresLineOfSight = false
 				prompt.KeyboardKeyCode = Enum.KeyCode.E
 				prompt.Parent = promptAnchor
+
+				if canTake then
+					-- widzi go tylko właściciel (HideOwnStealPrompts), obsługuje FusionService
+					local take = Instance.new("ProximityPrompt")
+					take.Name = "TakePrompt"
+					take.ActionText = "Take to fusion"
+					take.ObjectText = inf.Name
+					take.MaxActivationDistance = 8
+					take.RequiresLineOfSight = false
+					take.Parent = promptAnchor
+				end
 			end
 
 			model.Parent = parent
@@ -1504,6 +1547,7 @@ local incomeRemainder: { [Player]: number } = setmetatable({}, { __mode = "k" })
 local cashFrac: { [Player]: number } = {}
 Players.PlayerRemoving:Connect(function(p)
 	cashFrac[p] = nil
+	fusion[p] = nil
 end)
 
 local function incomeTick(dt: number)

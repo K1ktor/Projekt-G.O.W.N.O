@@ -1867,6 +1867,85 @@ L.fametower = function(c0, _lvl)
 	cyl(c, "TowerRoof", 0, 11.4, 0, 12, roof - 11.4, K.Metal, METALM)
 end
 
+-- Fusion Machine (FusionService + UI/Fusion): tube A, chamber and tube B in a row along local X, lever in front of the
+-- chamber, screen above. The show (Shared.FusionScene) works in studs from "MachineCF": tubes at x = +-4.9, floors at
+-- y = 0.9 here have to match TUBE_X and FLOOR there.
+L.fusion = function(c0, _lvl)
+	local c = sub(c0, 19.2, 12.5, FACE_NX)
+	c.Model:SetAttribute("MachineCF", at(c, 0, 0, 0))
+
+	local function prompt(name: string, action: string, hold: number, x: number, y: number, z: number, parent: BasePart)
+		local spot = Instance.new("Attachment")
+		spot.Name = name .. "Spot"
+		spot.CFrame = parent.CFrame:ToObjectSpace(at(c, x, y, z))
+		spot.Parent = parent
+		local p = Instance.new("ProximityPrompt")
+		p.Name = name
+		p.ObjectText = "Fusion Machine"
+		p.ActionText = action
+		p.HoldDuration = hold
+		p.MaxActivationDistance = 9
+		p.RequiresLineOfSight = false
+		p.Parent = spot
+	end
+	-- glass cylinder with a floor and a lid
+	local function tube(x: number, d: number, top: number, color: Color3): BasePart
+		local base = cyl(c, "TubeBase", x, 0, 0, d, 0.9, K.Metal, METALM)
+		local glass = cyl(c, "TubeGlass", x, 0.9, 0, d - 0.5, top - 0.9, K.Glass, GLASS)
+		glass.Transparency = 0.8
+		glass.CastShadow = false
+		cyl(c, "TubeLid", x, top, 0, d, 0.7, K.Metal, METALM)
+		ringY(c, x, 0.95, 0, d / 2 - 0.1, 0.22, color, 20)
+		ringY(c, x, top - 0.05, 0, d / 2 - 0.1, 0.22, color, 20)
+		local light = ghost(cyl(c, "TubeLight", x, 0.88, 0, d - 0.9, 0.06, color, NEON))
+		lamp(light, color, 9, 1)
+		return base
+	end
+
+	bx(c, "FusionPlate", -7.3, 0, -2.8, 7.3, 0.2, 2.9, K.Body2, METALM)
+	nb(c, -7.3, 0.2, 2.75, 7.3, 0.3, 2.95, K.Purple)
+	for i, side in { "A", "B" } do
+		local x = if i == 1 then -4.9 else 4.9
+		local color = if i == 1 then K.Cyan else K.Pink
+		local base = tube(x, 4.6, 6.6, color)
+		prompt("FusePrompt" .. side, "Put influencer in", 0, x, 2.4, 2.4, base)
+		-- glass pipe over the top into the chamber
+		local up = cyl(c, "Pipe", x, 7.3, 0, 1.3, 1.9, color, GLASS)
+		local over = cylX(c, "Pipe", x / 2, 8.55, 0, 1.3, 4.9, color, GLASS)
+		for _, p in { up, over } do
+			p.Transparency = 0.45
+			ghost(p)
+		end
+		ball(c, "PipeElbow", x, 8.6, 0, 1.7, K.Metal, METALM)
+		-- battery with glowing cells behind the gap between tube and chamber
+		bx(c, "Battery", x / 2 - 0.7, 0.2, -2.7, x / 2 + 0.7, 5, -1.8, K.Dark, METALM)
+		for n = 0, 3 do
+			nb(c, x / 2 - 0.5, 0.8 + n * 1.05, -1.85, x / 2 + 0.5, 1.5 + n * 1.05, -1.7, color)
+		end
+	end
+	tube(0, 5, 7.3, K.Purple)
+	cyl(c, "ChamberTop", 0, 8, 0, 3.4, 1, K.Metal, METALM)
+
+	-- screen
+	for _, x in { -2.2, 2.2 } do
+		cyl(c, "ScreenPost", x, 7.9, 0.9, 0.4, 1.6, K.Metal, METALM)
+	end
+	local screen = board(c, -4.4, 9.5, 4.4, 12.3, 1.2, "FUSION MACHINE", K.White, K.Purple)
+	screen.Name = "FuseScreen"
+	for _, x in { -3.4, 3.4 } do
+		cyl(c, "Antenna", x, 12.4, 0.95, 0.2, 1.5, K.Metal, METALM)
+		glowBall(c, x, 14, 0.95, 0.7, if x < 0 then K.Cyan else K.Pink)
+	end
+
+	-- lever: UI/Fusion turns "LeverArm" and "LeverKnob" around "LeverCF"
+	local stand = cyl(c, "LeverStand", 2.45, 0.2, 3.5, 1.3, 1.9, K.Dark, METALM)
+	ringY(c, 2.45, 2.05, 3.5, 0.65, 0.16, K.Gold, 12)
+	c.Model:SetAttribute("LeverCF", at(c, 2.45, 2.1, 3.5))
+	ghost(cyl(c, "LeverArm", 2.45, 2.1, 3.5, 0.3, 1.7, K.Metal, METALM))
+	ghost(ball(c, "LeverKnob", 2.45, 3.9, 3.5, 0.85, K.Red, NEON))
+	prompt("LeverPrompt", "FUSE!", 0.6, 2.45, 2.8, 3.6, stand)
+end
+
 -- Airship (tag "Airship"): hovers in front of the HQ roof, right of the main path. X -2.5..41, Z -13..1,
 -- Y 61..80. It must stay clear of the Fame Tower: that deck ends at X -7 and passes every height as
 -- the tower grows. PlotService writes the texts (AirshipName / AirshipStatus) on both boards,

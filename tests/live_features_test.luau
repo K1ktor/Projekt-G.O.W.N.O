@@ -404,6 +404,7 @@ do
 		common = if inf.Rarity == "Common" then inf.Id else common
 	end
 	sa.Pulled(kid, common, true)
+	sa.Pulled(kid, "fuse:leo_messy.11+mrfeast.11", true) -- hybrids are not counted, the count below stays the same
 	pass(10)
 	local numbers = {}
 	for _, m in sent do
