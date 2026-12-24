@@ -1265,7 +1265,8 @@ function InfluencerService.AddInfluencer(...: any): (Record?, any)
 	local target = findMergeTarget(data, id, mutation)
 	if target then
 		local info = mergeInto(player, data, target, 1)
-		discover(player, data, id, mutation, notifyDelay)
+		local isNew = discover(player, data, id, mutation, notifyDelay)
+		svcCall("WorldCountService", "Pulled", 1, player, id, isNew, notifyDelay)
 		if not (type(opts) == "table" and opts.Quiet) then
 			notifyMerge(player, id, mutation, info)
 		end
@@ -1278,7 +1279,8 @@ function InfluencerService.AddInfluencer(...: any): (Record?, any)
 	end
 	local record = { Uid = uid, Id = id, Mutation = mutation, Copies = 1 }
 	data.Influencers[uid] = record
-	discover(player, data, id, mutation, notifyDelay)
+	local isNew = discover(player, data, id, mutation, notifyDelay)
+	svcCall("WorldCountService", "Pulled", 1, player, id, isNew, notifyDelay)
 	afterChange(player)
 	return record, newRecordInfo(record)
 end

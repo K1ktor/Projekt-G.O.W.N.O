@@ -17,7 +17,7 @@ Remotes.EventNames = {
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego
 	"Knocked", -- (seconds: number) do przewróconego gracza (efekt kamery)
-	"OfflineEarnings", -- (amount: number, seconds: number, capSeconds: number) zarobek offline po wejściu; seconds = realny czas nieobecności, capSeconds = limit liczenia
+	"OfflineEarnings", -- (amount: number, seconds: number, cap: number) zarobek offline po wejściu; seconds = czas nieobecności, cap = pułap kasy za jedną nieobecność
 	"AuraFarmTick", -- (fame: number, mult: number, tired: boolean) serwer -> klient: wypłata Fame za aura farming (AuraFarmService)
 	"HitConfirm", -- (targetPos: Vector3, isKill: boolean, isThief: boolean, damage: number) weapon hit confirmation for attacker crosshair hit marker (CombatService)
 	"ViralRunState", -- (state: { Kind: "Gate"|"GateClose"|"Start"|"Stage"|"Safe"|"Loot"|"Caught"|"Secured"|"Cancel"|"Boost", ... }) wydarzenia Viral Run dla biegnącego gracza (ViralRunService)
@@ -25,7 +25,12 @@ Remotes.EventNames = {
 	"ViralRunAction", -- klient -> serwer: (action: "Enter") zapłać za wejście i zacznij Viral Run (ViralRunService)
 	"ServerMoment", -- (moment: { Kind: "Secret"|"MegaLuck", Seconds, UserId?, Name?, Id?, Mutation?, CrateId?, Mult?, LuckSeconds? }) chwila dla całego serwera (CrateEventService -> UI/ServerMoments)
 	"VolcanoThrow", -- (throw: { Kind: "Crate"|"Bomb", From: Vector3, To: Vector3, At: number, Land: number (server time), CrateId? }) coś wyleciało z wulkanu (VolcanoService -> UI/Volcano)
+	"SponsorCall", -- (call: { Phase: "Ring"|"Talk"|"Deal"|"HungUp"|"End", InfluencerId, Mutation, Brand, Step, Offer, Next?, Risk?, Until }) telefon od sponsora (SponsorService -> UI/SponsorPhone)
+	"WorldNumber", -- (influencerId: string, number: number) która to sztuka na świecie (WorldCountService -> UI/WorldNumber)
+	"CommunityPrompt", -- (groupId: number) pokaż okno dołączania do społeczności (CommunityService -> UI/Community)
 	-- klient -> serwer
+	"SponsorAction", -- (action: "Ready"|"Answer"|"Decline"|"Take"|"More", step: number?) rozmowa ze sponsorem; oferty i losowanie są na serwerze (SponsorService)
+	"CommunityClaim", -- () gracz zamknął okno dołączania; serwer sam sprawdza członkostwo (CommunityService)
 	"BuyCrate", -- (crateId: string)
 	"IceClick", -- (block: Model) kliknięcie w bryłę lodu (UI/IceBlocks -> IceBlockService)
 	"CollectCash", -- ()

@@ -81,6 +81,13 @@ function M.Snapshot(api, profile: string)
 	return s
 end
 
+local function sponsor(api, phase: string, step: number)
+	local Sponsors = api.Require(api.Shared.Sponsors)
+	local more = Sponsors.Steps[step + 1]
+	return { Phase = phase, InfluencerId = api.Config.InfluencerList[120].Id, Mutation = "Gold", Brand = 1, Step = step,
+		Offer = Sponsors.Offer(12_300, step), Next = more and Sponsors.Offer(12_300, step + 1), Risk = more and more.Risk, Until = api.Now + 40 }
+end
+
 local function panel(name: string, profile: string?)
 	return { Profile = profile or "mid", Run = function(api)
 		api.ctx.OpenPanel(name)
@@ -180,7 +187,42 @@ M.Scenarios = {
 		api.ctx.MenuButtons.Rewards.Parent.Menu.Activated:Fire()
 	end },
 	offline = { Profile = "mid", Run = function(api)
-		api.Remotes.OfflineEarnings.OnClientEvent:Fire(842_000, 30_000, 14_400)
+		api.Remotes.OfflineEarnings.OnClientEvent:Fire(8_420_000, 30_000, 10_000_000)
+	end },
+	offline_full = { Profile = "mid", Run = function(api)
+		api.Remotes.OfflineEarnings.OnClientEvent:Fire(10_000_000, 200_000, 10_000_000)
+	end },
+	sponsor_ring = { Profile = "mid", Run = function(api)
+		api.Remotes.SponsorCall.OnClientEvent:Fire(sponsor(api, "Ring", 1))
+	end },
+	sponsor_talk = { Profile = "mid", Run = function(api)
+		api.Remotes.SponsorCall.OnClientEvent:Fire(sponsor(api, "Talk", 1))
+	end },
+	sponsor_max = { Profile = "mid", Run = function(api)
+		api.Remotes.SponsorCall.OnClientEvent:Fire(sponsor(api, "Talk", 1))
+		api.Remotes.SponsorCall.OnClientEvent:Fire(sponsor(api, "Talk", 5))
+	end },
+	live_event = { Profile = "mid", Run = function(api)
+		api.Workspace:SetAttribute("LiveEventStartAt", api.Now - 60)
+		api.Workspace:SetAttribute("LiveEventEndAt", api.Now + 240)
+		api.Workspace:SetAttribute("LiveEventId", "crate_storm")
+		api.Remotes.Announce.OnClientEvent:Fire("📦 CRATE STORM IS LIVE! Great crates fall from the sky every 30 seconds!", api.Config.LiveEvents.List[2].Color)
+		api.Remotes.WorldNumber.OnClientEvent:Fire("mrfeast", 1_204)
+	end },
+	index_world = { Profile = "rich", Run = function(api)
+		local counts = api.New("Configuration", "WorldCounts", api.Shared.Parent)
+		counts:SetAttribute("Ready", true)
+		for i, inf in api.Config.InfluencerList do
+			if i % 3 > 0 then
+				counts:SetAttribute(inf.Id, if i % 3 == 1 then i * 7 else i * 400)
+			end
+		end
+		api.ctx.OpenPanel("Index")
+		for _, b in api.ctx.Panels.Index.Content:GetDescendants() do
+			if b.Name == "influencer" and b:IsA("TextButton") then
+				b.Activated:Fire()
+			end
+		end
 	end },
 	rebirth = panel("Rebirth"), rebirth_ready = panel("Rebirth", "rich"),
 	confirm = { Profile = "mid", Run = function(api)

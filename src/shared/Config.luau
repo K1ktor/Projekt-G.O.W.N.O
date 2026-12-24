@@ -12,8 +12,10 @@ Config.Game = {
 	StartCash = 150,
 	MaxPlots = 8,
 	BaseSlots = 3, -- sloty na start (bez budynków)
-	OfflineCapSeconds = 2 * 60 * 60,
-	OfflineIncomeRate = 0.5, -- offline zarabia 50%
+	-- Offline: 100% dochodu bez limitu czasu, ale tylko do pułapu kasy (Wiktor 2026-12-24).
+	-- Pułap podnosi Power Generator w bazie (BasePlan "generator", stat Offline).
+	OfflineCashCap = 10_000_000,
+	OfflineIncomeRate = 1,
 	IncomeTick = 1, -- co ile sekund nalicza się dochód
 	MapCrateMax = 14, -- ile skrzynek naraz leży na mapie
 	MapCrateRespawn = 6, -- co ile sekund nowa skrzynka
@@ -634,34 +636,35 @@ export type Crate = {
 	Order: number,
 }
 
+-- OpenTime rośnie z ceną: 20 s (Silver) .. 2 h (Golden Trophy). Czas leci też, gdy gracza nie ma w grze.
 Config.CrateList = {
 	{ Id = "cardboard", Name = "Cardboard Crate", Theme = "Bedroom Beginners", Order = 1, OpenTime = 0, Price = 50, Color = C(170, 130, 80), MapSpawnWeight = 60,
 		Odds = { Common = 85, Uncommon = 14, Rare = 1 } },
 	{ Id = "basic", Name = "Basic Crate", Theme = "Vlogs & Pranks", Order = 2, OpenTime = 0, Price = 250, Color = C(200, 200, 200), MapSpawnWeight = 25,
 		Odds = { Common = 65, Uncommon = 27, Rare = 7, Epic = 1 } },
-	{ Id = "silver", Name = "Silver Crate", Theme = "Streamers", Order = 3, OpenTime = 15, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
+	{ Id = "silver", Name = "Silver Crate", Theme = "Streamers", Order = 3, OpenTime = 20, Price = 2_000, Color = C(170, 190, 210), MapSpawnWeight = 10,
 		Odds = { Common = 35, Uncommon = 38, Rare = 20, Epic = 6, Legendary = 1 } },
-	{ Id = "gold", Name = "Gold Crate", Theme = "Gym & Food", Order = 4, OpenTime = 60, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
+	{ Id = "gold", Name = "Gold Crate", Theme = "Gym & Food", Order = 4, OpenTime = 90, Price = 15_000, Color = C(255, 200, 40), MapSpawnWeight = 4,
 		Odds = { Common = 10, Uncommon = 25, Rare = 37, Epic = 21, Legendary = 6, Mythic = 1 } },
-	{ Id = "neon", Name = "Neon Crate", Theme = "Music & Dance", Order = 5, OpenTime = 120, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
+	{ Id = "neon", Name = "Neon Crate", Theme = "Music & Dance", Order = 5, OpenTime = 240, Price = 60_000, Color = C(0, 255, 180), MapSpawnWeight = 1,
 		Odds = { Uncommon = 15, Rare = 40, Epic = 32, Legendary = 11, Mythic = 2 }, MutationBoost = 2 },
-	{ Id = "brainrot", Name = "Brainrot Crate", Theme = "Pure Brainrot", Order = 6, OpenTime = 180, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
+	{ Id = "brainrot", Name = "Brainrot Crate", Theme = "Pure Brainrot", Order = 6, OpenTime = 420, Price = 150_000, Color = C(255, 0, 200), Tags = { "brainrot" },
 		Odds = { Common = 2, Uncommon = 4, Rare = 44, Epic = 25, Legendary = 18, Mythic = 5.5, Godly = 1, Secret = 0.5 } },
-	{ Id = "bedrock", Name = "Bedrock Crate", Theme = "Block Builders", Order = 7, OpenTime = 240, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
+	{ Id = "bedrock", Name = "Bedrock Crate", Theme = "Block Builders", Order = 7, OpenTime = 600, Price = 400_000, Color = C(50, 50, 50), Tags = { "block" },
 		Odds = { Uncommon = 10, Rare = 30, Epic = 30, Legendary = 20, Mythic = 7, Godly = 2.5, Secret = 0.5 } },
-	{ Id = "diamond", Name = "Diamond Crate", Theme = "Luxury & Beauty", Order = 8, OpenTime = 300, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
+	{ Id = "diamond", Name = "Diamond Crate", Theme = "Luxury & Beauty", Order = 8, OpenTime = 900, Price = 1_000_000, Color = C(120, 230, 255), MutationBoost = 3,
 		Odds = { Rare = 8, Epic = 32, Legendary = 35, Mythic = 18, Godly = 7 } },
-	{ Id = "galaxy", Name = "Galaxy Crate", Theme = "Space & Science", Order = 9, OpenTime = 420, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
+	{ Id = "galaxy", Name = "Galaxy Crate", Theme = "Space & Science", Order = 9, OpenTime = 1500, Price = 3_500_000, Color = C(90, 40, 200), Tags = { "space" }, MutationBoost = 4,
 		Odds = { Epic = 30, Legendary = 38, Mythic = 22, Godly = 8, Secret = 2 } },
-	{ Id = "influencer", Name = "Influencer Crate", Theme = "Famous Faces", Order = 10, OpenTime = 540, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
+	{ Id = "influencer", Name = "Influencer Crate", Theme = "Famous Faces", Order = 10, OpenTime = 2400, Price = 10_000_000, Color = C(255, 50, 50), Tags = { "parody" }, MutationBoost = 3,
 		Odds = { Legendary = 30, Mythic = 42, Godly = 23, Secret = 5 } },
-	{ Id = "void", Name = "Void Crate", Theme = "Horror & Mystery", Order = 11, OpenTime = 600, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
+	{ Id = "void", Name = "Void Crate", Theme = "Horror & Mystery", Order = 11, OpenTime = 2700, Price = 50_000_000, Color = C(10, 0, 20), MutationBoost = 6,
 		Odds = { Mythic = 30, Godly = 50, Secret = 20 } },
-	{ Id = "celebrity", Name = "Celebrity Crate", Theme = "Superstars", Order = 12, OpenTime = 720, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
+	{ Id = "celebrity", Name = "Celebrity Crate", Theme = "Superstars", Order = 12, OpenTime = 3600, Price = 250_000_000, Color = C(255, 215, 0), Tags = { "parody" }, MutationBoost = 8, RequiresRebirths = 1,
 		Odds = { Godly = 55, Secret = 45 } },
-	{ Id = "algorithm", Name = "Algorithm Crate", Theme = "Viral Machines", Order = 13, OpenTime = 780, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
+	{ Id = "algorithm", Name = "Algorithm Crate", Theme = "Viral Machines", Order = 13, OpenTime = 5400, Price = 2_000_000_000, Color = C(0, 255, 200), MutationBoost = 10, RequiresRebirths = 3,
 		Odds = { Godly = 30, Secret = 70 } },
-	{ Id = "golden_button", Name = "Golden Trophy Crate", Theme = "Legends", Order = 14, OpenTime = 900, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
+	{ Id = "golden_button", Name = "Golden Trophy Crate", Theme = "Legends", Order = 14, OpenTime = 7200, Price = 15_000_000_000, Color = C(255, 240, 140), MutationBoost = 20, RequiresRebirths = 5, NoNormalMutation = true,
 		Odds = { Secret = 100 } },
 	{ Id = "viral", Name = "Viral Crate", Order = 15, OpenTime = 0, Price = 0, Color = C(255, 230, 0), RobuxProduct = "ViralCrate", MutationBoost = 6, NoNormalMutation = true,
 		Odds = { Legendary = 35, Mythic = 40, Godly = 20, Secret = 5 } },
@@ -676,7 +679,7 @@ Config.CrateList = {
 	{ Id = "ultra_squad", Name = "ULTRA Squad Crate", Order = 17, OpenTime = 0, Price = 0, Color = C(255, 60, 220), RewardOnly = true, MutationBoost = 25, NoNormalMutation = true,
 		Odds = { Godly = 40, Secret = 60 } },
 	-- Tylko z wyspy VIP (VipFerryService). Średnio tyle warta co Void, ale zawsze z mutacją.
-	{ Id = "vip", Name = "VIP Crate", Order = 20, OpenTime = 600, Price = 0, Color = C(255, 205, 90), RewardOnly = true, PriceLabel = "🛥️ ONLY ON VIP ISLAND", NoNormalMutation = true,
+	{ Id = "vip", Name = "VIP Crate", Order = 20, OpenTime = 2700, Price = 0, Color = C(255, 205, 90), RewardOnly = true, PriceLabel = "🛥️ ONLY ON VIP ISLAND", NoNormalMutation = true,
 		Odds = { Legendary = 10, Mythic = 45, Godly = 37, Secret = 8 } },
 } :: { Crate }
 
@@ -1389,6 +1392,58 @@ Config.Codes = {
 	RELEASE = { Rewards = { { Kind = "Cash", Amount = 1_000 } } },
 	FREECRATE = { Rewards = { { Kind = "Crate", CrateId = "silver" } } },
 	STEALSTREAM = { Rewards = { { Kind = "Cash", Amount = 500 }, { Kind = "Crate", CrateId = "basic" } } },
+}
+
+----------------------------------------------------------------------
+-- Licznik światowy (WorldCountService): ile sztuk danego influencera wypadło na wszystkich serwerach.
+-- Liczą się tylko NOWE losowania (skrzynki, trade-up, dealer, nagrody), nie kradzieże i wymiany.
+-- Przed premierą zmień Store na nową nazwę, wtedy licznik rusza od zera.
+----------------------------------------------------------------------
+Config.WorldCount = {
+	Store = "WorldPulls_v1",
+	MinOrder = 5, -- od Legendary w górę (Config.Rarities Order)
+	FlushEvery = 3, -- s między zapisami (jeden influencer na zapis)
+	RefreshEvery = 90, -- s między odczytami liczników z całego świata
+	TellBelow = 100, -- numer do tej liczby gracz zobaczy zawsze, wyższy tylko przy pierwszej sztuce w Indeksie
+}
+
+----------------------------------------------------------------------
+-- Eventy na żywo na WSZYSTKICH serwerach naraz (LiveEventService). Start: konsola dev, sekcja LIVE EVENTS,
+-- albo wpis w Schedule: { Id = "crate_storm", StartAt = os.time w UTC }.
+-- Steps: At = sekunda eventu, Do = akcja z LiveEventService.ACTIONS, Seconds = czas trwania boosta,
+-- Every = powtarzaj co tyle sekund do końca eventu.
+----------------------------------------------------------------------
+Config.LiveEvents = {
+	Lead = 120, -- s odliczania po kliknięciu w konsoli
+	ScheduleLead = 15 * 60, -- s odliczania przed eventem z Schedule
+	Schedule = {} :: { { Id: string, StartAt: number } },
+	List = {
+		{ Id = "luck_party", Name = "Luck Party", Emoji = "🍀", Color = C(80, 230, 120), Seconds = 600, Desc = "x5 luck on every crate!",
+			Steps = { { At = 0, Do = "Luck", Seconds = 600 } } },
+		{ Id = "crate_storm", Name = "Crate Storm", Emoji = "📦", Color = C(80, 200, 255), Seconds = 300, Desc = "Great crates fall from the sky every 30 seconds!",
+			Steps = { { At = 0, Do = "Crates", Every = 30 } } },
+		{ Id = "double_cash", Name = "Double Cash", Emoji = "💸", Color = C(110, 220, 60), Seconds = 900, Desc = "x2 income for everyone!",
+			Steps = { { At = 0, Do = "Cash", Seconds = 900 } } },
+		{ Id = "island_chaos", Name = "Island Chaos", Emoji = "🌋", Color = C(240, 90, 30), Seconds = 360, Desc = "Volcano, sandstorm, fresh ice and a Swelling Crate at once!",
+			Steps = { { At = 0, Do = "Volcano" }, { At = 0, Do = "Sandstorm" }, { At = 0, Do = "IceBlocks" }, { At = 30, Do = "SwellCrate" }, { At = 210, Do = "Sandstorm" }, { At = 240, Do = "IceBlocks" } } },
+		{ Id = "crown_rush", Name = "Crown Rush", Emoji = "👑", Color = C(255, 200, 40), Seconds = 480, Desc = "Fight for the crown while the dealer sells rare stars!",
+			Steps = { { At = 0, Do = "Crown" }, { At = 10, Do = "Dealer" }, { At = 240, Do = "Crates" } } },
+		{ Id = "grand_finale", Name = "Grand Finale", Emoji = "🎆", Color = C(255, 70, 170), Seconds = 600, Desc = "x5 luck, x2 income, crates from the sky and a volcano!",
+			Steps = { { At = 0, Do = "Luck", Seconds = 600 }, { At = 5, Do = "Cash", Seconds = 595 }, { At = 60, Do = "Crates", Every = 60 }, { At = 90, Do = "Volcano" }, { At = 200, Do = "Sandstorm" }, { At = 300, Do = "Crown" } } },
+	},
+}
+
+----------------------------------------------------------------------
+-- Nagroda za dołączenie do społeczności Roblox (CommunityService): skrzynka na placu obok spawnu, raz na konto.
+-- GroupId = liczba z adresu społeczności (roblox.com/communities/<GroupId>/...). 0 = skrzynki nie ma na mapie.
+-- Nagroda ma być mała: członek może w każdej chwili odejść.
+----------------------------------------------------------------------
+Config.Community = {
+	GroupId = 0,
+	Rewards = {
+		{ Kind = "Cash", Amount = 5_000 },
+		{ Kind = "Crate", CrateId = "gold" },
+	},
 }
 
 ----------------------------------------------------------------------

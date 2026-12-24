@@ -91,7 +91,7 @@ BasePlan.Stations = {
 ----------------------------------------------------------------------
 -- Stats: a number = added per level; an array = cumulative value at that level.
 --   Slots      influencer slots           Income   +income multiplier (0.02 = +2%)
---   Lock       gate lock seconds          Offline  extra offline-earnings cap (seconds)
+--   Lock       gate lock seconds          Offline  extra offline cash cap ($)
 --   Speed/Jump WalkSpeed / JumpPower      UnboxPads extra unboxing pads (base 4, max 6)
 --   Stash      extra crate stash space    UnboxSpeed open-time reduction (0.05 = -5%)
 --   TurretRange / TurretDamage / TurretRate (turret needs Watchtowers)
@@ -267,7 +267,8 @@ BasePlan.Upgrades = {
 
 	-- 8. Special tech (Back deck)
 	{ Id = "generator", Name = "Power Generator", Cat = "Tech", Emoji = "🔋", Max = 5, Station = "K1", Kind = "Offline", Rank = 115, Gap = 14,
-		Needs = { [0] = { expand = 3 } }, Desc = "Earn longer while offline.", Offline = 3600 },
+		Needs = { [0] = { expand = 3 } }, Desc = "Store more cash while offline.",
+		Offline = { 15e6, 50e6, 140e6, 390e6, 990e6 } },
 	{ Id = "fame", Name = "Fame Center", Cat = "Tech", Emoji = "🌟", Max = 5, Station = "K2", Kind = "Income", Rank = 138, Gap = 15,
 		Needs = { [0] = { expand = 3 } }, Desc = "Turns fame into money.", Income = 0.04 },
 	{ Id = "techlab", Name = "Tech Lab", Cat = "Tech", Emoji = "🔬", Max = 5, Station = "K3", Kind = "Income", Rank = 158, Gap = 16,
@@ -543,13 +544,6 @@ function BasePlan.Totals(data: any): Totals
 	return t :: Totals
 end
 
-local function fmtTime(s: number): string
-	if s >= 3600 then
-		return string.format("%gh", math.floor(s / 360 + 0.5) / 10)
-	end
-	return string.format("%ds", s)
-end
-
 -- Crate Drones per level: how many drones fly and which islands (MapService zone ids) they reach.
 -- Upgraded drones go for the most valuable crate (highest Crate Order) they can reach.
 BasePlan.DroneLevels = {
@@ -621,7 +615,7 @@ function BasePlan.Describe(id: string, level: number): string
 	end
 	d = delta("Offline")
 	if d > 0 then
-		table.insert(parts, "+" .. fmtTime(d) .. " offline")
+		table.insert(parts, string.format("+$%gM offline cash", d / 1e6))
 	end
 	d = delta("Speed")
 	if d > 0 then

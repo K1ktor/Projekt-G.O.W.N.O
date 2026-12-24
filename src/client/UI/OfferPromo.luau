@@ -118,7 +118,7 @@ local function calm(): boolean
 		return false
 	end
 	local confirm = ctx.Gui:FindFirstChild("ConfirmShade") -- always there, only shown when it asks something
-	if ctx.Gui:FindFirstChild("WelcomeBack") or (confirm and confirm.Visible) then
+	if ctx.Gui:FindFirstChild("WelcomeBack") or ctx.Gui:FindFirstChild("SponsorRing") or ctx.Gui:FindFirstChild("SponsorCall") or (confirm and confirm.Visible) then
 		return false
 	end
 	for _, p in ctx.Panels do
@@ -151,6 +151,7 @@ end
 
 function OfferPromo.Init(c: any)
 	ctx = c
+	ctx.IsCalm = calm -- UI/SponsorPhone rings only then
 	ctx.ShowOffer = function(key: string?)
 		if key then
 			for i, o in Offers.List do
@@ -171,6 +172,11 @@ function OfferPromo.Init(c: any)
 			troubleAt = os.clock()
 		end)
 	end
+	Remotes.Event("SponsorCall").OnClientEvent:Connect(function(info: any)
+		if type(info) == "table" and info.Phase == "HungUp" then -- a lost deal is no moment to sell something
+			troubleAt = os.clock()
+		end
+	end)
 	task.spawn(function()
 		local schedule = Offers.NewSchedule(Random.new())
 		local calmSince: number? = nil
