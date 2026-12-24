@@ -289,6 +289,10 @@ local function refreshFriendState(player: Player)
 	push(player) -- income/IncomeMultiplier in the snapshot changed
 end
 
+function MonetizationService.IsFriend(a: Player, b: Player): boolean
+	return friends[a] ~= nil and friends[a][b] == true
+end
+
 local function setFriends(a: Player, b: Player, value: boolean?)
 	if friends[a] then
 		friends[a][b] = value

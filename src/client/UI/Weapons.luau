@@ -292,7 +292,7 @@ local function canUse(tool: Tool): boolean
 	if not char or not hum or hum.Health <= 0 or tool.Parent ~= char then
 		return false
 	end
-	if char:GetAttribute("Knocked") or char:GetAttribute("InDomainClash") then
+	if char:GetAttribute("Knocked") or char:GetAttribute("Pinned") or char:GetAttribute("InDomainClash") then
 		return false
 	end
 	if ctx.IsOpeningCrate and ctx.IsOpeningCrate() then

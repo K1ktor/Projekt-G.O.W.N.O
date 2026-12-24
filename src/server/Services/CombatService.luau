@@ -1340,18 +1340,6 @@ local function playerFromPart(part: Instance): Player?
 	return nil
 end
 
-local function shockwave(position: Vector3, radius: number, color: Color3)
-	local ring = fxPart({
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.4, 2, 2),
-		Color = color,
-		CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90)),
-		Transparency = 0.15,
-	})
-	tween(ring, 0.35, { Size = Vector3.new(0.4, radius * 2, radius * 2), Transparency = 1 })
-	Debris:AddItem(ring, 0.45)
-end
-
 seatVehicleModel = function(hum: Humanoid?): Instance?
 	local seat = hum and hum.SeatPart
 	if not seat then
@@ -1373,42 +1361,6 @@ seatVehicleModel = function(hum: Humanoid?): Instance?
 		cur = cur.Parent
 	end
 	return seat:FindFirstAncestorOfClass("Model")
-end
-
-local function hasMeleeLOS(attacker: Player, attackerRoot: BasePart, targetChar: Model?, targetHum: Humanoid?, targetRoot: BasePart): boolean
-	local origin = attackerRoot.Position + Vector3.new(0, 1.2, 0)
-	local goal = targetRoot.Position + Vector3.new(0, 1.2, 0)
-	local delta = goal - origin
-	if delta.Magnitude <= 0.05 then
-		return true
-	end
-	local exclude: { Instance } = {}
-	local attackerChar = attacker.Character
-	if attackerChar then
-		table.insert(exclude, attackerChar)
-		local attackerHum = attackerChar:FindFirstChildOfClass("Humanoid")
-		local attackerVeh = seatVehicleModel(attackerHum)
-		if attackerVeh then
-			table.insert(exclude, attackerVeh)
-		end
-	end
-	if targetChar then
-		table.insert(exclude, targetChar)
-	end
-	local targetVeh = seatVehicleModel(targetHum)
-	if targetVeh then
-		table.insert(exclude, targetVeh)
-	end
-	table.insert(exclude, fx())
-	local stolenLoot = workspace:FindFirstChild("StolenLoot")
-	if stolenLoot then
-		table.insert(exclude, stolenLoot)
-	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.RespectCanCollide = true
-	params.FilterDescendantsInstances = exclude
-	return workspace:Raycast(origin, delta, params) == nil
 end
 
 -- muzzle position for visuals (hits are always traced from the head)
@@ -1984,6 +1936,17 @@ local SHOOTERS: { [string]: (Player, any, Tool, Model, Vector3) -> () } = {
 	Beam = doBeam,
 }
 
+-- a weapon module may say "this player can't use weapons now" (kit.OnBusy, e.g. dancing)
+local busyChecks: { (Player) -> boolean } = {}
+local function isBusy(player: Player): boolean
+	for _, fn in busyChecks do
+		if fn(player) then
+			return true
+		end
+	end
+	return false
+end
+
 local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
 	if type(weaponId) ~= "string" or typeof(targetPos) ~= "Vector3" or not isFiniteVector(targetPos) then
 		return
@@ -2010,7 +1973,7 @@ local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
 		return
 	end
 	-- a Domain Clash makes you untouchable, so no shooting out of it either
-	if CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") then
+	if CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") or isBusy(player) then
 		return
 	end
 	local tool = findEquippedTool(char, weaponId)
@@ -2092,6 +2055,9 @@ kit.Push = push -- (player, velocity): no knock, they keep control
 kit.OnHitFilter = function(fn: (Player, Player?, any) -> boolean?)
 	table.insert(hitFilters, fn)
 end
+kit.OnBusy = function(fn: (Player) -> boolean)
+	table.insert(busyChecks, fn)
+end
 kit.IsKnocked = function(player: Player): boolean
 	return CombatService.IsKnocked(player)
 end
@@ -2127,7 +2093,7 @@ kit.MayEnter = function(player: Player, position: Vector3, allowPlots: boolean?)
 		local plots = Registry.PlotService
 		if plots and plots.GetPlotAt then
 			local ok, plot, owner = pcall(plots.GetPlotAt, position)
-			if not ok or (plot and owner ~= player) then
+			if not ok or (plot and owner and owner ~= player) then
 				return false
 			end
 		end
@@ -2244,7 +2210,8 @@ kit.Tap = function(target: any, attacker: Player?, opts: any): boolean
 	if isBlocked(target.Player, attacker, opts) then
 		return false
 	end
-	if opts.Velocity then
+	local hum = target.Char:FindFirstChildOfClass("Humanoid")
+	if opts.Velocity and not (hum and hum.SeatPart) then -- a push would move the whole car
 		push(target.Player, opts.Velocity)
 	end
 	fireHitConfirm(attacker, target.Root.Position, false, false, damage, power, target.Char)
@@ -2328,7 +2295,7 @@ local function onWeaponAction(player: Player, weaponId: any, action: any, payloa
 	end
 	budget.Left -= 1
 	local char, hum, root = getAlive(player)
-	if not char or not hum or not root or CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") or pins[player] then
+	if not char or not hum or not root or CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") or pins[player] or isBusy(player) then
 		return
 	end
 	local tool = findEquippedTool(char, weaponId)

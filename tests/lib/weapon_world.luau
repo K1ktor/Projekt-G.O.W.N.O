@@ -419,6 +419,11 @@ function methods.PivotTo(self, cf)
 		return
 	end
 	local from = self:GetPivot()
+	local hrp = self:FindFirstChild("HumanoidRootPart")
+	if hrp then -- the rest of the character follows its root
+		hrp.CFrame = cf * from:ToObjectSpace(hrp.CFrame)
+		return
+	end
 	for _, d in self:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.CFrame = cf * from:ToObjectSpace(d.CFrame)

@@ -58,7 +58,7 @@ be cleaned up when the player dies, unequips, leaves or gets knocked.
 Server kit (`CombatService`, "weapon modules"): `Targets(attacker, center, radius)`, `TargetFromPart(part, attacker)`,
 `Sees(from, target)`, `Hit(target, attacker, opts)` (knock / hurt), `Tap` (no knock), `Pin`, `Explode`, `Push(player, velocity)`,
 `DropLoot`, `IsCarrying`, `MayEnter(player, position, allowPlots?)`, `InSpecialArea(char)`, `OnHitFilter(fn)` (parry),
-`Cooldown(player, key, seconds)`, `ClearCooldown`, `Fx(weaponId, kind, attacker, data, except?)`, `FxTo`, `RayParams(char)`,
+`OnBusy(fn(player) -> boolean)` (no weapons for now), `Cooldown(player, key, seconds)`, `ClearCooldown`, `Fx(weaponId, kind, attacker, data, except?)`, `FxTo`, `RayParams(char)`,
 `MuzzlePos`, `BuildModel(modelId, anchored, cframe)`, `Stepper(fn, cleanup)`, `GetBarrel`, `ExplodeBarrel`, `Notify`, `Sfx`,
 `IsKnocked`, `IsPinned`, `VehicleOf`, `GetAlive`, `IsVector`, `AddProp` / `HitProps` (breakable placed things: area hits call
 `HitProps(center, radius, attacker, damage)`), `AddProjectile` / `Projectiles` (things in flight that can be caught),
