@@ -173,7 +173,8 @@ local function handleTeleportZone(player: Player, _data: any, arg1: any)
 		callService("VipFerryService", "DevVisit", player) -- free ticket + fresh gifts
 		return
 	end
-	char:PivotTo(CFrame.new(targetZone.Center + Vector3.new(0, 6, 0)))
+	-- the middle of Candy Land is under the Color Crunch stage: stand in front of it
+	char:PivotTo(CFrame.new(targetZone.Center + Vector3.new(0, 6, if zoneId == "candy" then 80 else 0)))
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -296,6 +297,20 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	Volcano = function(player: Player)
 		local ok, started = callService("VolcanoService", "ForceStart", 10)
 		notify(player, if ok and started then "🛠️ [DEV] Volcano erupts in 10 seconds!" else "🛠️ [DEV] The volcano is already active")
+	end,
+	DinoNest = function(player: Player)
+		local ok, done = callService("DinoNestService", "ForceReset")
+		notify(player, if ok and done then "🛠️ [DEV] T-Rex nest: all eggs are back" else "🛠️ [DEV] T-Rex nest failed")
+		if ok and done then
+			handleTeleportZone(player, nil, "jungle")
+		end
+	end,
+	ColorCrunch = function(player: Player)
+		local ok, started = callService("ColorCrunchService", "ForceStart", 12)
+		notify(player, if ok and started then "🛠️ [DEV] Color Crunch in 12 seconds, get on the floor!" else "🛠️ [DEV] Color Crunch is already running")
+		if ok and started then
+			handleTeleportZone(player, nil, "candy")
+		end
 	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)

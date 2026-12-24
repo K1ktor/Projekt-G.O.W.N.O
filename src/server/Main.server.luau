@@ -28,6 +28,8 @@ local ORDER = {
 	"CloudClimbService",
 	"SandstormService",
 	"VolcanoService",
+	"DinoNestService",
+	"ColorCrunchService",
 	"LevelService",
 	"AuraFarmService",
 	"DomainClashService",

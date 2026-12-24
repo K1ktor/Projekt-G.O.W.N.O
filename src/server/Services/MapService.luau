@@ -3,7 +3,9 @@
 --   * Creator Island (hub, centre): spawn plaza with the CRATE MARKET (mega store, display pedestals)
 --     ringed by the global leaderboards, 8 player plots, ring roads, avenues.
 --   * Neon Desert (lvl 10): stunt park, mesas, cacti, kickers.
+--   * Dino Jungle (lvl 15, south of the desert): T-Rex den with the nest heist, everything in IslandDecor.
 --   * Frost Peaks (lvl 20): pines, ice lake, ski jump.
+--   * Candy Land (lvl 28, south of Frost Peaks): Color Crunch stage, everything in IslandDecor.
 --   * Lava Rift (lvl 35): volcano, lava pools (hurt on foot).
 --   * Cloud Kingdom (lvl 50): golden temple + VIRALO HQ tower.
 --   * Viral Run (north of the hub): run track with loot and a hater wave, built by ViralRunService.
@@ -76,6 +78,7 @@ local BOULEVARD_W = 44 -- the straight "drag strip" along Z = 0 that crosses all
 local LOOP_HX = 780 -- hub outer loop (rounded rectangle)
 local LOOP_HZ = 255
 local AVE_X = 390 -- the two hub cross streets at X = -AVE_X / +AVE_X
+local SIDE_X = 1810 -- X of the bridges to Dino Jungle (+) and Candy Land (-), and the middle of those islands
 local LOOP_R = 120 -- wide corner radius so cars can take it fast
 local LOOP_W = 36
 local CROSS_W = 36
@@ -177,6 +180,9 @@ local ISLAND_DEFS = {
 	{ Id = "frost", Height = 16, Name = "Frost Peaks", MinLevel = 20, Center = Vector3.new(-1560, 0, 0), Half = Vector2.new(520, 380), Color = rgb(130, 220, 255), Biome = "frost", From = "hub" },
 	{ Id = "lava", Height = -38, Name = "Lava Rift", MinLevel = 35, Center = Vector3.new(2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 80, 20), Biome = "lava", From = "desert" },
 	{ Id = "cloud", Height = 44, Name = "Cloud Kingdom", MinLevel = 50, Center = Vector3.new(-2780, 0, 0), Half = Vector2.new(460, 340), Color = rgb(255, 225, 120), Biome = "cloud", From = "frost" },
+	-- side islands: south of the desert / Frost Peaks, bridge from their loop road along X = SIDE_X
+	{ Id = "jungle", Height = 6, Name = "Dino Jungle", MinLevel = 15, Center = Vector3.new(SIDE_X, 0, -960), Half = Vector2.new(420, 320), Color = rgb(110, 230, 80), Biome = "jungle", From = "desert" },
+	{ Id = "candy", Height = 34, Name = "Candy Land", MinLevel = 28, Center = Vector3.new(-SIDE_X, 0, -960), Half = Vector2.new(420, 320), Color = rgb(255, 130, 200), Biome = "candy", From = "frost" },
 	-- Viral Run: long island north of the hub. MapService builds the island, bridge and parking road;
 	-- the track itself (start line at ViralRunPlan.LobbyDepth from the south edge) is ViralRunService's.
 	{ Id = "viral", Height = 24, Name = "Viral Run", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, HUB_HALF_Z + 200 + ViralRunPlan.IslandLength / 2), Half = Vector2.new(ViralRunPlan.IslandHalfWidth, ViralRunPlan.IslandLength / 2), Color = rgb(255, 80, 200), Biome = "viral", From = "hub" },
@@ -924,6 +930,8 @@ local BIOME_TOP: { [string]: { Color: Color3, Material: Enum.Material, Rim: Colo
 	shop = { Color = rgb(235, 215, 245), Material = Enum.Material.Pavement, Rim = rgb(190, 120, 255) },
 	desert = { Color = rgb(235, 200, 130), Material = Enum.Material.Sand, Rim = rgb(255, 150, 60) },
 	frost = { Color = rgb(240, 248, 255), Material = Enum.Material.Snow, Rim = rgb(130, 220, 255) },
+	jungle = { Color = rgb(84, 158, 66), Material = Enum.Material.Grass, Rim = rgb(150, 255, 70) },
+	candy = { Color = rgb(255, 190, 222), Material = Enum.Material.SmoothPlastic, Rim = rgb(255, 90, 180) },
 	lava = { Color = rgb(55, 45, 45), Material = Enum.Material.Basalt, Rim = rgb(255, 90, 20) },
 	cloud = { Color = rgb(250, 250, 255), Material = Enum.Material.SmoothPlastic, Rim = GOLD },
 	viral = { Color = rgb(38, 30, 62), Material = Enum.Material.Slate, Rim = rgb(255, 80, 200) },
@@ -2055,6 +2063,51 @@ local function biomeRoads(z: Zone, color: Color3, kind: string, loopW: number)
 	end
 end
 
+-- Side islands hang on the loop road of a drag strip island. This is the short road from that loop to the
+-- bridge; it comes before the decorations of the parent island, so they keep off it.
+local function sideRoad(z: Zone)
+	local parent = zoneById[z.From :: string]
+	local x = z.Center.X
+	road(Vector3.new(x, 0, parent.Center.Z - parent.HalfZ + 55), Vector3.new(x, 0, parent.Center.Z - parent.HalfZ), CROSS_W, "SideRoad", true, false)
+end
+
+-- loop road + avenue from the bridge to `avenueTo` (Z from the island centre) + a cross road at `crossZ`
+-- with a hole of `gap` studs to both sides of the avenue (0 = straight through)
+local function sideIslandRoads(z: Zone, color: Color3, kind: string, avenueTo: number, crossZ: number, gap: number)
+	local c, hx, hz = z.Center, z.HalfX - 55, z.HalfZ - 55
+	loopRoadRect(c, hx, hz, 120, 32, color, kind, true)
+	road(c + Vector3.new(0, 0, z.HalfZ), c + Vector3.new(0, 0, avenueTo), CROSS_W, kind, true, false, ROAD_TOP + 0.03)
+	for _, sx in { -1, 1 } do
+		road(c + Vector3.new(sx * hx, 0, crossZ), c + Vector3.new(sx * gap, 0, crossZ), CROSS_W, kind, true, false, ROAD_TOP + 0.05)
+		table.insert(dashSkip, { P = c + Vector3.new(sx * hx, 0, crossZ), R = CROSS_W })
+	end
+	table.insert(dashSkip, { P = c + Vector3.new(0, 0, hz), R = CROSS_W })
+end
+
+local function buildJungle(z: Zone)
+	local c = z.Center
+	local col, col2 = rgb(150, 255, 70), rgb(255, 170, 40)
+	kicker(c + Vector3.new(-250, ROAD_TOP, 60), Vector3.new(1, 0, 0), 18, 26, col2, "StripKicker")
+	ramp(c + Vector3.new(-160, ROAD_TOP, 60), Vector3.new(-1, 0, 0), 18, 5, 24, col2, "Landing")
+	stuntRing(folders.Biomes, c + Vector3.new(-205, 16, 60), Vector3.new(1, 0, 0), 11, col, col2)
+	kicker(c + Vector3.new(60, ROAD_TOP, -(z.HalfZ - 55)), Vector3.new(-1, 0, 0), 16, 24, col2, "LoopKicker")
+	roadLamps(c + Vector3.new(-340, 0, 60), c + Vector3.new(340, 0, 60), CROSS_W, 90, rgb(255, 200, 90), {
+		c + Vector3.new(-250, 0, 60),
+		c + Vector3.new(-160, 0, 60),
+		c + Vector3.new(0, 0, 60),
+	})
+	islets(z, 8)
+end
+
+local function buildCandy(z: Zone)
+	local c = z.Center
+	local col, col2 = rgb(255, 90, 180), rgb(110, 220, 255)
+	kicker(c + Vector3.new(60, ROAD_TOP, -(z.HalfZ - 55)), Vector3.new(-1, 0, 0), 16, 24, col2, "LoopKicker")
+	stuntRing(folders.Biomes, c + Vector3.new(18, 15, -(z.HalfZ - 55)), Vector3.new(-1, 0, 0), 10, col, col2)
+	roadLamps(c + Vector3.new(0, 0, 250), c + Vector3.new(0, 0, 120), CROSS_W, 80, rgb(255, 170, 220))
+	islets(z, 8)
+end
+
 local function mesa(parent: Instance, pos: Vector3, w: number, h: number)
 	local cols = { rgb(205, 110, 60), rgb(225, 140, 80), rgb(190, 95, 55) }
 	local y = 0
@@ -2825,7 +2878,7 @@ local function islandDecor(name: string, z: Zone): (any, any)
 end
 
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
-local BRIDGE_LANE: { [string]: number } = { desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X }
+local BRIDGE_LANE: { [string]: number } = { desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X, jungle = SIDE_X, candy = -SIDE_X }
 
 local function buildWorld()
 	local old = Workspace:FindFirstChild("Map")
@@ -2889,6 +2942,10 @@ local function buildWorld()
 	runSection("buildHub", buildHub, zoneById.hub)
 	runSection("buildPlaza", buildPlaza)
 	runSection("buildMarket", buildMarket)
+	runSection("sideRoads", function()
+		sideRoad(zoneById.jungle)
+		sideRoad(zoneById.candy)
+	end)
 	local desertDecor, desertCtx = islandDecor("NeonDesertDecor", zoneById.desert)
 	local frostDecor, frostCtx = islandDecor("FrostPeaksDecor", zoneById.frost)
 	runSection("reserveDesertDecor", desertDecor.Reserve, desertCtx)
@@ -2897,6 +2954,25 @@ local function buildWorld()
 	runSection("reserveFrostDecor", frostDecor.Reserve, frostCtx)
 	runSection("buildFrost", buildFrost, zoneById.frost)
 	runSection("buildFrostDecor", frostDecor.Build, frostCtx)
+	-- Dino Jungle + Candy Land: roads first, then the landmarks (den / stage included), stunts, small props
+	runSection("jungle", function()
+		local z = zoneById.jungle
+		sideIslandRoads(z, rgb(122, 92, 62), "JungleRoad", 60, 60, 0)
+		table.insert(dashSkip, { P = z.Center + Vector3.new(0, 0, 60), R = CROSS_W })
+		local decor, ctx = islandDecor("DinoJungleDecor", z)
+		decor.Reserve(ctx)
+		buildJungle(z)
+		decor.Build(ctx)
+	end)
+	runSection("candy", function()
+		local z = zoneById.candy
+		sideIslandRoads(z, rgb(120, 72, 52), "CandyRoad", 98, -20, 118)
+		loopRoadRect(z.Center + Vector3.new(0, 0, -20), 118, 118, 117, 32, rgb(120, 72, 52), "CandyRoad", false) -- ring around the stage
+		local decor, ctx = islandDecor("CandyLandDecor", z)
+		decor.Reserve(ctx)
+		buildCandy(z)
+		decor.Build(ctx)
+	end)
 	-- Lava Rift + Cloud Kingdom decorations (src/server/IslandDecor): landmark spots are reserved first,
 	-- the models go in after the island's own content, before liftIslands
 	local lavaDecor, lavaCtx = islandDecor("LavaRiftDecor", zoneById.lava)

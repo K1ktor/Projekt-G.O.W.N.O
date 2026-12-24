@@ -149,6 +149,11 @@ Sounds.Library = {
 	IceCrack = { Layers = { { "HeavyHit", 0, 1.1, 0.8 }, { "Zap", 0.03, 1.4, 0.5 } }, Dist = 120 },
 	IceShatter = { Layers = { { "Smash", 0, 1.3, 0.8 }, { "Zap", 0.02, 1.6, 0.7 }, { "Coins", 0.12, 1.8, 0.6 } }, Dist = 170 },
 
+	-- Dino Jungle + Candy Land mini-games (DinoNest, ColorCrunch)
+	RexGrowl = { Layers = { { "TruckHorn", 0, 0.32, 0.5 }, { "Boom", 0.05, 0.9, 0.4 } }, Dist = 200 }, -- a truck horn slowed down = deep growl
+	RexRoar = { Layers = { { "TruckHorn", 0, 0.45, 0.9 }, { "Horn", 0.04, 0.4, 0.6 }, { "Boom", 0, 0.8, 0.9 } }, Dist = 300 },
+	CrunchDrop = { Layers = { { "Crash", 0, 1.6, 0.4 }, { "Whoosh", 0.05, 0.7, 0.7 } }, Dist = 200 },
+
 	-- Combat UI / Vehicle Nitro
 	HitMarker = { Id = rbx(15675059323), Volume = 0.55, Pitch = 1.6, Jitter = 0.05 }, -- crisp short hit confirmation tick
 	NitroBoost = { Layers = { { "Lock", 0, 1.35, 0.55 }, { "Boom", 0.02, 1.25, 0.65 }, { "Whoosh", 0.04, 0.75, 0.85 } }, Dist = 180 },

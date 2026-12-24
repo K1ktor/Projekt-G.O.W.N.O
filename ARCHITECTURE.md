@@ -83,12 +83,13 @@ data = {
 
 ### MapService (Mapa)
 - Lava Rift / Cloud Kingdom decorations live in `src/server/IslandDecor/` (`LavaRiftDecor`, `CloudKingdomDecor`, shared helpers `LavaCloudKit`). MapService only calls `Reserve(ctx)` (blocks the fixed landmark spots) before the island builder and `Build(ctx)` after it, both before `liftIslands`, so decor is built at Y = 0. Small props: no collision/raycast/shadow; medium props go through `registerBreakable` so cars smash them. Lava pools must be registered with `ctx.LavaPool` (they hurt on foot).
+- Dino Jungle / Candy Land decorations: `IslandDecor/DinoJungleDecor`, `IslandDecor/CandyLandDecor` (`BiomeKit`, same hooks). They also build the parts their mini-games use: model `RexHead` (moved by clients) and `CrunchTile_1..64` + `CrunchSign`.
 - Neon Desert / Frost Peaks decorations: `IslandDecor/NeonDesertDecor`, `IslandDecor/FrostPeaksDecor` (helpers `BiomeKit`), same hooks: `Reserve` places the hand-positioned landmarks before the island builder, `Build` scatters small props on free ground after it. `Lanes` in each file = kicker landing zones where nothing solid may stand.
 - Builds whole sky-island world at Init into `workspace.Map` (all island tops at `Y = 0`, roads `Y = 0.3`, sea of clouds below):
   - `Creator Island` (`hub`, lvl 0): spawn plaza + `SpawnLocation`, ring/boulevard roads, 8 plots (`workspace.Plots.Plot1..Plot8`) 4 north / 4 south of `Z = 0` (`X = -480, -160, 160, 480`, `Z = ±105`). Each Plot Model has `PrimaryPart = Base` (96x1x84, local `+Z` faces boulevard), attribute `Index`, children `Base`, `BoundaryCurb`, `EntranceArch`, `Sign` (SurfaceGui `OwnerLabel`), `Spawn`, `Collector` (6x1x6 green at `(0, 0.5, 16)`), `Entrance` (invisible zone at `Z = 30`).
   - `Crate Market` (no own island since 2026-12-20, no level gate): in the middle of `Creator Island` north of the boulevard (`MapService MARKET_CENTER = (0, 0, 140)`, entrance faces the boulevard, spawn right in front at `(0, 1, 44)`): `CrateMegaStore` with `ShopZone` + `ShopBillboard` + display pedestals for all 15 crates (`CrateModels`). The global leaderboards (`Config.Leaderboards`) stand on the neon ring around it. No `shop` zone id anymore. No YouTube-like logos (play buttons) anywhere.
   - Hub decorations (2026-12-21): `src/server/IslandDecor/` `HubDecor` (layout), `HubProps` (models), `DecorKit` (builder + `Placer`). Built last in `buildWorld`, into `Map.Decor` (trees/parasols/topiaries go to `Map.Breakables`). `Placer:Put` skips a spot that is near a road, a plot or a `block(...)` circle, so new hub features only need to call `block(pos, radius)` in MapService before the `decorHub` section.
-  - `Neon Desert` (`desert`, lvl 10), `Frost Peaks` (`frost`, lvl 20), `Lava Rift` (`lava`, lvl 35, lava pools hurt on foot), `Cloud Kingdom` (`cloud`, lvl 50, golden temple + VIRALO HQ).
+  - `Neon Desert` (`desert`, lvl 10), `Dino Jungle` (`jungle`, lvl 15, bridge from the desert), `Frost Peaks` (`frost`, lvl 20), `Candy Land` (`candy`, lvl 28, bridge from Frost Peaks), `Lava Rift` (`lava`, lvl 35, lava pools hurt on foot), `Cloud Kingdom` (`cloud`, lvl 50, golden temple + VIRALO HQ).
   - Islands linked by bridges; gated islands have a `Gate_<id>` with `LevelField` (`ZoneId`, `ZoneName`, `MinLevel`, `CanCollide = false` on server, made solid locally by `ZoneGates.client.luau` if below level).
   - Breakable props (`MapBreakables` collision group, non-collidable with `MapVehicles` for cars + seated characters) launch with fireworks and respawn after 10s.
   - Void rescue (`Y < -110` on foot -> back to plaza); server-authoritative zone enforcement (`ZoneLockedName`, `ZoneLockedLevel`, `ZoneLocked` attributes on reject; `Zone = z.Id` attribute on valid island entry for `ZoneEnter` SFX).
@@ -261,6 +262,19 @@ data = {
 - Digging = hold E on foot, first to finish gets it, a knock breaks it. Cash goes straight to the player, a crate pops out through `CrateService.SpawnMapCrate` and has to be carried home. The regular crate spawns are untouched.
 - The server has only the prompt parts (`workspace.SandstormTreasure`) and `ReplicatedStorage.SandstormState` (attributes + one child per uncovered mound, see file header). `UI/Sandstorm` draws the wall, haze, flying sand, mounds near the camera, the hot/cold compass over the own head and the chip (only on the island). Wind adds +-6 studs/s, only while walking. It shares the Atmosphere with `UI/ServerMoments` and keeps its hands off while `ServerMomentCC` exists.
 - API: `ForceStart() -> boolean`. Dev console: "Desert: Sandstorm". Test: `lune run tests/sandstorm_test`.
+
+### DinoNestService (Dino Jungle mini-game: steal eggs from a sleeping T-Rex)
+- While anybody is on the island the rex loops Sleep (3-7 s) -> Stir (1.3 s warning) -> Look (1.6-3 s). Moving more than 1.5 studs in the den during Look (0.4 s grace) = thrown out; an egg on the back returns to the nest. Standing still is always safe. Geometry in `Shared/DinoNestPlan`, numbers in `Config.DinoNest`.
+- 3 eggs (new one after 80 s) + 1 golden egg (300 s). A stolen egg hatches outside the den into a map crate (`SpawnMapCrate` with `Owner`, attribute `NoDrones`). Death, teleport, a knock or a car = egg back in the nest.
+- `ReplicatedStorage.DinoNestState` attributes `Phase`, `PhaseEndsAt`, `Center`, `Eggs`, `Golden`; player attributes `InDinoNest`, `CarryingDinoEgg`; remote `DinoNestCaught`. `UI/DinoNest` moves the head and shows the GO / STOP / FREEZE card.
+- API: `ForceReset() -> boolean`. Dev console: "Jungle: T-Rex Eggs". Test: `lune run tests/dino_nest_test`.
+
+### ColorCrunchService (Candy Land mini-game: run to the called colour)
+- Idle (2-3 min) -> Warn (30 s) -> 8 rounds of Mix -> Show -> Fall: every tile of another colour is gone for 2.2 s. Whoever stands on the 8x8 floor when Warn ends plays. The grid is rolled so that everybody can walk to the colour in time (`Shared/ColorCrunchPlan`). Numbers in `Config.ColorCrunch`.
+- Everybody plays for themselves: prize by rounds survived (2 cash, 4 diamond, 6 galaxy, 8 influencer crate + cash) + Fame per round. Player + character attribute `InColorCrunch`: nobody can hit you, no cars; thieves with loot can't join.
+- `ReplicatedStorage.ColorCrunchState` attributes `Phase`, `EndsAt`, `Round`, `Safe`, `Grid`, `Alive`, `Center`, `MinLevel`; drawn by `UI/ColorCrunch`.
+- API: `ForceStart(seconds?) -> boolean`. Dev console: "Candy: Color Crunch". Test: `lune run tests/color_crunch_test`.
+- `UI/MiniGameHud` = chip + card for island mini-games; `tests/lib/island_game` = fake Roblox for testing such a service.
 
 ### VolcanoService (Lava Rift eruption: crates rain over the island)
 - Idle -> Warning (60 s, banner for everybody who may enter, note with the needed level for the rest) -> Erupting (40 s) -> Idle for 8-12 min. Skipped while nobody online may enter `lava`. Rules in `Shared/VolcanoPlan.luau`, numbers in `Config.Volcano`; the normal island crates don't change.

@@ -208,6 +208,8 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Desert: Sandstorm", Color = Color3.fromRGB(195, 118, 32), Cmd = "Sandstorm" },
 		{ Label = "Frost: Ice Blocks", Color = Color3.fromRGB(52, 145, 195), Cmd = "IceBlocks" },
 		{ Label = "Cloud: Climb", Color = Color3.fromRGB(185, 150, 38), Cmd = "CloudClimb" },
+		{ Label = "Jungle: T-Rex Eggs", Color = Color3.fromRGB(70, 150, 50), Cmd = "DinoNest" },
+		{ Label = "Candy: Color Crunch", Color = Color3.fromRGB(230, 80, 160), Cmd = "ColorCrunch" },
 		{ Label = "VIP: Yacht Gifts", Color = Color3.fromRGB(190, 145, 30), Cmd = "TeleportZone", Arg = "vip" },
 		{ Label = "Swelling Crate", Color = Theme.Colors.Orange, Cmd = "SwellCrate" },
 		{ Label = "Crown Clash", Color = Theme.Colors.Yellow, Cmd = "CrownClash" },
@@ -343,7 +345,9 @@ function DevConsole.Init(ctx: any)
 	local zones = {
 		{ Label = "Hub", Id = "hub", Color = Color3.fromRGB(48, 145, 78) },
 		{ Label = "Desert", Id = "desert", Color = Color3.fromRGB(195, 118, 32) },
+		{ Label = "Jungle", Id = "jungle", Color = Color3.fromRGB(70, 150, 50) },
 		{ Label = "Frost", Id = "frost", Color = Color3.fromRGB(52, 145, 195) },
+		{ Label = "Candy", Id = "candy", Color = Color3.fromRGB(230, 80, 160) },
 		{ Label = "Lava", Id = "lava", Color = Color3.fromRGB(195, 65, 28) },
 		{ Label = "Cloud", Id = "cloud", Color = Color3.fromRGB(185, 150, 38) },
 		{ Label = "Viral", Id = "viral", Color = Color3.fromRGB(200, 60, 160) },
