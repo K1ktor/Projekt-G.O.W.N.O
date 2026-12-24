@@ -91,9 +91,8 @@ frame(1)
 Light.End("Room")
 isMap("after a server moment")
 
--- lamps light up late in the game: the room must have none, only the short spark of a hammer hit
-local _, lamps = fs.readFile("src/client/UI/CrateOpening.luau"):gsub('Instance%.new%("%a+Light"%)', "")
-check(lamps == 1, "a lamp in the crate room")
+-- the crate's own lamp grew with every hammer hit and made the light look late
+check(fs.readFile("src/client/UI/CrateOpening.luau"):find("lamp:Destroy()", 1, true), "the crate still lights up the room")
 
 if failed > 0 then
 	error(failed .. " failed")
