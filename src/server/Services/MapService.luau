@@ -2866,13 +2866,14 @@ end
 
 local function setupLighting()
 	Lighting.ClockTime = 14.5
+	-- bright shadows come from the ambient light; a stronger sun would burn out white and neon parts
 	Lighting.Brightness = 2
-	Lighting.Ambient = rgb(95, 95, 110)
-	Lighting.OutdoorAmbient = rgb(135, 135, 155)
+	Lighting.Ambient = rgb(130, 130, 142)
+	Lighting.OutdoorAmbient = rgb(175, 176, 190)
 	Lighting.GlobalShadows = true
 	Lighting.EnvironmentDiffuseScale = 0.35
 	Lighting.EnvironmentSpecularScale = 0.25
-	Lighting.ExposureCompensation = -0.15
+	Lighting.ExposureCompensation = 0
 	pcall(function()
 		Lighting.ShadowSoftness = 0.3
 	end)
@@ -2887,8 +2888,9 @@ local function setupLighting()
 	atm.Haze = 1.4
 
 	local cc = findOrCreate("ColorCorrectionEffect", Lighting)
-	cc.Saturation = 0.15
-	cc.Contrast = 0.04
+	cc.Name = "MapColor" -- UI/SceneLight looks it up: cutscenes keep their own grading
+	cc.Saturation = 0.02
+	cc.Contrast = 0
 	cc.Brightness = 0
 	cc.TintColor = rgb(250, 252, 255)
 
