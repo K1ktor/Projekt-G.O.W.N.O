@@ -52,6 +52,10 @@ local Sandstorm = require(UI:WaitForChild("Sandstorm"))
 local Volcano = require(UI:WaitForChild("Volcano"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
+local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
+local WorldNumber = require(UI:WaitForChild("WorldNumber"))
+local LiveEvent = require(UI:WaitForChild("LiveEvent"))
+local Community = require(UI:WaitForChild("Community"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -202,6 +206,10 @@ local modules = {
 	{ "Volcano", Volcano },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
+	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
+	{ "WorldNumber", WorldNumber },
+	{ "LiveEvent", LiveEvent },
+	{ "Community", Community },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)

@@ -898,7 +898,7 @@ end
 -- Offline income
 ----------------------------------------------------------------------
 local function offlineCap(data: any): number
-	return Config.Game.OfflineCapSeconds + Config.BasePlan.Totals(data).Offline
+	return Config.Game.OfflineCashCap + Config.BasePlan.Totals(data).Offline
 end
 
 local function grantOfflineIncome(player: Player)
@@ -909,7 +909,7 @@ local function grantOfflineIncome(player: Player)
 	session.OfflineGranted = true
 
 	local data = session.Data
-	local seconds = math.min(session.OfflineSeconds, offlineCap(data))
+	local seconds = session.OfflineSeconds
 	if seconds < 60 then
 		return
 	end
@@ -917,7 +917,8 @@ local function grantOfflineIncome(player: Player)
 	if not ok or not isFiniteNumber(ips) or ips <= 0 then
 		return
 	end
-	local amount = math.floor(seconds * ips * Config.Game.OfflineIncomeRate)
+	local cap = offlineCap(data)
+	local amount = math.floor(math.min(seconds * ips * Config.Game.OfflineIncomeRate, cap))
 	if amount <= 0 then
 		return
 	end
@@ -925,8 +926,8 @@ local function grantOfflineIncome(player: Player)
 	data.TotalEarned += amount
 	DataService.Push(player)
 	-- Client (UI) shows a "while you were away" popup; seconds = real time away,
-	-- capSeconds = offline cap, amount = money added to Pending.
-	Remotes.Event("OfflineEarnings"):FireClient(player, amount, session.OfflineSeconds, offlineCap(data))
+	-- cap = the most cash one absence can make, amount = money added to Pending.
+	Remotes.Event("OfflineEarnings"):FireClient(player, amount, seconds, cap)
 end
 
 ----------------------------------------------------------------------
