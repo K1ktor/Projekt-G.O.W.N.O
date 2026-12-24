@@ -175,7 +175,7 @@ data = {
 - Signals & queries: `PlayerKnocked: Signal(victim, attacker?)`, `PlayerKilled: Signal(victim, killer?, wasCarrying)` (on `Humanoid.Died`), `GetLastAttacker(player) -> Player?` (within 8s thief-hit window), `IsKnocked(player) -> boolean`, `OwnsWeapon(player, weaponId) -> boolean`, `GiveWeapon(player, weaponId)`, `GiveWeapons(player)`.
 - `BuyWeapon` remote: checks `RequiresRebirths`, `Armory` building if `RequiresArmory`, `SpendCash`, gives tool immediately.
 - Client (`UI/Weapons`): shop cards with 3D models, loads the client weapon modules (for every player, owned or not), Primary = click / FIRE, Alt = right mouse / L2 / ALT. `UI/WeaponFeel`: procedural body animations, hit stop, camera kick, impacts, launch.
-- `DummyService`: hater dummies on the hub (`Config.Dummies`), hit by every weapon, small cash.
+- `DummyService`: hater dummies on the islands (`Config.Dummies`), hit by every weapon, small cash.
 - Explosive barrels: `workspace.Map.Barrels/ExplosiveBarrel` explode when hit by weapon or vehicle speed > 30 (30s respawn).
 
 ### VehicleService (agent H / Samochodziarz)
