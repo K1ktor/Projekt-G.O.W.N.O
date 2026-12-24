@@ -15,8 +15,8 @@ Config.Game = {
 	OfflineCapSeconds = 2 * 60 * 60,
 	OfflineIncomeRate = 0.5, -- offline zarabia 50%
 	IncomeTick = 1, -- co ile sekund nalicza się dochód
-	MapCrateMax = 14, -- ile skrzynek naraz leży na mapie
-	MapCrateRespawn = 6, -- co ile sekund nowa skrzynka
+	MapCrateMax = 18, -- ile skrzynek naraz leży na mapie
+	MapCrateRespawn = 5, -- co ile sekund nowa skrzynka
 	-- Dodatkowe skrzynki tylko na głównej wyspie (hub), ponad limit MapCrateMax. Pula: Config.HubExtraCrates.
 	HubCrateMax = 18, -- do ilu skrzynek naraz dopełniamy główną wyspę (bez dodatkowych było średnio ok. 4)
 	HubCrateRespawn = 5, -- co ile sekund dodatkowa skrzynka
@@ -591,7 +591,9 @@ end
 Config.BiomeCrates = {
 	hub = { cardboard = 52, basic = 30, silver = 14, gold = 4 },
 	desert = { gold = 30, neon = 35, brainrot = 20, diamond = 15 },
+	jungle = { gold = 10, neon = 35, brainrot = 25, bedrock = 15, diamond = 15 },
 	frost = { neon = 20, bedrock = 30, diamond = 35, galaxy = 15 },
+	candy = { bedrock = 25, diamond = 42, galaxy = 28, influencer = 5 },
 	lava = { diamond = 25, galaxy = 35, influencer = 25, void = 15 },
 	cloud = { galaxy = 25, influencer = 40, void = 35 },
 } :: { [string]: { [string]: number } }
@@ -1343,7 +1345,9 @@ Config.SwellCrate = {
 	Ladders = {
 		hub = { "basic", "silver", "gold", "neon", "brainrot", "bedrock" },
 		desert = { "gold", "neon", "brainrot", "bedrock", "diamond", "galaxy" },
+		jungle = { "gold", "brainrot", "bedrock", "diamond", "galaxy" },
 		frost = { "neon", "brainrot", "bedrock", "diamond", "galaxy", "influencer" },
+		candy = { "neon", "bedrock", "diamond", "galaxy", "influencer" },
 		lava = { "brainrot", "bedrock", "diamond", "galaxy", "influencer", "void" },
 		cloud = { "bedrock", "diamond", "galaxy", "influencer", "void" },
 	} :: { [string]: { string } },
@@ -1378,6 +1382,80 @@ Config.IceBlocks = {
 		{ Id = "small", Name = "Ice Block", Count = 4, Radius = 4.5, Height = 9, Health = 12, Respawn = 90, Crates = { bedrock = 40, diamond = 60 } },
 		{ Id = "big", Name = "Big Ice Block", Count = 3, Radius = 6.5, Height = 13, Health = 35, Respawn = 150, Crates = { diamond = 50, galaxy = 50 } },
 		{ Id = "giant", Name = "GIANT Ice Block", Count = 1, Radius = 10, Height = 20, Health = 120, Respawn = 420, Crates = { galaxy = 60, influencer = 40 }, Announce = true },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Gniazdo T-Rexa na Dino Jungle (DinoNestService, UI/DinoNest, miejsca w Shared/DinoNestPlan)
+-- T-Rex śpi przy gnieździe z jajami, w każdym jaju siedzi skrzynka. Gdy śpi, można się skradać; gdy otworzy
+-- oczy, kto się ruszy, wylatuje z legowiska i traci jajo. Wyniesione jajo pęka przed bramą w skrzynkę.
+----------------------------------------------------------------------
+Config.DinoNest = {
+	Enabled = true,
+	ZoneId = "jungle",
+	SleepMin = 3, -- s drzemki (losowo Min..Max), można biec
+	SleepMax = 7,
+	StirSeconds = 1.3, -- mruczy i się wierci: ostatnia chwila, żeby stanąć
+	LookMin = 1.6, -- s z otwartymi oczami
+	LookMax = 3,
+	Grace = 0.4, -- s po otwarciu oczu, zanim ruch się liczy (lag, wyhamowanie)
+	MoveTolerance = 1.5, -- studów
+	KnockDamage = 20, -- dla złodzieja z łupem (reszta jest tylko przewracana)
+	HoldSeconds = 1.1, -- trzymanie E przy jaju
+	OwnerSeconds = 20, -- tyle skrzynka z jaja czeka tylko na tego, kto ją wyniósł
+	-- Spot = miejsce w DinoNestPlan.EggSpots, Respawn = s od zabrania do nowego jaja
+	Eggs = {
+		{ Name = "Dino Egg", Spots = { 1, 2, 3 }, Respawn = 80, Fame = 15, Crates = { brainrot = 35, bedrock = 40, diamond = 25 } },
+		{ Name = "GOLDEN Dino Egg", Spots = { 4 }, Respawn = 300, Fame = 60, Crates = { diamond = 45, galaxy = 55 }, Golden = true },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Color Crunch na Candy Land (ColorCrunchService, UI/ColorCrunch, wzory w Shared/ColorCrunchPlan)
+-- Podłoga z cukierkowych kafelków: gra pokazuje kolor, kto nie stoi na nim, gdy czas minie, ten spada.
+-- Im więcej rund przetrwanych, tym lepsza nagroda; każdy gra o swoją, nie trzeba wygrać z innymi.
+----------------------------------------------------------------------
+Config.ColorCrunch = {
+	Enabled = true,
+	ZoneId = "candy",
+	FirstAfter = 60, -- s od startu serwera
+	PauseMin = 120, -- s przerwy między grami
+	PauseMax = 180,
+	WarnSeconds = 30, -- tyle czasu na wejście na scenę
+	InviteEvery = 600, -- s między zaproszeniami dla graczy spoza wyspy
+	MixSeconds = 1.6, -- widać nowe kolory, ale jeszcze nie wiadomo, który jest bezpieczny
+	FallSeconds = 2.2, -- tyle nie ma złych kafelków
+	CheckAfter = 0.5, -- s po spadku kafelków serwer sprawdza, kto został
+	Slack = 1.5, -- studów za krawędzią kafelka, które jeszcze się liczą
+	React = 0.7, -- s na reakcję; plansza jest tak losowana, żeby każdy zdążył dojść
+	OwnerSeconds = 45,
+	FamePerRound = 8,
+	-- Show = s na dojście, Colors = ile kolorów na planszy
+	Rounds = {
+		{ Show = 6, Colors = 4 },
+		{ Show = 5, Colors = 4 },
+		{ Show = 4.5, Colors = 5 },
+		{ Show = 4, Colors = 5 },
+		{ Show = 3.6, Colors = 6 },
+		{ Show = 3.2, Colors = 6 },
+		{ Show = 2.9, Colors = 7 },
+		{ Show = 2.6, Colors = 7 },
+	},
+	Palette = {
+		{ Name = "PINK", Color = C(255, 105, 180) },
+		{ Name = "BLUE", Color = C(50, 130, 255) },
+		{ Name = "YELLOW", Color = C(255, 220, 40) },
+		{ Name = "GREEN", Color = C(60, 200, 80) },
+		{ Name = "PURPLE", Color = C(140, 60, 220) },
+		{ Name = "ORANGE", Color = C(255, 130, 20) },
+		{ Name = "WHITE", Color = C(250, 250, 250) },
+	},
+	-- od tylu przetrwanych rund; liczy się tylko najlepsza osiągnięta
+	Prizes = {
+		{ Rounds = 2, CashSeconds = 60, CashMin = 5_000 },
+		{ Rounds = 4, Crate = "diamond" },
+		{ Rounds = 6, Crate = "galaxy" },
+		{ Rounds = 8, Crate = "influencer", CashSeconds = 120, CashMin = 10_000 },
 	} :: { any },
 }
 

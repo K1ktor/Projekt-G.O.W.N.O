@@ -49,6 +49,8 @@ local VipFerry = require(UI:WaitForChild("VipFerry"))
 local CloudClimb = require(UI:WaitForChild("CloudClimb"))
 local Sandstorm = require(UI:WaitForChild("Sandstorm"))
 local Volcano = require(UI:WaitForChild("Volcano"))
+local DinoNest = require(UI:WaitForChild("DinoNest"))
+local ColorCrunch = require(UI:WaitForChild("ColorCrunch"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 
@@ -198,6 +200,8 @@ local modules = {
 	{ "CloudClimb", CloudClimb },
 	{ "Sandstorm", Sandstorm },
 	{ "Volcano", Volcano },
+	{ "DinoNest", DinoNest },
+	{ "ColorCrunch", ColorCrunch },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 }

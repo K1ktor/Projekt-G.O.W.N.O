@@ -245,6 +245,21 @@ M.Scenarios.restricted_pass = { Profile = "mid", Snapshot = freePass.Snapshot, R
 	api.Player:SetAttribute("PaidRandomOff", true)
 	freePass.Run(api)
 end }
+-- island mini-games: state = Configuration name in ReplicatedStorage, attributes as their services set them
+local function miniGame(state: string, attributes: { [string]: any }, zone: string, playing: string)
+	return { Profile = "mid", Run = function(api)
+		local c = api.New("Configuration")
+		c.Name = state
+		for k, v in attributes do
+			c:SetAttribute(k, if k == "EndsAt" or k == "PhaseEndsAt" then api.Now + v else v)
+		end
+		api.Player:SetAttribute("Zone", zone)
+		api.Player:SetAttribute(playing, true)
+		c.Parent = api.Shared.Parent
+	end }
+end
+M.Scenarios.dino_nest = miniGame("DinoNestState", { Phase = "Look", PhaseEndsAt = 2, Eggs = 3, Golden = true }, "jungle", "InDinoNest")
+M.Scenarios.color_crunch = miniGame("ColorCrunchState", { Phase = "Show", EndsAt = 3, Round = 3, Safe = 5, Alive = 4, MinLevel = 28, Grid = string.rep("1", 64) }, "candy", "InColorCrunch")
 -- offer_<key>: the Robux offer window (UI/OfferPromo)
 for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate", "ViralCrate", "CashLarge", "ViralHour" } do
 	M.Scenarios["offer_" .. key] = { Profile = "mid", Run = function(api)
