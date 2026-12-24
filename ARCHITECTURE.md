@@ -270,7 +270,7 @@ data = {
 - API: `ForceReset() -> boolean`. Dev console: "Jungle: T-Rex Eggs". Test: `lune run tests/dino_nest_test`.
 
 ### ColorCrunchService (Candy Land mini-game: run to the called colour)
-- Idle (2-3 min) -> Warn (30 s) -> 8 rounds of Mix -> Show -> Fall: every tile of another colour is gone for 2.2 s. Whoever stands on the 8x8 floor when Warn ends plays. The grid is rolled so that everybody can walk to the colour in time (`Shared/ColorCrunchPlan`). Numbers in `Config.ColorCrunch`.
+- Idle -> Warn (10 s after somebody steps on the floor; otherwise an invited game with 30 s warning every 2-3 min) -> 8 rounds of Mix -> Show -> Fall: every tile of another colour is gone for 2.2 s. Whoever stands on the 8x8 floor when Warn ends plays. After a played game the floor rests 90 s. `CrunchSign` shows STEP ON TO PLAY / STARTS IN / NEXT GAME, attributes `ReadyAt`, `Length`. The grid is rolled so that everybody can walk to the colour in time (`Shared/ColorCrunchPlan`). Numbers in `Config.ColorCrunch`.
 - Everybody plays for themselves: prize by rounds survived (2 cash, 4 diamond, 6 galaxy, 8 influencer crate + cash) + Fame per round. Player + character attribute `InColorCrunch`: nobody can hit you, no cars; thieves with loot can't join.
 - `ReplicatedStorage.ColorCrunchState` attributes `Phase`, `EndsAt`, `Round`, `Safe`, `Grid`, `Alive`, `Center`, `MinLevel`; drawn by `UI/ColorCrunch`.
 - API: `ForceStart(seconds?) -> boolean`. Dev console: "Candy: Color Crunch". Test: `lune run tests/color_crunch_test`.

@@ -322,7 +322,7 @@ local function miniGame(state: string, attributes: { [string]: any }, zone: stri
 		local c = api.New("Configuration")
 		c.Name = state
 		for k, v in attributes do
-			c:SetAttribute(k, if k == "EndsAt" or k == "PhaseEndsAt" then api.Now + v else v)
+			c:SetAttribute(k, if k == "EndsAt" or k == "PhaseEndsAt" or k == "ReadyAt" then api.Now + v else v)
 		end
 		api.Player:SetAttribute("Zone", zone)
 		api.Player:SetAttribute(playing, true)
@@ -330,6 +330,7 @@ local function miniGame(state: string, attributes: { [string]: any }, zone: stri
 	end }
 end
 M.Scenarios.dino_nest = miniGame("DinoNestState", { Phase = "Look", PhaseEndsAt = 2, Eggs = 3, Golden = true }, "jungle", "InDinoNest")
+M.Scenarios.color_crunch_ready = miniGame("ColorCrunchState", { Phase = "Idle", EndsAt = 100, ReadyAt = -5, Length = 120, MinLevel = 0, Grid = "" }, "candy", "Nothing")
 M.Scenarios.color_crunch = miniGame("ColorCrunchState", { Phase = "Show", EndsAt = 3, Round = 3, Safe = 5, Alive = 4, MinLevel = 28, Grid = string.rep("1", 64) }, "candy", "InColorCrunch")
 -- offer_<key>: the Robux offer window (UI/OfferPromo)
 for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate", "ViralCrate", "CashLarge", "ViralHour" } do
