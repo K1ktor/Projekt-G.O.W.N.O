@@ -361,6 +361,14 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, gag = callService("RedButtonService", "Force", player)
 		notify(player, "🛠️ [DEV] " .. (if ok and gag then "DO NOT PRESS: " .. tostring(gag) .. " (press again for the next gag)" else "Red button failed"))
 	end,
+	Chaos = function(player: Player, _data: any, arg1: any)
+		local ok, done = callService("ChaosService", "ForceStart", arg1)
+		if not (ok and done) then
+			notify(player, "🛠️ [DEV] Chaos failed", Color3.fromRGB(255, 90, 90))
+		elseif arg1 == "clones" and #Players:GetPlayers() < 2 then
+			notify(player, "🛠️ [DEV] Clone Day needs 2 players to see anything")
+		end
+	end,
 	WildPotato = function(player: Player)
 		local ok, zone = callService("MountService", "ForceWild", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Wild potato on " .. tostring(zone) else "🛠️ [DEV] No place for a potato")
