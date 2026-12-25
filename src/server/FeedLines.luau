@@ -111,6 +111,11 @@ FeedLines.Kinds = {
 		"was it a nice cloud at least?",
 		"I once caught a sock. Similar feeling",
 	} },
+	firework = { Emoji = "🎆", Colors = { rgb(30, 30, 90), rgb(230, 80, 160) }, Posts = {
+		{ By = "duck", Text = "{p} launched a {i}. I said wow. It came out as quack." },
+		{ By = "grandma", Text = "Lovely {i} by {p}. I filmed all of it. The camera was facing me." },
+		{ By = "janitor", Text = "A {i} by {p}. Very pretty. It lands somewhere, you know. I know where." },
+	}, Comments = { "my cat has moved out", "ooooh. aaaah. oooh again", "I saw it with my eyes closed" } },
 	market = { Emoji = "🕶", Colors = { rgb(30, 30, 50), rgb(90, 60, 140) }, Posts = {
 		{ By = "gossip", Text = "The Mysterious Dealer is back. I can't say where. It's on the map. Go look." },
 		{ By = "grandma", Text = "A man in dark glasses sold me an influencer. I wanted a cardigan." },

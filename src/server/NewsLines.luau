@@ -66,6 +66,11 @@ NewsLines.Kinds = {
 		"New record on {t}: {p} in {n}. Our speed camera asks for a slow replay",
 		"{p} flies through {t} in {n}. Traffic cones are standing up and clapping",
 	} },
+	firework = { Tag = "BREAKING NOISE", Priority = 1, Lines = {
+		"{p} launches a {i}. Dogs, cats and the mayor are under the bed",
+		"Night shift at the clouds complains: {p} and that {i} again",
+		"{i} by {p} seen from three islands. Pilots clap",
+	} },
 	market = { Tag = "SHADY BUSINESS", Priority = 1, Lines = {
 		"Man in dark glasses near the Crate Market says he is 'just a lamp'",
 		"Mysterious Dealer is back in town. Nobody saw anything, everybody is shopping",

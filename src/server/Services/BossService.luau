@@ -8,7 +8,7 @@
 --   their hands or in a car are not in the fight: attacks skip them and their hits don't count.
 -- * People in the fight can't hit each other (player attribute InBossFight, read by CombatService).
 -- * Bases, cars and the rest of the map are out of reach: everything happens on the platform.
--- * Never during a Crown Clash, a volcano eruption or a live event; those wait for workspace attribute BossActive.
+-- * Never during a Crown Clash, a volcano eruption, a live event or the New Year show; those wait for workspace attribute BossActive.
 -- * Prizes by own points: Config.Boss.Prizes, crates land on the platform for their owner.
 --
 -- State for clients: ReplicatedStorage.BossState attributes Phase, StartAt (of the phase), EndsAt, NextAt (server time), Health,
@@ -426,6 +426,10 @@ end
 local function serverBusy(): boolean
 	local now = os.time()
 	if (tonumber(workspace:GetAttribute("CrownEndsAt")) or 0) > now or (tonumber(workspace:GetAttribute("LiveEventEndAt")) or 0) > now then
+		return true
+	end
+	-- the whole fight has to be over before the New Year show
+	if g.call("NewYearService", "Busy", B.WarnSeconds + B.FightSeconds + B.EndSeconds) then
 		return true
 	end
 	-- the crown is announced already

@@ -105,7 +105,7 @@ end
 -- what each report really brings (NewsService, BossService, RaceService, FusionService, CloudFishingService)
 local VARS = {
 	secret = { "p", "i", "r", "c" }, drop = { "p", "i", "r", "c" }, fusion = { "p", "i" }, rebirth = { "p", "n" }, steal = { "p", "i" },
-	crown = { "p" }, crownEnd = { "n" }, tower = { "p", "n" }, fish = { "p", "i" }, market = {}, boss = { "p" }, race = { "p", "t", "n" }, join = { "p" },
+	crown = { "p" }, crownEnd = { "n" }, tower = { "p", "n" }, fish = { "p", "i" }, market = {}, boss = { "p" }, race = { "p", "t", "n" }, firework = { "p", "i" }, join = { "p" },
 }
 for kind, def in Lines.Kinds do
 	check(NewsLines.Kinds[kind], "kind nobody reports: " .. kind)

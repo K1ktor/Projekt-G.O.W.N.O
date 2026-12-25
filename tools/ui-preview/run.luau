@@ -423,6 +423,7 @@ workspaceInst.GetServerTimeNow = function()
 	return NOW + clock
 end
 workspaceInst.Raycast = function() end
+workspaceInst.BulkMoveTo = function() end
 local camera = newInst("Camera", "Camera", workspaceInst)
 camera.ViewportSize = Vector2.new(W, H)
 camera.CFrame = roblox.CFrame.new()
