@@ -124,8 +124,8 @@ data = {
 Eight things to ride on foot: `Shared/Mounts` (list, numbers, rules, models, poses; no instances), `MountService`, `client/Mounts.client` (drawing, rider poses, the odd steering), `UI/Mounts` (Menu -> Mounts, RIDE button, key Z), `UI/MountModel`. Six are bought with cash, the llama comes after 5 km of riding, the potato has to be caught.
 - Not a vehicle: riders keep their own Humanoid, so a mount goes wherever feet go. Slower than a real car (`MaxSpeed`), no loot, crate, crown or weapon on it.
 - Remote `MountAction` ("Buy" | "Ride", id) or ("Off"). Save: `data.Mounts = { Owned, Meters, Last }`. Character attributes: `Mount` (id), `MountSpeed`, `MountJump`, `MountWalk`, `MountFoot`; the part `MountFeet` keeps touch circles working for a rider who sits higher.
-- Code that is about to freeze, seat or teleport a character calls `MountService.Dismount(player, settle?)` first. A new mini-game or thing to carry: add its attribute to `Shared/SpecialArea` or `Mounts.Busy`, then riders come off by themselves within 0.1 s.
-- On the way off, speed and jump go back to the walking ones only if nobody changed them meanwhile. A mount and a disguise end each other.
+- Code that is about to freeze, seat, teleport or set the speed of a character calls `MountService.Dismount(player, settle?)` first. A new mini-game or thing to carry: add its attribute to `Shared/SpecialArea` or `Mounts.Busy`, then riders come off by themselves within 0.1 s.
+- On the way off, speed and jump go back to the walking ones only if nobody changed them meanwhile. A mount and a disguise end each other. So do a disguise and an open domain (`DomainClashService.Close`), and a disguise takes a KICK ME sign or cream off.
 - Wild potato: `workspace.WildPotato` (Configuration), dev console "Wild Potato".
 - New mount: an entry in `Mounts.List`, a model and a pose there. Test: `lune run tests/mounts_test`.
 

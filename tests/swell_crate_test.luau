@@ -198,7 +198,14 @@ registry.CombatService.PlayerKnocked:Fire(ann)
 grab(ann)
 check(get("Phase") == "Growing", "knock breaks the grab")
 run(5)
+local mounted = true -- a rider's client sets its own speed, so they come off before the crate slows them down
+registry.MountService = { Dismount = function(_, p)
+	mounted = p ~= ann
+	check(p.hum.WalkSpeed == 26, "off the mount before the new speed")
+end }
 grab(ann)
+check(not mounted, "no riding with the crate")
+registry.MountService = nil
 check(get("Phase") == "Carried" and get("CarrierUserId") == ann.UserId, "Ann carries it")
 check(ann.hum.WalkSpeed < 17 and ann:GetAttribute("CarryingSwellCrate") ~= nil, "carrier is slow")
 local frac = get("Frac")
