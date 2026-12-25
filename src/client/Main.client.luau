@@ -9,6 +9,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Signal = require(Shared:WaitForChild("Signal"))
 
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
 local UI = script.Parent:WaitForChild("UI")
 local Theme = require(UI:WaitForChild("Theme"))
 local Effects = require(UI:WaitForChild("Effects"))
@@ -258,7 +259,8 @@ end
 ----------------------------------------------------------------------
 -- Snapshot handling
 ----------------------------------------------------------------------
-local function applySnapshot(s: any)
+-- changed = names of the fields that are new, nil = anything (PlayerData)
+local function applySnapshot(s: any, changed: { [string]: boolean }?)
 	if type(s) ~= "table" then
 		return
 	end
@@ -267,7 +269,7 @@ local function applySnapshot(s: any)
 	if wasLearning and not ctx.IsLearning() and s.ObjectiveHidden ~= true then
 		learnedAt = os.clock()
 	end
-	ctx.SnapshotChanged:Fire(s)
+	ctx.SnapshotChanged:Fire(s, changed)
 	gui:SetAttribute("Ready", true) -- the loading screen (src/first) waits for this
 end
 
@@ -286,7 +288,10 @@ local function onEvent(name: string, fn: (...any) -> ())
 	end)
 end
 
-onEvent("DataUpdate", applySnapshot)
+PlayerData.Changed:Connect(applySnapshot)
+if PlayerData.Current then
+	applySnapshot(PlayerData.Current)
+end
 
 onEvent("Notify", function(text: string, color: Color3?, duration: number?, worldNews: boolean?)
 	if worldNews and ctx.IsNewcomer() then
@@ -324,26 +329,6 @@ end)
 
 onEvent("Knocked", function(seconds: number?)
 	Effects.Knocked(if type(seconds) == "number" then seconds else Config.Game.KnockdownSeconds)
-end)
-
--- initial snapshot (retry until data is loaded on the server)
-task.spawn(function()
-	local fn = Remotes.Function("GetSnapshot")
-	for _ = 1, 30 do
-		if ctx.Snapshot then
-			return
-		end
-		local ok, s = pcall(function()
-			return fn:InvokeServer()
-		end)
-		if ok and type(s) == "table" then
-			if not ctx.Snapshot then
-				applySnapshot(s)
-			end
-			return
-		end
-		task.wait(1)
-	end
 end)
 
 ----------------------------------------------------------------------

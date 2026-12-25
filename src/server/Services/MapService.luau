@@ -240,6 +240,12 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
+-- hang under the islands and bridges, their shadow falls into the clouds
+local UNDER_ISLANDS = {}
+for _, name in { "Hull", "Underside", "CoreHousing", "CoreAura", "EngineRingPlate", "EngineStrut", "ThrusterPod", "ThrusterNozzle", "BridgeGirder", "BridgeCross", "HoverKeel", "HoverKeelWing", "IsletRock", "IsletTop" } do
+	UNDER_ISLANDS[name] = true
+end
+
 local function newPart(className: string, parent: Instance, size: Vector3, cf: CFrame, color: Color3, opts: { [string]: any }?): BasePart
 	local p = Instance.new(className) :: any
 	p.Anchored = true
@@ -260,7 +266,7 @@ local function newPart(className: string, parent: Instance, size: Vector3, cf: C
 		end
 	end
 	-- glowing parts, roads / markings lying flat and tiny details: nobody sees their shadow, tablets still pay for it
-	if p.Material == Enum.Material.Neon or size.Y <= 0.6 or size.X * size.Y * size.Z <= 8 then
+	if p.Material == Enum.Material.Neon or p.Material == Enum.Material.ForceField or size.Y <= 0.6 or size.X * size.Y * size.Z <= 8 or UNDER_ISLANDS[p.Name] then
 		p.CastShadow = false
 	end
 	p.Parent = parent
@@ -991,15 +997,37 @@ local function roundedRectPath(c: Vector3, hx: number, hz: number, r: number, st
 	return out
 end
 
+-- Joins neighbours of a path that lie on one straight line, so a straight edge is a few long parts instead of
+-- dozens of short ones (same look, far less to load and draw). Curves stay as they are.
+local MAX_RUN = 480
+local function joinStraights(path: { any }): { any }
+	local out = {}
+	for _, s in path do
+		local last = out[#out]
+		local gap = if last then (s.P - last.P) - last.T * ((last.Len + s.Len) / 2) else nil
+		if last and gap and gap.Magnitude < 0.05 and last.T:Dot(s.T) > 0.99999 and last.Len + s.Len <= MAX_RUN then
+			last.P += last.T * (s.Len / 2)
+			last.Len += s.Len
+		else
+			table.insert(out, table.clone(s))
+		end
+	end
+	return out
+end
+
 -- Rounded-rectangle loop road: long straights + wide gentle corners made of short strips.
 local function loopRoadRect(c: Vector3, hx: number, hz: number, r: number, width: number, color: Color3, kind: string, dashes: boolean)
 	local path = roundedRectPath(c, hx, hz, r, 14)
-	for i, s in path do
+	-- the plan of the road keeps its short pieces (props and crates are placed by it), the parts are joined
+	for i, s in joinStraights(path) do
 		local half = s.T * (s.Len / 2 + 0.8)
-		local isStraight = s.Len > 13.9 and math.abs(s.T.X) + math.abs(s.T.Z) > 0.999 and (math.abs(s.T.X) > 0.999 or math.abs(s.T.Z) > 0.999)
 		-- Alternate top height by 0.005 studs between adjacent curve segments to avoid coplanar z-fighting.
 		local topY = if i % 2 == 0 then ROAD_TOP - 0.015 else ROAD_TOP - 0.010
 		strip(folders.Roads, s.P - half, s.P + half, width, 0.5, topY, color, { Name = "Road" })
+	end
+	for _, s in path do
+		local half = s.T * (s.Len / 2 + 0.8)
+		local isStraight = s.Len > 13.9 and math.abs(s.T.X) + math.abs(s.T.Z) > 0.999 and (math.abs(s.T.X) > 0.999 or math.abs(s.T.Z) > 0.999)
 		table.insert(roadSegments, { A = flat(s.P - half), B = flat(s.P + half), W = width, Kind = kind, Dashes = dashes and isStraight and false })
 	end
 	-- dashes on the straights only (one long segment per side, so markings are evenly spaced)
@@ -1072,7 +1100,7 @@ local function islandBody(z: Zone, openings: { Vector3 })
 		local shx, shz, sr = math.max(24, hx * frac), math.max(24, hz * frac), math.max(10, r * frac)
 		roundedSlab(shx, shz, sr, y, h, if k % 2 == 0 then HULL else HULL2, if k % 2 == 0 then Enum.Material.Metal else Enum.Material.DiamondPlate, "Underside", { CanQuery = false, CanCollide = false })
 		-- neon seam just outside each step
-		for _, s2 in roundedRectPath(c, shx + 0.4, shz + 0.4, sr + 0.4, 40) do
+		for _, s2 in joinStraights(roundedRectPath(c, shx + 0.4, shz + 0.4, sr + 0.4, 40)) do
 			P(f, Vector3.new(0.6, 0.6, s2.Len + 0.3), CFrame.lookAt(s2.P + Vector3.new(0, y + h / 2 - 0.5, 0), s2.P + Vector3.new(0, y + h / 2 - 0.5, 0) + s2.T), style.Rim, decorOpts({ Name = "HullSeam", Material = Enum.Material.Neon }))
 		end
 	end
@@ -1140,14 +1168,15 @@ local function islandBody(z: Zone, openings: { Vector3 })
 		jet.Parent = tp
 	end
 	-- neon light strip along the top edge of the hull
-	for _, s2 in roundedRectPath(c, hx + 1.7, hz + 1.7, r + 1.7, 30) do
+	for _, s2 in joinStraights(roundedRectPath(c, hx + 1.7, hz + 1.7, r + 1.7, 30)) do
 		P(f, Vector3.new(0.4, 0.6, s2.Len + 0.3), CFrame.lookAt(s2.P + Vector3.new(0, -4.5, 0), s2.P + Vector3.new(0, -4.5, 0) + s2.T), WHITE:Lerp(style.Rim, 0.5), decorOpts({ Name = "HullStrip", Material = Enum.Material.Neon }))
 	end
 	-- neon rim just under the top edge
-	for _, s in roundedRectPath(c, hx + 0.6, hz + 0.6, r + 0.6, 24) do
+	for _, s in joinStraights(roundedRectPath(c, hx + 0.6, hz + 0.6, r + 0.6, 24)) do
 		P(f, Vector3.new(1, 0.5, s.Len + 0.4), CFrame.lookAt(s.P + Vector3.new(0, -1.2, 0), s.P + Vector3.new(0, -1.2, 0) + s.T), style.Rim, decorOpts({ Name = "RimNeon", Material = Enum.Material.Neon }))
 	end
 	-- edge fence (stops cars flying off) with gaps for bridges
+	local fence = {}
 	for _, s in roundedRectPath(c, hx - 1.5, hz - 1.5, r - 1.5, 16) do
 		local skip = false
 		for _, o in openings do
@@ -1157,10 +1186,13 @@ local function islandBody(z: Zone, openings: { Vector3 })
 			end
 		end
 		if not skip then
-			local cf = CFrame.lookAt(s.P, s.P + s.T)
-			P(f, Vector3.new(1.2, 2.6, s.Len + 0.2), cf * CFrame.new(0, 1.3, 0), style.Rim:Lerp(Color3.new(0, 0, 0), 0.45), { Name = "EdgeFence", Material = Enum.Material.Metal })
-			P(f, Vector3.new(1.3, 0.3, s.Len + 0.2), cf * CFrame.new(0, 2.75, 0), style.Rim, decorOpts({ Name = "EdgeFenceNeon", Material = Enum.Material.Neon }))
+			table.insert(fence, s)
 		end
+	end
+	for _, s in joinStraights(fence) do
+		local cf = CFrame.lookAt(s.P, s.P + s.T)
+		P(f, Vector3.new(1.2, 2.6, s.Len + 0.2), cf * CFrame.new(0, 1.3, 0), style.Rim:Lerp(Color3.new(0, 0, 0), 0.45), { Name = "EdgeFence", Material = Enum.Material.Metal })
+		P(f, Vector3.new(1.3, 0.3, s.Len + 0.2), cf * CFrame.new(0, 2.75, 0), style.Rim, decorOpts({ Name = "EdgeFenceNeon", Material = Enum.Material.Neon }))
 	end
 	-- sci-fi portal beacons flanking every bridge entry (outside the full road + bridge walk)
 	for _, o in openings do
@@ -1370,26 +1402,54 @@ local function bridge(fromZ: Zone, toZ: Zone, lane: number): (Vector3, Vector3)
 	-- deck segments
 	local segs = math.max(4, math.ceil(lenDeck / 10))
 	local segLen = lenDeck / segs
+	-- frame and length of the straight piece over segments i0..i1-1 (they overlap, so there is never a gap on a bend)
+	local function piece(i0: number, i1: number): (CFrame, number)
+		local p0, p1 = at(i0 * segLen), at(i1 * segLen)
+		return CFrame.lookAt((p0 + p1) / 2, p1), (p1 - p0).Magnitude + 0.6
+	end
+	-- calls build(cf, len) for pieces as long as the slope allows: no joint may be off the profile by more than `off`
+	local function pieces(off: number, build: (CFrame, number) -> ())
+		local i0 = 0
+		while i0 < segs do
+			local i1 = i0 + 1
+			while i1 < segs do
+				local h0, h1, fits = bridgeHeightAt(bp, i0 * segLen), bridgeHeightAt(bp, (i1 + 1) * segLen), true
+				for k = i0 + 1, i1 do
+					local line = h0 + (h1 - h0) * (k - i0) / (i1 + 1 - i0)
+					fits = fits and math.abs(bridgeHeightAt(bp, k * segLen) - line) <= off
+				end
+				if not fits then
+					break
+				end
+				i1 += 1
+			end
+			build(piece(i0, i1))
+			i0 = i1
+		end
+	end
+	-- the deck: thick slab whose top is exactly ROAD_TOP above the profile, in short pieces, so cars roll smoothly.
+	-- The neon guide lies on it, so it follows the same pieces.
 	for i = 0, segs - 1 do
-		local s0, s1 = i * segLen, (i + 1) * segLen
-		local p0, p1 = at(s0), at(s1)
-		local len = (p1 - p0).Magnitude
-		local cf = CFrame.lookAt((p0 + p1) / 2, p1)
-		local over = len + 0.6 -- overlap into the neighbours so there is never a gap on a bend
-		-- deck: thick slab whose top is exactly ROAD_TOP above the profile
+		local cf, over = piece(i, i + 1)
 		P(f, Vector3.new(BRIDGE_W, 2, over), cf * CFrame.new(0, ROAD_TOP - 1, 0), ROAD, { Name = "BridgeDeck", Material = Enum.Material.Asphalt })
-		P(f, Vector3.new(BRIDGE_W + 10, 3, over), cf * CFrame.new(0, ROAD_TOP - 2 - 1.5, 0), rgb(58, 62, 78), { Name = "BridgeGirder", Material = Enum.Material.Metal })
 		for _, sx in { -1, 1 } do
 			local col = if sx < 0 then fromZ.Color else toZ.Color
 			P(f, Vector3.new(5, 1, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 2.5), ROAD_TOP, 0), SIDEWALK, { Name = "BridgeWalk", Material = Enum.Material.Concrete })
+			P(f, Vector3.new(0.5, 0.1, over), cf * CFrame.new(sx * (BRIDGE_W / 2 - 1), ROAD_TOP + 0.05, 0), col, decorOpts({ Name = "BridgeGuide", Material = Enum.Material.Neon }))
+		end
+	end
+	-- sides and underside: nobody drives on them, so they can be longer
+	pieces(0.3, function(cf: CFrame, over: number)
+		P(f, Vector3.new(BRIDGE_W + 10, 3, over), cf * CFrame.new(0, ROAD_TOP - 2 - 1.5, 0), rgb(58, 62, 78), { Name = "BridgeGirder", Material = Enum.Material.Metal })
+		for _, sx in { -1, 1 } do
+			local col = if sx < 0 then fromZ.Color else toZ.Color
 			-- side barrier: solid kerb + tall glass rail, so nobody rolls off a sloped bridge
 			P(f, Vector3.new(1.2, 1.6, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 4.4), ROAD_TOP + 1.3, 0), rgb(70, 75, 92), { Name = "BridgeKerb", Material = Enum.Material.Metal })
 			P(f, Vector3.new(0.8, 4, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 4.6), ROAD_TOP + 2.5, 0), GLASS, { Name = "BridgeRail", Material = Enum.Material.Glass, Transparency = 0.55 })
 			P(f, Vector3.new(0.5, 0.5, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 4.6), ROAD_TOP + 4.7, 0), col, decorOpts({ Name = "BridgeNeon", Material = Enum.Material.Neon }))
-			P(f, Vector3.new(0.5, 0.1, over), cf * CFrame.new(sx * (BRIDGE_W / 2 - 1), ROAD_TOP + 0.05, 0), col, decorOpts({ Name = "BridgeGuide", Material = Enum.Material.Neon }))
 			P(f, Vector3.new(0.4, 0.3, over), cf * CFrame.new(sx * (BRIDGE_W / 2 + 5.15), ROAD_TOP - 2.4 - 1, 0), col, decorOpts({ Name = "BridgeUnderNeon", Material = Enum.Material.Neon }))
 		end
-	end
+	end)
 	-- lane dashes: glued to the deck segments (a dash over a joint is split there, so it never floats or
 	-- sinks). They live in the bridge folder, because liftIslands would move folders.Markings once more.
 	do

@@ -1209,10 +1209,8 @@ local function makeCircle(state: PlayerState, step: any): CircleRec?
 	local pulse = cylinderUp(model, "Pulse", CIRCLE_R * 2, 0.08, base * CFrame.new(0, 0.3, 0), col, NEON)
 	ghost(pulse)
 	pulse.Transparency = 0.3
-	TweenService:Create(pulse, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1), {
-		Size = Vector3.new(0.08, CIRCLE_R * 3.4, CIRCLE_R * 3.4),
-		Transparency = 1,
-	}):Play()
+	pulse:SetAttribute("PulseTo", CIRCLE_R * 3.4)
+	pulse:AddTag("AnimPulse") -- every client animates the rings near it (client/IdleAnims)
 	light(ring, col, 9, 0.7)
 
 	-- billboard: name, level, price, perk

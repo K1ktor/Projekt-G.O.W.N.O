@@ -2,11 +2,15 @@
 
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Workspace.StreamingEnabled = true`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
 
-Instance streaming is ON (the map has ~45k parts, a tablet gets only what is within ~1000 studs). Rules for new code:
+Instance streaming is ON (the map has ~43k parts, a tablet gets only what is within ~1000 studs). Rules for new code:
 - Client: a map part or model can be missing or come back later. Look it up when you use it and handle nil; positions of far things come from the server (attributes, remotes).
 - A model that clients move or cache by its parts gets `ModelStreamingMode.Atomic` (RexHead, Mudrick, BombPath). `Persistent` only for the few things seen from everywhere (airships, `Island_*/Body`).
 - Server: call `player:RequestStreamAroundAsync(position)` before a long teleport.
 - Flat, tiny and neon map parts cast no shadow (MapService.newPart, BiomeKit).
+- Never run an endless tween or loop on the server for looks: every step is sent to every player. Tag the instance and animate it in `client/IdleAnims.client` (influencers, map crates, buy circle rings, mutation colours, REC labels), which only plays what is near the camera.
+- `client/DetailCuller.client` hides parts of `workspace.Map` and `workspace.Plots` smaller than 8 studs once they are a few pixels big, and far lights (rules `Shared/DetailPlan`, test `lune run tests/detail_culler_test`). It owns their `LocalTransparencyModifier`: don't set it there from other scripts, use `Transparency`.
+- `DataUpdate` is whole only the first time, later only changed fields (`Shared/SnapshotPatch`). On the client never connect to it: use `client/PlayerData` (`Current`, `Changed(snapshot, changed)`) or `ctx.SnapshotChanged`, both always give a complete snapshot. Treat it as read-only.
+- Straight edges in MapService go through `joinStraights`, bridge sides through `pieces`: a few long parts instead of dozens of short ones.
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `BasePlan`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `FighterStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
 
 - `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `PaidPolicyService`, `MapService`, `PlotService`, `CoopService`, `InfluencerService`, `CrateService`, `StealService`, `DummyService`, `CombatService`, `VehicleService`, `EventService`, `LuckService`, `CrownService`, `LevelService`, `RewardService`, `AudioService`, `TowerService`, `LeaderboardService`, `MonumentService`, `CodeService`, `SponsorService`, `WorldCountService`, `LiveEventService`, `CommunityService`, `InviteService`, `AchievementService`, `MissionService`, `BattlePassService`, `TradeService`, `TradeUpService`, `DevService`; `EmoteService` right after `HomeService`; `VipFerryService`, `VipHotelService`, `VipResortService` right after `ViralRunService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).

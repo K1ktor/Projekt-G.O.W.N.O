@@ -11,7 +11,7 @@ local Remotes = {}
 -- NAZWA = kierunek: argumenty
 Remotes.EventNames = {
 	-- serwer -> klient
-	"DataUpdate", -- (snapshot: PlayerSnapshot) pełny stan gracza po każdej zmianie
+	"DataUpdate", -- (snapshot: PlayerSnapshot) pełny stan gracza za pierwszym razem, potem (patch, gone: {string}) tylko zmienione pola; na kliencie używaj client/PlayerData
 	"Notify", -- (text: string, color: Color3?, duration: number?, worldNews: boolean?) worldNews = do wszystkich o wydarzeniu na mapie, nowy gracz tego nie widzi
 	"Announce", -- (text: string, color: Color3?) wielki baner dla wszystkich
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
