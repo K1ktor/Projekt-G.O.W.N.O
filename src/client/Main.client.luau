@@ -26,6 +26,7 @@ local Objective = require(UI:WaitForChild("Objective"))
 local Rewards = require(UI:WaitForChild("Rewards"))
 local Index = require(UI:WaitForChild("Index"))
 local Achievements = require(UI:WaitForChild("Achievements"))
+local Stats = require(UI:WaitForChild("Stats"))
 local Missions = require(UI:WaitForChild("Missions"))
 local BattlePass = require(UI:WaitForChild("BattlePass"))
 local PassPromo = require(UI:WaitForChild("PassPromo"))
@@ -61,6 +62,7 @@ local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
 local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
 local Community = require(UI:WaitForChild("Community"))
+local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 
 local player = Players.LocalPlayer
@@ -186,6 +188,7 @@ local modules = {
 	{ "Rewards", Rewards },
 	{ "Index", Index },
 	{ "Achievements", Achievements },
+	{ "Stats", Stats },
 	{ "Missions", Missions },
 	{ "BattlePass", BattlePass },
 	{ "PassPromo", PassPromo },
@@ -221,6 +224,7 @@ local modules = {
 	{ "WorldNumber", WorldNumber },
 	{ "LiveEvent", LiveEvent },
 	{ "Community", Community },
+	{ "EmoteWheel", EmoteWheel },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do
@@ -239,6 +243,7 @@ local function applySnapshot(s: any)
 	end
 	ctx.Snapshot = s
 	ctx.SnapshotChanged:Fire(s)
+	gui:SetAttribute("Ready", true) -- the loading screen (src/first) waits for this
 end
 
 ----------------------------------------------------------------------
@@ -329,6 +334,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		HomeButton.Press()
 	elseif key == Enum.KeyCode.F then
 		ctx.SpawnLastVehicle()
+	elseif key == Enum.KeyCode.T then
+		ctx.TogglePanel("Emotes")
 	elseif key == Enum.KeyCode.Backquote then
 		if ctx.Panels.DevConsole then
 			ctx.TogglePanel("DevConsole")
