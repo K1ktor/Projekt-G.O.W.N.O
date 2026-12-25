@@ -690,6 +690,9 @@ local function refreshModes()
 				mode = 1
 			end
 		end
+		if e.A.Root.Parent and e.A.Root.Parent:GetAttribute("Disguise") then
+			mode = 0 -- a glowing trash can fools nobody
+		end
 		setMode(e.A, mode)
 		if e.A.Light then
 			local on = mode == 2 and lights < MAX_LIGHTS
@@ -784,6 +787,9 @@ end)
 -- Player wiring
 ----------------------------------------------------------------------
 local function watchCharacter(p: Player, char: Model)
+	char:GetAttributeChangedSignal("Disguise"):Connect(function()
+		modeClock = 0
+	end)
 	task.spawn(function()
 		local root = char:WaitForChild("HumanoidRootPart", 15)
 		char:WaitForChild("Humanoid", 5)

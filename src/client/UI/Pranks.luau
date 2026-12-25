@@ -142,7 +142,8 @@ local function nearest(): Player?
 	local root = rootOf(me)
 	local best, dist = nil :: Player?, Plan.Reach
 	for _, p in if root then Players:GetPlayers() else {} do
-		local other = if p ~= me then rootOf(p) else nil
+		local hiding = p.Character and p.Character:GetAttribute("Disguise") -- a name on the card would give the plant away
+		local other = if p ~= me and not hiding then rootOf(p) else nil
 		if other and (other.Position - (root :: BasePart).Position).Magnitude <= dist then
 			best, dist = p, (other.Position - (root :: BasePart).Position).Magnitude
 		end

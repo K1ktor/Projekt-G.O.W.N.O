@@ -374,7 +374,7 @@ local function target(from: Player): (Player?, string?)
 	local near, nearDist = nil :: Player?, math.huge
 	for _, p in if root then Players:GetPlayers() else {} do
 		local _, other = body(p)
-		if p == from or not other then
+		if p == from or not other or (p.Character :: Model):GetAttribute("Disguise") then -- hiding: no names
 			continue
 		end
 		local d = (other.Position - (root :: BasePart).Position).Magnitude
