@@ -6,6 +6,9 @@
 --   HitStop(char, seconds)               freezes the character's animations for a moment
 --   Kick(power 0..1) ; Punch(fov, t)     camera shake (adds up, fades) ; short zoom (negative = in)
 --   Impact(pos, power, color?)           spark burst + ring in the world
+--   Far(pos) -> boolean                 too far from my camera to draw anything
+--   Word(pos, text, color?, size?)       cartoon word that floats up
+--   StandUp(hum, root)                   local character back on its feet
 --   Flash(char, color?, t?)              the character lights up
 --   Trail(part, seconds, color, width?)  swoosh behind a moving part
 --   Launch(velocity, spin?)              throw the local character (they keep network ownership)
@@ -378,6 +381,40 @@ function Feel.Impact(pos: Vector3, power: number, color: Color3?)
 	end
 end
 
+-- other islands are thousands of studs away
+function Feel.Far(pos: Vector3): boolean
+	local cam = workspace.CurrentCamera
+	return cam == nil or (cam.CFrame.Position - pos).Magnitude > 450
+end
+
+-- a cartoon word that jumps out of the world
+function Feel.Word(pos: Vector3, text: string, color: Color3?, size: number?)
+	local cam = workspace.CurrentCamera
+	if not cam or (cam.CFrame.Position - pos).Magnitude > 200 then
+		return
+	end
+	local height = size or 2.2
+	local holder = fxPart(Enum.PartType.Block, Vector3.one * 0.2, CFrame.new(pos), Color3.new(1, 1, 1), 1)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromScale(height * 5, height)
+	gui.LightInfluence = 0
+	gui.AlwaysOnTop = true
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Text = text
+	label.TextScaled = true
+	label.Font = Enum.Font.FredokaOne
+	label.TextColor3 = color or Color3.fromRGB(255, 225, 90)
+	label.TextStrokeTransparency = 0
+	label.Rotation = math.random(-10, 10)
+	label.Parent = gui
+	gui.Parent = holder
+	tween(holder, 0.9, { CFrame = CFrame.new(pos + Vector3.new(0, 4, 0)) })
+	tween(label, 0.9, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	Debris:AddItem(holder, 1)
+end
+
 function Feel.Flash(char: Instance?, color: Color3?, seconds: number?)
 	if not char or not char.Parent then
 		return
@@ -438,6 +475,18 @@ function Feel.Launch(velocity: Vector3, spin: Vector3?)
 	end
 end
 
+-- the local character gets back on its feet after lying or floating around
+function Feel.StandUp(hum: Humanoid, root: BasePart)
+	hum.PlatformStand = false
+	root.AssemblyAngularVelocity = Vector3.zero
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = if flat.Magnitude > 0.05 then flat.Unit else Vector3.new(0, 0, -1)
+	local pos = root.Position + Vector3.new(0, 1, 0)
+	root.CFrame = CFrame.lookAt(pos, pos + flat)
+	hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+end
+
 local function knocked(seconds: any, launch: any, spin: any)
 	local char = localPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -454,14 +503,7 @@ local function knocked(seconds: any, launch: any, spin: any)
 		if token ~= knockToken or localPlayer.Character ~= char or hum.Health <= 0 or not root.Parent then
 			return
 		end
-		hum.PlatformStand = false
-		root.AssemblyAngularVelocity = Vector3.zero
-		local look = root.CFrame.LookVector
-		local flat = Vector3.new(look.X, 0, look.Z)
-		flat = if flat.Magnitude > 0.05 then flat.Unit else Vector3.new(0, 0, -1)
-		local pos = root.Position + Vector3.new(0, 1, 0)
-		root.CFrame = CFrame.lookAt(pos, pos + flat)
-		hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+		Feel.StandUp(hum, root)
 	end)
 end
 

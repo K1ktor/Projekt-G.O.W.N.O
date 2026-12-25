@@ -191,6 +191,7 @@ data = {
 ### CombatService (agent G / Kim Jong-un — weapons)
 - On character spawn / `DataService.Loaded` / `MonetizationService.PassGranted`: gives Tools for owned weapons (`data.Weapons` + `GamePass` weapons) with attribute `WeaponId`.
 - **Weapons with `Module` in `Config.WeaponList` live in their own files** (`src/server/Weapons`, `src/client/Weapons`, `src/shared/Weapons`, `src/shared/Models/Weapons`): remotes `WeaponAction(weaponId, action, payload)` and `WeaponFx`. Contract and server/client kit: `docs/weapons.md` section 4; mechanics per weapon: `docs/weapons/<Module>.md`.
+- Effects that last a moment (bubble, chicken, traffic cone, slip, pancake) are shared: `src/server/WeaponStatus.luau` (`kit.Status`), `src/client/UI/WeaponStatus.luau`, numbers in `src/shared/WeaponStatus.luau`. Character attribute `StatusBusy` = no weapons.
 - `Config.RetiredWeapons`: price paid back once in `DataService` reconcile.
 - The other weapons: server `WeaponFire(weaponId, targetPos)`: validates ownership, equipped tool, cooldowns, range.
   - Shotgun (pellets summed into one hit per victim), Freeze (pin), Rocket (swept straight flight -> explosion), Beam (`ChargeTime` telegraph with locked direction, re-checks shooter alive/equipped/not knocked, pierces players and cars, stops at walls), Trap (ground raycast, `MaxPlaced`/`Lifetime`, refused in other players' plots, 1s arming).

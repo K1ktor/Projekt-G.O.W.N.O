@@ -76,6 +76,14 @@ A landed `kit.Hit` / `kit.Tap` already gives everyone the impact, and the attack
 **The shooter's own effects start on the button press.** The server sends `kit.Fx(..., except = shooter)` for the others.
 Moving a player = `kit.Push` (their client applies it). Never set the velocity or network owner of a player on the server.
 
+### Effects that last (`WeaponStatus`)
+
+Bubble, Chicken, Cone, Slip and Flat are shared by all weapons: numbers `src/shared/WeaponStatus.luau`, rules
+`src/server/WeaponStatus.luau`, drawing and body movement `src/client/UI/WeaponStatus.luau`, models `status_<kind>`.
+`kit.Status.Apply(target, attacker, kind, { Dir?, Self? }) -> boolean` after a landed `kit.Tap`; `End(player)`, `Of(player)`.
+One effect at a time, 3 s without a new one afterwards, any real hit ends it, thieves get the short version, loot ends those with `Self`.
+`Busy` kinds set the character attribute `StatusBusy` (no weapons). Words over a head: `Feel.Word(pos, text)`.
+
 ### Checking without Studio
 
 `tests/lib/weapon_world.luau` is a small fake Roblox that runs the real CombatService, dummies and your server module, or the real
