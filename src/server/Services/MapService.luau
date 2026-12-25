@@ -2663,7 +2663,7 @@ local function buildVip(z: Zone)
 	local parent = folder("Vip", folders.Biomes)
 	VipIsland.Pier(parent, hubEdge, Vector3.new(0, 0, 1), true)
 	VipIsland.Pier(parent, islandEdge, Vector3.new(0, 0, -1), false)
-	local gifts, jackpots = VipIsland.Build({
+	VipIsland.Build({
 		Zone = z,
 		Parent = parent,
 		Block = block,
@@ -2672,7 +2672,7 @@ local function buildVip(z: Zone)
 			registerBreakable(model, folders.Breakables)
 		end,
 	})
-	vipInfo = { HubEdge = hubEdge, IslandEdge = islandEdge, Gifts = gifts, Jackpots = jackpots }
+	vipInfo = { HubEdge = hubEdge, IslandEdge = islandEdge }
 	islets(z, 7)
 end
 
@@ -2862,13 +2862,7 @@ local function liftIslands(map: Instance, cloudKeep: { [Instance]: boolean })
 		end
 	end
 	if vipInfo then
-		local up = Vector3.new(0, zoneById.vip.Height, 0)
-		vipInfo.IslandEdge += up
-		for _, list in { vipInfo.Gifts, vipInfo.Jackpots } do
-			for i, p in list do
-				list[i] = p + up
-			end
-		end
+		vipInfo.IslandEdge += Vector3.new(0, zoneById.vip.Height, 0)
 	end
 end
 
@@ -3095,7 +3089,7 @@ local function buildWorld()
 	-- ... plus open ground on every island
 	for _, z in zones do
 		if z.Biome == "viral" or z.Biome == "vip" then
-			continue -- viral: free map crates only on its road, never on the run track; vip: its own gifts only
+			continue -- viral: free map crates only on its road, never on the run track; vip: the crates come from the elevator game
 		end
 		local want = math.floor(z.HalfX * z.HalfZ / 3500)
 		local tries, got = 0, 0

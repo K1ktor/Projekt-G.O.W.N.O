@@ -1,11 +1,13 @@
 --!nonstrict
 -- Billionaire Bay (VIP island) and the two piers of the flying yacht. Called by MapService.buildVip at
 -- Y = 0; liftIslands moves the finished parts to the island height.
--- Island frame: offsets from the zone centre, the pier is in the south (-Z), the mansion in the north.
--- Three golden jackpot gifts can land on hard-to-reach spots: the mansion helipad, the diving tower and
--- the cash pile in the vault. Every step up there is lower than a normal jump (7.2 studs).
+-- Island frame: offsets from the zone centre, the pier is in the south (-Z), the hotel in the north (VipHotel).
+-- Attractions: IslandDecor/VipSpots, their buttons: VipResortService.
 local Kit = require(script.Parent.LavaCloudKit)
 local FerryPlan = require(game:GetService("ReplicatedStorage").Shared.VipFerryPlan)
+local HotelPlan = require(game:GetService("ReplicatedStorage").Shared.HotelPlan)
+local Hotel = require(script.Parent.VipHotel)
+local Spots = require(script.Parent.VipSpots)
 
 local VipIsland = {}
 
@@ -33,7 +35,6 @@ local MARBLE = { mat = M.Marble, solid = true, shadow = true }
 local GOLD_SOLID = { mat = M.Foil, solid = true, shadow = true }
 local GOLD_SOFT = { mat = M.Foil }
 local GLOW = { mat = M.Neon }
-local GLASS = { mat = M.Glass, solid = true, alpha = 0.35 }
 local SOLID = { solid = true, shadow = true }
 
 local function sign(part: BasePart, face: Enum.NormalId, text: string, color: Color3, clock: boolean?)
@@ -112,88 +113,30 @@ end
 ----------------------------------------------------------------------
 -- Island
 ----------------------------------------------------------------------
--- walkable ramp from a to b (centre line of its top surface)
-local function ramp(b: any, from: Vector3, to: Vector3, width: number)
-	local mid = CFrame.lookAt((from + to) / 2, to)
-	local len = (to - from).Magnitude
-	b:box(v3(width, 1, len + 0.6), mid * cfn(0, -0.5, 0), CREAM, MARBLE)
-	for _, s in { -1, 1 } do
-		b:box(v3(0.5, 0.5, len), mid * cfn(s * (width / 2 - 0.25), 0.1, 0), GOLD, GOLD_SOFT)
-	end
-end
-
--- two floors + helipad; front = -Z (towards the pier). Terrace 1 at y = 14, helipad at y = 27.
-local function mansion(cf: CFrame)
-	local b = Kit.model("Mansion", cf)
-	b:box(v3(96, 13, 44), cfn(0, 6.5, 0), WHITE, MARBLE)
-	b:box(v3(98, 1, 46), cfn(0, 13.5, 0), GOLD, GOLD_SOLID)
-	b:box(v3(56, 12, 28), cfn(0, 20, 6), WHITE, MARBLE)
-	b:box(v3(58, 1, 30), cfn(0, 26.5, 6), GOLD, GOLD_SOLID)
-	for x = -40, 40, 16 do
-		if math.abs(x) > 10 then
-			b:box(v3(11, 8, 0.6), cfn(x, 6, -22.1), rgb(120, 210, 240), { mat = M.Glass, alpha = 0.2 })
-			b:box(v3(11.8, 0.6, 0.9), cfn(x, 10.4, -22.2), GOLD, GOLD_SOFT)
-		end
-	end
-	for x = -20, 20, 10 do
-		b:box(v3(7.6, 8, 0.6), cfn(x, 20, -8.1), rgb(120, 210, 240), { mat = M.Glass, alpha = 0.2 })
-	end
-	-- entrance
-	b:box(v3(12, 10, 0.8), cfn(0, 5, -22.2), DARK, { mat = M.Metal })
-	b:box(v3(13.6, 1, 1.4), cfn(0, 10.4, -22.4), GOLD, GLOW)
-	for _, s in { -1, 1 } do
-		b:cyl(13, 2.6, cfn(s * 10, 6.5, -25), WHITE, MARBLE)
-		b:cyl(1, 3.6, cfn(s * 10, 0.5, -25), GOLD, GOLD_SOLID)
-	end
-	b:box(v3(26, 1.2, 8), cfn(0, 13.4, -25), WHITE, MARBLE)
-	b:star(4, cfn(0, 18, -28) , GOLD, GLOW)
-	-- glass rail of the terrace, open at the ramp in the west
-	b:box(v3(94, 3, 0.5), cfn(0, 15.5, -22), rgb(200, 240, 250), GLASS)
-	b:box(v3(0.5, 3, 44), cfn(48, 15.5, 0), rgb(200, 240, 250), GLASS)
-	-- ramps: ground -> terrace on the west side, terrace -> helipad on the east side of the 2nd floor
-	ramp(b, v3(-54, 0.2, -30), v3(-54, 14, 2), 9)
-	b:box(v3(11, 1, 12), cfn(-53.5, 13.5, 8), CREAM, MARBLE)
-	ramp(b, v3(36, 14, -16), v3(36, 27, 10), 8)
-	b:box(v3(12, 1, 10), cfn(34, 26.5, 15), CREAM, MARBLE)
-	-- helipad
-	b:cyl(0.6, 26, cfn(0, 27.2, 6), DARK, { mat = M.Concrete, solid = true })
-	b:cyl(0.7, 20, cfn(0, 27.22, 6), GOLD, GLOW)
-	b:cyl(0.8, 18, cfn(0, 27.24, 6), DARK, { mat = M.Concrete })
-	for _, s in { -1, 1 } do
-		b:box(v3(1.8, 0.2, 10), cfn(s * 3.4, 27.7, 6), WHITE)
-		b:light(b:ball(1.4, v3(s * 26, 27.8, 19), TEAL, GLOW), TEAL, 20, 1)
-	end
-	b:box(v3(6, 0.2, 1.8), cfn(0, 27.7, 6), WHITE)
-	return b
-end
-
--- pool with a diving tower: 5 jump platforms up to y = 20
+-- pool: the slide of the hotel splashes down in its middle (HotelPlan.Pool)
 local function pool(cf: CFrame)
 	local b = Kit.model("InfinityPool", cf)
 	b:box(v3(66, 1, 46), cfn(0, 0.5, 0), WHITE, MARBLE)
 	b:box(v3(58, 0.3, 38), cfn(0, 1.1, 0), WATER, { mat = M.Glass, alpha = 0.15 })
 	b:box(v3(58, 0.2, 38), cfn(0, 1.02, 0), rgb(120, 235, 250), GLOW)
-	for i, p in { { -18, -10, PINK }, { 12, -12, GOLD_L }, { -20, 11, TEAL } } do -- float rings
+	for i, p in { { -18, -10, PINK }, { 14, -12, GOLD_L }, { -20, 11, TEAL }, { 16, 12, PINK } } do -- float rings
 		for k = 0, 7 do
 			local a = k * math.pi / 4
 			b:ball(2.2, v3(p[1] + math.cos(a) * 3.2, 1.6, p[2] + math.sin(a) * 3.2), if (k + i) % 2 == 0 then p[3] else WHITE)
 		end
 	end
 	-- giant golden duck
-	b:egg(v3(12, 8, 9), cfn(-2, 4, -2), GOLD, GOLD_SOLID)
-	b:ball(6, v3(-6, 9.6, -2), GOLD, GOLD_SOLID)
-	b:box(v3(3, 1.1, 3), cfn(-9.6, 9.2, -2), rgb(255, 120, 40))
+	b:egg(v3(12, 8, 9), cfn(-22, 4, 0), GOLD, GOLD_SOLID)
+	b:ball(6, v3(-26, 9.6, 0), GOLD, GOLD_SOLID)
+	b:box(v3(3, 1.1, 3), cfn(-29.6, 9.2, 0), rgb(255, 120, 40))
 	for _, s in { -1, 1 } do
-		b:ball(1, v3(-8.4, 10.8, -2 + s * 1.6), DARK)
+		b:ball(1, v3(-28.4, 10.8, s * 1.6), DARK)
 	end
-	-- diving tower at the back corner, steps wind around the column
-	b:cyl(20, 4, cfn(22, 10, 9), WHITE, MARBLE)
-	for i, o in { { 10, 4.6, 9 }, { 13, 8.8, 18 }, { 22, 13, 20 }, { 34, 16.6, 15 } } do
-		b:box(v3(8, 1, 8), cfn(o[1], o[2] - 0.5, o[3]), if i % 2 == 0 then TEAL else PINK, SOLID)
-		b:bar(v3(o[1], o[2] - 1.4, o[3]), v3(22, o[2] - 1.4, 9), 0.9, GOLD, GOLD_SOFT)
+	-- giant pineapple
+	b:egg(v3(7, 9, 7), cfn(20, 5, 0), rgb(255, 185, 60), SOLID)
+	for k = 0, 5 do
+		b:box(v3(1.3, 5, 0.5), cfn(20, 9, 0) * rot(0, k * 60, 0) * rot(24, 0, 0) * cfn(0, 2, 0), GREEN)
 	end
-	b:cyl(1, 14, cfn(22, 20, 9), GOLD, GOLD_SOLID)
-	b:box(v3(4, 0.6, 12), cfn(22, 20.2, -2), TEAL, SOLID)
 	return b
 end
 
@@ -270,88 +213,96 @@ local function planter(cf: CFrame, s: number, rng: Random)
 	return b
 end
 
-local function paparazzi(cf: CFrame)
-	local b = Kit.model("PaparazziCamera", cf)
-	for k = 0, 2 do
-		local a = k * math.pi * 2 / 3
-		b:bar(v3(math.cos(a) * 1.8, 0, math.sin(a) * 1.8), v3(0, 4.6, 0), 0.35, DARK)
+local function placed(fn: any, ...: any): (CFrame) -> any
+	local args = { ... }
+	return function(cf: CFrame)
+		return fn(cf, table.unpack(args))
 	end
-	b:box(v3(2.6, 2, 2), cfn(0, 5.4, 0), DARK)
-	b:cyl(1.8, 1.5, cfn(0, 5.4, -1.8) * rot(90, 0, 0), rgb(70, 70, 85))
-	b:cyl(0.2, 1.2, cfn(0, 5.4, -2.75) * rot(90, 0, 0), TEAL, GLOW)
-	b:box(v3(1.2, 0.7, 0.8), cfn(0, 6.8, 0), WHITE, GLOW)
-	return b
 end
 
+-- face = XZ offset the front looks at; the pool, the slide and the hotel must agree with Shared/HotelPlan
 local LANDMARKS = {
-	{ x = 0, z = 88, face = { 0, -150 }, r = 0, build = mansion },
-	{ x = -102, z = -18, face = { -102, -150 }, r = 42, build = pool },
-	{ x = 106, z = -22, face = { 106, -150 }, r = 38, build = vault },
+	{ x = HotelPlan.Pool.X, z = HotelPlan.Pool.Z, face = { HotelPlan.Pool.X, -150 }, r = 40, build = pool },
+	{ x = 112, z = -14, face = { 112, -150 }, r = 37, build = vault },
+	{ x = 112, z = 82, face = { 40, -60 }, r = 23, build = Spots.Helipad },
+	{ x = -112, z = 84, face = { -112, -150 }, r = 24, build = Spots.MiniGolf },
+	{ x = 60, z = -92, face = { 60, -150 }, r = 23, build = Spots.Club },
+	{ x = 112, z = -82, face = { 60, -150 }, r = 24, build = Spots.CarShow },
+	{ x = -62, z = -98, face = { 0, -98 }, r = 15, build = Spots.HotTub },
+	{ x = -112, z = -78, face = { 0, -120 }, r = 21, build = Spots.Sushi },
+	{ x = 56, z = -2, face = { 0, -2 }, r = 14, build = Spots.Aquarium },
+	{ x = -29, z = 28, face = { -29, -150 }, r = 8, build = Spots.Gong },
+	{ x = 82, z = 40, face = { 82, -150 }, r = 11, build = Spots.CashShower },
+	{ x = -88, z = 40, face = { -88, -150 }, r = 14, build = Spots.Toaster },
+	{ x = 40, z = -46, face = { 0, -80 }, r = 10, build = Spots.Throne },
+	{ x = -34, z = -72, face = { 0, -72 }, r = 9, build = placed(Spots.Trampoline, 5, 85) },
+	{ x = 26, z = -122, face = { 0, -122 }, r = 11, build = placed(Spots.Trampoline, 7, 105) },
 }
 
--- ground points for gifts: rows of candidates, kept when nothing stands there
-local function giftSpots(ctx: any): { Vector3 }
-	local out = {}
-	for x = -140, 140, 28 do
-		for z = -120, 120, 26 do
-			local p = ctx.Zone.Center + v3(x + (z // 26 % 2) * 9, 0, z)
-			if Kit.free(ctx, p, 4, 1) then
-				table.insert(out, p)
-			end
-		end
-	end
-	return out
-end
-
--- returns gift points and jackpot points (ground positions, still at island height 0)
-function VipIsland.Build(ctx: any): ({ Vector3 }, { Vector3 })
+function VipIsland.Build(ctx: any)
 	local c = ctx.Zone.Center
 	local function at(x: number, y: number, z: number): Vector3
 		return c + v3(x, y, z)
 	end
-	Kit.reserve(ctx, { LANDMARKS[2], LANDMARKS[3] })
-	for _, p in { { -36, 88, 32 }, { 0, 88, 32 }, { 36, 88, 32 }, { -54, 70, 18 } } do -- the mansion is long, not round
-		ctx.Block(at(p[1], 0, p[2]), p[3])
+	Kit.reserve(ctx, LANDMARKS)
+	for x = -48, 48, 24 do -- the hotel is a block, not round
+		for z = 56, 134, 26 do
+			ctx.Block(at(x, 0, z), 22)
+		end
 	end
+	ctx.Block(at(29, 0, 28), 9) -- front desk
 	Kit.buildLandmarks(ctx, LANDMARKS)
+	Hotel.Build(ctx)
 
-	-- red carpet from the pier to the front door, with a fountain square half way
+	-- red carpet from the pier to the elevator, with a fountain square half way
 	local b = Kit.model("RedCarpet", cfn(c))
-	b:box(v3(14, 0.24, 212), cfn(0, 0.1, -44), RED, { mat = M.Fabric })
+	b:box(v3(14, 0.24, 192), cfn(0, 0.1, -54), RED, { mat = M.Fabric })
 	for _, s in { -1, 1 } do
-		b:box(v3(0.8, 0.3, 212), cfn(s * 7.4, 0.12, -44), GOLD, GOLD_SOFT)
+		b:box(v3(0.8, 0.3, 192), cfn(s * 7.4, 0.12, -54), GOLD, GOLD_SOFT)
 	end
 	b:cyl(0.3, 52, cfn(0, 0.1, -40), WHITE, { mat = M.Marble })
 	b:cyl(2.4, 24, cfn(0, 1.2, -40), WHITE, MARBLE)
 	b:cyl(2.5, 21, cfn(0, 1.3, -40), WATER, { mat = M.Glass })
-	b:cyl(9, 4, cfn(0, 5, -40), WHITE, MARBLE)
-	b:cyl(1, 11, cfn(0, 9.4, -40), GOLD, GOLD_SOLID)
-	-- a giant diamond on top
-	local gem = b:box(v3(8, 8, 8), cfn(0, 18, -40) * rot(45, 0, 35.26), rgb(150, 235, 255), { mat = M.Glass, alpha = 0.15 })
-	b:light(gem, rgb(150, 235, 255), 40, 1.6)
-	b:particles(gem, WHITE, TEAL, 8, 5, 0.8, 2)
+	b:cyl(6, 9, cfn(0, 3, -40), WHITE, MARBLE)
+	b:cyl(1, 11, cfn(0, 6, -40), GOLD, GOLD_SOLID)
+	for k = 0, 7 do -- jets around the cat
+		local a = k * math.pi / 4
+		local from = v3(math.cos(a) * 9.4, 2.4, math.sin(a) * 9.4 - 40)
+		b:bar(from, from + v3(-math.cos(a) * 1.6, 4, -math.sin(a) * 1.6), 0.6, rgb(190, 240, 255), { mat = M.Glass, alpha = 0.3 })
+		b:ball(1.1, from, GOLD_L, GOLD_SOFT)
+	end
+	-- the button to pet the cat is on the rim, the statue is out of reach
+	local plate = b:box(v3(5, 1.4, 1), cfn(0, 3, -52), GOLD_L, GOLD_SOFT)
+	plate.Name = "ToyPet"
+	plate:SetAttribute("Toy", "Pet")
+	game:GetService("CollectionService"):AddTag(plate, "ResortToy")
 	b:done(ctx.Parent)
+	Hotel.Cat(CFrame.new(at(0, 6.4, -40)), 0.8, WHITE, { mat = M.Marble }):done(ctx.Parent)
 	ctx.Block(at(0, 0, -40), 27)
-	for z = -150, 60, 15 do
+	for z = -150, 40, 15 do
 		ctx.Block(at(0, 0, z), 10)
 	end
 
-	-- free gift points first, then props around them
-	local gifts = giftSpots(ctx)
-	for _, p in gifts do
-		ctx.Block(p, 5)
-	end
-	for i, s in { -1, 1, -1, 1 } do -- cameras along the carpet
+	for i, s in { -1, 1, -1, 1 } do -- cameras along the carpet ...
 		local p = at(s * 12, 0, if i <= 2 then -112 else -86)
-		paparazzi(CFrame.lookAt(p, at(0, 0, p.Z - c.Z))):done(ctx.Parent)
+		Spots.Paparazzi(CFrame.lookAt(p, at(0, 0, p.Z - c.Z))):done(ctx.Parent)
 	end
-	Kit.scatter(ctx, Random.new(20261222), {
-		{ count = 18, radius = 3, build = palm, scale = { 0.85, 1.25 } },
-		{ count = 9, radius = 6, build = lounger, breakable = false },
+	for _, o in { { 26, -54 }, { 30, -61 } } do -- ... and in front of the throne
+		local p = at(o[1], 0, o[2])
+		Spots.Paparazzi(CFrame.lookAt(p, at(40, 0, -46))):done(ctx.Parent)
+		ctx.Block(p, 3)
+	end
+	for i = 0, 3 do -- cat hedges in front of the hotel
+		local p = at(if i % 2 == 0 then -17 else 17, 0, if i < 2 then 14 else -2)
+		Spots.CatHedge(CFrame.lookAt(p, at(0, 0, p.Z - c.Z)), 1.3):done(ctx.Parent)
+		ctx.Block(p, 4)
+	end
+	Kit.scatter(ctx, Random.new(20261225), {
+		{ count = 26, radius = 3, build = palm, scale = { 0.85, 1.25 } },
+		{ count = 10, radius = 6, build = lounger, breakable = false },
 		{ count = 14, radius = 3, build = planter, scale = { 0.8, 1.1 } },
+		{ count = 6, radius = 3.4, build = Spots.CatHedge, scale = { 0.8, 1.1 } },
 	}, 12)
-	-- helipad, top of the diving tower, top of the cash pile
-	return gifts, { at(0, 27.6, 94), at(-80, 20.5, -9), at(111, 20.2, -10) }
 end
 
 return VipIsland

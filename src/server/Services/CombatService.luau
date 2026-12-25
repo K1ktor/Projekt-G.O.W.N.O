@@ -649,8 +649,8 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 			return "thief", char, hum, root
 		end
 	end
-	-- on the Viral Run track only the hater wave can stop you (ViralRunService), on the Cloud Climb, in Color Crunch and on the VIP yacht nobody can
-	if char:GetAttribute("InViralRun") or char:GetAttribute("InCloudClimb") or char:GetAttribute("InColorCrunch") or char:GetAttribute("OnFerry") then
+	-- on the Viral Run track only the hater wave can stop you (ViralRunService), on the Cloud Climb, in Color Crunch and on the VIP yacht and in its hotel elevator nobody can
+	if char:GetAttribute("InViralRun") or char:GetAttribute("InCloudClimb") or char:GetAttribute("InColorCrunch") or char:GetAttribute("OnFerry") or char:GetAttribute("InHotel") then
 		return false
 	end
 	-- a bomb runner has enough trouble; the fire itself knocks them after the bomb is gone
