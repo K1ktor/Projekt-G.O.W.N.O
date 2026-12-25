@@ -49,6 +49,8 @@ local PhysicsService = game:GetService("PhysicsService")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
 
+local Registry = require(script.Parent.Parent.Registry)
+
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
@@ -3196,6 +3198,9 @@ local function zoneStep()
 			char:PivotTo(plazaCFrame)
 			root.AssemblyLinearVelocity = Vector3.zero
 			notify(player, "☁️ You fell off the island! Back to Creator Island.", rgb(140, 200, 255))
+			if Registry.StatsService then
+				Registry.StatsService.CountFall(player)
+			end
 			continue
 		end
 		local z = zoneAt(pos)

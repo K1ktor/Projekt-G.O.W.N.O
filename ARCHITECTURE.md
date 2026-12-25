@@ -378,6 +378,10 @@ data = {
 - Progress = positive stat increments since assignment (`data.Missions.Last`), so it differs from lifetime achievements; drops (rebirth) never remove progress. Rewards fixed at assignment (cash scaled to income, crate = best normal crate within budget). Unclaimed finished daily rewards move to `Pending` at the UTC day change.
 - Remote: client `ClaimMission(kind "Daily"|"DailyBonus"|"Story"|"Pending"|"All", index?)` ("All" = Claim All: crates via `CrateService.OpenCrateQuiet`, no cutscenes, one summary toast; LevelService level-up cash/crates also go to `Pending`). `data.Missions.Pending` = rewards claimed by hand: tutorial step rewards (`MissionService.AddPending`, called by RewardService instead of granting) and yesterday's unclaimed daily rewards. Nothing is auto-granted or auto-opened. Saved in `data.Missions` (in snapshot). UI: `UI/Missions.luau`, MORE tile "Missions" with claimable badge.
 
+### StatsService (Stats page, no rewards)
+- Silly lifetime counters in `data.Stats`: `StillSeconds`, `WalkMeters` (sampled every second), `VoidFalls` (MapService calls `CountFall(player)` on a void rescue), `KnockedDown` (character attribute `Knocked`). Missing = 0. The service never saves or pushes itself, the normal autosave and pushes carry the numbers.
+- Rows, formats and jokes: `src/shared/PlayerStats.luau` (a row reads any snapshot path; add a row there to show another number). UI: `UI/Stats.luau`, panel "Stats" behind Menu. Test: `lune run tests/player_stats_test`.
+
 ### TradeService (player-to-player influencer trading)
 - Config: `Config.Trade` (`Enabled`, `MaxItems` 6, `RequestTimeout` 20, `RequestCooldown` 3, `ConfirmSeconds` 3, `IdleTimeout` 180).
 - Remotes: client `TradeAction(action, arg, arg2)` with `"Request"(targetUserId)`, `"Respond"(fromUserId, accept)`, `"SetOffer"({uid})`, `"Accept"(bool)`, `"Cancel"`; server `TradeRequest(fromUserId, fromName, expiresIn)`, `TradeState(state | nil)`.
@@ -426,6 +430,7 @@ data = {
   - `HideOwnStealPrompts.client.luau`: disables `DrivePrompt` for non-owners and `StealPrompt` on the player's own influencers.
   - `Speedometer.client.luau`: driver HUD (`km/h`, `TrunkPill` from `CrateTrunkCount`/`CrateTrunkMax`), Rocket Nitro button/`LeftShift` (`VehicleAction("Nitro", true)`), Handbrake drift button/`LeftControl` (`VehicleAction("Handbrake", held)`).
   - `Retinue.client.luau` (+ `Shared/Retinue`, `Config.Retinue`): a player's 3 best placed influencers run behind them. Cosmetic and client-only: the server just sets the player attribute `Retinue` (`"id|mutation|stars;..."`) in `InfluencerService.RefreshPlot`. Hidden in the owner's own base, in a seat, while carrying a stolen influencer, in Viral Run (loot runs beside the player there) and in a Domain Clash. Figure and distance limits follow Settings "Effects"; under 30 FPS only your own stay. Kill switch: `Config.Retinue.Enabled = false`. Models come from `ModelLibrary.InfluencerSpec`, so a restyle carries over. Test: `lune run tests/retinue_test`.
+  - `InfluencerChatter.client.luau` (+ `Shared/InfluencerChatter` = all lines and who may say them): influencers in a base near the player say short lines in speech bubbles above their name plate and sometimes answer each other. Client-only, each player sees their own chatter. Lines go by home crate (theme), rarity, owner / visitor; a new crate needs its own `Chatter.Theme` entry. Low effects = one bubble at a time, Off = silence. Test: `lune run tests/influencer_chatter_test`.
   - `ZoneGates.client.luau`: client-side solid barrier toggle on `LevelField` parts and island entry banner.
   - `Music.client.luau` / `Sounds.client.luau`: see below.
 
