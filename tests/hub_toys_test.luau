@@ -145,7 +145,7 @@ local motor = inst("Motor", { Parent = chair, AngularVelocity = 0 })
 local couch = toy("ToyCouch", { "SeatL", "SeatR" }, 147, -312)
 
 local people: { any } = {}
-local players = { GetPlayers = function() return people end, PlayerRemoving = signal() }
+local players = { GetPlayers = function() return people end, GetPlayerFromCharacter = function() return nil end, PlayerRemoving = signal() }
 local services: any = {
 	Players = players,
 	ReplicatedStorage = { Shared = { HubToysPlan = "plan", Sounds = "sounds" } },

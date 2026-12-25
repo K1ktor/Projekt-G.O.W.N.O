@@ -27,6 +27,7 @@ local Objective = require(UI:WaitForChild("Objective"))
 local Rewards = require(UI:WaitForChild("Rewards"))
 local Index = require(UI:WaitForChild("Index"))
 local Achievements = require(UI:WaitForChild("Achievements"))
+local HiddenTrophies = require(UI:WaitForChild("HiddenTrophies"))
 local Stats = require(UI:WaitForChild("Stats"))
 local Missions = require(UI:WaitForChild("Missions"))
 local BattlePass = require(UI:WaitForChild("BattlePass"))
@@ -72,6 +73,7 @@ local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
 local Community = require(UI:WaitForChild("Community"))
 local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
+local Pranks = require(UI:WaitForChild("Pranks"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 local Keys = require(UI:WaitForChild("Keys"))
 
@@ -211,6 +213,7 @@ local modules = {
 	{ "Objective", Objective },
 	{ "Rewards", Rewards },
 	{ "Index", Index },
+	{ "HiddenTrophies", HiddenTrophies }, -- before Achievements: its list is a tab there
 	{ "Achievements", Achievements },
 	{ "Stats", Stats },
 	{ "Missions", Missions },
@@ -257,6 +260,7 @@ local modules = {
 	{ "LiveEvent", LiveEvent },
 	{ "Community", Community },
 	{ "EmoteWheel", EmoteWheel },
+	{ "Pranks", Pranks },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do

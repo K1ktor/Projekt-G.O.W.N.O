@@ -189,7 +189,9 @@ stand(other, "admin_abuser", 300, 0)
 local source, loops = fs.readFile("src/client/InfluencerChatter.client.luau"):gsub("\nwhile true do.*$", "\nreturn step\n")
 assert(loops == 1, "the client's main loop has moved")
 local clientEnv = table.clone(env)
-clientEnv.script = new("LocalScript", "InfluencerChatter")
+local clientFolder = new("Folder", "Client")
+new("ModuleScript", "SpeechBubble", new("Folder", "UI", clientFolder)).Path = "src/client/UI/SpeechBubble.luau"
+clientEnv.script = new("LocalScript", "InfluencerChatter", clientFolder)
 local step = luau.load(source, { debugName = "InfluencerChatter.client", environment = clientEnv, injectGlobals = true })()
 local spoken: { [string]: boolean }, talks, most = {}, 0, 0
 local shown: { [any]: string } = {}

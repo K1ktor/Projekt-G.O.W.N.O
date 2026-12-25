@@ -2523,6 +2523,10 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		notify(player, "Not now, finish your game first!", RED)
 		return nil
 	end
+	if player:GetAttribute("InRace") then
+		notify(player, "🏁 Finish your race first, or tap QUIT!", RED) -- a new car would end the race
+		return nil
+	end
 	-- frozen in a Domain Clash or a rebirth: the seat would drag the anchored player away
 	if player.Character and player.Character:GetAttribute("InDomainClash") then
 		notify(player, "Not right now!", RED)

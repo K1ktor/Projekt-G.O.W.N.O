@@ -32,6 +32,9 @@ Remotes.EventNames = {
 	"RaceQuit", -- klient -> serwer: () przerwij wyścig (RaceService)
 	"RaceResult", -- serwer -> klient: ({ Track, Class, Time, Old?, Medal?, Cash, Fame, Place, Of, Win, Record }) koniec wyścigu (UI/Race)
 	"GoldenPhoneFound", -- (phoneId: string, cash: number) gracz znalazł ukryty złoty telefon (GoldenPhoneService -> UI/GoldenPhones)
+	"PrankFx", -- serwer -> wszyscy: (kind: "Throw"|"Fart"|"Kick"|"Pie"|"Pop"|"Paper", at: Vector3, victimUserId: number, fromUserId: number) psikus zadziałał (PrankService -> UI/Pranks)
+	"PrankAction", -- klient -> serwer: ("Use", prankId) | ("Busy", on) trwa scena albo samouczek | ("Opt", off) wyłącz psikusy (PrankService, Shared/Pranks)
+	"HiddenTrophyFound", -- (id: string, cash: number, count: number) ukryte trofeum z Shared/HiddenTrophies (HiddenTrophyService -> UI/HiddenTrophies)
 	"FishState", -- serwer -> klient: (state: { Phase: "Wait"|"Bite"|"Reel"|"Caught"|"Lost"|"Idle", ... }) łowienie w chmurach (CloudFishingService -> UI/CloudFishing)
 	"FishAction", -- klient -> serwer: (action: "Cast"|"Tap"|"Stop"|"BuyRod", arg: number?) Tap(czas serwera), BuyRod(poziom) (CloudFishingService)
 	"SponsorCall", -- (call: { Phase: "Ring"|"Talk"|"Deal"|"HungUp"|"End", InfluencerId, Mutation, Brand, Step, Offer, Next?, Risk?, Until }) telefon od sponsora (SponsorService -> UI/SponsorPhone)
@@ -63,6 +66,8 @@ Remotes.EventNames = {
 	"TutorialSkip", -- () pomija samouczek
 	"RewardsUIReady", -- () klient ma UI nagród; serwer nie odbiera ich automatycznie
 	"Emote", -- (id: string?) zacznij emotkę z Shared/Emotes, nil = koniec (EmoteService)
+	"PetCat", -- (ownerUserId: number) gracz pogłaskał kota z czyjejś bazy (BaseCats.client -> HiddenTrophyService)
+	"TrophyPoke", -- () 10 kliknięć w zablokowane ukryte trofeum (UI/HiddenTrophies -> HiddenTrophyService)
 	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
 	"SetHorn", -- (hornId: string) wybór klaksonu z Shared/Horns, zapis w data.Horn (AudioService)
 	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)

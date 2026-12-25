@@ -164,12 +164,16 @@ local function runCouch(model: Instance)
 	for _, pair in { { left, right }, { right, left } } do
 		local seat, other = pair[1], pair[2]
 		local gas = emitter(seat, Color3.fromRGB(140, 220, 70), 1.2, 9, 60)
-		onSit(seat, function()
+		onSit(seat, function(hum)
 			gas:Emit(25)
 			Sounds.PlayAt("ToyFart", seat, { Pitch = rng:NextNumber(0.85, 1.25) })
 			if other.Occupant then
 				Sounds.PlayAt("JumpLaunch", other)
 				throw(other, Plan.Couch.Throw)
+				local player = Players:GetPlayerFromCharacter(hum.Parent)
+				if player and Registry.HiddenTrophyService then
+					Registry.HiddenTrophyService.Note(player, "Couch")
+				end
 			end
 		end)
 	end
