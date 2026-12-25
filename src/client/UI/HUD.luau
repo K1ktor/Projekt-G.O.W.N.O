@@ -1,14 +1,13 @@
 -- HUD: chunky cartoon HUD, touch-first (tablets). No boxes: big 3D-looking pack icons with fat outlined captions.
 --  * top centre: level star + XP bar (Capsule), objective slot, status/timer pills (next event, boosts, cargo...)
 --  * left: currency stack (Cash, Pending + COLLECT, Luck) with green "+" buttons, then a 3-wide menu grid
---    (Crates, Inventory, Garage, Missions, Rewards, Menu) with red "!" badges; Menu (key M) opens the rest
+--    (Crates, Inventory, Garage, Missions, Rewards, Menu) with red "!" badges; Menu (key M) opens the rest (UI/Menu)
 --  * right: icon column (Store, Rebirth, Trade, Weapons) kept above the touch jump button
 --  * bottom centre: big action buttons (Lock base, Car, Base) + the flashing CLAIM beacon when a reward is ready
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
-local GuiService = game:GetService("GuiService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Keys = require(script.Parent.Keys)
@@ -146,6 +145,10 @@ local function chunkyIcon(parent: Instance, iconName: string, size: number): Fra
 		Size = UDim2.fromOffset(size, size),
 		Parent = parent,
 	})
+	if not Icons.Has(iconName) then -- a plain emoji
+		Theme.Label({ Name = "Icon", Text = iconName, TextSize = math.floor(size * 0.8), TextWrapped = false, Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = holder })
+		return holder
+	end
 	local shadow = Icons.Create(holder, iconName, size)
 	local asset = shadow:FindFirstChild("Asset") :: ImageLabel?
 	if asset then
@@ -280,6 +283,7 @@ local function iconButton(parent: Instance, iconName: string, label: string, key
 
 	local icon = if iconName == "More" then makeMenuGlyph(b, iconSize :: number - 6) else chunkyIcon(b, iconName, iconSize :: number)
 	icon.Name = "IconHolder"
+	b:SetAttribute("IconSize", icon.Size.X.Offset)
 	icon.AnchorPoint = Vector2.new(0.5, 0)
 	icon.Position = UDim2.new(0.5, 0, 0, if iconName == "More" then 5 else 1)
 	icon.ZIndex = 3
@@ -320,6 +324,7 @@ local function iconButton(parent: Instance, iconName: string, label: string, key
 	end)
 	return b
 end
+HUD.IconButton = iconButton -- the Menu window's tiles
 
 -- Glossy green rounded button ("+" or a short word like COLLECT).
 local function greenButton(parent: Instance, text: string, w: number, h: number, cb: () -> ()): (TextButton, UIGradient, UIStroke)
@@ -785,7 +790,7 @@ function HUD.Init(c: any)
 		Parent = menu,
 	})
 
-	-- Menu grid (3 wide, box-less icon buttons). Everything else lives behind "Menu" (key M).
+	-- Menu grid (3 wide, box-less icon buttons). Everything else lives behind "Menu" (key M): UI/Menu, Shared/MenuList.
 	local dock = Theme.new("Frame", {
 		Name = "Dock",
 		BackgroundTransparency = 1,
@@ -805,94 +810,10 @@ function HUD.Init(c: any)
 		Parent = dock,
 	})
 
-	-- "Menu" flyout: navy cartoon card to the right of the grid, closes when any panel opens
-	local MORE_COLS = 3
-	local moreOpen = false
-	local MORE_PAD = 10
-	local morePanel = Theme.new("Frame", {
-		Name = "MorePanel",
-		BackgroundColor3 = WHITE,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(1, 12, 1, 0),
-		Size = UDim2.fromOffset(MORE_COLS * BTN_W + (MORE_COLS - 1) * GRID_GAP + MORE_PAD * 2, BTN_H + MORE_PAD * 2),
-		Visible = false,
-		Active = true, -- a tap between the tiles must not reach what is behind
-		ZIndex = 4,
-		Parent = menu,
-	})
-	Theme.Corner(morePanel, 18)
-	Theme.Gradient(morePanel, NAVY_TOP, NAVY_BOT, 90)
-	Theme.Stroke(morePanel, WHITE, 3, 0)
-	Theme.Padding(morePanel, MORE_PAD)
-	local morePop = Theme.new("UIScale", { Name = "Pop", Parent = morePanel })
-	-- phones: up a bit, its corner would be under the weapon hotbar
-	local function placeMore()
-		morePanel.Position = UDim2.new(1, 12, 1, if Theme.IsCompact() then -44 else 0)
-	end
-	placeMore()
-	Theme.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(BTN_W, BTN_H),
-		CellPadding = UDim2.fromOffset(GRID_GAP, GRID_GAP),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		FillDirection = Enum.FillDirection.Horizontal,
-		FillDirectionMaxCells = MORE_COLS,
-		HorizontalAlignment = Enum.HorizontalAlignment.Left,
-		VerticalAlignment = Enum.VerticalAlignment.Top,
-		Parent = morePanel,
-	})
-
-	local moreBtn: TextButton
-	local moreTiles: { TextButton } = {}
-
-	local function setMoreOpen(open: boolean)
-		if open == moreOpen then
-			return
-		end
-		moreOpen = open
-		morePanel.Visible = open
-		menu.ZIndex = if open then 15 else 1 -- on phones the card reaches over the action buttons
-		if open then
-			placeMore()
-			ctx.CloseAll()
-			morePop.Scale = 0.86
-			Theme.Tween(morePop, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
-		end
-		if moreBtn then
-			local cap = moreBtn:FindFirstChild("Caption") :: TextLabel?
-			if cap then
-				cap.Text = if open then "Close" else "Menu"
-			end
-		end
-	end
-	HUD.SetMoreOpen = setMoreOpen
-	function HUD.ToggleMore()
-		setMoreOpen(not moreOpen)
-	end
-
-	local function relayoutMore()
-		local n = 0
-		for _, t in moreTiles do
-			if t.Visible then
-				n += 1
-			end
-		end
-		local rows = math.max(1, math.ceil(n / MORE_COLS))
-		morePanel.Size = UDim2.fromOffset(MORE_COLS * BTN_W + (MORE_COLS - 1) * GRID_GAP + MORE_PAD * 2, rows * BTN_H + (rows - 1) * GRID_GAP + MORE_PAD * 2)
-	end
-
 	local function openFromMenu(panelName: string)
 		return function()
-			setMoreOpen(false)
 			ctx.TogglePanel(panelName)
 		end
-	end
-
-	local function moreTile(iconName: string, label: string, order: number, cb: () -> ()): TextButton
-		local t = iconButton(morePanel, iconName, label, nil, order, cb)
-		t.ZIndex = 5
-		table.insert(moreTiles, t)
-		t:GetPropertyChangedSignal("Visible"):Connect(relayoutMore)
-		return t
 	end
 
 	-- left grid (always visible)
@@ -901,7 +822,7 @@ function HUD.Init(c: any)
 	iconButton(dock, "Garage", "Garage", Keys.Label("Garage"), 2, openFromMenu("Garage"))
 	local missionsBtn = iconButton(dock, "Missions", "Missions", nil, 3, openFromMenu("Missions"))
 	local rewardsBtn = iconButton(dock, "Rewards", "Rewards", nil, 4, openFromMenu("Rewards"))
-	moreBtn = iconButton(dock, "More", "Menu", Keys.Label("Menu"), 5, HUD.ToggleMore)
+	HUD.MenuButton = iconButton(dock, "More", "Menu", Keys.Label("Menu"), 5, openFromMenu("Menu"))
 
 	------------------------------------------------------------------ right icon column (Store, Rebirth, Trade, Weapons)
 	-- Touch: sits right above Roblox's jump button (thumb zone), never on top of it. Mouse: right-middle.
@@ -962,60 +883,18 @@ function HUD.Init(c: any)
 	local tradeBtn = iconButton(right, "Trade", "Trade", nil, 3, openFromMenu("Trade"))
 	local weaponsBtn = iconButton(right, "Weapons", "Weapons", nil, 4, openFromMenu("Weapons"))
 
-	-- behind "Menu"
+	-- UI/Menu adds the tiles of its window
 	ctx.MenuButtons = {
-		Invite = moreTile("Invite", "Invite", 0, openFromMenu("Invite")),
-		Crew = moreTile("Crew", "Crew", 1, openFromMenu("Crew")),
-		Index = moreTile("Index", "Index", 2, openFromMenu("Index")),
-		Achievements = moreTile("Achievements", "Trophies", 3, openFromMenu("Achievements")),
-		Stats = moreTile("Stats", "Stats", 4, openFromMenu("Stats")),
-		Settings = moreTile("Settings", "Settings", 10, openFromMenu("Settings")),
-		Photo = moreTile("Photo", "Photo", 5, openFromMenu("Photo")),
-		Fishing = moreTile("Fishing", "Fishing", 7, openFromMenu("Fishing")),
-		Feed = moreTile("Feed", "Phone", 9, openFromMenu("Feed")),
-		Fireworks = moreTile("Fireworks", "Fireworks", 8, openFromMenu("Fireworks")),
-		Mounts = moreTile("Mounts", "Mounts", 6, openFromMenu("Mounts")),
-		Closet = moreTile("Closet", "Closet", 6, openFromMenu("Closet")),
-		Disguise = moreTile("Disguise", "Disguise", 9, openFromMenu("Disguise")),
 		Rewards = rewardsBtn,
 		Missions = missionsBtn,
 		Weapons = weaponsBtn,
 		Trade = tradeBtn,
 		Rebirth = rebirthBtn,
 	}
-	relayoutMore()
-
-	-- red counter on "Menu" = sum of badges hidden inside it (e.g. invite rewards to open)
-	local moreBadge = moreBtn:FindFirstChild("Badge") :: Frame
-	local moreBadgeText = moreBadge and moreBadge:FindFirstChild("Text") :: TextLabel?
-	local function refreshMoreHints()
-		local n = 0
-		for _, t in moreTiles do
-			local b = t:FindFirstChild("Badge") :: Frame?
-			if t.Visible and b and b.Visible then
-				local tx = b:FindFirstChild("Text") :: TextLabel?
-				n += tonumber(tx and tx.Text) or 1
-			end
-		end
-		if moreBadge then
-			moreBadge.Visible = n > 0 and not moreOpen
-			if moreBadgeText then
-				moreBadgeText.Text = if n > 9 then "9+" else tostring(n)
-			end
-		end
-	end
-	HUD.RefreshMoreHints = refreshMoreHints
 
 	Keys.HudHidden = function()
 		return not menu.Visible or not gui.Enabled
 	end
-	Keys.OnPress("Menu", function()
-		HUD.ToggleMore()
-		if moreOpen and UserInputService:GetLastInputType().Name:find("Gamepad") then
-			GuiService.SelectedObject = ctx.MenuButtons.Invite
-		end
-	end)
-
 	------------------------------------------------------------------ bottom centre: big action buttons (Lock base, Car, Base)
 	local ACT_GAP = 16
 	local ACT_BAR_W = 3 * ACT_W + 2 * ACT_GAP
@@ -1071,8 +950,11 @@ function HUD.Init(c: any)
 	------------------------------------------------------------------ claim flash: every menu icon with a red badge pulses
 	-- (Rewards to claim, Missions done, Invite crates, Rebirth affordable, and "Menu" when something inside has one).
 	-- Replaces the old standalone flashing CLAIM beacon.
-	local flashButtons: { TextButton } = { moreBtn }
+	local flashButtons: { TextButton } = { HUD.MenuButton }
 	for _, btn in ctx.MenuButtons do
+		table.insert(flashButtons, btn)
+	end
+	function HUD.PulseWithBadge(btn: TextButton)
 		table.insert(flashButtons, btn)
 	end
 	local flashing: { [TextButton]: Color3 } = {} -- button -> caption colour to restore
@@ -1096,8 +978,9 @@ function HUD.Init(c: any)
 					flashing[btn] = if cap then cap.TextColor3 else WHITE
 				end
 				if icon then
+					local size = (btn:GetAttribute("IconSize") or BTN_ICON) * (1 + beat * 0.16)
 					icon.Rotation = math.sin(t * 9) * 9
-					icon.Size = UDim2.fromOffset(BTN_ICON * (1 + beat * 0.16), BTN_ICON * (1 + beat * 0.16))
+					icon.Size = UDim2.fromOffset(size, size)
 				end
 				if cap then
 					cap.TextColor3 = if flashGold then ACCENT_GOLD else WHITE
@@ -1108,7 +991,8 @@ function HUD.Init(c: any)
 			elseif flashing[btn] then
 				if icon then
 					icon.Rotation = 0
-					icon.Size = UDim2.fromOffset(if btn == moreBtn then BTN_ICON - 6 else BTN_ICON, if btn == moreBtn then BTN_ICON - 6 else BTN_ICON)
+					local size = btn:GetAttribute("IconSize") or BTN_ICON
+					icon.Size = UDim2.fromOffset(size, size)
 				end
 				if cap then
 					cap.TextColor3 = flashing[btn]
@@ -1347,18 +1231,6 @@ function HUD.Init(c: any)
 					end
 				else
 					unboxPill.Visible = false
-				end
-				-- MORE flyout: close when a panel takes over, keep its hint badge in sync
-				if HUD.SetMoreOpen then
-					for _, p in ctx.Panels do
-						if p.IsOpen then
-							HUD.SetMoreOpen(false)
-							break
-						end
-					end
-				end
-				if HUD.RefreshMoreHints then
-					HUD.RefreshMoreHints()
 				end
 				if HUD.RefreshClaimBeacon then
 					HUD.RefreshClaimBeacon()

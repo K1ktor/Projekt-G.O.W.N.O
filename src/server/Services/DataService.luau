@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
+local MenuList = require(ReplicatedStorage.Shared.MenuList)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local SnapshotPatch = require(ReplicatedStorage.Shared.SnapshotPatch)
@@ -315,6 +316,7 @@ local function reconcile(data: any): any
 		SfxVolume = if isFiniteNumber(s.SfxVolume) then math.clamp(s.SfxVolume, 0, 1) else defaults.Settings.SfxVolume,
 		Effects = if s.Effects == "Full" or s.Effects == "Low" or s.Effects == "Off" then s.Effects else nil,
 		NoPranks = if s.NoPranks == true then true else nil, -- PrankService
+		Menu = MenuList.Clean(s.Menu), -- which Menu tiles were seen / opened
 	}
 
 	-- Receipts must remain a clean bounded map of [purchaseId] = timestamp.
@@ -1346,6 +1348,19 @@ function DataService:Init()
 		end
 
 		DataService.Push(player)
+	end)
+
+	-- Nobody waits for the answer: the client remembers it by itself, the next snapshot carries it.
+	Remotes.Event("MenuSeen").OnServerEvent:Connect(function(player: Player, incoming: any)
+		local session = sessions[player]
+		local fresh = if session and type(session.Data.Settings) == "table" then MenuList.Clean(incoming) else nil
+		if fresh then
+			local known = session.Data.Settings.Menu or {}
+			for id, value in fresh do
+				known[id] = math.max(known[id] or 0, value)
+			end
+			session.Data.Settings.Menu = known
+		end
 	end)
 
 	game:BindToClose(function()

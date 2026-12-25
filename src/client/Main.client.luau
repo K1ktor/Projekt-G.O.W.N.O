@@ -14,6 +14,7 @@ local Theme = require(UI:WaitForChild("Theme"))
 local Effects = require(UI:WaitForChild("Effects"))
 local Notifications = require(UI:WaitForChild("Notifications"))
 local HUD = require(UI:WaitForChild("HUD"))
+local Menu = require(UI:WaitForChild("Menu"))
 local HomeButton = require(UI:WaitForChild("HomeButton"))
 local CrateShop = require(UI:WaitForChild("CrateShop"))
 local CrateMarket = require(UI:WaitForChild("CrateMarket"))
@@ -206,6 +207,7 @@ local modules = {
 	{ "Effects", Effects },
 	{ "Notifications", Notifications },
 	{ "HUD", HUD },
+	{ "Menu", Menu }, -- right after HUD: the others put badges on its tiles (ctx.MenuButtons)
 	{ "HomeButton", HomeButton },
 	{ "CrateShop", CrateShop },
 	{ "CrateMarket", CrateMarket },
