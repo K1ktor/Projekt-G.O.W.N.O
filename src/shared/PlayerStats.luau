@@ -54,6 +54,12 @@ PlayerStats.Groups = {
 				{ 50, "You can't remember all their names. They noticed." },
 				{ 150, "You know more influencers than the Wi-Fi does." },
 			} },
+			{ Id = "cloudcatches", Emoji = "🎣", Name = "Things pulled out of clouds", Path = "Stats.CloudCatches", Jokes = {
+				{ 0, "The fish have never heard of you." },
+				{ 1, "Your fridge smells like weather." },
+				{ 50, "Fish show their kids a photo of you." },
+				{ 500, "The clouds are filing a complaint." },
+			} },
 			{ Id = "rebirths", Emoji = "🔄", Name = "Rebirths", Path = "Rebirths", Jokes = {
 				{ 0, "Still on your first life. Cute." },
 				{ 1, "You blew everything up. On purpose." },

@@ -356,11 +356,13 @@ function Notifications.Init(c: any)
 	Theme.CustomScale(toastHolder, function(sc, vp)
 		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.92 / 380)
 		local aura = if player:GetAttribute("AuraFarming") then 42 else 0 -- its pill sits right above the buttons
-		toastHolder.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura))
+		local fishing = math.ceil((tonumber(player:GetAttribute("FishHud")) or 0) * Theme.HudBaseScale()) -- UI/CloudFishing stands there
+		toastHolder.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura + fishing))
 		toastHolder.Size = UDim2.fromOffset(380, if vp.Y < 600 then 160 else 240)
 	end)
 
 	player:GetAttributeChangedSignal("AuraFarming"):Connect(Theme.RefreshScales)
+	player:GetAttributeChangedSignal("FishHud"):Connect(Theme.RefreshScales)
 
 	bannerHolder = Theme.new("Frame", {
 		Name = "Announcements",
