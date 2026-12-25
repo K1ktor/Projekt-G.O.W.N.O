@@ -27,6 +27,7 @@ local Objective = require(UI:WaitForChild("Objective"))
 local Rewards = require(UI:WaitForChild("Rewards"))
 local Index = require(UI:WaitForChild("Index"))
 local Achievements = require(UI:WaitForChild("Achievements"))
+local HiddenTrophies = require(UI:WaitForChild("HiddenTrophies"))
 local Stats = require(UI:WaitForChild("Stats"))
 local Missions = require(UI:WaitForChild("Missions"))
 local BattlePass = require(UI:WaitForChild("BattlePass"))
@@ -213,6 +214,7 @@ local modules = {
 	{ "Objective", Objective },
 	{ "Rewards", Rewards },
 	{ "Index", Index },
+	{ "HiddenTrophies", HiddenTrophies }, -- before Achievements: its list is a tab there
 	{ "Achievements", Achievements },
 	{ "Stats", Stats },
 	{ "Missions", Missions },

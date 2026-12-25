@@ -47,6 +47,7 @@ local bag: { string } = {} -- attacks left until the battery is empty
 local nextAttack = 0
 local lowUntil = 0
 local lastSeen = 0 -- somebody was in the fight
+local landed = false
 local fighters: { [Player]: number } = {} -- since when
 local points: { [Player]: number } = {}
 local lastHit: { [Player]: number } = {}
@@ -175,11 +176,12 @@ local function buildBody()
 	end
 end
 
--- he lands: whoever stands there is moved to the edge of his shadow
-local function clearSpace()
+-- he lands: whoever stands there is moved to the edge of his shadow. Later the same for somebody who jumped in from above:
+-- he is hollow and there is no way out.
+local function clearSpace(reach: number)
 	for _, player in Players:GetPlayers() do
 		local char, hum, root = g.parts(player)
-		if char and hum and root and not hum.SeatPart and Plan.Inside(root.Position) and Plan.Dist(root.Position) < Plan.Body + 6 then
+		if char and hum and root and not hum.SeatPart and Plan.Inside(root.Position) and Plan.Dist(root.Position) < reach then
 			local d = root.Position - Plan.Center
 			local away = Plan.Around(math.atan2(d.X, d.Z), Plan.Body + 9)
 			char:PivotTo(CFrame.new(away + Vector3.new(0, STAND + 1, 0)))
@@ -352,14 +354,16 @@ end
 
 local function startFight(now: number)
 	reset()
+	landed = false
 	endsAt = now + B.DropSeconds + B.FightSeconds
 	lastSeen = now + B.DropSeconds
 	nextAttack = now + B.DropSeconds + 2.5
 	face(Plan.Around(0, 50))
 	setPhase("Fight", now)
 	later(now + B.DropSeconds, function()
-		clearSpace()
+		clearSpace(Plan.Body + 6)
 		buildBody()
+		landed = true
 	end)
 end
 
@@ -425,6 +429,11 @@ local function serverBusy(): boolean
 	if g.call("NewYearService", "Busy", B.WarnSeconds + B.FightSeconds + B.EndSeconds) then
 		return true
 	end
+	-- the crown is announced already
+	local crownIn = (tonumber(workspace:GetAttribute("CrownNextAt")) or 0) - now
+	if crownIn >= 0 and crownIn <= Config.CrownClash.Warning then
+		return true
+	end
 	local volcano = ReplicatedStorage:FindFirstChild("VolcanoState")
 	return volcano ~= nil and volcano:GetAttribute("Phase") ~= "Idle"
 end
@@ -457,6 +466,9 @@ local function step()
 			if now >= todo[i].At then
 				table.remove(todo, i).Run()
 			end
+		end
+		if landed then
+			clearSpace(Plan.Body - 6)
 		end
 		local rage = health < B.RageBelow
 		if rage and state:GetAttribute("Rage") ~= true then

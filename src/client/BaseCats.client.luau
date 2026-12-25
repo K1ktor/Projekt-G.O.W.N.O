@@ -1,5 +1,5 @@
 -- BaseCats: every occupied base has a cat that wanders, sits, naps and can be petted (hearts + purr).
--- Decoration only and local only: the server knows nothing about it, no part collides or answers raycasts.
+-- Decoration only and local only: no part collides or answers raycasts. The server only hears "PetCat" (hidden trophies).
 -- Rules, model and poses: Shared/BaseCat. The way it walks comes from the server clock, so all players see the
 -- cat in the same place; petting is shown to the player who pets, then their cat hurries to catch up.
 -- Cost: ~30 parts per cat, moved with one BulkMoveTo and only near the camera (DIST; less with Effects Low/Off).
@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BaseCat = require(Shared:WaitForChild("BaseCat"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local Keys = require(script.Parent:WaitForChild("UI"):WaitForChild("Keys"))
 
@@ -170,6 +171,7 @@ local function addCat(plot: Instance, userId: number, frame: CFrame)
 	end
 	prompt.Triggered:Connect(function()
 		pet(cat)
+		Remotes.Event("PetCat"):FireServer(userId)
 	end)
 	cats[plot] = cat
 	-- parented by the first step near the camera, already in its place

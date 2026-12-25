@@ -1852,6 +1852,19 @@ Config.BombRun = {
 ----------------------------------------------------------------------
 -- Ukryte złote telefony (GoldenPhoneService, UI/GoldenPhones, miejsca w Shared/GoldenPhonePlan). Każdy raz na gracza.
 ----------------------------------------------------------------------
+-- Ukryte trofea (HiddenTrophyService, lista w Shared/HiddenTrophies, UI: Trophies -> HIDDEN)
+Config.HiddenTrophies = {
+	Fame = 20,
+	CashSeconds = 60, -- tyle sekund dochodu za trofeum, ale nie mniej niż CashMin
+	CashMin = 1_000,
+	-- raz za liczbę znalezionych (bez Count = komplet); czeka w zakładce Missions
+	Milestones = {
+		{ Count = 5, Reward = { Kind = "Crate", Seconds = 600, Floor = "silver" } },
+		{ Count = 13, Reward = { Kind = "Crate", Seconds = 1_800, Floor = "gold" } },
+		{ Reward = { Kind = "Crate", CrateId = "void" } },
+	} :: { any },
+}
+
 Config.GoldenPhones = {
 	Enabled = true,
 	Reach = 6, -- kratek od telefonu w poziomie
