@@ -60,6 +60,16 @@ NewsLines.Kinds = {
 		"{i} plays a sold-out show. Tickets were free, but still",
 		"Our reporter danced to {i} and now needs a new knee",
 	} },
+	flex = { Tag = "RICH PEOPLE", Priority = 3, Lines = {
+		"{p} buys something huge for the front yard. Neighbors now need sunglasses",
+		"Shopping trip of the day: {p} asked 'do you have it bigger?'",
+		"{p} has too much money and a front yard. Things got shiny",
+	} },
+	moon = { Tag = "SPACE NEWS", Priority = 3, Lines = {
+		"The moon looks a lot like {p} tonight. Astronomers are confused",
+		"{p} is on the moon. Well, the face is. The rest is still here",
+		"Wolves politely ask {p} to smile less brightly",
+	} },
 	fusion = { Tag = "SCIENCE", Priority = 2, Lines = {
 		"{p} puts two influencers in a machine, gets {i}. The machine wants a raise",
 		"{i} is one person now. The other shoe size is still being discussed",

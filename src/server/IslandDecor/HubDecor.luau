@@ -237,7 +237,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	local verge = { H.Flowers, H.Bush, H.Lantern, H.Flowers, H.Mushroom, H.Bush }
 	for k, cx in PLOT_XS do
 		for _, sz in { -1, 1 } do
-			for i = 0, 4 do
+			for i = 3, 4 do -- closer to the driveway lies the Flex Lawn
 				for _, sx in { -1, 1 } do
 					local x = cx + sx * (30 + i * 20)
 					if math.abs(x) > 104 then -- not on the market apron / park

@@ -207,6 +207,7 @@ local function allowed(p: Player, root: BasePart, hum: Humanoid): boolean
 		and not p:GetAttribute("InDinoNest")
 		and not p:GetAttribute("CarryingBomb")
 		and not p:GetAttribute("InStarHop")
+		and not p:GetAttribute("InRocket")
 		and not p:GetAttribute("InDomainClash")
 		and not p:GetAttribute("BandOnStage") -- some of them may be on the concert stage
 		and p:GetAttribute("CarryingInfluencer") == nil

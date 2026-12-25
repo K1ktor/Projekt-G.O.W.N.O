@@ -21,13 +21,13 @@ return function(cf: CFrame): any
 	end
 
 	-- back wall with the equaliser and the sign above it
-	b:B(0, 9, 8.2, 30, 15, 0.8, "#2C2F4C")
+	b:B(0, 11, 8.2, 30, 19, 0.8, "#2C2F4C")
 	for i, color in BARS do
 		b:B(-13.2 + i * 2.64, top + 3, 7.5, 1.8, 6, 0.4, color, "Neon").Name = "EqBar_" .. i
 	end
-	b:B(0, 19.2, 7.4, 29, 5.4, 0.8, "#3A1C78").Name = "ConcertSign"
-	b:B(0, 16.3, 7.4, 29.6, 0.4, 1, YELLOW, "Neon")
-	b:B(0, 22.1, 7.4, 29.6, 0.4, 1, YELLOW, "Neon")
+	b:B(0, 23.2, 7.4, 29, 5.4, 0.8, "#3A1C78").Name = "ConcertSign"
+	b:B(0, 20.3, 7.4, 29.6, 0.4, 1, YELLOW, "Neon")
+	b:B(0, 26.1, 7.4, 29.6, 0.4, 1, YELLOW, "Neon")
 
 	-- light rig over the front edge
 	for _, sx in { -1, 1 } do
