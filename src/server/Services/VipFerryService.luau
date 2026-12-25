@@ -221,7 +221,7 @@ end
 -- Tickets
 ----------------------------------------------------------------------
 local function fareOf(player: Player): number
-	return Plan.Fare(tierOf(player), tonumber(call("InfluencerService", "GetIncomePerSecond", player)) or 0, V.FareIncomeSeconds)
+	return Plan.Fare(tierOf(player), tonumber(call("InfluencerService", "GetIncomePerSecond", player)) or 0, V.FareIncomeSeconds, V.FareMaxMult)
 end
 
 local function boardRefusal(player: Player, data: any): string?

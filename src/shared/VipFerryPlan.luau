@@ -101,8 +101,8 @@ function Plan.TierFor(tiers: { any }, unlocked: (number) -> boolean, rebirths: n
 end
 
 -- two significant digits, so the price tag is easy to read
-function Plan.Fare(tier: any, income: number, incomeSeconds: number): number
-	local fare = math.clamp(incomeSeconds * math.max(0, income), tier.Fare, tier.Fare * Config.VipFerry.FareMaxMult)
+function Plan.Fare(tier: any, income: number, incomeSeconds: number, maxMult: number): number
+	local fare = math.clamp(incomeSeconds * math.max(0, income), tier.Fare, tier.Fare * maxMult)
 	local step = 10 ^ math.max(0, math.floor(math.log10(fare)) - 1)
 	return math.floor(fare / step + 0.5) * step
 end
