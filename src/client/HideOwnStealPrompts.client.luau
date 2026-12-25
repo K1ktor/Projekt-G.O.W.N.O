@@ -15,7 +15,7 @@ local function ownerOf(prompt: ProximityPrompt): number?
 	return nil
 end
 
-local OWNER_ONLY = { DrivePrompt = true, TakePrompt = true, FusePromptA = true, FusePromptB = true, LeverPrompt = true }
+local OWNER_ONLY = { DrivePrompt = true, TakePrompt = true, FusePromptA = true, FusePromptB = true, LeverPrompt = true, FlexBuy = true, FlexMoon = true, FlexLaunch = true }
 local stealPrompts: { [ProximityPrompt]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 local function refreshSteal(prompt: ProximityPrompt)

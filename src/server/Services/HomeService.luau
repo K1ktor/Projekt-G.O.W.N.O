@@ -73,6 +73,9 @@ local function refusal(player: Player, char: Model): string?
 	if player:GetAttribute("InViralRun") then
 		return "Not during a Viral Run! Leave through an EXIT portal."
 	end
+	if player:GetAttribute("InRocket") then
+		return "Enjoy the flight! You land at home anyway."
+	end
 	if player:GetAttribute("InRace") then
 		return "Finish your race first!"
 	end
