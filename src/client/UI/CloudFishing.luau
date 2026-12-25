@@ -58,8 +58,8 @@ local function busy(): boolean
 end
 
 local function panelOpen(): boolean
-	for _, p in ctx.Panels do
-		if p.IsOpen then
+	for name, p in ctx.Panels do
+		if p.IsOpen and name ~= "DevConsole" then -- its button starts a bite while it is open
 			return true
 		end
 	end
