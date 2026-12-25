@@ -226,6 +226,10 @@ M.Scenarios = {
 		api.Remotes.Announce.OnClientEvent:Fire("📦 CRATE STORM IS LIVE! Great crates fall from the sky every 30 seconds!", api.Config.LiveEvents.List[2].Color)
 		api.Remotes.WorldNumber.OnClientEvent:Fire("mrfeast", 1_204)
 	end },
+	chaos = { Profile = "mid", Run = function(api)
+		api.Workspace:SetAttribute("ChaosEndsAt", api.Now + 43)
+		api.Workspace:SetAttribute("ChaosId", "heads")
+	end },
 	index_world = { Profile = "rich", Run = function(api)
 		local counts = api.New("Configuration", "WorldCounts", api.Shared.Parent)
 		counts:SetAttribute("Ready", true)

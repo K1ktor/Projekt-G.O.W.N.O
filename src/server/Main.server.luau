@@ -45,6 +45,7 @@ local ORDER = {
 	"RaceService",
 	"FireworkService",
 	"NewYearService",
+	"ChaosService",
 	"LevelService",
 	"AuraFarmService",
 	"DomainClashService",
