@@ -58,7 +58,7 @@ local FOV = 50
 local CAM_SMOOTH = 7
 
 local CAS_SINK_ACTION = "CrateScene_InputSink"
-local HUD_FRAME_NAMES = { "TopBar", "Menu", "RightButtons", "ActionBar", "EmoteSlot" }
+local HUD_FRAME_NAMES = { "TopBar", "Menu", "RightButtons", "ActionBar", "SideActions" }
 
 local COL_GOLD = Color3.fromRGB(255, 208, 64)
 local COL_DARK_CARD = Color3.fromRGB(16, 18, 28)

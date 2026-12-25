@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BaseCat = require(Shared:WaitForChild("BaseCat"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
+local Keys = require(script.Parent:WaitForChild("UI"):WaitForChild("Keys"))
 
 local localPlayer = Players.LocalPlayer
 local DIST, DIST_LOW = 260, 130
@@ -141,8 +142,8 @@ local function addCat(plot: Instance, userId: number, frame: CFrame)
 	prompt.ObjectText = look.Name
 	prompt.ActionText = "Pet"
 	-- its own key, so the cat never takes E away from crates, stealing or cars next to it (T = emotes, P = photo mode)
-	prompt.KeyboardKeyCode = Enum.KeyCode.K
-	prompt.GamepadKeyCode = Enum.KeyCode.DPadUp
+	prompt.KeyboardKeyCode = Keys.Get("PetCat").Key
+	prompt.GamepadKeyCode = Keys.Get("PetCat").Pad
 	prompt.MaxActivationDistance = 7
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = root

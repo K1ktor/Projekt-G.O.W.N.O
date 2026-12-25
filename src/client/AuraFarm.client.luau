@@ -16,6 +16,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Theme = require(script.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local localPlayer = Players.LocalPlayer
 
@@ -233,6 +234,7 @@ local function updatePill()
 	local on = localPlayer:GetAttribute("AuraFarming") == true
 	pill.Visible = on
 	if on then
+		pill.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 6))
 		local mult = tonumber(localPlayer:GetAttribute("AuraFarmMult")) or 1
 		if tired then
 			pill.Text = "😴 AURA TIRED · move to recharge"

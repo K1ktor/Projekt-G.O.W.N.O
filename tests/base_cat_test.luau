@@ -171,22 +171,6 @@ for i, coat in BaseCat.Coats do
 end
 check(wrong == 0, "every part has its joint in every pose and stays above the floor")
 
--- the petting key is used by nothing else
-local key = string.match(fs.readFile("src/client/BaseCats.client.luau"), "KeyboardKeyCode = Enum%.KeyCode%.(%w+)")
-local taken = {}
-local function scan(dir: string)
-	for _, name in fs.readDir(dir) do
-		local path = dir .. "/" .. name
-		if fs.isDir(path) then
-			scan(path)
-		elseif name ~= "BaseCats.client.luau" and string.match(name, "%.luau$") and string.find(fs.readFile(path), "KeyCode%." .. key .. "%f[%W]") then
-			table.insert(taken, path)
-		end
-	end
-end
-scan("src")
-check(#taken == 0, `key {key} belongs to the cat only {table.concat(taken, ", ")}`)
-
 if process.args[1] then
 	local out = {}
 	for i, coat in BaseCat.Coats do

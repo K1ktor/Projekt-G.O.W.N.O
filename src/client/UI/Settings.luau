@@ -1,6 +1,7 @@
 -- Settings panel: Music and Sound Effects on/off + volume controls + DataService persistence.
 -- Music: SoundService.Music attributes Muted/UserVolume (owned by Music.client.luau; never write .Volume directly).
 -- SFX: SoundService.SFX attributes Muted/UserVolume AND .Volume = if muted then 0 else volume.
+local Keys = require(script.Parent.Keys)
 local Theme = require(script.Parent.Theme)
 
 local Settings = {}
@@ -425,6 +426,57 @@ local function codesRow(parent: Instance, order: number)
 	end)
 end
 
+-- Controls: every key from UI/Keys, two columns (keyboard devices only)
+local function controlsRow(parent: Instance, order: number)
+	local shown = {}
+	for _, e in Keys.List do
+		if e.Does then
+			table.insert(shown, e)
+		end
+	end
+	local row = Theme.new("Frame", {
+		Name = "Controls",
+		BackgroundColor3 = Theme.Colors.Card,
+		Size = UDim2.new(1, 0, 0, 58 + math.ceil(#shown / 2) * 38),
+		LayoutOrder = order,
+		Parent = parent,
+	})
+	Theme.Corner(row, 16)
+	Theme.Stroke(row, Theme.Colors.Dark, 3)
+	Theme.Label({
+		Text = "🎮 Controls",
+		TextSize = 25,
+		TextStrokeTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Position = UDim2.fromOffset(18, 8),
+		Size = UDim2.new(1, -36, 0, 36),
+		Parent = row,
+	})
+	for i, e in shown do
+		local x, y = (i - 1) % 2 * 0.5, 50 + (i - 1) // 2 * 38
+		local cap = Theme.Label({
+			Text = Keys.Label(e.Id),
+			TextSize = 16,
+			TextStrokeTransparency = 0,
+			BackgroundTransparency = 0,
+			BackgroundColor3 = Theme.Colors.BgLight,
+			Position = UDim2.new(x, 18, 0, y),
+			Size = UDim2.fromOffset(62, 30),
+			Parent = row,
+		})
+		Theme.Corner(cap, 8)
+		Theme.Label({
+			Text = e.Does,
+			TextSize = 17,
+			Font = Theme.FontBody,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Position = UDim2.new(x, 90, 0, y),
+			Size = UDim2.new(0.5, -98, 0, 30),
+			Parent = row,
+		})
+	end
+end
+
 function Settings.Init(c: any)
 	ctx = c
 
@@ -494,6 +546,9 @@ function Settings.Init(c: any)
 
 	effectsRow(rows, 3)
 	codesRow(rows, 4)
+	if not Theme.IsTouch() then
+		controlsRow(rows, 5)
+	end
 
 	-- Keep UI synced if Music.client.luau top-right widget updates SoundService.Music attributes
 	local function syncFromMusicGroup()
