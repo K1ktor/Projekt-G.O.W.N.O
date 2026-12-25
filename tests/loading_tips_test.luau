@@ -54,6 +54,7 @@ local rules: { [string]: { any } } = {
 	favorite = { true, G.FavoriteBase >= 1 },
 	stars = { C.Stars.Max .. " stars earn " .. C.Stars.Mult[C.Stars.Max] .. "x" },
 	aura = { "for " .. C.AuraFarm.StillSeconds .. " seconds", C.AuraFarm.RampMax > 1 },
+	hidden = { "HIDDEN tab", load("HiddenTrophies").Total > 0 },
 	islands = { desert .. " opens at level " .. desertLevel .. ", " .. jungle .. " at level " .. jungleLevel },
 	offline = { true, G.OfflineIncomeRate > 0 },
 	rebirth = { percent(G.RebirthMultiplierStep) },

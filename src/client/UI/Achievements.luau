@@ -1,9 +1,10 @@
--- Achievements panel: list of Config.Achievements with progress bars.
+-- Achievements panel, two tabs: TROPHIES = list of Config.Achievements with progress bars, HIDDEN = UI/HiddenTrophies.
 -- Unlocked = snapshot.Achievements[id] (os.time of unlock, AchievementService). Progress is read from the
 -- snapshot with the same Stat path / Count rules the server uses.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local HiddenTrophies = require(script.Parent.HiddenTrophies)
 local Theme = require(script.Parent.Theme)
 
 local Achievements = {}
@@ -150,7 +151,41 @@ function Achievements.Init(c: any)
 	panel = Theme.Panel(ctx.Gui, { Title = "🏆 ACHIEVEMENTS", Color = GOLD, Width = 760, Height = 600 })
 	ctx.RegisterPanel("Achievements", panel)
 
-	local scroller = Theme.Scroller(panel.Content)
+	-- tabs
+	local TAB_H = 46
+	local tabs: { [string]: { Button: TextButton, Page: ScrollingFrame } } = {}
+	local function show(id: string)
+		for name, tab in tabs do
+			tab.Page.Visible = name == id
+			Theme.SetButtonColor(tab.Button, if name ~= id then Theme.Colors.CardLight elseif id == "Hidden" then Theme.Colors.Purple else Theme.Colors.Orange)
+		end
+	end
+	local function addTab(id: string, text: string, x: number, page: ScrollingFrame)
+		tabs[id] = {
+			Page = page,
+			Button = Theme.Button({
+				Name = "Tab" .. id,
+				Text = text,
+				TextSize = 20,
+				Position = UDim2.new(x, 6, 0, 2),
+				Size = UDim2.new(0.5, -12, 0, TAB_H - 6),
+				Parent = panel.Content,
+				Callback = function()
+					show(id)
+				end,
+			}),
+		}
+	end
+	local pageProps = { Position = UDim2.fromOffset(0, TAB_H), Size = UDim2.new(1, 0, 1, -TAB_H) }
+	local scroller = Theme.Scroller(panel.Content, pageProps)
+	addTab("Trophies", "TROPHIES", 0, scroller)
+	addTab("Hidden", "HIDDEN", 0.5, HiddenTrophies.Build(panel.Content, pageProps))
+	show("Trophies")
+	HiddenTrophies.Open = function()
+		show("Hidden")
+		ctx.OpenPanel("Achievements")
+	end
+
 	Theme.List(scroller, 10)
 
 	local head = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 56), LayoutOrder = 0, Parent = scroller })
@@ -176,10 +211,14 @@ function Achievements.Init(c: any)
 		buildRow(scroller, def, i)
 	end
 
-	table.insert(panel.OnOpen, refresh)
+	table.insert(panel.OnOpen, function()
+		refresh()
+		HiddenTrophies.Refresh()
+	end)
 	ctx.SnapshotChanged:Connect(function()
 		if panel.IsOpen then
 			refresh()
+			HiddenTrophies.Refresh()
 		end
 	end)
 	refresh()
