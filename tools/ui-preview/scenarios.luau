@@ -269,6 +269,17 @@ M.Scenarios = {
 	crates = panel("Crates"), inventory = panel("Inventory"), garage = panel("Garage"), weapons = panel("Weapons"),
 	store = panel("Store"), rewards = panel("Rewards"), missions = panel("Missions"), index = panel("Index"),
 	stats_new = panel("Stats", "new"),
+	closet_new = panel("Closet", "new"),
+	closet = { Profile = "mid", Snapshot = function(st)
+		st.Closet = { Owned = { cone = true, party = true, duck = true, pigeon = true, nerd = true }, Worn = {} }
+		for uid in st.Influencers do st.Closet.Worn[uid] = { Hat = "duck", Face = "nerd" } end
+	end, Run = function(api)
+		api.ctx.OpenCloset()
+	end },
+	closet_try = { Profile = "mid", Run = function(api)
+		api.ctx.OpenCloset()
+		api.ctx.Panels.Closet.Content:FindFirstChild("Item_pan", true).Activated:Fire()
+	end },
 	achievements = panel("Achievements"), settings = panel("Settings"), invite = panel("Invite"), trade = panel("Trade"),
 	tradeup = panel("TradeUp"), tradeup_filled = { Profile = "rich", Run = function(api)
 		api.ctx.OpenPanel("TradeUp")

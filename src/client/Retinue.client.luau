@@ -95,7 +95,7 @@ local function label(root: BasePart, entry: Retinue.Entry, height: number)
 end
 
 local function build(f: Figure, own: boolean)
-	local spec, height = Retinue.FigureSpec(ModelLibrary.InfluencerSpec(f.Entry.Id), R.Scale)
+	local spec, height = Retinue.FigureSpec(ModelLibrary.InfluencerSpec(f.Entry.Id, f.Entry.Wear), R.Scale)
 	local model = ModelSpec.Build(spec, { name = "RetinueFigure" })
 	local root = model.PrimaryPart :: BasePart
 	local tint = mutationColor[f.Entry.Mutation]

@@ -20,6 +20,7 @@ local CrateShop = require(UI:WaitForChild("CrateShop"))
 local CrateMarket = require(UI:WaitForChild("CrateMarket"))
 local CrateOpening = require(UI:WaitForChild("CrateOpening"))
 local Inventory = require(UI:WaitForChild("Inventory"))
+local Closet = require(UI:WaitForChild("Closet"))
 local Garage = require(UI:WaitForChild("Garage"))
 local Weapons = require(UI:WaitForChild("Weapons"))
 local Store = require(UI:WaitForChild("Store"))
@@ -199,6 +200,7 @@ local modules = {
 	{ "CrateMarket", CrateMarket },
 	{ "CrateOpening", CrateOpening },
 	{ "Inventory", Inventory },
+	{ "Closet", Closet },
 	{ "Garage", Garage },
 	{ "Weapons", Weapons },
 	{ "Store", Store },

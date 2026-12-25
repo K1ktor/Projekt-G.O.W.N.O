@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
 local Retinue = require(ReplicatedStorage.Shared.Retinue)
+local Closet = require(ReplicatedStorage.Shared.Closet)
 
 local InfluencerService = {}
 
@@ -823,7 +824,7 @@ end
 
 -- Buduje model influencera (Shared.Models.ModelLibrary: styl i cechy z Models/InfluencerLooks).
 -- Pivot = stopy/spód (y=0), patrzy w -Z. opts.Prop = true zostawia mini studio (scenę) pod postacią
--- (na działce); bez Prop zostaje sama postać (niesienie, loot, paka, arena, otwieranie skrzynki).
+-- (na działce); opts.Wear = strój z szafy (Closet.WearOf); bez Prop zostaje sama postać (niesienie, loot, paka, arena, otwieranie skrzynki).
 function InfluencerService.BuildInfluencerModel(...: any): Model
 	local id, mutationName, opts = strip(...)
 	opts = type(opts) == "table" and opts or {}
@@ -831,7 +832,7 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 	local mutation = mutationOf(mutationName)
 	local rarity = Config.Rarities[inf.Rarity] or Config.Rarities.Common
 
-	local model, rawGroups = ModelLibrary.Influencer(inf.Id, { origin = CFrame.new() })
+	local model, rawGroups = ModelLibrary.Influencer(inf.Id, { origin = CFrame.new(), wear = opts.Wear })
 	local groups: { [string]: any } = if type(rawGroups) == "table" then rawGroups else {}
 	model.Name = inf.Name
 	model:SetAttribute("InfluencerId", inf.Id)
@@ -926,7 +927,7 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 	end
 
 	addMutationVisuals(model, rootPart, torso, if inf.Glow then mutationOf(inf.Glow) else mutation)
-	buildBillboard(model, head, inf, mutation, rarity, 0.5, opts.Copies)
+	buildBillboard(model, head, inf, mutation, rarity, if opts.Wear and opts.Wear.Hat then 1.5 else 0.5, opts.Copies)
 	model:SetAttribute("Copies", Config.SanitizeCopies(opts.Copies))
 	model:SetAttribute("Stars", Config.StarsFromCopies(opts.Copies))
 
@@ -1003,7 +1004,10 @@ local function updateRetinue(player: Player)
 				table.insert(here, rec)
 			end
 		end
-		player:SetAttribute("Retinue", Retinue.Encode(here))
+		local data = getData(player)
+		player:SetAttribute("Retinue", Retinue.Encode(here, function(uid)
+			return Closet.WearOf(data, uid)
+		end))
 	end
 end
 
@@ -1051,6 +1055,7 @@ function InfluencerService.RefreshPlot(...: any)
 	end
 
 	local placed = InfluencerService.GetPlaced(player)
+	local data = getData(player)
 	local map = plotModels[player]
 	if not map then
 		map = {}
@@ -1069,7 +1074,8 @@ function InfluencerService.RefreshPlot(...: any)
 			continue
 		end
 		local canTake = not away and fusion[player] ~= nil and fusion[player].Enabled and Config.CanFuse(rec)
-		local key = `{rec.Id}|{rec.Mutation}|{Config.SanitizeCopies(rec.Copies)}|{i}|{tostring(cf)}|{parent:GetFullName()}|{rec.Favorite and "F" or ""}{canTake and "T" or ""}`
+		local wear = Closet.WearOf(data, rec.Uid)
+		local key = `{Closet.Encode(wear)}|{rec.Id}|{rec.Mutation}|{Config.SanitizeCopies(rec.Copies)}|{i}|{tostring(cf)}|{parent:GetFullName()}|{rec.Favorite and "F" or ""}{canTake and "T" or ""}`
 		local entry = map[rec.Uid]
 		if entry and (entry.Key ~= key or not entry.Model.Parent) then
 			entry.Model:Destroy()
@@ -1077,7 +1083,7 @@ function InfluencerService.RefreshPlot(...: any)
 			entry = nil
 		end
 		if not entry then
-			local model = InfluencerService.BuildInfluencerModel(rec.Id, rec.Mutation, { Prop = true, Copies = rec.Copies })
+			local model = InfluencerService.BuildInfluencerModel(rec.Id, rec.Mutation, { Prop = true, Copies = rec.Copies, Wear = wear })
 			model.Name = "Influencer_" .. rec.Uid
 			model:SetAttribute("OwnerUserId", player.UserId)
 			model:SetAttribute("Uid", rec.Uid)
