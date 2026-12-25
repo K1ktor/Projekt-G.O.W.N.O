@@ -21,7 +21,7 @@ local function load(name: string): any
 	end
 	return cache[name]
 end
-local Config, TradeUp, Sponsors, Dramas = load("Config"), load("TradeUp"), load("Sponsors"), load("Dramas")
+local Config, TradeUp, Sponsors, Dramas, Vacations = load("Config"), load("TradeUp"), load("Sponsors"), load("Dramas"), load("Vacations")
 
 local failed = false
 local function check(ok: boolean, msg: string)
@@ -125,6 +125,17 @@ do
 		best = math.max(best, alive * s.Mult)
 	end
 	share("sponsor calls", best * Sponsors.IncomeSeconds * Sponsors.Rarity.Secret, Sponsors.IntervalMin)
+end
+do
+	-- every suitcase on the best place at once, with influencers so good that only the cap counts
+	local best, on = 0, Vacations.List[1]
+	for _, d in Vacations.List do
+		local part = Vacations.Cash(d, 1e9, 1000) / 1000 / Vacations.Seconds(d)
+		if part > best then
+			best, on = part, d
+		end
+	end
+	share("vacations", best * Vacations.Seconds(on) * #Vacations.Spots, Vacations.Seconds(on))
 end
 share("dramas", math.max(Dramas.TipSeconds, (Dramas.BuzzMult - 1) * Dramas.BuzzSeconds), Dramas.IntervalMin)
 

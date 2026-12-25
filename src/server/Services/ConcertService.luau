@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Vacations = require(ReplicatedStorage.Shared.Vacations)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local MusicConfig = require(ReplicatedStorage.Shared.MusicConfig)
 local Closet = require(ReplicatedStorage.Shared.Closet)
@@ -240,7 +241,7 @@ local function recordsOf(player: Player, uids: any): { any }?
 	for i = 1, #uids do
 		local uid = uids[i]
 		local rec = type(uid) == "string" and all[uid]
-		if type(rec) ~= "table" or seen[uid] or not Config.Influencers[rec.Id] then
+		if type(rec) ~= "table" or seen[uid] or Vacations.IsAway(data, uid, os.time()) or not Config.Influencers[rec.Id] then
 			return nil
 		end
 		seen[uid] = true
