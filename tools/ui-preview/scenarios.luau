@@ -567,6 +567,7 @@ M.Scenarios.newyear_soon = newYear(400)
 M.Scenarios.newyear_call = newYear(40)
 M.Scenarios.newyear_ten = newYear(8)
 M.Scenarios.newyear_now = newYear(1)
+M.Scenarios.pranks = panel("Pranks")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)
