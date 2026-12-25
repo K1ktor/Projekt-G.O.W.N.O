@@ -212,6 +212,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Desert: Sandstorm", Color = Color3.fromRGB(195, 118, 32), Cmd = "Sandstorm" },
 		{ Label = "Frost: Ice Blocks", Color = Color3.fromRGB(52, 145, 195), Cmd = "IceBlocks" },
 		{ Label = "Hub: News Headline", Color = Color3.fromRGB(205, 45, 75), Cmd = "News" },
+		{ Label = "Hub: DO NOT PRESS", Color = Color3.fromRGB(215, 40, 50), Cmd = "RedButton" },
 		{ Label = "Phone: New Posts", Color = Color3.fromRGB(40, 150, 130), Cmd = "Feed" },
 		{ Label = "Cloud: Climb", Color = Color3.fromRGB(185, 150, 38), Cmd = "CloudClimb" },
 		{ Label = "Jungle: T-Rex Eggs", Color = Color3.fromRGB(70, 150, 50), Cmd = "DinoNest" },
