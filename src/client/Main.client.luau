@@ -63,6 +63,7 @@ local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
 local Community = require(UI:WaitForChild("Community"))
 local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
+local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -224,6 +225,7 @@ local modules = {
 	{ "LiveEvent", LiveEvent },
 	{ "Community", Community },
 	{ "EmoteWheel", EmoteWheel },
+	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)

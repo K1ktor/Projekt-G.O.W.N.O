@@ -694,7 +694,7 @@ end
 
 local S = luau.load(fs.readFile("tools/ui-preview/scenarios.luau"), { debugName = "scenarios", injectGlobals = true })()
 local sc = assert(S.Scenarios[SCENARIO], "unknown scenario " .. tostring(SCENARIO))
-local api = { Config = Config, Now = NOW, Player = lp, Workspace = workspaceInst, Remotes = remoteFolder, Roblox = roblox, New = newInst, Shared = shared, Require = env.require }
+local api = { Config = Config, Now = NOW, Player = lp, Workspace = workspaceInst, Remotes = remoteFolder, Roblox = roblox, New = newInst, Shared = shared, Require = env.require, Task = fakeTask }
 local snap = S.Snapshot(api, sc.Profile or "mid")
 if sc.Snapshot then
 	sc.Snapshot(snap, api)

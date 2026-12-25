@@ -128,6 +128,11 @@ data = {
 - Collector pad: touching by owner -> `InfluencerService.Collect(player)`. Also handles `CollectCash` remote (within 30 studs of Collector OR `AutoCollect` pass).
 - Turret (first Watchtower): every 1s, a non-owner carrying a stolen influencer (`StealService.IsCarrying(p)`) inside the plot and within range gets `CombatService.Knock(p, owner, damage)` with a laser beam (`TurretLaser`), per-target cooldown from the Laser System level.
 
+### Photo mode (client only, `UI/PhotoMode` + `UI/PhotoCamera`)
+- Menu -> Photo or key P. Hides every ScreenGui, orbits a camera around the player (max 24 studs from the head, stops at walls and at other players' bases, can't be opened inside one), 7 colour filters, flash, shutter (`CaptureService`: save / share).
+- Registered as the panel `Photo`: `ctx.CloseAll()` ends it. A new cutscene has to call `ctx.CloseAll()` BEFORE it hides the HUD, locks the controls or takes the camera (all current ones do). A new mini-game or carried loot adds its player attribute to `BUSY` in `UI/PhotoMode`.
+- Tests: `lune run tests/photo_camera_test`, `lune run tools/ui-preview/run.luau photo_exit /tmp/x.json 1024 768 mouse` (prints `photo_exit: OK`).
+
 ### CoopService (shared base, "crew", 2026-12-24)
 - One base run by a host and up to `Config.Coop.MaxPartners` (3) crew mates from the server. Nobody shares a save: the base stays the host's, influencer records stay in their owner's data, so leaving, kicks and disconnects can't take or copy anything. One crew per person.
 - Crew mate: builds in the host's circles with their own cash (`tryBuy(state, id, payer)`, 0.8 s dwell, switch `ChipIn`), gets `GuestSlots` (2) extra influencer slots (part of `PlotService.GetSlotCount`) whose models stand on the Crew Stage of the host's base (`PlotService.SetCrewStage` / `GetCrewPlaces`, their two best influencers), a cut of the base income as extra money (`GetCut`, capped by own income; added in the income tick and the snapshot like the crown, not in `GetIncomePerSecond`), can lock the base from inside, pass the barrier, collect. Crates and stolen loot brought there go to the crew mate's own base. Host: +10% income per crew mate on the server.
