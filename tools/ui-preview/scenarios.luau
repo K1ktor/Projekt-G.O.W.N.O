@@ -123,11 +123,12 @@ local function pass(tab: string?, edit: ((any, any) -> ())?, after: ((any) -> ()
 	end }
 end
 
--- Garage paint shop: slot = tab to press, then a colour
-local function paintShop(slot: string, color: string)
+-- Garage: presses buttons by name (paint shop: PaintButton, the tab, a colour)
+local function garage(...: string)
+	local names = { ... }
 	return { Profile = "mid", Run = function(api)
 		api.ctx.OpenPanel("Garage")
-		for _, name in { "PaintButton", slot, color } do
+		for _, name in names do
 			for _, d in api.ctx.Panels.Garage.Content:GetDescendants() do
 				if d:IsA("TextButton") and d.Name == name then
 					d.Activated:Fire()
@@ -139,7 +140,8 @@ local function paintShop(slot: string, color: string)
 end
 
 M.Scenarios = {
-	garage_paint = paintShop("Body", "purple"), garage_neon = paintShop("Glow", "lime"),
+	garage_paint = garage("PaintButton", "Body", "purple"), garage_neon = garage("PaintButton", "Glow", "lime"),
+	garage_main = garage(), garage_horn = garage("HornButton", "Horn_duck"),
 	pass = pass(), pass_challenges = pass("CHALLENGES"), pass_style = pass("MY STYLE"),
 	pass_new = pass(nil, function(s, st)
 		st.Points, st.Premium, st.Free, st.Paid, st.Tasks, s.Cosmetics = 0, false, {}, {}, {}, nil

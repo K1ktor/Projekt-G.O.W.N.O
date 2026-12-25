@@ -55,6 +55,7 @@ Remotes.EventNames = {
 	"TutorialSkip", -- () pomija samouczek
 	"RewardsUIReady", -- () klient ma UI nagród; serwer nie odbiera ich automatycznie
 	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
+	"SetHorn", -- (hornId: string) wybór klaksonu z Shared/Horns, zapis w data.Horn (AudioService)
 	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)
 	"VehicleAction", -- (action: "Nitro"|"Handbrake", active: boolean) car nitro boost (Rocket) and drift handbrake (VehicleService)
 	"OpenBaseCrate", -- (padIndex: number) open a ready crate on player's base unboxing pad (CrateService)
