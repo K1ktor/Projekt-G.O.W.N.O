@@ -21,7 +21,7 @@ function M.Snapshot(api, profile: string)
 		BaseCrates = {}, CrateStash = {},
 		Buildings = {}, Base = {}, BaseVersion = 2,
 		Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
-		Stats = { CratesOpened = if new then 0 else 64, CratesDelivered = 20, Steals = if new then 0 else 3, TimesRobbed = 1, TowerBest = 6, TowerWins = 9 },
+		Stats = { CratesOpened = if new then 0 else 64, CratesDelivered = 20, Steals = if new then 0 else 3, TimesRobbed = 1, TowerBest = 6, TowerWins = 9, StillSeconds = if new then 0 else 5_432, WalkMeters = if new then 0 else 8_210, VoidFalls = if new then 0 else 12, KnockedDown = if new then 0 else 31 },
 		Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
 		ShieldUntil = 0, LuckPotionUntil = 0,
 		SlotCount = 8, UnboxPadCount = 4,
@@ -251,6 +251,7 @@ M.Scenarios = {
 	end },
 	crates = panel("Crates"), inventory = panel("Inventory"), garage = panel("Garage"), weapons = panel("Weapons"),
 	store = panel("Store"), rewards = panel("Rewards"), missions = panel("Missions"), index = panel("Index"),
+	stats_new = panel("Stats", "new"),
 	achievements = panel("Achievements"), settings = panel("Settings"), invite = panel("Invite"), trade = panel("Trade"),
 	tradeup = panel("TradeUp"), tradeup_filled = { Profile = "rich", Run = function(api)
 		api.ctx.OpenPanel("TradeUp")
@@ -311,6 +312,16 @@ M.Scenarios.crew_away = crew({ HostId = 2, HostName = "PixelKuba" })
 M.Scenarios.crew_invite = crew({}, function(api)
 	api.Remotes.CoopInvite.OnClientEvent:Fire(2, "xX_LongNickname_2015_Xx", 30)
 end)
+-- stats page: the top, and the silly half further down
+for name, y in { stats = 0, stats_end = 830 } do
+	M.Scenarios[name] = { Profile = "mid", Snapshot = function(st)
+		st.Missions = st.Missions or {}
+		st.Missions.PlayMinutes, st.Missions.DriveMeters = 192, 12_430
+	end, Run = function(api)
+		api.ctx.OpenPanel("Stats")
+		api.ctx.Panels.Stats.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, y)
+	end }
+end
 local freePass = M.Scenarios.pass_free
 M.Scenarios.restricted_pass = { Profile = "mid", Snapshot = freePass.Snapshot, Run = function(api)
 	api.Player:SetAttribute("PaidRandomOff", true)
