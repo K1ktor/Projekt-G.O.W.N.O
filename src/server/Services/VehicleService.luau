@@ -2518,6 +2518,11 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		notify(player, "Not now, finish your game first!", RED)
 		return nil
 	end
+	-- frozen in a Domain Clash or a rebirth: the seat would drag the anchored player away
+	if player.Character and player.Character:GetAttribute("InDomainClash") then
+		notify(player, "Not right now!", RED)
+		return nil
+	end
 	local now = os.clock()
 	local last = lastSpawn[player]
 	if last and now - last < SPAWN_COOLDOWN then
@@ -2558,7 +2563,15 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		return nil
 	end
 
-	local st = buildVehicle(v, cf, player)
+	local built, st = pcall(buildVehicle, v, cf, player)
+	if not built then
+		warn("[VehicleService] build failed:", v.Id, st)
+		if #savedCrates > 0 then
+			VehicleService.CrateTrunkEjected:Fire(player, savedCrates, "respawn")
+		end
+		notify(player, "The car broke down, try again!", RED)
+		return nil
+	end
 	local paints = callSvc("DataService", "Get", player).VehiclePaint
 	if paints and paints[v.Id] then
 		tryPaint(st, paints[v.Id])
@@ -2635,7 +2648,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 					return
 				end
 				local h = getHumanoid(who)
-				if h and h.Health > 0 then
+				if h and h.Health > 0 and not h.Parent:GetAttribute("InDomainClash") then
 					st.Seat.Disabled = false
 					st.Seat:Sit(h)
 				end
@@ -2683,9 +2696,14 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 			return
 		end
 		local h = getHumanoid(player)
-		if h and st.Seat.Parent then
+		if h and st.Seat.Parent and not h.Parent:GetAttribute("InDomainClash") then
 			st.Seat.Disabled = false
 			st.Seat:Sit(h)
+		end
+		-- dead, frozen or not seated for any other reason: the parked car can still be entered
+		local prompt = st.Seat:FindFirstChild("DrivePrompt")
+		if prompt then
+			prompt.Enabled = st.Seat.Occupant == nil
 		end
 	end)
 	notify(player, ("%s spawned!"):format(v.Name), GREEN)

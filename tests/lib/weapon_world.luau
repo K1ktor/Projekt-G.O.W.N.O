@@ -12,6 +12,7 @@
 --   World.Dummy(position)                      a hater dummy; World.Carrying[p] = true makes p a thief; World.Plots(fn(pos) -> owner?)
 --   World.Press / World.Release(button, aimPosition)   client: "Primary" | "Alt"
 --   World.Fx(weaponId, kind, player?, data)    client: what the server would send (WeaponFx)
+--   World.Service(name)                        server: starts one more real service, e.g. "DomainClashService"
 --   World.Errors                               errors and warnings so far: must stay 0
 -- Client-side launches are not simulated for server players: a Knocked / Push event moves them here like their client would.
 local fs = require("@lune/fs")
@@ -728,6 +729,9 @@ for _, n in { "GetTagged" } do
 		return {}
 	end
 end
+service("CollectionService").GetInstanceRemovedSignal = function()
+	return newSignal()
+end
 
 ----------------------------------------------------------------------
 -- Scripts
@@ -1133,6 +1137,15 @@ local function startServer(weaponId: string?)
 	Combat = env.require(server.Services.CombatService)
 	registry.CombatService = Combat
 	World.Combat, World.Dummies = Combat, Dummies
+	function World.Service(name: string): any -- another real server service, started next to the combat
+		local svc = env.require(server.Services[name])
+		registry[name] = svc
+		svc:Init()
+		fakeTask.spawn(function()
+			svc:Start()
+		end)
+		return svc
+	end
 	Dummies:Init()
 	Combat:Init()
 	fakeTask.spawn(function()

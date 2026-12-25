@@ -11,7 +11,7 @@ local Remotes = {}
 -- NAZWA = kierunek: argumenty
 Remotes.EventNames = {
 	-- serwer -> klient
-	"DataUpdate", -- (snapshot: PlayerSnapshot) pełny stan gracza po każdej zmianie
+	"DataUpdate", -- (snapshot: PlayerSnapshot) pełny stan gracza za pierwszym razem, potem (patch, gone: {string}) tylko zmienione pola; na kliencie używaj client/PlayerData
 	"Notify", -- (text: string, color: Color3?, duration: number?, worldNews: boolean?) worldNews = do wszystkich o wydarzeniu na mapie, nowy gracz tego nie widzi
 	"Announce", -- (text: string, color: Color3?) wielki baner dla wszystkich
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
@@ -84,6 +84,7 @@ Remotes.EventNames = {
 	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) TradeUp.Cost influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash }?) nil = odmowa (TradeUpService)
 	"FusionAction", -- klient -> serwer: ("Put", side: "A"|"B", uid) influencer z listy do maszyny; serwer -> klient: ("Pick", side, uid z drugiej tuby?) pokaż listę (FusionService)
 	"FusionShow", -- serwer -> wszyscy: ({ UserId, Machine: Model, At: number (server time), A, B = { Id, Mutation }, Result = { Id, Mutation, Rarity, Copies, IsNew, Cash } }) scena fuzji (UI/Fusion)
+	"ClosetAction", -- klient -> serwer: ("Buy", itemId, uid?) | ("Wear", uid, slot: "Hat"|"Face"|"Buddy", itemId | nil) stroje influencerów (ClosetService, Shared/Closet)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 

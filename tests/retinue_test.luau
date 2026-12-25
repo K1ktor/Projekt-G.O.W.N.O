@@ -153,6 +153,8 @@ local back = Retinue.Decode(text)
 check(#back == 3 and back[1].Id == "the_algorithm" and back[2].Mutation == "Gold" and back[2].Stars == 2, "encode/decode: " .. text)
 check(#Retinue.Decode(nil) == 0 and #Retinue.Decode("") == 0 and #Retinue.Decode("nope|Normal|1") == 0, "bad input gives nobody")
 check(Retinue.Encode({}) == "", "empty collection")
+local hats = Retinue.Decode(Retinue.Encode({ { Id = "mrfeast", Uid = "u1" }, { Id = "ksy", Uid = "u2" } }, function(uid) return if uid == "u1" then { Hat = "cone" } else nil end))
+check(#hats == 2 and hats[1].Wear.Hat == "cone" and hats[2].Wear == nil, "the retinue wears its outfits")
 local most, total = 0, 0
 for _, inf in Config.InfluencerList do
 	local spec, height = Retinue.FigureSpec(ModelLibrary.InfluencerSpec(inf.Id), Config.Retinue.Scale)

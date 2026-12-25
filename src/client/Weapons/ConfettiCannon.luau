@@ -107,7 +107,7 @@ function ConfettiCannon.Begin(button: string, aim: any)
 		task.delay(0, Feel.Launch, flat * T.JumpForward + UP * T.JumpUp) -- the jump state writes its own velocity first
 		return
 	end
-	if now < fireReady then
+	if now < fireReady or SpecialArea(char) then
 		return
 	end
 	local cooldown = kit.Def().Cooldown

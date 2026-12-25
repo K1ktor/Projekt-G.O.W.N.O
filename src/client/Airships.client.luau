@@ -11,7 +11,9 @@ local BOB, BOB_TIME = 1.6, 7 -- studs up / down, seconds per wave
 local SWAY = math.rad(1.5)
 local TAU = math.pi * 2
 
-type Ship = { Home: CFrame, Phase: number, Parts: { BasePart }, Offsets: { CFrame }, Spins: { boolean } }
+local FAR, FAR_STEP = 350, 1 / 12 -- further away it moves less smoothly: up to eight ships, ~100 parts each
+
+type Ship = { MovedAt: number, Home: CFrame, Phase: number, Parts: { BasePart }, Offsets: { CFrame }, Spins: { boolean } }
 local ships: { [Instance]: Ship } = {}
 
 local function add(model: Instance)
@@ -20,7 +22,7 @@ local function add(model: Instance)
 	if not model:IsDescendantOf(Workspace) or typeof(home) ~= "CFrame" then
 		return
 	end
-	local ship: Ship = { Home = home, Phase = (home.X + home.Z) % BOB_TIME, Parts = {}, Offsets = {}, Spins = {} }
+	local ship: Ship = { MovedAt = 0, Home = home, Phase = (home.X + home.Z) % BOB_TIME, Parts = {}, Offsets = {}, Spins = {} }
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			table.insert(ship.Parts, d)
@@ -47,9 +49,11 @@ RunService.Heartbeat:Connect(function()
 	local now = os.clock()
 	local parts, cfs = {}, {}
 	for _, ship in ships do
-		if (ship.Home.Position - cam.CFrame.Position).Magnitude > MAX_DIST then
+		local dist = (ship.Home.Position - cam.CFrame.Position).Magnitude
+		if dist > MAX_DIST or dist > FAR and now - ship.MovedAt < FAR_STEP then
 			continue
 		end
+		ship.MovedAt = now
 		local a = (now + ship.Phase) / BOB_TIME * TAU
 		local cf = ship.Home * CFrame.new(0, math.sin(a) * BOB, 0) * CFrame.Angles(0, math.sin(a / 2) * SWAY, math.cos(a) * SWAY)
 		local spin = CFrame.Angles(now * 14 % TAU, 0, 0)

@@ -25,7 +25,7 @@ end
 function BanHammer.OnAction(who: any, action: string, payload: any)
 	local player, root = who.Player, who.Root
 	if action == "Smash" then
-		if not kit.IsVector(payload) or not kit.Cooldown(player, "smash", who.Weapon.Cooldown) then
+		if not kit.IsVector(payload) or kit.InSpecialArea(who.Char) or not kit.Cooldown(player, "smash", who.Weapon.Cooldown) then
 			return
 		end
 		local flat = Vector3.new(payload.X - root.Position.X, 0, payload.Z - root.Position.Z)

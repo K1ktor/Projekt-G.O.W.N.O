@@ -2,10 +2,11 @@
 -- Retinue: the pure part of "your best influencers run behind you" (numbers in Config.Retinue).
 -- The server encodes the list into one player attribute, Retinue.client decodes and draws it.
 local Config = require(script.Parent.Config)
+local Closet = require(script.Parent.Closet)
 
 local Retinue = {}
 
-export type Entry = { Id: string, Mutation: string, Stars: number }
+export type Entry = { Id: string, Mutation: string, Stars: number, Wear: Closet.Wear? }
 
 -- Places behind the leader: X = right, Z = back (studs). The middle stays free, so your own retinue
 -- does not stand between the camera and your character.
@@ -15,12 +16,12 @@ Retinue.Slots = {
 	Vector3.new(7.2, 0, 7.5),
 }
 
--- records are sorted best first (InfluencerService.GetPlaced)
-function Retinue.Encode(records: { any }): string
+-- records are sorted best first (InfluencerService.GetPlaced); wearOf(uid) = what they wear (Closet.WearOf)
+function Retinue.Encode(records: { any }, wearOf: ((any) -> Closet.Wear?)?): string
 	local out = {}
 	for i = 1, math.min(#records, Config.Retinue.Count, #Retinue.Slots) do
 		local r = records[i]
-		out[i] = `{r.Id}|{r.Mutation or "Normal"}|{Config.StarsFromCopies(r.Copies)}`
+		out[i] = `{r.Id}|{r.Mutation or "Normal"}|{Config.StarsFromCopies(r.Copies)}|{Closet.Encode(if wearOf then wearOf(r.Uid) else nil)}`
 	end
 	return table.concat(out, ";")
 end
@@ -32,8 +33,8 @@ function Retinue.Decode(text: any): { Entry }
 	end
 	for _, item in string.split(text, ";") do
 		local f = string.split(item, "|")
-		if #f == 3 and Config.Influencers[f[1]] and #out < #Retinue.Slots then
-			table.insert(out, { Id = f[1], Mutation = f[2], Stars = tonumber(f[3]) or 1 })
+		if #f == 4 and Config.Influencers[f[1]] and #out < #Retinue.Slots then
+			table.insert(out, { Id = f[1], Mutation = f[2], Stars = tonumber(f[3]) or 1, Wear = Closet.Decode(f[4]) })
 		end
 	end
 	return out

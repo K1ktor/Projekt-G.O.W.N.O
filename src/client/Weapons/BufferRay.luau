@@ -102,7 +102,7 @@ function BufferRay.Begin(button: string, aim: any)
 		kit.Send("Rewind")
 		return
 	end
-	if now < zapReady then
+	if now < zapReady or SpecialArea(char) then
 		return
 	end
 	local def = kit.Def()

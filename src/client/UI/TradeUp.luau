@@ -601,7 +601,10 @@ function TradeUp.Init(c: any)
 	end)
 
 	-- the snapshot can arrive every second: redraw only when influencers changed
-	ctx.SnapshotChanged:Connect(function()
+	ctx.SnapshotChanged:Connect(function(_, changed)
+		if changed and not changed.Influencers then
+			return
+		end
 		local keys = {}
 		for uid, r in owned() do
 			if type(r) == "table" then
