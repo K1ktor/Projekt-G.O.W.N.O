@@ -239,6 +239,7 @@ local function applySnapshot(s: any)
 	end
 	ctx.Snapshot = s
 	ctx.SnapshotChanged:Fire(s)
+	gui:SetAttribute("Ready", true) -- the loading screen (src/first) waits for this
 end
 
 ----------------------------------------------------------------------

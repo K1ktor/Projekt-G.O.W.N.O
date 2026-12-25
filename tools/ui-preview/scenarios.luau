@@ -303,6 +303,10 @@ local function crew(fields: any, run: ((any) -> ())?)
 		api.ctx.OpenPanel("Crew")
 	end }
 end
+M.Scenarios.loading = { Loading = "only", Profile = "new", Wait = 2.6 }
+M.Scenarios.loading_slow = { Loading = "only", Profile = "new", Wait = 10 }
+M.Scenarios.loading_stuck = { Loading = "only", Profile = "new", Wait = 27 } -- has to be empty
+M.Scenarios.loading_done = { Loading = "game", Profile = "new", Wait = 6 } -- has to show only the game
 M.Scenarios.crew = crew({})
 M.Scenarios.crew_host = crew({ HostBonus = 0.1, Members = {
 	{ UserId = 2, Name = "PixelKuba", Paid = 1_250_000, Online = true }, { UserId = 3, Name = "xX_LongNickname_2015_Xx", Paid = 0, Online = false },
