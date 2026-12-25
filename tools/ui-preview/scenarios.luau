@@ -81,6 +81,19 @@ function M.Snapshot(api, profile: string)
 	return s
 end
 
+local function vacation(st)
+	local uids = {}
+	for uid in st.Influencers do table.insert(uids, uid) end
+	table.sort(uids)
+	local function trip(uid, dest, ago, left, seed)
+		return { Dest = dest, Id = st.Influencers[uid].Id, Mutation = st.Influencers[uid].Mutation, Start = st.ServerTime - ago, Back = st.ServerTime + left, Seed = seed }
+	end
+	st.Vacation = {
+		Trips = { [uids[1]] = trip(uids[1], "sock", 2_700, 900, 7), [uids[2]] = trip(uids[2], "volcano", 14_500, -100, 21) },
+		Souvenirs = { couch_coin = 3, couch_chip = 1, couch_remote = 1, fridge_pea = 2, soup_duck = 1 }, Count = 5, Sets = { couch = true },
+	}
+end
+
 local function sponsor(api, phase: string, step: number)
 	local Sponsors = api.Require(api.Shared.Sponsors)
 	local more = Sponsors.Steps[step + 1]
@@ -284,6 +297,29 @@ M.Scenarios = {
 		api.Player.CharacterAdded:Fire(char)
 		char:SetAttribute("Disguise", "vending")
 		char:GetAttributeChangedSignal("Disguise"):Fire()
+	end },
+	travel_new = panel("Vacations", "new"),
+	travel = { Profile = "mid", Snapshot = vacation, Run = function(api)
+		api.ctx.OpenPanel("Vacations")
+	end },
+	travel_send = { Profile = "mid", Snapshot = function(st) st.Vacation = { Trips = {}, Souvenirs = { couch_coin = 1 }, Count = 5, Sets = {} } end, Run = function(api)
+		api.ctx.OpenPanel("Vacations")
+		local content = api.ctx.Panels.Vacations.Content
+		content:FindFirstChild("Send", true).Activated:Fire()
+		for _, b in content:GetDescendants() do
+			if b.Name:sub(1, 5) == "Pick_" then b.Activated:Fire() break end
+		end
+	end },
+	travel_shelf = { Profile = "mid", Snapshot = vacation, Run = function(api)
+		api.ctx.OpenPanel("Vacations")
+		api.ctx.Panels.Vacations.Content:FindFirstChild("Tab_Shelf", true).Activated:Fire()
+	end },
+	travel_unpack = { Profile = "mid", Snapshot = vacation, Run = function(api)
+		api.ctx.OpenPanel("Vacations")
+		api.Remotes.Vacation.OnClientEvent:Fire("Unpacked", { Id = "mrfeast", Mutation = "Normal", Dest = "soup", Souvenir = "soup_duck", New = true, Cash = 18_400, Crate = "gold" })
+	end },
+	travel_inventory = { Profile = "mid", Snapshot = vacation, Run = function(api)
+		api.ctx.OpenPanel("Inventory")
 	end },
 	closet_new = panel("Closet", "new"),
 	closet = { Profile = "mid", Snapshot = function(st)

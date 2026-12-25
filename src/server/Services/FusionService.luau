@@ -18,6 +18,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local FusionScene = require(ReplicatedStorage.Shared.FusionScene)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Vacations = require(ReplicatedStorage.Shared.Vacations)
 
 local FusionService = {}
 
@@ -185,6 +186,10 @@ local function usable(player: Player, uid: any): any
 	local rec = data and type(uid) == "string" and data.Influencers[uid]
 	if not rec then
 		notify(player, "That influencer is no longer available.")
+		return nil
+	end
+	if Vacations.IsAway(data, uid, os.time()) then
+		notify(player, "They are on vacation! Wait until they are back.")
 		return nil
 	end
 	local ok, why = Config.CanFuse(rec)

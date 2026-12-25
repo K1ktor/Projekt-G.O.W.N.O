@@ -403,6 +403,22 @@ function builders.Feed(root: Frame, size: number, tint: Color3?)
 	box(screen, 0.21, 0.15, 0.5, 0.83, red, 4, 45)
 end
 
+-- Travel tile: a suitcase with two stickers
+function builders.Travel(root: Frame, size: number, tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	local handle = box(root, 0.36, 0.3, 0.5, 0.22, Color3.fromRGB(120, 72, 48), 1)
+	round(handle, 0.3)
+	outline(handle, DARK, s)
+	local case = box(root, 0.9, 0.62, 0.5, 0.58, tint or Color3.fromRGB(255, 150, 60), 2)
+	round(case, 0.16)
+	outline(case, DARK, s)
+	for _, x in { 0.2, 0.8 } do
+		box(root, 0.07, 0.6, x, 0.58, Color3.fromRGB(150, 84, 44), 3)
+	end
+	round(box(root, 0.24, 0.24, 0.42, 0.52, Color3.fromRGB(90, 215, 255), 4), 0.5)
+	round(box(root, 0.24, 0.16, 0.6, 0.7, Color3.fromRGB(255, 90, 140), 4, -12), 0.2)
+end
+
 -- Mounts tile: a chicken with a big eye
 function builders.Mounts(root: Frame, size: number, tint: Color3?)
 	local s = sw(size, 0.06, 1)
