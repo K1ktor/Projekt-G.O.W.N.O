@@ -546,6 +546,17 @@ function Models.Spec(id: string): any
 	return specs[id]
 end
 
+-- middle and half size of the drawn parts (for cameras and for scaling)
+function Models.Frame(id: string): (Vector3, number)
+	local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, p in Models.Spec(id).parts do
+		local at = Vector3.new(p.p[1], p.p[2], p.p[3])
+		local half = Vector3.new(p.size[1], p.size[2], p.size[3]) * 0.45
+		low, high = low:Min(at - half), high:Max(at + half)
+	end
+	return (low + high) / 2, (high - low).Magnitude / 2
+end
+
 function Models.Build(id: string): Model?
 	local spec = Models.Spec(id)
 	if not spec then
