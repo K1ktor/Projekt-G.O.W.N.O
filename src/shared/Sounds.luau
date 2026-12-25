@@ -89,6 +89,17 @@ Sounds.Library = {
 	Engine = { Id = rbx(80317022777602), Volume = 0.35, Loop = true, Dist = 120, NoJitter = true }, -- Car-Engine-Loop (Roblox Resources)
 	Horn = { Id = rbx(9120382641), Volume = 0.8, Dist = 200, Dur = 1.2 }, -- Vehicle Horn 1
 	TruckHorn = { Id = rbx(9114661361), Volume = 0.9, Dist = 240, Dur = 1.4 }, -- Greyhound Bus Horn
+	-- Horns picked in the Garage (Shared/Horns). Layer = { key, delay, pitch, volume, cut after N s }
+	HornClown = { Layers = { { "Horn", 0, 1.9, 0.7, 0.12 }, { "Horn", 0.34, 1.45, 0.7, 0.2 } }, Dist = 200, NoJitter = true },
+	HornDuck = { Layers = { { "Notify", 0, 2.4, 0.9 }, { "Horn", 0, 2.7, 0.3, 0.06 }, { "Notify", 0.3, 1.9, 0.9 }, { "Horn", 0.3, 2.3, 0.3, 0.06 } }, Dist = 180 },
+	HornTiny = { Layers = { { "Horn", 0, 2.6, 0.6, 0.25 } }, Dist = 180 },
+	HornShip = { Layers = { { "TruckHorn", 0, 0.5, 1, 1.5 }, { "TruckHorn", 0, 0.38, 0.7, 1.5 } }, Dist = 220 },
+	HornFart = { Layers = { { "TruckHorn", 0, 0.34, 1, 0.2 }, { "TruckHorn", 0.27, 0.42, 0.9, 0.1 }, { "TruckHorn", 0.46, 0.27, 1, 0.45 } }, Dist = 200 },
+	HornFanfare = { Layers = { { "Horn", 0, 1, 0.7, 0.08 }, { "Horn", 0.26, 1, 0.7, 0.08 }, { "Horn", 0.52, 1.2, 0.7, 0.08 }, { "Horn", 0.78, 1.5, 0.7, 0.5 } }, Dist = 200, NoJitter = true },
+	HornDisaster = { Layers = { { "Horn", 0, 1, 0.7, 0.2 }, { "Horn", 0.38, 0.89, 0.7, 0.2 }, { "Horn", 0.76, 0.75, 0.8, 0.7 } }, Dist = 200, NoJitter = true }, -- slides down = sad fail
+	HornOof = { Layers = { { "Oof", 0, 1, 0.8 }, { "Oof", 0.3, 1.3, 0.8 }, { "Oof", 0.6, 1.7, 0.8 } }, Dist = 180 },
+	HornRich = { Layers = { { "Cash", 0, 1.2, 0.8 }, { "Coins", 0.3, 1.3, 0.7 } }, Dist = 180 },
+	HornLaser = { Layers = { { "Zap", 0, 1.7, 0.6 }, { "Zap", 0.18, 1.3, 0.6 }, { "Zap", 0.36, 0.9, 0.7 } }, Dist = 180 },
 	Crash = { Id = rbx(9125669515), Volume = 0.8, Jitter = 0.1, Dist = 150 }, -- Metal crowbar impact
 	Skid = { Id = rbx(9126104015), Volume = 0.5, Dist = 120, Dur = 1.5 }, -- Tire Chirp short skid
 	CarSpawn = { Id = rbx(9116405618), Volume = 0.6, Pitch = 1.2, Dist = 80 }, -- Magic poof
@@ -165,6 +176,9 @@ Sounds.Library = {
 	ToyFart = { Layers = { { "TruckHorn", 0, 0.5, 0.5 }, { "TruckHorn", 0.18, 0.36, 0.5 } }, Dist = 90 }, -- a truck horn slowed down
 	ToyFlush = { Layers = { { "SoupSplash", 0, 1.2, 1 }, { "Boom", 0, 1.4, 0.6 }, { "JumpLaunch", 0.05, 1, 0.8 } }, Dist = 130 },
 
+	-- base cat (client/BaseCats)
+	CatPurr = { Id = rbx(80317022777602), Volume = 0.45, Pitch = 0.42, Loop = true, NoJitter = true, Dur = 2.8, Dist = 35 }, -- the engine loop slowed down = a purr
+
 	-- Combat UI / Vehicle Nitro
 	HitMarker = { Id = rbx(15675059323), Volume = 0.55, Pitch = 1.6, Jitter = 0.05 }, -- crisp short hit confirmation tick
 	NitroBoost = { Layers = { { "Lock", 0, 1.35, 0.55 }, { "Boom", 0.02, 1.25, 0.65 }, { "Whoosh", 0.04, 0.75, 0.85 } }, Dist = 180 },
@@ -184,7 +198,7 @@ Sounds.Fallback = {
 	CrateDeliver = LOCAL .. "action_jump_land.mp3", CrateReady = LOCAL .. "action_get_up.mp3",
 	CargoLoad = LOCAL .. "action_jump_land.mp3", Unlock = LOCAL .. "action_get_up.mp3", WinRare = LOCAL .. "action_get_up.mp3",
 	DropLegendary = LOCAL .. "action_get_up.mp3", DropMythic = LOCAL .. "action_get_up.mp3",
-	Engine = "", CrateHum = "", SupplyHum = "", SandWind = "", -- loops: better silent than a looping click
+	Engine = "", CatPurr = "", CrateHum = "", SupplyHum = "", SandWind = "", -- loops: better silent than a looping click
 }
 function Sounds.MarkFailed(id: string)
 	Sounds.Failed[id] = true
@@ -287,9 +301,9 @@ local function layered(e: any, opts: any?, fn: (string, any) -> any): boolean
 	local vol = (opts and opts.Volume) or 1
 	local pitch = (opts and opts.Pitch) or 1
 	for _, L in e.Layers do
-		local key, delay, lp, lv = L[1], L[2] or 0, L[3] or 1, L[4]
+		local key, delay, lp, lv, cut = L[1], L[2] or 0, L[3] or 1, L[4], L[5]
 		local base = Sounds.Library[key]
-		local o = { Pitch = lp * pitch, Volume = (lv or (base and base.Volume) or 0.5) * vol, MaxDistance = (opts and opts.MaxDistance) or e.Dist }
+		local o = { Pitch = lp * pitch, Volume = (lv or (base and base.Volume) or 0.5) * vol, MaxDistance = (opts and opts.MaxDistance) or e.Dist, Duration = cut, NoJitter = (opts and opts.NoJitter) or e.NoJitter }
 		if delay > 0 then
 			task.delay(delay, fn, key, o)
 		else

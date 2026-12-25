@@ -558,6 +558,13 @@ mount("src/shared", shared)
 local client = newInst("Folder", "Client", lp:FindFirstChild("PlayerScripts"))
 mount("src/client", client)
 
+local first = newInst("Folder", "Loading", service("ReplicatedFirst"))
+mount("src/first", first)
+methods.RemoveDefaultLoadingScreen = function() end
+game.IsLoaded = function()
+	return true
+end
+
 local env: any = {}
 for k, v in roblox do
 	env[k] = v
@@ -642,9 +649,9 @@ local function compile(m: any)
 	return luau.load("return function(" .. table.concat(names, ",") .. ")" .. string.sub(src, 2) .. tail .. "\nend", { debugName = m._path, injectGlobals = true })()
 end
 local compiled = {}
-for _, root in { shared, client } do
+for _, root in { shared, client, first } do
 	for _, m in root:GetDescendants() do
-		if m._path and (root == shared or m.Parent == client or m.Parent.Name == "UI" or m.Parent.Name == "Weapons") then
+		if m._path and (root == shared or root == first or m.Parent == client or m.Parent.Name == "UI" or m.Parent.Name == "Weapons") then
 			compiled[m] = compile(m)
 		end
 	end
@@ -687,7 +694,7 @@ end
 
 local S = luau.load(fs.readFile("tools/ui-preview/scenarios.luau"), { debugName = "scenarios", injectGlobals = true })()
 local sc = assert(S.Scenarios[SCENARIO], "unknown scenario " .. tostring(SCENARIO))
-local api = { Config = Config, Now = NOW, Player = lp, Workspace = workspaceInst, Remotes = remoteFolder, Roblox = roblox, New = newInst, Shared = shared, Require = env.require }
+local api = { Config = Config, Now = NOW, Player = lp, Workspace = workspaceInst, Remotes = remoteFolder, Roblox = roblox, New = newInst, Shared = shared, Require = env.require, Task = fakeTask }
 local snap = S.Snapshot(api, sc.Profile or "mid")
 if sc.Snapshot then
 	sc.Snapshot(snap, api)
@@ -726,9 +733,17 @@ local function step(seconds: number)
 end
 api.Step = step
 
-fakeTask.spawn(function()
-	run(client.Main)
-end)
+-- sc.Loading: "only" = the loading screen while the game never gets ready, "game" = together with the game
+if sc.Loading then
+	fakeTask.spawn(function()
+		run(first.LoadingScreen)
+	end)
+end
+if sc.Loading ~= "only" then
+	fakeTask.spawn(function()
+		run(client.Main)
+	end)
+end
 step(1)
 api.ctx = env._G.ctx
 if sc.Run then

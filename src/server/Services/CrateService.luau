@@ -519,6 +519,7 @@ end
 
 -- Legendary+ banner for everyone. A Secret stops the whole server instead (CrateEventService).
 local function announcePull(player: Player, infId: string, mutation: string?, crateId: string, text: string, color: Color3)
+	tryCall("NewsService", "Drop", player, infId, crateId) -- joke headline on the hub screens, a bit later
 	if Config.Influencers[infId].Rarity == "Secret" then
 		local ok, shown = tryCall("CrateEventService", "SecretPulled", player, infId, mutation, crateId)
 		if ok and shown == true then
