@@ -48,6 +48,9 @@ local warnings, slots, circles = 0, false, false
 env.BasePlan = BasePlan
 env.BaseBuilder = BaseBuilder
 env.padTarget = {}
+env.call = function() -- no title worn
+	return false, nil
+end
 env.getData = function()
 	return { Base = levels }
 end

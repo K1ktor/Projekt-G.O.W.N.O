@@ -75,6 +75,9 @@ local function drop(player: Player, gap: number)
 	end
 	active[player] = nil
 	a.Char:SetAttribute("Disguise", nil)
+	if gap == Disguises.HitGap then
+		g.call("StatsService", "Add", player, "DisguiseBusts")
+	end
 	coolDown(player, gap)
 end
 

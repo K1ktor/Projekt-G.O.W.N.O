@@ -160,6 +160,7 @@ end
 local function give(player: Player, root: BasePart, now: number)
 	local old = holder
 	setHolder(player)
+	call("StatsService", "Add", player, "CrownGrabs")
 	immuneUntil = now + C.StealImmunity
 	crownOnHead(player.Character :: Model)
 	Sounds.PlayAt(if old then "StealGrab" else "LootPickup", root.Position)

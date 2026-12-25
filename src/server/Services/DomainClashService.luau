@@ -337,6 +337,10 @@ local function finish(c: Clash, winner: Player?, reason: string?)
 			local fame = math.min(R.WinFameMax, R.WinFameBase + R.WinFamePerOppLevel * loserLevel)
 			give(winner, fame, winnerCash(winner))
 			give(loser, R.LoseFame, 0)
+			if not vsBot then
+				call("StatsService", "Add", winner, "ClashWins")
+				call("StatsService", "Add", loser, "ClashLosses")
+			end
 		else
 			give(a, R.DrawFame, 0)
 			give(b, R.DrawFame, 0)

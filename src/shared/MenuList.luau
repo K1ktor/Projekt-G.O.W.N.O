@@ -39,9 +39,11 @@ MenuList.List = {
 	{ Id = "Pranks", Label = "Pranks", Icon = "🤡", Group = "Fun", Hud = true, Words = "pranks pie whoopee kick me toilet paper" },
 
 	{ Id = "Closet", Label = "Closet", Icon = "Closet", Group = "Stuff", Level = 3, Words = "closet hats clothes glasses outfit skin dress" },
+	{ Id = "Titles", Label = "Titles", Icon = "Titles", Group = "Stuff", Level = 4, New = true, Words = "titles name tag nickname silly funny over head" },
 	{ Id = "Mounts", Label = "Mounts", Icon = "Mounts", Group = "Stuff", Level = 4, Words = "mounts ride horse chicken snail frog bed animal pet" },
 	{ Id = "Vacations", Label = "Travel", Icon = "Travel", Group = "Stuff", Level = 3, New = true, Words = "travel vacation holiday trip postcard souvenir plane suitcase" },
 	{ Id = "Disguise", Label = "Disguise", Icon = "Disguise", Group = "Stuff", Level = 6, Words = "disguise hide prop box toilet plant" },
+	{ Id = "Aquarium", Label = "Aquarium", Icon = "Aquarium", Group = "Stuff", Level = 4, New = true, Words = "aquarium fish tank pets swim catch water" },
 	{ Id = "Crates", Label = "Crates", Icon = "Crates", Group = "Stuff", Hud = true, Words = "crates shop buy box open" },
 	{ Id = "Inventory", Label = "Inventory", Icon = "Inventory", Group = "Stuff", Hud = true, Words = "inventory influencers bag sell backpack" },
 	{ Id = "TradeUp", Label = "Trade-Up", Icon = "Rebirth", Group = "Stuff", Hud = true, Words = "trade-up tradeup wheel merge ten upgrade" },

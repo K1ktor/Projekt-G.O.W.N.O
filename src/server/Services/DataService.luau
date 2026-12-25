@@ -231,6 +231,7 @@ local function defaultData(): any
 		Horn = "stock", -- klakson wszystkich aut gracza (Shared/Horns)
 		Weapons = { selfie_stick = true },
 		Fishing = { Rod = 1, Log = {}, Pages = {} }, -- cloud fishing: rod level, [catchId] = { N, Kg }, paid book pages (CloudFishingService)
+		Aquarium = { Fish = {} }, -- catches that swim in the base: { { Id, Name } }, Set = filled once (Shared/Aquarium, AquariumService)
 		Closet = { Owned = {}, Worn = {} }, -- outfits of influencers: Owned[itemId] = true, Worn[uid] = { [slot] = itemId } (Shared/Closet)
 		Vacation = { Trips = {}, Souvenirs = {}, Count = 0, Sets = {} }, -- trips of influencers and souvenirs (Shared/Vacations)
 		Flex = {}, -- [itemId] = level: luxury on the Flex Lawn, kept through a rebirth (Shared/FlexPlan)
@@ -240,6 +241,7 @@ local function defaultData(): any
 		GoldenPhones = {}, -- [phoneId] = true: hidden golden phones already found (GoldenPhoneService)
 		HiddenRooms = {}, -- [roomId] = true: hidden rooms already visited (HiddenRoomService); HiddenRoomSet = true once the full set was paid
 		HiddenTrophies = { Found = {}, Pets = 0, Paid = {} }, -- Found[id] = os.time() (Shared/HiddenTrophies, HiddenTrophyService)
+		Titles = { Owned = {} }, -- Owned[id] = os.time(), Worn = id of the silly title over the head (Shared/Titles, TitleService)
 		Races = { Best = {}, Runs = 0, Golds = 0 }, -- Best[trackId][classId] = ms (RaceService)
 		Stats = {
 			CratesOpened = 0,

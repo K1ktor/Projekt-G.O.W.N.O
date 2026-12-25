@@ -710,6 +710,11 @@ local function breakStep(dt: number)
 				local d = flat(b.Center - pos).Magnitude
 				if d < b.Radius + reach and math.abs(b.Center.Y - pos.Y) < 30 then
 					knockProp(b, vel, pos)
+					local police = Registry.PoliceService
+					local driver = police and Players:GetPlayerByUserId(tonumber(veh:GetAttribute("DriverUserId")) or 0)
+					if driver then
+						police.Note(driver, "Prop")
+					end
 				end
 			end
 		end

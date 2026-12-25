@@ -355,9 +355,17 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, text = callService("HiddenTrophyService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Hidden trophies failed"))
 	end,
+	Titles = function(player: Player)
+		local ok, text = callService("TitleService", "DevAll", player)
+		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Titles failed"))
+	end,
 	CloudFishing = function(player: Player)
 		local ok, done = callService("CloudFishingService", "ForceBite", player)
 		notify(player, if ok and done then "🛠️ [DEV] A legendary is on the hook, tap!" else "🛠️ [DEV] Fishing failed (hands full or knocked?)")
+	end,
+	Aquarium = function(player: Player)
+		local ok, done = callService("AquariumService", "DevShow", player)
+		notify(player, if ok and done then "🛠️ [DEV] Your aquarium is full of giants, look right of your gate" else "🛠️ [DEV] Aquarium failed")
 	end,
 	Flex = function(player: Player)
 		local ok, done = callService("FlexService", "DevGive", player)
@@ -416,6 +424,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local svc = Registry.RaceService
 		local started, why = svc.ForceStart(player)
 		notify(player, if started then "🛠️ [DEV] Race: GO!" else "🛠️ [DEV] No race: " .. tostring(why), if started then nil else Color3.fromRGB(255, 90, 90))
+	end,
+	Police = function(player: Player)
+		local ok, why = Registry.PoliceService.ForceStart(player)
+		notify(player, if ok then "🛠️ [DEV] Wee-woo! Drive!" else "🛠️ [DEV] No chase: " .. tostring(why), if ok then nil else Color3.fromRGB(255, 90, 90))
 	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)
