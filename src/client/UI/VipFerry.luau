@@ -2,8 +2,8 @@
 -- The yacht is never simulated: its position is a function of the server time (Shared/VipFerryPlan), so it
 -- is smooth for everyone. Riders are anchored by the server; here their characters are put on the deck
 -- every frame. Contract with the server: header of VipFerryService.
--- HUD: chip in the StatusRow during a trip (time left, gifts), beam to the yacht when it is time to go back,
--- live price and countdown on the piers.
+-- HUD: chip in the StatusRow during a trip (when the yacht goes), beam to the yacht when it is time to go back,
+-- live price and countdown on the piers. The elevator ride has its own card (UI/VipHotel).
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -32,7 +32,6 @@ local chip: Frame
 local chipLabel: TextLabel
 local chipStroke: UIStroke
 local waypoint: any
-local lastBeep = 0
 
 local function elapsed(): number
 	return Theme.Now() - (state:GetAttribute("StartAt") :: number)
@@ -53,19 +52,6 @@ local function draw()
 		if root and hum and root:IsA("BasePart") and root.Anchored then
 			local height = (if hum.RigType == Enum.HumanoidRigType.R6 then 2 else hum.HipHeight) + root.Size.Y / 2
 			root.CFrame = Plan.RiderCFrame(boat, spot :: number, height)
-		end
-	end
-end
-
-local function spinGifts()
-	local folder = workspace:FindFirstChild("VipFerry")
-	if not folder or player:GetAttribute("VipTrip") ~= "Island" then
-		return
-	end
-	local turn = CFrame.Angles(0, 0.06, 0)
-	for _, m in folder:GetChildren() do
-		if m:IsA("Model") and m.PrimaryPart then
-			m:PivotTo(m:GetPivot() * turn)
 		end
 	end
 end
@@ -95,7 +81,7 @@ local function updatePiers()
 			prompt.ObjectText = "S.S. Clout " .. what .. " " .. time
 			if pier == "Hub" then
 				local fare = player:GetAttribute("VipFare")
-				prompt.ActionText = if fare then ("Fly for %s (%s)"):format(Theme.Money(fare), tostring(player:GetAttribute("VipClass"))) else "Fly to Billionaire Bay"
+				prompt.ActionText = if player:GetAttribute("VipRide") then "Fly (ticket paid)" elseif fare then ("Fly for %s (%s)"):format(Theme.Money(fare), tostring(player:GetAttribute("VipClass"))) else "Fly to Billionaire Bay"
 				prompt.Enabled = player:GetAttribute("VipTrip") == nil
 			else
 				prompt.Enabled = player:GetAttribute("VipTrip") == "Island"
@@ -143,25 +129,19 @@ local function updateHud()
 	local t = elapsed()
 	local phase, _, left = Plan.At(t, TIMES)
 	local seconds = math.ceil(left)
-	local bag = player:GetAttribute("VipBag")
-	local count = if type(bag) == "string" then #string.split(bag, ",") else 0
 	local color, text, showWay = GOLD, "", false
 	if trip == "Out" then
 		text = if phase == "HubDock" then "🛥️ Take-off in " .. Theme.Time(seconds) else "🛥️ Billionaire Bay in " .. Theme.Time(seconds)
 	elseif trip == "Back" then
-		text = if phase == "IslandDock" then ("🛥️ Flying home in %s · 🎁 %d"):format(Theme.Time(seconds), count) else ("🛥️ Home in %s · 🎁 %d"):format(Theme.Time(seconds), count)
+		text = if phase == "IslandDock" then "🛥️ Flying home in " .. Theme.Time(seconds) else "🛥️ Home in " .. Theme.Time(seconds)
 	elseif phase == "IslandDock" then
-		local missed = player:GetAttribute("VipMissed") == true
-		local hurry = seconds <= HURRY
-		showWay = hurry or missed or count >= Config.VipFerry.Picks
-		color = if hurry then RED else GOLD
-		text = ("🛥️ Yacht leaves in %s · 🎁 %d"):format(Theme.Time(seconds), count)
-		if seconds <= 10 and seconds ~= lastBeep then
-			lastBeep = seconds
-			Theme.PlaySound("Tick", 0.6)
-		end
+		-- nobody has to hurry: only who is done with the elevator is shown the way
+		local done = not player:GetAttribute("VipRide") and not player:GetAttribute("InHotel")
+		showWay = done and seconds <= HURRY
+		color = if showWay then RED else GOLD
+		text = "🛥️ Yacht leaves in " .. Theme.Time(seconds)
 	else
-		text = ("🛥️ Next yacht in %s · 🎁 %d"):format(Theme.Time(math.ceil(Plan.Until("IslandDock", t, TIMES))), count)
+		text = "🛥️ Next yacht in " .. Theme.Time(math.ceil(Plan.Until("IslandDock", t, TIMES)))
 	end
 	chipLabel.Text = text
 	chipLabel.TextColor3 = if color == RED then RED else Color3.new(1, 1, 1)
@@ -180,15 +160,10 @@ function VipFerry.Init(c: any)
 		model.Parent = workspace
 		-- before the camera, so the view of a rider does not shake
 		RunService:BindToRenderStep("VipFerry", Enum.RenderPriority.Camera.Value - 1, draw)
-		local n = 0
 		while true do
-			n += 1
-			spinGifts()
-			if n % 4 == 0 then
-				updateHud()
-				updatePiers()
-			end
-			task.wait(0.05)
+			updateHud()
+			updatePiers()
+			task.wait(0.2)
 		end
 	end)
 end

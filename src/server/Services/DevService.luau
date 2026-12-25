@@ -170,7 +170,7 @@ local function handleTeleportZone(player: Player, _data: any, arg1: any)
 	end
 
 	if zoneId == "vip" then
-		callService("VipFerryService", "DevVisit", player) -- free ticket + fresh gifts
+		callService("VipFerryService", "DevVisit", player) -- free ticket
 		return
 	end
 	-- the middle of a side island belongs to its mini-game: stand in front of it
@@ -322,6 +322,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		if ok and done then
 			handleTeleportZone(player, nil, "swamp")
 		end
+	end,
+	VipHotel = function(player: Player)
+		local ok, done = callService("VipHotelService", "ForceStart", player)
+		notify(player, if ok and done then "🛠️ [DEV] Free ride in the golden elevator!" else "🛠️ [DEV] Hotel elevator failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
 	end,
 	BombRun = function(player: Player)
 		local ok, done = callService("BombRunService", "ForceReset")
