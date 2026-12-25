@@ -207,14 +207,16 @@ local serviceMock = { HasTag = function() return false end, AddTag = function(_,
 env.game = { GetService = function(_, n) return if n == "ReplicatedStorage" then { Shared = setmetatable({ Models = anyModule }, { __index = function(_, k) return k end }) } else serviceMock end }
 env.workspace, env.Instance = workspaceMock, { new = new }
 env.script = { Parent = { Parent = anyModule } }
-env.task = { delay = function() end, defer = function() end, spawn = function() end }
+local later = {}
+env.task = { delay = function(_, fn) table.insert(later, fn) end, defer = function() end, spawn = function() end }
 env.os = { clock = function() return clock end, time = os.time }
 env.RaycastParams, env.OverlapParams = { new = function() return {} end }, { new = function() return {} end }
 -- Lune's two-value constructors are not needed here, only something to store
 env.NumberSequence, env.ColorSequence, env.NumberRange = { new = function() return {} end }, { new = function() return {} end }, { new = function() return {} end }
 env.NumberSequenceKeypoint, env.ColorSequenceKeypoint = env.NumberSequence, env.NumberSequence
+local expectWarn = false
 env.warn = function(...)
-	check(false, "warn: " .. table.concat({ ... }, " "))
+	check(expectWarn, "warn: " .. table.concat({ ... }, " "))
 end
 env.require = function(name)
 	if name == "VehicleAbilities" then
@@ -362,6 +364,38 @@ do
 	local again = Service.SpawnVehicle(player, "jet")
 	check(math.abs(again:GetAttribute("AbilityReadyAt") - (clock + 5000 + Config.VehicleAbilities[jet.Ability].Cooldown - 6)) < 0.01, "a respawn keeps the cooldown")
 	hum.SeatPart = nil
+end
+do -- a car the player could not be put into stays usable, and a broken spawn ends cleanly
+	local sits = 0
+	methods.Sit = function() sits += 1 end
+	local function spawn(): any
+		clock += 100
+		table.clear(later)
+		return Service.SpawnVehicle(player, "van")
+	end
+	local model = spawn()
+	local prompt = model:FindFirstChild("DrivePrompt", true)
+	check(prompt.Enabled == false, "no prompt before the player is put into the car")
+	hum.Health = 0
+	later[#later]()
+	hum.Health = 100
+	check(sits == 0 and prompt.Enabled == true, "died before sitting down: the car can still be entered")
+	model = spawn()
+	char:SetAttribute("InDomainClash", true)
+	later[#later]()
+	check(sits == 0, "nobody is seated out of a Domain Clash")
+	check(spawn() == nil, "no car during a Domain Clash")
+	char:SetAttribute("InDomainClash", nil)
+	model = spawn()
+	later[#later]()
+	check(sits == 1, "normally the owner sits down")
+	local make = env.Instance.new
+	env.Instance.new, expectWarn = function(class) return if class == "VehicleSeat" then error("broken") else make(class) end, true
+	local ok, broken = pcall(spawn)
+	env.Instance.new, expectWarn = make, false
+	check(ok and broken == nil, "a car that can't be built is refused, not an error")
+	check(spawn() ~= nil, "and the next spawn works")
+	methods.Sit = nil
 end
 data.Vehicles.sports = nil
 clock += 1

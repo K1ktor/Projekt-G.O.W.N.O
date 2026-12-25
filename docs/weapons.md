@@ -57,7 +57,7 @@ be cleaned up when the player dies, unequips, leaves or gets knocked.
 
 Server kit (`CombatService`, "weapon modules"): `Targets(attacker, center, radius)`, `TargetFromPart(part, attacker)`,
 `Sees(from, target)`, `Hit(target, attacker, opts)` (knock / hurt), `Tap` (no knock), `Pin`, `Unpin`, `Explode`, `Push(player, velocity)`,
-`DropLoot`, `IsCarrying`, `MayEnter(player, position, allowPlots?)`, `InSpecialArea(char)` (`Shared/SpecialArea`: new mini-games add their attribute there), `OnHitFilter(fn)` (parry),
+`DropLoot`, `IsCarrying`, `MayEnter(player, position, allowPlots?)`, `InSpecialArea(char)` (`Shared/SpecialArea`: new mini-games add their attribute there; nobody can hit you, so your own weapons must do nothing either: check it, `tests/untouchable_test`), `OnHitFilter(fn)` (parry),
 `OnBusy(fn(player) -> boolean)` (no weapons for now), `Cooldown(player, key, seconds)`, `ClearCooldown`, `Fx(weaponId, kind, attacker, data, except?)`, `FxTo`, `RayParams(char)`,
 `MuzzlePos`, `BuildModel(modelId, anchored, cframe)`, `Stepper(fn, cleanup)`, `GetBarrel`, `ExplodeBarrel`, `HitBarrels(center, radius, attacker)`, `VehicleFromPart`, `Notify`, `Sfx`,
 `IsKnocked`, `IsPinned`, `VehicleOf`, `GetAlive`, `IsVector`, `AddProp` / `HitProps` (breakable placed things: area hits call

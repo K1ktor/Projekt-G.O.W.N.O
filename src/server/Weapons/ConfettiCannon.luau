@@ -68,7 +68,7 @@ end
 function ConfettiCannon.OnAction(who: any, action: string, payload: any)
 	local player = who.Player
 	if action == "Fire" then
-		if kit.IsVector(payload) and (payload - who.Root.Position).Magnitude > 0.5 and kit.Cooldown(player, "confetti", who.Weapon.Cooldown) then
+		if kit.IsVector(payload) and (payload - who.Root.Position).Magnitude > 0.5 and not kit.InSpecialArea(who.Char) and kit.Cooldown(player, "confetti", who.Weapon.Cooldown) then
 			fire(who, payload)
 		end
 	elseif action == "Jump" then
