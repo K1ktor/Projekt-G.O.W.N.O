@@ -1437,7 +1437,7 @@ local function jumpGate(player: Player)
 		return
 	end
 	local _, jumpBonus = PlotService.GetSpeedBonus(player)
-	if jumpBonus <= 0 then
+	if jumpBonus <= 0 or char:GetAttribute("Mount") then -- MountService: capped, and no riding in other bases
 		return
 	end
 	local _, owner = PlotService.GetPlotAt(root.Position)

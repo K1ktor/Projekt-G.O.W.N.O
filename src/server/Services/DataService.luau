@@ -234,6 +234,7 @@ local function defaultData(): any
 		Flex = {}, -- [itemId] = level: luxury on the Flex Lawn, kept through a rebirth (Shared/FlexPlan)
 		Disguises = { Owned = {} }, -- props the player can turn into: Owned[id] = true (Shared/Disguises)
 		Fireworks = { Stock = { pop = 3 }, Gift = 0 }, -- Stock[id] = count (0 stays, so the free ones come once), Gift = year of the last New Year present (FireworkService)
+		Mounts = { Owned = {}, Meters = 0 }, -- Owned[mountId] = true, Last = id ridden last, Meters = distance on mounts (Shared/Mounts, MountService)
 		GoldenPhones = {}, -- [phoneId] = true: hidden golden phones already found (GoldenPhoneService)
 		HiddenTrophies = { Found = {}, Pets = 0, Paid = {} }, -- Found[id] = os.time() (Shared/HiddenTrophies, HiddenTrophyService)
 		Races = { Best = {}, Runs = 0, Golds = 0 }, -- Best[trackId][classId] = ms (RaceService)

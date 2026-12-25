@@ -2543,6 +2543,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		return nil
 	end
 	lastSpawn[player] = now
+	callSvc("MountService", "Dismount", player)
 
 	-- usuń poprzedni pojazd (zachowując skrzynki w bagażniku na nowy pojazd)
 	if hum.SeatPart then

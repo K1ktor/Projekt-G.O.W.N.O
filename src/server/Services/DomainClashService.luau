@@ -231,6 +231,7 @@ local function freeze(player: Player, faceTo: Vector3)
 	if not char or not root or not root:IsA("BasePart") then
 		return
 	end
+	call("MountService", "Dismount", player, true)
 	char:SetAttribute("InDomainClash", true)
 	player:SetAttribute("InDomainClash", true)
 	local flat = Vector3.new(faceTo.X, root.Position.Y, faceTo.Z)
