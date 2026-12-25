@@ -17,7 +17,7 @@ floor; weapons are good when they connect to movement, the map and the economy, 
 - Everything is a parody of influencer life. Toy look, no real brands, platform logos, real gun names, blood or gore.
 - Players without loot get knocked, thieves carrying loot lose HP. Every hit goes through `CombatService.Knock`,
   so base safety, Domain Clash immunity and knock immunity stay in one place.
-- Server decides hits. Old weapons send `WeaponFire(weaponId, targetPosition)`, modules send `WeaponAction(weaponId, action, payload)`.
+- Server decides hits. Weapons send `WeaponAction(weaponId, action, payload)`.
 - In-game text is English. Audience: kids. No alcohol, no gore, no real brands.
 
 ## 3. Model contract (`src/shared/Models/WeaponModels.luau`)
@@ -56,10 +56,10 @@ not in a Domain Clash, 20 messages/s. The module checks payload types, distances
 be cleaned up when the player dies, unequips, leaves or gets knocked.
 
 Server kit (`CombatService`, "weapon modules"): `Targets(attacker, center, radius)`, `TargetFromPart(part, attacker)`,
-`Sees(from, target)`, `Hit(target, attacker, opts)` (knock / hurt), `Tap` (no knock), `Pin`, `Explode`, `Push(player, velocity)`,
+`Sees(from, target)`, `Hit(target, attacker, opts)` (knock / hurt), `Tap` (no knock), `Pin`, `Unpin`, `Explode`, `Push(player, velocity)`,
 `DropLoot`, `IsCarrying`, `MayEnter(player, position, allowPlots?)`, `InSpecialArea(char)` (`Shared/SpecialArea`: new mini-games add their attribute there), `OnHitFilter(fn)` (parry),
 `OnBusy(fn(player) -> boolean)` (no weapons for now), `Cooldown(player, key, seconds)`, `ClearCooldown`, `Fx(weaponId, kind, attacker, data, except?)`, `FxTo`, `RayParams(char)`,
-`MuzzlePos`, `BuildModel(modelId, anchored, cframe)`, `Stepper(fn, cleanup)`, `GetBarrel`, `ExplodeBarrel`, `Notify`, `Sfx`,
+`MuzzlePos`, `BuildModel(modelId, anchored, cframe)`, `Stepper(fn, cleanup)`, `GetBarrel`, `ExplodeBarrel`, `HitBarrels(center, radius, attacker)`, `VehicleFromPart`, `Notify`, `Sfx`,
 `IsKnocked`, `IsPinned`, `VehicleOf`, `GetAlive`, `IsVector`, `AddProp` / `HitProps` (breakable placed things: area hits call
 `HitProps(center, radius, attacker, damage)`), `AddProjectile` / `Projectiles` (things in flight that can be caught),
 `LaunchRocket(player, origin, dir)`.
@@ -78,7 +78,7 @@ Moving a player = `kit.Push` (their client applies it). Never set the velocity o
 
 ### Effects that last (`WeaponStatus`)
 
-Bubble, Chicken, Cone, Slip and Flat are shared by all weapons: numbers `src/shared/WeaponStatus.luau`, rules
+Bubble, Chicken, Cone, Slip, Flat, Lag and Cancelled are shared by all weapons: numbers `src/shared/WeaponStatus.luau`, rules
 `src/server/WeaponStatus.luau`, drawing and body movement `src/client/UI/WeaponStatus.luau`, models `status_<kind>`.
 `kit.Status.Apply(target, attacker, kind, { Dir?, Self? }) -> boolean` after a landed `kit.Tap`; `End(player)`, `Of(player)`.
 One effect at a time, 3 s without a new one afterwards, any real hit ends it, thieves get the short version, loot ends those with `Self`.

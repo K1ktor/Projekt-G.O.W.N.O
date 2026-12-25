@@ -1,4 +1,4 @@
--- CombatService (agent G): weapons as Tools, WeaponFire validation, knockdowns, explosive barrels.
+-- CombatService (agent G): weapons as Tools, the kit for weapon modules, knockdowns, explosive barrels.
 -- Public API (dot-call; colon-call also accepted):
 --   CombatService.Knock(player, attacker?, damage?) -> boolean
 --       Non-thieves: knocked down (fling, 1.5s). Thieves carrying loot: take `damage` HP
@@ -6,13 +6,12 @@
 --   CombatService.GetLastAttacker(player) -> Player?   (who hit them in the last KILL_CREDIT_WINDOW s)
 --   CombatService.PlayerKilled : Signal(victim, killer?, wasCarrying)  (any character death)
 --   CombatService.IsKnocked(player) -> boolean
---   CombatService.IsPinned(player) -> boolean         (frozen by Buffering Ray / held by a Clickbait Trap)
+--   CombatService.IsPinned(player) -> boolean         (held in place, e.g. by a Clickbait Trap)
 --   CombatService.OwnsWeapon(player, weaponId) -> boolean
 --   CombatService.GiveWeapons(player) ; CombatService.GiveWeapon(player, weaponId)
 --   CombatService.Explode(position, radius, attacker?)
 --   CombatService.PlayerKnocked : Signal(player, attacker?)
--- Weapon types (Config.WeaponList, docs/weapons.md): Shotgun, Freeze, Rocket, Beam, Trap; the rest are modules in
--- src/server/Weapons. Every hit goes through affectState(), the one place with the protection rules.
+-- The weapons themselves are modules in src/server/Weapons (docs/weapons.md). Every hit goes through affectState(), the one place with the protection rules.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -32,7 +31,6 @@ CombatService.PlayerKilled = Signal.new()
 local KNOCK_IMMUNITY = 1.5
 local MAX_LAUNCH = 260 -- studs/s, cap for any knock velocity
 local ACTION_RATE = 20 -- WeaponAction messages per second and player
-local GLOBAL_FIRE_INTERVAL = 0.12 -- rate limit across all weapons
 local COOLDOWN_TOLERANCE = 0.08 -- latency slack
 local BARREL_RADIUS = 16
 local BARREL_RESPAWN = 30
@@ -40,33 +38,19 @@ local BARREL_VEHICLE_SPEED = 30
 local THIEF_DEFAULT_DAMAGE = 40 -- turret zap, vehicle ram, anything that calls Knock without damage
 local THIEF_HIT_IFRAMES = 0.2
 local KILL_CREDIT_WINDOW = 8
-local AUTO_TOLERANCE = 0.13 -- auto weapons: network jitter may bunch shots; fireGate keeps the average rate honest
-local AUTO_HIT_IFRAMES = 0.1 -- below GLOBAL_FIRE_INTERVAL, so every accepted auto shot hurts a thief
 local MAX_FLING = 2.5
-local STAGGER_WINDOW = 3
 local PIN_IMMUNITY = 4 -- no new freeze/trap for this long after the last one ended
-local THIEF_FREEZE_MULT = 0.6
-local ROCKET_SPEED = 130
-local TRAP_ARM_SECONDS = 1
-local TRAP_CHECK = 0.1
-local TRAP_TRIGGER = 0.7 -- fraction of Radius that counts as "stepped on it"
 
-local cooldowns: { [Player]: { [string]: number } } = {}
-local lastFire: { [Player]: number } = {}
 local knockedUntil: { [Player]: number } = {}
 local immuneUntil: { [Player]: number } = {}
 local safeNoticeAt: { [Player]: number } = {}
 local lastHit: { [Player]: { By: Player, At: number } } = {}
 local thiefHitAt: { [Player]: { [number]: number } } = {} -- victim -> attacker UserId (0 = none) -> time
-local staggers: { [Player]: { [string]: { number } } } = {} -- victim -> "attackerUserId:weaponId" -> hit times
 
 type Pin = { Char: Model, Root: BasePart, Kind: string, Conns: { RBXScriptConnection }, Visuals: { Instance } }
 local pins: { [Player]: Pin } = {}
 local pinImmuneUntil: { [Player]: number } = {}
 local releasePin: (Player) -> ()
-
-type Trap = { Owner: Player, Weapon: any, Position: Vector3, Origin: CFrame, Model: Instance, ArmedAt: number, ExpiresAt: number }
-local traps: { Trap } = {} -- placed and not yet triggered, oldest first
 
 local fxFolder: Folder
 local barrelTemplates: { [Instance]: { Template: Instance, CFrame: CFrame, Parent: Instance } } = {}
@@ -163,7 +147,7 @@ local function tween(inst: Instance, t: number, goal: { [string]: any }, style: 
 	return tw
 end
 
--- One shared Heartbeat for projectiles, charging beams and traps; connected only while something is active.
+-- One shared Heartbeat for weapon modules; connected only while something is active.
 -- fn returns true to keep running. cleanup always runs, also after an error.
 local steppers: { { Fn: (number) -> boolean, Cleanup: (() -> ())? } } = {}
 local stepConn: RBXScriptConnection? = nil
@@ -203,41 +187,6 @@ local function fireGate(readyAt: number, now: number, cooldown: number, toleranc
 	return true, math.max(readyAt, now) + cooldown
 end
 
--- Adds `hits` at `now`, forgets hits older than `window`, returns how many are left.
-local function staggerPush(times: { number }, now: number, hits: number, window: number): number
-	for i = #times, 1, -1 do
-		if now - times[i] > window then
-			table.remove(times, i)
-		end
-	end
-	for _ = 1, hits do
-		table.insert(times, now)
-	end
-	return #times
-end
-
-local function anyPerpendicular(dir: Vector3): Vector3
-	local up = if math.abs(dir.Y) < 0.95 then Vector3.new(0, 1, 0) else Vector3.new(1, 0, 0)
-	return dir:Cross(up).Unit
-end
-
--- Random direction inside a cone of `deg` degrees (half angle) around unit vector dir. r1, r2 in 0..1.
-local function spreadDir(dir: Vector3, deg: number, r1: number, r2: number): Vector3
-	if deg <= 0 then
-		return dir
-	end
-	local theta = math.rad(deg) * math.sqrt(r1)
-	local phi = 2 * math.pi * r2
-	local a = anyPerpendicular(dir)
-	local b = dir:Cross(a)
-	return (dir * math.cos(theta) + (a * math.cos(phi) + b * math.sin(phi)) * math.sin(theta)).Unit
-end
-
--- Rotates unit vector dir towards unit vector want by at most maxRad.
-local function segmentDistance(point: Vector3, origin: Vector3, dir: Vector3, len: number): (number, Vector3)
-	local closest = origin + dir * math.clamp((point - origin):Dot(dir), 0, len)
-	return (point - closest).Magnitude, closest
-end
 --#endregion
 
 ----------------------------------------------------------------------
@@ -740,7 +689,6 @@ local function knockCore(target: Player, attacker: Player?, damage: number?, opt
 	local _, carrying = svc("StealService", "IsCarrying", target) -- only true here for a self-knock
 
 	releasePin(target) -- a frozen/trapped player must be unanchored before the fling
-	staggers[target] = nil
 	local seconds = math.clamp((opts and opts.Seconds) or Config.Game.KnockdownSeconds, 0.3, 3)
 	knockedUntil[target] = now + seconds
 	immuneUntil[target] = now + seconds + KNOCK_IMMUNITY
@@ -857,51 +805,8 @@ function CombatService.Knock(...: any): boolean
 	return knockCore(target, attacker, damage)
 end
 
--- A weapon hit. hits = pellets that landed (damage is already the sum). StaggerHits weapons knock a normal
--- player only after that many hits from the same attacker; thieves are hurt every time.
-local function weaponHit(target: Player, attacker: Player, w: any, damage: number, hits: number?): boolean
-	local opts: HitOpts = { Fling = w.Fling, Iframes = if w.Auto then AUTO_HIT_IFRAMES else nil, Seconds = w.KnockSeconds, Power = w.Power, Weapon = w }
-	local need = w.StaggerHits or 1
-	if need > 1 then
-		local state, _, _, root = affectState(target, attacker)
-		if not state or not root then
-			return false
-		end
-		if state == "player" then
-			local byKey = staggers[target]
-			if not byKey then
-				byKey = {}
-				staggers[target] = byKey
-			end
-			local now = os.clock()
-			for key, times in byKey do
-				if now - (times[#times] or 0) > STAGGER_WINDOW then
-					byKey[key] = nil
-				end
-			end
-			local key = attacker.UserId .. ":" .. w.Id
-			local times = byKey[key] or {}
-			byKey[key] = times
-			local count = staggerPush(times, now, hits or 1, STAGGER_WINDOW)
-			if count < need then
-				fireHitConfirm(attacker, root.Position, false, false, damage)
-				local pop = fxPart({
-					Shape = Enum.PartType.Ball,
-					Size = Vector3.new(1, 1, 1),
-					Position = root.Position + Vector3.new(math.random(-10, 10) / 10, 1 + count * 0.3, math.random(-10, 10) / 10),
-					Color = Color3.fromRGB(255, 230, 60):Lerp(Color3.fromRGB(255, 60, 60), count / need),
-				})
-				tween(pop, 0.25, { Size = Vector3.new(2.4, 2.4, 2.4), Transparency = 1 })
-				Debris:AddItem(pop, 0.35)
-				return true
-			end
-		end
-	end
-	return knockCore(target, attacker, damage, opts)
-end
-
 ----------------------------------------------------------------------
--- pin: hold a player in place (Buffering Ray, Clickbait Trap)
+-- pin: hold a player in place (Clickbait Trap, Clout Vacuum...)
 -- The root is anchored, nothing else is touched, so there is no WalkSpeed/JumpPower to restore
 -- (PlotService and StealService own those).
 ----------------------------------------------------------------------
@@ -936,7 +841,7 @@ releasePin = function(target: Player)
 	end
 end
 
-local function pinLabel(root: BasePart, text: string, color: Color3, spinSeconds: number?): Instance
+local function pinLabel(root: BasePart, text: string, color: Color3): Instance
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "PinFX"
 	bb.Size = UDim2.fromOffset(150, 80)
@@ -952,33 +857,7 @@ local function pinLabel(root: BasePart, text: string, color: Color3, spinSeconds
 	t.TextColor3 = color
 	t.TextStrokeTransparency = 0
 	t.Parent = bb
-	if spinSeconds then
-		-- loading spinner: a ring of dots that fades out around the circle
-		local ring = Instance.new("Frame")
-		ring.BackgroundTransparency = 1
-		ring.AnchorPoint = Vector2.new(0.5, 0)
-		ring.Position = UDim2.fromScale(0.5, 0)
-		ring.Size = UDim2.fromOffset(48, 48)
-		for i = 0, 7 do
-			local a = i / 8 * math.pi * 2
-			local dot = Instance.new("Frame")
-			dot.AnchorPoint = Vector2.new(0.5, 0.5)
-			dot.Position = UDim2.fromScale(0.5 + math.cos(a) * 0.4, 0.5 + math.sin(a) * 0.4)
-			dot.Size = UDim2.fromOffset(9, 9)
-			dot.BorderSizePixel = 0
-			dot.BackgroundColor3 = Color3.new(1, 1, 1)
-			dot.BackgroundTransparency = 0.85 - i * 0.12
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius = UDim.new(1, 0)
-			corner.Parent = dot
-			dot.Parent = ring
-		end
-		ring.Parent = bb
-		bb.Parent = root
-		tween(ring, spinSeconds, { Rotation = 360 * spinSeconds }, Enum.EasingStyle.Linear)
-	else
-		bb.Parent = root
-	end
+	bb.Parent = root
 	return bb
 end
 
@@ -1022,18 +901,7 @@ local function pinPlayer(target: Player, char: Model, hum: Humanoid, root: BaseP
 	root.Anchored = true
 
 	local ok, err = pcall(function()
-		if kind == "freeze" then
-			table.insert(pin.Visuals, pinLabel(root, "BUFFERING...", Color3.fromRGB(150, 235, 255), seconds))
-			table.insert(pin.Visuals, fxPart({
-				Size = Vector3.new(4.6, 6.2, 4.6),
-				CFrame = root.CFrame,
-				Material = Enum.Material.Ice,
-				Color = Color3.fromRGB(150, 230, 255),
-				Transparency = 0.55,
-			}))
-		else
-			table.insert(pin.Visuals, pinLabel(root, label or "CLICKBAITED!", color or Color3.fromRGB(255, 90, 90)))
-		end
+		table.insert(pin.Visuals, pinLabel(root, label or "CLICKBAITED!", color or Color3.fromRGB(255, 90, 90)))
 	end)
 	if not ok then
 		warn("[CombatService] pin visual failed: " .. tostring(err))
@@ -1381,19 +1249,6 @@ local function muzzlePos(tool: Tool, fallback: Vector3): Vector3
 	return if muzzle then muzzle.Position else fallback
 end
 
--- Shot origin (head) and unit direction; nil when the target is on top of the shooter.
-local function aimFrom(char: Model, targetPos: Vector3): (Vector3?, Vector3)
-	local head = char:FindFirstChild("Head") :: BasePart?
-	if not head then
-		return nil, Vector3.zero
-	end
-	local d = targetPos - head.Position
-	if d.Magnitude < 0.1 then
-		return nil, Vector3.zero
-	end
-	return head.Position, d.Unit
-end
-
 local function shotParams(char: Model): RaycastParams
 	local exclude: { Instance } = { char, fx() }
 	local ownVehicle = seatVehicleModel(char:FindFirstChildOfClass("Humanoid"))
@@ -1406,548 +1261,6 @@ local function shotParams(char: Model): RaycastParams
 	return params
 end
 
-local function flatLook(root: BasePart, targetPos: Vector3): Vector3
-	for _, v in { targetPos - root.Position, root.CFrame.LookVector } do
-		local flat = Vector3.new(v.X, 0, v.Z)
-		if flat.Magnitude > 0.1 then
-			return flat.Unit
-		end
-	end
-	return Vector3.new(0, 0, -1)
-end
-
-local function tracer(from: Vector3, to: Vector3, width: number, color: Color3, fadeTo: Color3, seconds: number)
-	local len = (to - from).Magnitude
-	if len <= 0.1 then
-		return
-	end
-	local beam = fxPart({
-		Size = Vector3.new(width, width, len),
-		CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -len / 2),
-		Color = color,
-	})
-	tween(beam, seconds, { Size = Vector3.new(0.05, 0.05, len), Transparency = 1, Color = fadeTo })
-	Debris:AddItem(beam, seconds + 0.1)
-end
-
-local function pop(position: Vector3, from: number, to: number, color: Color3, seconds: number)
-	local ball = fxPart({
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(from, from, from),
-		Position = position,
-		Color = color,
-	})
-	tween(ball, seconds, { Size = Vector3.new(to, to, to), Transparency = 1 })
-	Debris:AddItem(ball, seconds + 0.1)
-end
-
--- Pellets are summed per victim: one hit with the total damage (thief i-frames would eat separate ones).
-local function doShotgun(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
-	local origin, dir = aimFrom(char, targetPos)
-	if not origin then
-		return
-	end
-	local params = shotParams(char)
-	local start = muzzlePos(tool, origin)
-	local hits: { [Player]: number } = {}
-	local barrels: { [Instance]: boolean } = {}
-	local dummyHits: { [any]: number } = {}
-	for i = 1, w.Pellets or 8 do
-		local d = spreadDir(dir, w.Spread or 8, math.random(), math.random())
-		local result = workspace:Raycast(origin, d * w.Range, params)
-		local confetti = Color3.fromHSV((i * 0.137) % 1, 0.75, 1)
-		tracer(start, if result then result.Position else origin + d * w.Range, 0.2, confetti, confetti, 0.25)
-		if result then
-			local victim = playerFromPart(result.Instance)
-			if victim and victim ~= player then
-				hits[victim] = (hits[victim] or 0) + 1
-			end
-			local _, dummy = svc("DummyService", "FromPart", result.Instance)
-			if dummy then
-				dummyHits[dummy] = (dummyHits[dummy] or 0) + 1
-			end
-			hitProps(result.Position, 0, player, w.Damage)
-			local b = getBarrel(result.Instance)
-			if b then
-				barrels[b] = true
-			end
-		end
-	end
-	pop(start, 0.8, 3.5, Color3.fromRGB(255, 220, 90), 0.2)
-	sfx(start, "ConfettiShot")
-	for victim, n in hits do
-		weaponHit(victim, player, w, w.Damage * n, n)
-	end
-	for dummy, n in dummyHits do
-		hitDummy(dummy, player, w.Damage * n, if n >= (w.StaggerHits or 1) then flingFrom(origin, dummy.Root.Position, w.Fling or 1) else nil, w.Power)
-	end
-	for b in barrels do
-		explodeBarrel(b, player)
-	end
-end
-
-local function doFreeze(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
-	local origin, dir = aimFrom(char, targetPos)
-	if not origin then
-		return
-	end
-	local result = workspace:Raycast(origin, dir * w.Range, shotParams(char))
-	local endPos = if result then result.Position else origin + dir * w.Range
-	local start = muzzlePos(tool, origin)
-	local ice = w.Color or Color3.fromRGB(120, 230, 255)
-	tracer(start, endPos, 0.5, ice, Color3.new(1, 1, 1), 0.4)
-	pop(endPos, 0.8, 3, ice, 0.3)
-	sfx(start, "FreezeZap")
-	if not result then
-		return
-	end
-	local b = getBarrel(result.Instance)
-	if b then
-		explodeBarrel(b, player)
-	end
-	local victim = playerFromPart(result.Instance)
-	if not victim or victim == player then
-		return
-	end
-	local state, vChar, vHum, vRoot = affectState(victim, player)
-	if not state or not vChar or not vHum or not vRoot then
-		return
-	end
-	if isBlocked(victim, player, { Weapon = w }) then
-		return
-	end
-	local seconds = w.FreezeSeconds or 2
-	if state == "thief" then
-		damageThief(victim, player, vHum, vRoot, w.Damage)
-		seconds *= THIEF_FREEZE_MULT
-	end
-	if pinPlayer(victim, vChar, vHum, vRoot, "freeze", seconds) then
-		sfx(vRoot.Position, "Lock")
-		notify(victim, "⏳ " .. player.DisplayName .. " made you buffer!", Color3.fromRGB(120, 230, 255))
-		if state == "player" then
-			fireHitConfirm(player, vRoot.Position, false, false, 0)
-		end
-	end
-end
-
--- Flying model for a projectile (front -Z). One anchored root carries the welded parts, so only its CFrame replicates.
-local function projectileVisual(modelId: string, at: CFrame, fallbackSize: Vector3, color: Color3): (BasePart, () -> ())
-	local spec = weaponSpec(modelId)
-	if spec then
-		local ok, model = pcall(function()
-			return buildSpecModel(spec, false, at)
-		end)
-		if ok and model.PrimaryPart then
-			local root = model.PrimaryPart
-			root.Anchored = true
-			model.Parent = fx()
-			return root, function()
-				model:Destroy()
-			end
-		end
-	end
-	local part = fxPart({ Size = fallbackSize, CFrame = at, Color = color })
-	return part, function()
-		part:Destroy()
-	end
-end
-
-local function addTrail(part: BasePart, color: Color3)
-	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, 0.35, 0)
-	a0.Parent = part
-	local a1 = Instance.new("Attachment")
-	a1.Position = Vector3.new(0, -0.35, 0)
-	a1.Parent = part
-	local trail = Instance.new("Trail")
-	trail.Attachment0 = a0
-	trail.Attachment1 = a1
-	trail.Lifetime = 0.35
-	trail.LightEmission = 0.8
-	trail.Color = ColorSequence.new(color, Color3.fromRGB(255, 255, 255))
-	trail.Transparency = NumberSequence.new(0.1, 1)
-	trail.Parent = part
-end
-
-local function launchRocket(player: Player, w: any, origin: Vector3, dir: Vector3, params: RaycastParams)
-	local pos: Vector3 = origin
-	local travelled = 0
-	local caught = false
-	local visual, destroy = projectileVisual("drama_rocket_shell", CFrame.lookAt(pos, pos + dir), Vector3.new(0.8, 0.8, 2.4), w.Color or Color3.fromRGB(200, 40, 60))
-	addTrail(visual, Color3.fromRGB(255, 150, 60))
-	sfx(origin, "RocketLaunch")
-	local forget = addTo(projectiles, {
-		Kind = "rocket",
-		Owner = player,
-		Position = function()
-			return pos
-		end,
-		Remove = function()
-			caught = true
-		end,
-	})
-	addStepper(function(dt: number): boolean
-		if caught or player.Parent ~= Players then
-			return false
-		end
-		local stepLen = math.min(ROCKET_SPEED * dt, w.Range - travelled)
-		local result = if stepLen > 0 then workspace:Raycast(pos, dir * stepLen, params) else nil
-		if result then
-			local b = getBarrel(result.Instance)
-			if b then
-				explodeBarrel(b, player)
-			end
-			explodeCore(result.Position - dir * 0.5, w.Radius or 14, player, w.Damage, { Fling = w.Fling })
-			return false
-		end
-		pos += dir * stepLen
-		travelled += stepLen
-		if travelled >= w.Range - 0.01 then
-			explodeCore(pos, w.Radius or 14, player, w.Damage, { Fling = w.Fling })
-			return false
-		end
-		visual.CFrame = CFrame.lookAt(pos, pos + dir)
-		return true
-	end, function()
-		forget()
-		destroy()
-	end)
-end
-
-local function doRocket(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
-	local origin, dir = aimFrom(char, targetPos)
-	if not origin then
-		return
-	end
-	pop(muzzlePos(tool, origin), 0.8, 3.5, Color3.fromRGB(255, 170, 80), 0.25)
-	launchRocket(player, w, origin, dir, shotParams(char))
-end
-
-local function fireBeam(player: Player, w: any, tool: Tool, char: Model, origin: Vector3, dir: Vector3)
-	-- walk through players, cars and barrels until something solid
-	local params = shotParams(char)
-	local exclude = params.FilterDescendantsInstances
-	local len = w.Range
-	local barrels: { [Instance]: boolean } = {}
-	for _ = 1, 30 do
-		local result = workspace:Raycast(origin, dir * w.Range, params)
-		if not result then
-			break
-		end
-		local victim = playerFromPart(result.Instance)
-		local barrel = getBarrel(result.Instance)
-		local vehicle = vehicleOwner(result.Instance)
-		if barrel then
-			barrels[barrel] = true
-		end
-		local through: Instance? = barrel or vehicle or (if victim and w.Pierce then victim.Character else nil)
-		if not through then
-			len = (result.Position - origin).Magnitude
-			break
-		end
-		table.insert(exclude, through)
-		params.FilterDescendantsInstances = exclude
-	end
-
-	local color = w.Color or Color3.fromRGB(190, 40, 255)
-	local start = muzzlePos(tool, origin)
-	local endPos = origin + dir * len
-	tracer(start, endPos, 2.6, color, Color3.fromRGB(255, 80, 200), 0.5)
-	tracer(start, endPos, 1.1, Color3.new(1, 1, 1), color, 0.35)
-	pop(endPos, 2, 9, color, 0.4)
-	pop(start, 1.5, 5, color, 0.3)
-	sfx(start, "BeamFire")
-
-	local radius = w.Radius or 3
-	hitProps(endPos, radius, player, w.Damage)
-	for _, p in Players:GetPlayers() do
-		if p ~= player then
-			local _, _, root = getAlive(p)
-			if root then
-				local dist, closest = segmentDistance(root.Position, origin, dir, len)
-				-- step back from the end point: it lies exactly on the wall
-				if dist <= radius and not wallBetween(closest - dir * 0.2, p) then
-					weaponHit(p, player, w, w.Damage)
-				end
-			end
-		end
-	end
-	for _, d in dummiesNear(origin + dir * len / 2, len / 2 + radius) do
-		if segmentDistance(d.Root.Position, origin, dir, len) <= radius then
-			hitDummy(d, player, w.Damage, flingFrom(origin, d.Root.Position, w.Fling or 1), w.Power)
-		end
-	end
-	local folder = barrelsFolder()
-	if folder then
-		for _, b in folder:GetChildren() do
-			if b.Name == "ExplosiveBarrel" and (segmentDistance(barrelPosition(b), origin, dir, len)) <= radius then
-				barrels[b] = true
-			end
-		end
-	end
-	for b in barrels do
-		explodeBarrel(b, player)
-	end
-end
-
--- The direction is locked when the charge starts: the glowing line shows everybody where it will hit.
-local function doBeam(player: Player, w: any, tool: Tool, char: Model, targetPos: Vector3)
-	local origin, dir = aimFrom(char, targetPos)
-	if not origin then
-		return
-	end
-	local color = w.Color or Color3.fromRGB(190, 40, 255)
-	local charge = w.ChargeTime or 0.8
-	local fireAt = os.clock() + charge
-	local start = muzzlePos(tool, origin)
-	local ball = fxPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.4, 0.4, 0.4), Position = start, Color = color, Transparency = 0.2 })
-	local line = fxPart({ Size = Vector3.new(0.12, 0.12, 1), Position = start, Color = color, Transparency = 0.5 })
-	sfx(start, "BeamCharge")
-	addStepper(function(): boolean
-		local alive = getAlive(player)
-		local head = char:FindFirstChild("Head") :: BasePart?
-		if
-			player.Parent ~= Players
-			or alive ~= char
-			or not head
-			or tool.Parent ~= char
-			or CombatService.IsKnocked(player)
-			or char:GetAttribute("InDomainClash")
-		then
-			return false
-		end
-		local from = head.Position
-		local left = fireAt - os.clock()
-		if left <= 0 then
-			fireBeam(player, w, tool, char, from, dir)
-			return false
-		end
-		local at = muzzlePos(tool, from)
-		local size = 0.4 + 2.2 * (1 - left / charge)
-		ball.Size = Vector3.new(size, size, size)
-		ball.Position = at
-		local result = workspace:Raycast(from, dir * w.Range, shotParams(char))
-		local to = if result then result.Position else from + dir * w.Range
-		local len = (to - at).Magnitude
-		if len > 0.1 then
-			line.Size = Vector3.new(0.12, 0.12, len)
-			line.CFrame = CFrame.lookAt(at, to) * CFrame.new(0, 0, -len / 2)
-		end
-		return true
-	end, function()
-		ball:Destroy()
-		line:Destroy()
-	end)
-end
-
-----------------------------------------------------------------------
--- traps
-----------------------------------------------------------------------
-local trapsRunning = false
-
-local function clearTraps(owner: Player)
-	for i = #traps, 1, -1 do
-		if traps[i].Owner == owner then
-			traps[i].Model:Destroy()
-			table.remove(traps, i)
-		end
-	end
-end
-
--- Jaws (groups jawL/jawR) swing up around meta.hingeL/hingeR (axis = trap's Z) until they meet.
-local function snapJaws(trap: Trap)
-	local spec = weaponSpec("clickbait_trap_placed")
-	local meta = spec and spec.meta
-	if not meta or not meta.hingeL or not meta.hingeR then
-		return
-	end
-	local close = math.rad(meta.closeDeg or 90)
-	local jaws: { { Part: BasePart, Hinge: CFrame, Offset: CFrame, Sign: number } } = {}
-	for _, d in trap.Model:GetDescendants() do
-		local group = d:GetAttribute("Group")
-		if d:IsA("BasePart") and (group == "jawL" or group == "jawR") then
-			local h = if group == "jawL" then meta.hingeL else meta.hingeR
-			local hinge = trap.Origin * CFrame.new(h[1], h[2], h[3])
-			table.insert(jaws, { Part = d, Hinge = hinge, Offset = hinge:ToObjectSpace(d.CFrame), Sign = if group == "jawL" then -1 else 1 })
-		end
-	end
-	local t0 = os.clock()
-	addStepper(function(): boolean
-		if not trap.Model.Parent then
-			return false
-		end
-		local a = math.clamp((os.clock() - t0) / 0.12, 0, 1)
-		for _, j in jaws do
-			j.Part.CFrame = j.Hinge * CFrame.Angles(0, 0, j.Sign * close * a) * j.Offset
-		end
-		return a < 1
-	end)
-end
-
--- Returns true when the trap caught the player (and is used up).
-local function triggerTrap(trap: Trap, victim: Player): boolean
-	if pins[victim] or (pinImmuneUntil[victim] or 0) > os.clock() then
-		return false
-	end
-	local state, char, hum, root = affectState(victim, trap.Owner, true)
-	if not state or not char or not hum or not root or hum.SeatPart then
-		return false
-	end
-	local w = trap.Weapon
-	local seconds = w.TrapSeconds or 3
-	if state == "thief" then
-		damageThief(victim, trap.Owner, hum, root, w.Damage)
-	else
-		fireHitConfirm(trap.Owner, root.Position, false, false, 0)
-	end
-	pinPlayer(victim, char, hum, root, "trap", seconds)
-	Debris:AddItem(trap.Model, seconds)
-	snapJaws(trap)
-	sfx(trap.Position, "TrapSnap")
-	notify(victim, "🪤 You fell for " .. trap.Owner.DisplayName .. "'s clickbait!", Color3.fromRGB(255, 90, 90))
-	notify(trap.Owner, "🪤 " .. victim.DisplayName .. " clicked your bait!", Color3.fromRGB(255, 230, 60))
-	return true
-end
-
-local function runTraps()
-	if trapsRunning then
-		return
-	end
-	trapsRunning = true
-	local accum = 0
-	addStepper(function(dt: number): boolean
-		accum += dt
-		if accum < TRAP_CHECK then
-			return true
-		end
-		accum = 0
-		local now = os.clock()
-		local roots: { [Player]: Vector3 } = {}
-		for _, p in Players:GetPlayers() do
-			local _, _, root = getAlive(p)
-			if root then
-				roots[p] = root.Position
-			end
-		end
-		for i = #traps, 1, -1 do
-			local trap = traps[i]
-			local gone = now >= trap.ExpiresAt or not trap.Model.Parent
-			if gone then
-				trap.Model:Destroy()
-			elseif now >= trap.ArmedAt then
-				local reach = (trap.Weapon.Radius or 4) * TRAP_TRIGGER
-				for p, pos in roots do
-					local d = pos - trap.Position
-					if p ~= trap.Owner and d.Y > -1 and d.Y < 6 and Vector3.new(d.X, 0, d.Z).Magnitude <= reach then
-						local ok, caught = pcall(triggerTrap, trap, p)
-						if not ok then
-							warn("[CombatService] trap failed: " .. tostring(caught))
-							trap.Model:Destroy()
-						end
-						if caught then
-							gone = true
-							break
-						end
-					end
-				end
-			end
-			if gone then
-				table.remove(traps, i)
-			end
-		end
-		return #traps > 0
-	end, function()
-		trapsRunning = false
-	end)
-end
-
-local function placeTrap(player: Player, w: any, char: Model, root: BasePart, targetPos: Vector3): boolean
-	local head = char:FindFirstChild("Head") :: BasePart?
-	if not head or seatVehicleModel(char:FindFirstChildOfClass("Humanoid")) then
-		return false
-	end
-	local function refuse(text: string): boolean
-		notify(player, text, Color3.fromRGB(255, 90, 90))
-		return false
-	end
-	-- aim point, at most Range away on the flat, and never behind a wall
-	local flat = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z)
-	if flat.Magnitude > w.Range then
-		flat = flat.Unit * w.Range
-	end
-	local spot = Vector3.new(root.Position.X + flat.X, math.clamp(targetPos.Y, root.Position.Y - 8, root.Position.Y + 6), root.Position.Z + flat.Z)
-	local exclude: { Instance } = { fx() }
-	for _, p in Players:GetPlayers() do
-		if p.Character then
-			table.insert(exclude, p.Character)
-		end
-	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.RespectCanCollide = true
-	params.FilterDescendantsInstances = exclude
-	local toSpot = spot - head.Position
-	local seen = workspace:Raycast(head.Position, toSpot, params)
-	local above = if seen then seen.Position + seen.Normal * 0.4 else spot
-	local ground = workspace:Raycast(above + Vector3.new(0, 0.5, 0), Vector3.new(0, -14, 0), params)
-	if not ground or ground.Normal.Y < 0.8 or not ground.Instance.Anchored or getBarrel(ground.Instance) or vehicleOwner(ground.Instance) then
-		return refuse("Place the trap on flat ground!")
-	end
-	local plots = Registry.PlotService
-	if plots and plots.GetPlotAt then
-		local ok, plot, owner = pcall(plots.GetPlotAt, ground.Position)
-		if not ok or (plot and owner ~= player) then
-			return refuse("You can't put traps in someone else's base!")
-		end
-	end
-
-	local look = flatLook(root, targetPos)
-	local origin = CFrame.lookAt(ground.Position, ground.Position + look)
-	local model: Instance
-	local spec = weaponSpec("clickbait_trap_placed")
-	local ok, built = pcall(function()
-		return buildSpecModel(spec, true, origin)
-	end)
-	if ok then
-		model = built
-		model.Parent = fx()
-	else
-		model = fxPart({ Size = Vector3.new(4, 0.4, 4), CFrame = origin * CFrame.new(0, 0.2, 0), Color = w.Color or Color3.fromRGB(255, 60, 60) })
-	end
-	model.Name = "ClickbaitTrap"
-
-	local mine = 0
-	for i = #traps, 1, -1 do -- newest first: the oldest ones over the limit go
-		if traps[i].Owner == player then
-			mine += 1
-			if mine >= (w.MaxPlaced or 3) then
-				traps[i].Model:Destroy()
-				table.remove(traps, i)
-			end
-		end
-	end
-	local now = os.clock()
-	table.insert(traps, {
-		Owner = player,
-		Weapon = w,
-		Position = ground.Position,
-		Origin = origin,
-		Model = model,
-		ArmedAt = now + TRAP_ARM_SECONDS,
-		ExpiresAt = now + (w.Lifetime or 120),
-	})
-	sfx(ground.Position, "TrapPlace")
-	runTraps()
-	return true
-end
-
-local SHOOTERS: { [string]: (Player, any, Tool, Model, Vector3) -> () } = {
-	Shotgun = doShotgun,
-	Freeze = doFreeze,
-	Rocket = doRocket,
-	Beam = doBeam,
-}
-
 -- a weapon module may say "this player can't use weapons now" (kit.OnBusy, e.g. dancing)
 local busyChecks: { (Player) -> boolean } = {}
 local function isBusy(player: Player): boolean
@@ -1957,63 +1270,6 @@ local function isBusy(player: Player): boolean
 		end
 	end
 	return false
-end
-
-local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
-	if type(weaponId) ~= "string" or typeof(targetPos) ~= "Vector3" or not isFiniteVector(targetPos) then
-		return
-	end
-	local w = Config.Weapons[weaponId]
-	if not w or w.Module then
-		return
-	end
-	local now = os.clock()
-	if now - (lastFire[player] or 0) < GLOBAL_FIRE_INTERVAL then
-		return
-	end
-	local cds = cooldowns[player]
-	if not cds then
-		cds = {}
-		cooldowns[player] = cds
-	end
-	local ready, readyAt = fireGate(cds[weaponId] or 0, now, w.Cooldown or 1, if w.Auto then AUTO_TOLERANCE else COOLDOWN_TOLERANCE)
-	if not ready then
-		return
-	end
-	local char, _, root = getAlive(player)
-	if not char or not root then
-		return
-	end
-	-- a Domain Clash makes you untouchable, so no shooting out of it either
-	if CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") or isBusy(player) then
-		return
-	end
-	local tool = findEquippedTool(char, weaponId)
-	if not tool then
-		return
-	end
-	if not CombatService.OwnsWeapon(player, weaponId) then
-		tool:Destroy()
-		return
-	end
-	-- reject absurd targets (client should send mouse hit; allow generous slack for ranged/explosive aiming)
-	if (targetPos - root.Position).Magnitude > math.max(w.Range * 4, 600) then
-		return
-	end
-	lastFire[player] = now
-	cds[weaponId] = readyAt
-
-	sendFx("Core", "Swing", player, { Style = w.Style or "Recoil" }, player) -- the shooter already played it
-	if w.Type == "Trap" then
-		if not placeTrap(player, w, char, root, targetPos) then
-			cds[weaponId] = now + 0.5 -- nothing was placed: don't charge the full cooldown
-		end
-	else
-		local fire = SHOOTERS[w.Type]
-		if fire then
-			fire(player, w, tool, char, targetPos)
-		end
-	end
 end
 
 ----------------------------------------------------------------------
@@ -2056,11 +1312,17 @@ kit.Projectiles = function(center: Vector3, radius: number): { Projectile }
 	end
 	return out
 end
--- a Drama Rocket that belongs to this player: (player, origin, direction)
-kit.LaunchRocket = function(player: Player, origin: Vector3, dir: Vector3)
-	local char = player.Character
-	if char then
-		launchRocket(player, Config.Weapons.drama_rocket, origin, dir.Unit, shotParams(char))
+-- kit.LaunchRocket(player, origin, direction): a Drama Rocket that belongs to this player (set by Weapons/DramaLauncher)
+kit.VehicleFromPart = function(part: BasePart): Instance? -- the whole car this part belongs to
+	return (vehicleOwner(part))
+end
+-- barrels whose centre is inside the sphere go off a moment later
+kit.HitBarrels = function(center: Vector3, radius: number, attacker: Player?)
+	local folder = barrelsFolder()
+	for _, b in if folder then folder:GetChildren() else {} do
+		if b.Name == "ExplosiveBarrel" and not b:GetAttribute("Exploded") and (barrelPosition(b) - center).Magnitude <= radius then
+			task.delay(0.15 + math.random() * 0.15, explodeBarrel, b, attacker)
+		end
 	end
 end
 kit.Push = push -- (player, velocity): no knock, they keep control
@@ -2240,6 +1502,9 @@ kit.Pin = function(target: any, attacker: Player?, seconds: number, label: strin
 	end
 	return pinPlayer(p, char, hum, root, "trap", seconds, label, color)
 end
+kit.Unpin = function(player: Player)
+	releasePin(player)
+end
 kit.Explode = function(position: Vector3, radius: number, attacker: Player?, damage: number?, opts: BlastOpts?)
 	explodeCore(position, radius, attacker, damage, opts)
 end
@@ -2383,7 +1648,6 @@ local function onPlayer(player: Player)
 		knockedUntil[player] = nil
 		lastHit[player] = nil
 		thiefHitAt[player] = nil
-		staggers[player] = nil
 		onCharacter(player, char)
 	end)
 	player.CharacterRemoving:Connect(function()
@@ -2396,14 +1660,11 @@ end
 
 function CombatService:Init()
 	fx()
-	Remotes.Event("WeaponFire").OnServerEvent:Connect(onWeaponFire)
 	Remotes.Event("WeaponAction").OnServerEvent:Connect(onWeaponAction)
 	loadModules()
 	Remotes.Event("BuyWeapon").OnServerEvent:Connect(onBuyWeapon)
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(function(p)
-		cooldowns[p] = nil
-		lastFire[p] = nil
 		knockedUntil[p] = nil
 		immuneUntil[p] = nil
 		safeNoticeAt[p] = nil
@@ -2411,8 +1672,6 @@ function CombatService:Init()
 		thiefHitAt[p] = nil
 		releasePin(p)
 		pinImmuneUntil[p] = nil
-		staggers[p] = nil
-		clearTraps(p)
 		actionBudget[p] = nil
 		kitCooldowns[p] = nil
 		for name, mod in modules do

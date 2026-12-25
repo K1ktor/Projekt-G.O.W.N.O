@@ -73,6 +73,7 @@ local OWN = {
 	["src/client/UI/WeaponStatus.luau"] = true, -- mashing out of a bubble
 	["src/client/UI/Weapons.luau"] = true, -- L2 = second attack
 	["src/client/Weapons/DanceChallenge.luau"] = true,
+	["src/client/Weapons/ClickbaitTrap.luau"] = true, -- A closes an ad
 	["src/client/DomainClash.client.luau"] = true, -- tapping in a clash
 }
 local function scan(dir: string, server: boolean)

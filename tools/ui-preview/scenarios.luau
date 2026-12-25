@@ -563,4 +563,8 @@ M.Scenarios.settings_controls = { Profile = "mid", Run = function(api)
 	api.ctx.Panels.Settings.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, 520)
 end }
 
+-- the ads on the screen of somebody who stepped on a Clickbait Trap
+M.Scenarios.clickbait_ads = { Profile = "mid", Run = function(api)
+	api.Remotes.WeaponFx.OnClientEvent:Fire("clickbait_trap", "Ads", 0, { Count = 4, Seconds = 60 })
+end }
 return M

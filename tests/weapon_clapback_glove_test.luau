@@ -177,7 +177,7 @@ if process.args[1] ~= "client" then
 	-- a rocket is sent back
 	reset(V3.new(0, 3, 0), V3.new(0, 3, -100))
 	World.Equip(b, "drama_rocket")
-	World.Shared.Parent.Remotes.WeaponFire.OnServerEvent:Fire(b, "drama_rocket", V3.new(0, 4.5, 0))
+	World.Action(b, "drama_rocket", "Fire", V3.new(0, 4.5, 0))
 	World.Step(0.68)
 	act(a, "Parry", V3.new(0, 3, -100))
 	World.Step(1.5)

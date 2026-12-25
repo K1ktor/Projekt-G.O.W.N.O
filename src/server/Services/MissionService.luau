@@ -448,8 +448,12 @@ local function tickPlayer(player: Player)
 	table.insert(active, s.Story)
 	local progressed = false
 	local finished = {}
+	local indexFull = s.Last.Discovered >= #Config.InfluencerList
 	for _, m in active do
 		local d = deltas[m.Stat] or 0
+		if m.Stat == "Discovered" and indexFull then
+			d = m.Target -- nobody left to discover: the mission would block the story and the daily bonus forever
+		end
 		if not m.Done and d > 0 then
 			m.Progress = math.min(m.Target, (tonumber(m.Progress) or 0) + d)
 			progressed = true

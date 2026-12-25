@@ -6,7 +6,7 @@ local V3, check = World.Vector3, World.Check
 math.randomseed(tonumber(process.args[1]) or 1)
 
 local ACTIONS: { [string]: { string } } = {}
-for _, w in { "SelfieHook", "ClapbackGlove", "BassDrop", "DanceChallenge", "CloutVacuum", "DuetSwap", "BanHammer", "BananaRang", "GuardGoose", "BubbleBlaster", "ChickenFilter", "PianoDrop" } do
+for _, w in { "SelfieHook", "ClapbackGlove", "BassDrop", "DanceChallenge", "CloutVacuum", "DuetSwap", "BanHammer", "BananaRang", "GuardGoose", "BubbleBlaster", "ChickenFilter", "PianoDrop", "ClickbaitTrap", "ConfettiCannon", "BufferRay", "DramaLauncher", "CancelCannon" } do
 	local names = {}
 	for name in string.gmatch(require("@lune/fs").readFile("src/server/Weapons/" .. w .. ".luau"), 'action == "(%w+)"') do
 		table.insert(names, name)
@@ -29,9 +29,7 @@ World.Step(1)
 
 local weapons = {}
 for _, w in Config.WeaponList do
-	if w.Module or w.Id == "drama_rocket" or w.Id == "buffer_ray" or w.Id == "clickbait_trap" or w.Id == "cancel_cannon" or w.Id == "confetti_cannon" then
-		table.insert(weapons, w)
-	end
+	table.insert(weapons, w)
 end
 local function near(): any
 	return V3.new(math.random(-15, 45), math.random(0, 12), math.random(-20, 25))
@@ -58,9 +56,8 @@ for _ = 1, 700 do
 		if w and w.Module then
 			local payload: any = if math.random() < 0.15 then JUNK[math.random(#JUNK)] elseif math.random() < 0.2 then nil else near()
 			World.Action(p, "Status", "Tap")
+			World.Action(p, "clickbait_trap", "CloseAd")
 			World.Action(p, w.Id, ACTIONS[w.Module][math.random(#ACTIONS[w.Module])], payload)
-		elseif w and math.random() < 0.2 then
-			World.Shared.Parent.Remotes.WeaponFire.OnServerEvent:Fire(p, w.Id, near())
 		end
 	end
 	World.Step(0.1)
@@ -80,7 +77,7 @@ for _, p in ps do
 	end
 end
 -- traps stay until somebody steps in; the fake world never removes Explosions
-for _, name in { "CombatFX", "BassSpeakers", "GuardGeese" } do
+for _, name in { "CombatFX", "BassSpeakers", "GuardGeese", "DramaRockets" } do
 	local folder = World.Workspace:FindFirstChild(name)
 	for _, thing in if folder then folder:GetChildren() else {} do
 		check(thing.Name == "ClickbaitTrap" or thing:IsA("Explosion"), "leaked " .. thing.Name)

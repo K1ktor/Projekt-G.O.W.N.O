@@ -32,17 +32,7 @@ local today = os.time() // 86400
 local function mission(id: string, stat: string, done: boolean): any
 	return { Id = id, Stat = stat, Text = id, Target = 1, Progress = if done then 1 else 0, Reward = { Kind = "Cash", Amount = 1 }, RewardText = "$1", Done = done, Claimed = false }
 end
-local function run(arenaDone: boolean): any
-	local data: any = {
-		Level = 20, Rebirths = 0, TotalEarned = 0, Base = {}, Discovered = {},
-		Stats = { CratesOpened = 3, ArenaWins = 7, ArenaLosses = 2, ArenaRating = 1300, TowerWins = 0 },
-		Missions = {
-			DailyDay = today,
-			Daily = { mission("d_open5", "CratesOpened", false), mission("d_arena", "ArenaWins", arenaDone), mission("d_steal1", "Steals", false) },
-			Bonus = { Reward = { Kind = "Cash", Amount = 1 }, RewardText = "$1", Claimed = false },
-			Last = { ArenaWins = 7 },
-		},
-	}
+local function tick(data: any): any
 	local signal = { Connect = function() end }
 	local plr: any = { UserId = 1, Name = "Tester" }
 	local players = { PlayerRemoving = signal, PlayerAdded = signal, GetPlayers = function() return { plr } end }
@@ -66,6 +56,20 @@ local function run(arenaDone: boolean): any
 	return data
 end
 
+local function run(arenaDone: boolean, discovered: any?): any
+	local data: any = {
+		Level = 20, Rebirths = 0, TotalEarned = 0, Base = {}, Discovered = discovered or {},
+		Stats = { CratesOpened = 3, ArenaWins = 7, ArenaLosses = 2, ArenaRating = 1300, TowerWins = 0 },
+		Missions = {
+			DailyDay = today,
+			Daily = { mission("d_open5", "CratesOpened", false), mission("d_arena", "ArenaWins", arenaDone), mission("d_steal1", "Steals", false) },
+			Bonus = { Reward = { Kind = "Cash", Amount = 1 }, RewardText = "$1", Claimed = false },
+			Last = { ArenaWins = 7 },
+		},
+	}
+	return tick(data)
+end
+
 local data = run(false)
 local seen = {}
 for _, m in data.Missions.Daily do
@@ -77,6 +81,21 @@ check(#data.Missions.Daily == 3, "still three missions")
 check(data.Missions.Daily[1].Id == "d_open5" and data.Missions.Daily[3].Id == "d_steal1", "the other missions stay")
 check(data.Missions.Last.TowerWins == 0, "tower wins are tracked")
 check(run(true).Missions.Daily[2].Id == "d_arena", "a finished arena mission stays claimable")
+
+-- a full Index leaves nobody to discover: such a mission finishes by itself instead of blocking the story for good
+local all = {}
+for _, inf in Config.InfluencerList do
+	all[inf.Id] = true
+end
+local function story(discovered: any): boolean
+	local d = run(true, discovered)
+	d.Missions.Story = mission("story", "Discovered", false)
+	d.Missions.Story.Target = 10
+	return tick(d).Missions.Story.Done
+end
+check(story(all), "full Index finishes a discover mission")
+all.mrfeast = nil
+check(not story(all), "one missing influencer: the mission waits")
 
 if failed > 0 then
 	process.exit(1)

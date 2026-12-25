@@ -123,7 +123,7 @@ one spec per owner, or give it to Integrator. Run independent agents in parallel
 
 Merged on `main` (PRs up to #22): full game loop MVP; weapons (#1); cars + getaway truck/trailer, seat fix,
 spawn facing, ramp jumps (#2, #10, #12, #15); economy rebalance: 67 influencers, 15 crates (3 rebirth-gated),
-rebirth 10M*6^n keeps collection, Index set bonuses, steal insurance/shield, car cargo, loot-on-death (#8);
+rebirth 25M*5^n keeps collection, Index set bonuses, steal insurance/shield, car cargo, loot-on-death (#8);
 music (#3); RewardService daily/playtime/tutorial/analytics (#4); friend bonus (#5); offline earnings (#6);
 SFX library (#9, #20, #21); new UI with crate reveals, mobile, tutorial, Index (#11, #13); LevelService (#14);
 sky-island map with level gates and PvP arena zone (#18); PvP influencer arena (#19); final 3D models:

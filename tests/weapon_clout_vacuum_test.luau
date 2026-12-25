@@ -91,7 +91,7 @@ if process.args[1] ~= "client" then
 	World.Action(a, ID, "Suck", V3.new(0, 4.5, -120))
 	World.Step(0.3)
 	World.Action(a, ID, "Drop")
-	World.Shared.Parent.Remotes.WeaponFire.OnServerEvent:Fire(b, "drama_rocket", V3.new(0, 4.5, 0))
+	World.Action(b, "drama_rocket", "Fire", V3.new(0, 4.5, 0))
 	local shield = World.Box(V3.new(0, 5, -5), V3.new(8, 10, 1))
 	World.Step(0.2)
 	suck(0.5)
@@ -102,7 +102,7 @@ if process.args[1] ~= "client" then
 	World.Step(9)
 	place(a, 0, 3, 0)
 	place(b, 0, 3, -120)
-	World.Shared.Parent.Remotes.WeaponFire.OnServerEvent:Fire(b, "drama_rocket", V3.new(0, 4.5, 0))
+	World.Action(b, "drama_rocket", "Fire", V3.new(0, 4.5, 0))
 	suck(1)
 	check(string.find(tank(), "rocket") ~= nil and not World.Combat.IsKnocked(a), "rocket is caught, got " .. tank())
 	while tank() ~= "" and string.sub(tank(), -6) ~= "rocket" do
