@@ -1969,6 +1969,36 @@ Config.Boss = {
 	} :: { any },
 }
 
+-- Drugi boss: BARON SPINCYCLE, pralka (server/Bosses/Washer, client/Bosses/Washer, wzory w Shared/WasherPlan)
+-- Nagrody, przerwy i ostrzeżenie są wspólne z Config.Boss. Zamkniętych drzwi nic nie rusza: trzeba go nakarmić
+-- śmierdzącymi skarpetami, wtedy się zatyka, drzwi stają otworem i dopiero wtedy traci życie.
+Config.BossWasher = {
+	Name = "BARON SPINCYCLE",
+	FightSeconds = 210,
+	HealthPerPlayer = 330, -- tylko trafienia w otwarte drzwi
+	ShareUnit = 560, -- tyle własnych punktów = udział 1 (trafienia + skarpety)
+	RageBelow = 0.5,
+	OpenSeconds = 9,
+	ClosedHit = 0.15, -- trafienie w zamknięte drzwi: tyle punktów do nagrody, życia nie zabiera
+	StuffPoints = 22, -- za wrzuconą skarpetę
+
+	SocksBase = 2, -- skarpet do zatkania = SocksBase + SocksPerPlayer * walczący
+	SocksPerPlayer = 1,
+	SocksMax = 14,
+	SockEvery = 5, -- s / walczący: tak często spada nowa
+	SockHits = 45, -- tyle punktów trafień w zamknięte drzwi wytrząsa z niego skarpetę
+	SockFall = 1,
+	SockReach = 6,
+	StuffReach = 9, -- studów od jego ściany
+
+	AttackGap = 1.8,
+	RageGap = 1,
+	Spin = { Warn = 1.6, Seconds = 6, Arms = 3, Speed = 0.42, RageSpeed = 0.55, Reach = 62, Half = 1.1, Height = 1.9 }, -- strumienie wody w kółko, przeskocz
+	Hop = { Warn = 1.9, Away = 34, Reach = 5 }, -- skacze w inne miejsce, Away = najdalej od środka areny
+	Suck = { Warn = 1.2, Seconds = 3.5, Pull = 10, RagePull = 12.5, Reach = 11 }, -- wciąga, na końcu beka
+	Line = { Warn = 2.2, Speed = 25, RageSpeed = 31, Gap = 11 }, -- sznur z praniem przez całą arenę, dwie dziury
+}
+
 ----------------------------------------------------------------------
 -- Koncerty influencerów (ConcertService, UI/Concert, teksty i miejsca w Shared/ConcertPlan)
 -- Gracz wybiera 2-4 swoich influencerów, grają krótki koncert na scenie na hubie. Na scenie stoją tylko kopie do

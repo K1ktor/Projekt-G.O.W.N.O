@@ -24,7 +24,7 @@ Remotes.EventNames = {
 	"CloudClimbLeave", -- klient -> serwer: () przerwij Cloud Climb i wróć na wyspę (CloudClimbService)
 	"ViralRunAction", -- klient -> serwer: (action: "Enter") zapłać za wejście i zacznij Viral Run (ViralRunService)
 	"ServerMoment", -- (moment: { Kind: "Secret"|"MegaLuck", Seconds, UserId?, Name?, Id?, Mutation?, CrateId?, Mult?, LuckSeconds? }) chwila dla całego serwera (CrateEventService -> UI/ServerMoments)
-	"BossAttack", -- (attack: { Kind: "Phones"|"Flash"|"Flop"|"Low", At: number (server time), Spots?, Dir?, Ends? }) boss serwera zaczyna atak, wzory w Shared/BossPlan (BossService -> UI/Boss)
+	"BossAttack", -- (attack: { Kind: string, At: number (server time), ... }) boss serwera zaczyna atak, wzory w Shared/BossPlan (krab) i Shared/WasherPlan (pralka) (BossService -> UI/Boss)
 	"VolcanoThrow", -- (throw: { Kind: "Crate"|"Bomb", From: Vector3, To: Vector3, At: number, Land: number (server time), CrateId? }) coś wyleciało z wulkanu (VolcanoService -> UI/Volcano)
 	"DinoNestCaught", -- (at: Vector3) T-Rex kogoś przyłapał (DinoNestService -> UI/DinoNest)
 	"BombBoom", -- (at: Vector3, kind: "Vault"|"Burst"|"Oops") wybuch bomby: w skarbiec / skarbiec pęka / w rękach (BombRunService -> UI/BombRun)

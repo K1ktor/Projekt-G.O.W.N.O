@@ -133,7 +133,7 @@ local function fight(count: number, weapons: { string }, skill: any): (boolean, 
 	for i = 1, count do
 		table.insert(bots, bot(w, "P" .. i, weapons[(i - 1) % #weapons + 1], skill))
 	end
-	w.boss.ForceStart()
+	w.boss.ForceStart(nil, "crab")
 	local from = w.clock
 	while w.state:GetAttribute("Phase") == "Fight" and w.clock - from < 400 do
 		w.run(w.boss, DT, function()
@@ -212,7 +212,7 @@ do
 	loot.Parent, loot.carrying = w.players, true
 	local far = w.player("Far", V3.new(0, 3, 0))
 	far.Parent = w.players
-	w.boss.ForceStart()
+	w.boss.ForceStart(nil, "crab")
 	w.run(w.boss, 20, a.think)
 	check(a:GetAttribute("InBossFight") == true, "Ann fights")
 	check(not loot:GetAttribute("InBossFight") and not loot.knocks, "people with loot are left alone")
@@ -228,7 +228,7 @@ do
 	check(w.workspace:GetAttribute("BossActive") == true, "other events wait")
 
 	-- again, in the middle of the fight
-	w.boss.ForceStart()
+	w.boss.ForceStart(nil, "crab")
 	check(w.state:GetAttribute("Health") == 1 and w.state:GetAttribute("Phase") == "Fight" and #w.giants == 0, "start again from the console")
 	w.run(w.boss, 3)
 	check(#w.giants == Plan.Segments, "one body, not two")

@@ -265,6 +265,12 @@ local function handleCrateUpgradePity(player: Player, _data: any, arg1: any)
 	notify(player, "🛠️ [DEV] Crate hammer upgrade: " .. upgradeInfoText())
 end
 
+local function startBoss(player: Player, id: string, name: string)
+	handleTeleportZone(player, nil, "hub") -- out of the car first
+	local ok, done = callService("BossService", "ForceStart", player, id)
+	notify(player, if ok and done then ("🛠️ [DEV] %s is here!"):format(name) else "🛠️ [DEV] Boss failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
+end
+
 local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	CrateUpgradeChance = handleCrateUpgradeChance,
 	CrateUpgradePity = handleCrateUpgradePity,
@@ -396,9 +402,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		notify(player, if ok and done then "🛠️ [DEV] Star Hop starts!" else "🛠️ [DEV] Star Hop failed (level too low?)")
 	end,
 	Boss = function(player: Player)
-		handleTeleportZone(player, nil, "hub") -- out of the car first
-		local ok, done = callService("BossService", "ForceStart", player)
-		notify(player, if ok and done then "🛠️ [DEV] KING CRABARAZZI is here!" else "🛠️ [DEV] Boss failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
+		startBoss(player, "crab", "KING CRABARAZZI")
+	end,
+	BossWasher = function(player: Player)
+		startBoss(player, "washer", "BARON SPINCYCLE")
 	end,
 	Concert = function(player: Player)
 		handleTeleportZone(player, nil, "hub") -- out of the car first

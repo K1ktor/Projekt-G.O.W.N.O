@@ -1,9 +1,10 @@
 -- BossModel: KING CRABARAZZI, a giant crab paparazzo who lives in an old camera. Built and moved by every client (UI/Boss).
 -- Build() -> rig; Pose(rig, root, joints) returns the CFrame of every part for BulkMoveTo; Animate(now, info) -> root offset, joints.
 -- Model space: ground at Y = 0, front = -Z, about 46 wide and 48 tall.
+local BossRig = require(script.Parent.BossRig)
+
 local BossModel = {}
 
-export type Rig = { Model: Model, Parts: { BasePart }, Offsets: { CFrame }, Joint: { string }, Glow: { BasePart }, Screen: { BasePart } }
 export type Info = { Phase: string, StartAt: number, Attack: any?, Rage: boolean, Warn: { [string]: number }, Drop: number }
 
 local CORAL, DARK, CREAM = Color3.fromRGB(255, 92, 104), Color3.fromRGB(196, 48, 92), Color3.fromRGB(255, 222, 186)
@@ -28,54 +29,12 @@ for _, side in { "L", "R" } do
 	end
 end
 
-local function rot(r: { number }?): CFrame
-	return if r then CFrame.Angles(math.rad(r[1]), math.rad(r[2]), math.rad(r[3])) else CFrame.new()
-end
+local rot, smooth, hump = BossRig.Rot, BossRig.Smooth, BossRig.Hump
+BossModel.Pose = BossRig.Pose
 
-function BossModel.Build(): Rig
-	local model = Instance.new("Model")
-	model.Name = "KingCrabarazzi"
-	local rig: Rig = { Model = model, Parts = {}, Offsets = {}, Joint = {}, Glow = {}, Screen = {} }
-	local joint = "Body"
-	local function part(size: Vector3, cf: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
-		local p = Instance.new("Part")
-		if shape then
-			p.Shape = shape
-		end
-		p.Size = size
-		p.Color = color
-		p.Material = material or Enum.Material.SmoothPlastic
-		p.Anchored = true
-		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
-		p.CastShadow = size.X * size.Y * size.Z > 400
-		p.CFrame = cf
-		p.Parent = model
-		table.insert(rig.Parts, p)
-		table.insert(rig.Offsets, CFrame.new(-PIVOTS[joint]) * cf)
-		table.insert(rig.Joint, joint)
-		return p
-	end
-	local function box(x: number, y: number, z: number, sx: number, sy: number, sz: number, c: Color3, r: { number }?, m: Enum.Material?): Part
-		return part(Vector3.new(sx, sy, sz), CFrame.new(x, y, z) * rot(r), c, m)
-	end
-	local function ball(x: number, y: number, z: number, d: number, c: Color3, m: Enum.Material?): Part
-		return part(Vector3.new(d, d, d), CFrame.new(x, y, z), c, m, Enum.PartType.Ball)
-	end
-	-- squashed ball
-	local function egg(x: number, y: number, z: number, sx: number, sy: number, sz: number, c: Color3, r: { number }?): Part
-		local p = box(x, y, z, sx, sy, sz, c, r)
-		local mesh = Instance.new("SpecialMesh")
-		mesh.MeshType = Enum.MeshType.Sphere
-		mesh.Parent = p
-		return p
-	end
-	-- cylinder whose axis looks forward
-	local function lens(x: number, y: number, z: number, thick: number, d: number, c: Color3, m: Enum.Material?): Part
-		return part(Vector3.new(thick, d, d), CFrame.new(x, y, z) * CFrame.Angles(0, math.pi / 2, 0), c, m, Enum.PartType.Cylinder)
-	end
-	local function pole(from: Vector3, to: Vector3, d: number, c: Color3): Part
-		return part(Vector3.new((to - from).Magnitude, d, d), CFrame.lookAt((from + to) / 2, to) * CFrame.Angles(0, math.pi / 2, 0), c, nil, Enum.PartType.Cylinder)
-	end
+function BossModel.Build(): BossRig.Rig
+	local b = BossRig.new("KingCrabarazzi", PIVOTS, PARENT)
+	local rig, box, ball, egg, lens, pole = b.rig, b.box, b.ball, b.egg, b.lens, b.pole
 
 	-- body with a face
 	egg(0, 11, 0, 40, 17, 32, CORAL)
@@ -122,7 +81,7 @@ function BossModel.Build(): Rig
 	-- eyes on stalks: camera lenses too
 	for _, side in { "L", "R" } do
 		local sx = if side == "L" then -1 else 1
-		joint = "Eye" .. side
+		b.joint("Eye" .. side)
 		pole(Vector3.new(sx * 9, 17, -11), Vector3.new(sx * 13, 27, -15), 2.6, CORAL)
 		ball(sx * 13, 29.6, -15.4, 9, WHITE)
 		lens(sx * 13, 29.6, -19.4, 1.6, 6, CHROME, Enum.Material.Metal)
@@ -131,7 +90,7 @@ function BossModel.Build(): Rig
 		box(sx * 13, 33.2, -17.6, 8, 1.6, 6, DARK, { 14, 0, sx * -16 }) -- cheeky eyelid
 
 		-- arms: a big pincer each, he films himself with the right one
-		joint = "Arm" .. side
+		b.joint("Arm" .. side)
 		pole(Vector3.new(sx * 16, 11, -7), Vector3.new(sx * 25, 13, -13), 5, DARK)
 		ball(sx * 25, 13, -13, 6.4, CORAL)
 		pole(Vector3.new(sx * 25, 13, -13), Vector3.new(sx * 24, 20, -19), 5, DARK)
@@ -140,14 +99,14 @@ function BossModel.Build(): Rig
 		for i = 0, 2 do
 			box(sx * (25.4 - i * 0.1), 28.6 + i * 3, -22, 2, 1.7, 2.6, CREAM, { 0, 0, 45 })
 		end
-		joint = "Jaw" .. side
+		b.joint("Jaw" .. side)
 		egg(sx * 19.6, 29.6, -22, 5, 11, 5.4, DARK, { 0, 0, sx * 20 })
 		for i = 0, 1 do
 			box(sx * (21.4 - i * 0.6), 28.4 + i * 3, -22, 1.8, 1.6, 2.4, CREAM, { 0, 0, 45 })
 		end
 
 		for i = 1, 3 do
-			joint = "Leg" .. side .. i
+			b.joint("Leg" .. side .. i)
 			local z = -4 + (i - 1) * 7
 			local out = z + (i - 2) * 6 + 1
 			pole(Vector3.new(sx * 14, 9, z), Vector3.new(sx * 25, 13, out), 3.6, DARK)
@@ -157,34 +116,6 @@ function BossModel.Build(): Rig
 		end
 	end
 	return rig
-end
-
--- one CFrame per part, in the order of rig.Parts. joints[name] = rotation around the pivot of the group
-function BossModel.Pose(rig: Rig, root: CFrame, joints: { [string]: CFrame }): { CFrame }
-	local body = root * CFrame.new(PIVOTS.Body) * (joints.Body or CFrame.identity) * CFrame.new(-PIVOTS.Body)
-	local world: { [string]: CFrame } = {}
-	local function of(name: string): CFrame
-		if not world[name] then
-			local parent = if name == "Body" then root elseif PARENT[name] then of(PARENT[name]) * CFrame.new(-PIVOTS[PARENT[name]]) else body
-			world[name] = parent * CFrame.new(PIVOTS[name]) * (joints[name] or CFrame.identity)
-		end
-		return world[name]
-	end
-	local out = table.create(#rig.Offsets)
-	for i, offset in rig.Offsets do
-		out[i] = of(rig.Joint[i]) * offset
-	end
-	return out
-end
-
-local function smooth(a: number): number
-	a = math.clamp(a, 0, 1)
-	return a * a * (3 - 2 * a)
-end
-
--- 0 -> 1 -> 0 over the attack: up during the warning, down after the hit
-local function hump(t: number, rise: number, hold: number, fall: number): number
-	return smooth(t / rise) * (1 - smooth((t - hold) / fall))
 end
 
 -- where his root is (relative to his place on the floor) and how every group is turned

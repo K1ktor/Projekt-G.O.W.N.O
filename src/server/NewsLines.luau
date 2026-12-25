@@ -78,6 +78,10 @@ NewsLines.Kinds = {
 		"King Crabarazzi is beaten! MVP {p} signs autographs, the crab signs too",
 		"{p} leads the town to victory. Giant crab walks home, sideways",
 	} },
+	washer = { Tag = "LAUNDRY DAY", Priority = 3, Lines = {
+		"Baron Spincycle is beaten! MVP {p} finally gets the other sock back",
+		"{p} beats a washing machine. The dishwasher does not want to comment",
+	} },
 	race = { Tag = "TRAFFIC", Priority = 2, Lines = {
 		"New record on {t}: {p} in {n}. Our speed camera asks for a slow replay",
 		"{p} flies through {t} in {n}. Traffic cones are standing up and clapping",

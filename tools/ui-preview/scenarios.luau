@@ -437,8 +437,9 @@ local function boss(attributes: { [string]: any }, at: { number }, attack: any?)
 	return { Profile = "mid", Run = function(api)
 		local c = api.New("Configuration")
 		c.Name = "BossState"
+		c:SetAttribute("Boss", "crab")
 		for k, v in attributes do
-			c:SetAttribute(k, if k == "EndsAt" or k == "StartAt" then api.Now + v else v)
+			c:SetAttribute(k, if k == "EndsAt" or k == "StartAt" or k == "OpenAt" or k == "OpenUntil" then api.Now + v else v)
 		end
 		api.Player:SetAttribute("InBossFight", attack ~= nil)
 		api.Player:SetAttribute("BossShare", 0.42)
@@ -468,6 +469,20 @@ M.Scenarios.boss_join = boss({ Phase = "Warn", StartAt = -5, EndsAt = 40, Health
 M.Scenarios.boss_wait = boss({ Phase = "Warn", StartAt = -5, EndsAt = 40, Health = 1 }, { -92, 4, -410 })
 M.Scenarios.boss_flash = boss({ Phase = "Fight", StartAt = -60, EndsAt = 120, Health = 0.64, Yaw = math.pi }, { -92, 4, -430 }, { Kind = "Flash", Dir = math.pi })
 M.Scenarios.boss_low = boss({ Phase = "Fight", StartAt = -60, EndsAt = 120, Health = 0.31, Yaw = math.pi, Rage = true }, { -92, 4, -430 }, { Kind = "Low" })
+local V3 = require("@lune/roblox").Vector3
+local WASHER = { Boss = "washer", Phase = "Fight", StartAt = -60, EndsAt = 120, Health = 0.64, Yaw = math.pi, At = V3.new(-92, 1, -470), Fed = 3, Need = 6, Sock_1 = "-80|-440|0|1", Sock_2 = "-105|-436|0|2" }
+local function washer(more: { [string]: any }): { [string]: any }
+	local all = table.clone(WASHER)
+	for k, v in more do
+		all[k] = v
+	end
+	return all
+end
+M.Scenarios.boss_washer_join = boss(washer({ Phase = "Warn", StartAt = -5, EndsAt = 40, Health = 1 }), { 0, 3, 0 })
+M.Scenarios.boss_washer_fight = boss(washer({}), { -92, 4, -430 }, { Kind = "Shut" })
+M.Scenarios.boss_washer_suck = boss(washer({}), { -92, 4, -430 }, { Kind = "Suck", From = V3.new(-92, 1, -470), Pull = 10, Ends = 1e12 })
+M.Scenarios.boss_washer_line = boss(washer({}), { -92, 4, -430 }, { Kind = "Line", Dir = 1, Speed = 25, Gaps = { -30, 30 } })
+M.Scenarios.boss_washer_open = boss(washer({ OpenAt = -2, OpenUntil = 6 }), { -92, 4, -430 }, { Kind = "Open", Ends = 1e12 })
 -- car races: parked in the box / driving / the card after the finish
 local function race(attributes: (any) -> { [string]: any }, result: any?)
 	return { Profile = "mid", Snapshot = function(st)
