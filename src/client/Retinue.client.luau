@@ -228,6 +228,7 @@ local function allowed(p: Player, root: BasePart, hum: Humanoid): boolean
 		and not p:GetAttribute("InDinoNest")
 		and not p:GetAttribute("CarryingBomb")
 		and not p:GetAttribute("InStarHop")
+		and not p:GetAttribute("InRocket")
 		and not p:GetAttribute("InDomainClash")
 		and p:GetAttribute("CarryingInfluencer") == nil
 		and not inOwnBase(p, root.Position)

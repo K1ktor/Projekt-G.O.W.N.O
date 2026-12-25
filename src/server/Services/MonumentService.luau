@@ -3,11 +3,11 @@
 -- players and everyone online), so the statue always agrees with the TOP EARNERS board.
 -- The statue is the player's own avatar, enlarged, with an idle animation and a wave now and then.
 -- Pedestal: IslandDecor/TopMonument, built by MapService.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Registry = require(script.Parent.Parent.Registry)
+local AvatarModel = require(script.Parent.Parent.AvatarModel)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -81,53 +81,11 @@ end
 
 -- yields (web calls); nil = failed
 local function buildAvatar(userId: number): Model?
-	local ok, m = pcall(function()
-		return Players:CreateHumanoidModelFromUserId(userId)
-	end)
-	if not ok or typeof(m) ~= "Instance" then
-		return nil
+	local model = AvatarModel.Load(userId)
+	if model then
+		model.Name = "TopStatue"
+		AvatarModel.Stand(model, spot.CFrame, STATUE_HEIGHT)
 	end
-	local model = m :: Model
-	local hum = model:FindFirstChildOfClass("Humanoid")
-	local root = model:FindFirstChild("HumanoidRootPart")
-	if not hum or not root or not root:IsA("BasePart") then
-		model:Destroy()
-		return nil
-	end
-	model.Name = "TopStatue"
-	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	hum.EvaluateStateMachine = false
-	for _, d in model:GetDescendants() do
-		if d:IsA("LuaSourceContainer") or d:IsA("Sound") then
-			d:Destroy()
-		elseif d:IsA("BasePart") then
-			d.CanCollide = false
-			d.CanQuery = false
-			d.CanTouch = false
-		end
-	end
-	root.Anchored = true
-	-- measured on the body only: hats and wings must not shrink the statue or lift its feet
-	local function put(up: number)
-		model:PivotTo(spot.CFrame * CFrame.new(0, up, 0) * root.CFrame:ToObjectSpace(model:GetPivot()))
-	end
-	local function body(): (number, number)
-		local lo, hi = math.huge, -math.huge
-		for _, p in model:GetChildren() do
-			if p:IsA("BasePart") then
-				lo = math.min(lo, p.Position.Y - p.Size.Y / 2)
-				hi = math.max(hi, p.Position.Y + p.Size.Y / 2)
-			end
-		end
-		return lo, hi
-	end
-	put(0)
-	local lo, hi = body()
-	model:ScaleTo(model:GetScale() * STATUE_HEIGHT / math.max(1, hi - lo))
-	put(0)
-	lo = body()
-	put(spot.Position.Y - lo)
 	return model
 end
 

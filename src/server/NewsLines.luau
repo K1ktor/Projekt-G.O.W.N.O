@@ -54,6 +54,16 @@ NewsLines.Kinds = {
 		"{i} caught by {p}! It asks for a towel and an agent",
 		"Scientists said {i} was made up. {p} brought it to the office",
 	} },
+	flex = { Tag = "RICH PEOPLE", Priority = 3, Lines = {
+		"{p} buys something huge for the front yard. Neighbors now need sunglasses",
+		"Shopping trip of the day: {p} asked 'do you have it bigger?'",
+		"{p} has too much money and a front yard. Things got shiny",
+	} },
+	moon = { Tag = "SPACE NEWS", Priority = 3, Lines = {
+		"The moon looks a lot like {p} tonight. Astronomers are confused",
+		"{p} is on the moon. Well, the face is. The rest is still here",
+		"Wolves politely ask {p} to smile less brightly",
+	} },
 	market = { Tag = "SHADY BUSINESS", Priority = 1, Lines = {
 		"Man in dark glasses near the Crate Market says he is 'just a lamp'",
 		"Mysterious Dealer is back in town. Nobody saw anything, everybody is shopping",
