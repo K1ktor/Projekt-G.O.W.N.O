@@ -973,6 +973,7 @@ function HUD.Init(c: any)
 		Photo = moreTile("Photo", "Photo", 5, openFromMenu("Photo")),
 		Fishing = moreTile("Fishing", "Fishing", 7, openFromMenu("Fishing")),
 		Closet = moreTile("Closet", "Closet", 6, openFromMenu("Closet")),
+		Disguise = moreTile("Disguise", "Disguise", 8, openFromMenu("Disguise")),
 		Rewards = rewardsBtn,
 		Missions = missionsBtn,
 		Weapons = weaponsBtn,

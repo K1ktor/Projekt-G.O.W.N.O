@@ -349,6 +349,21 @@ function builders.Car(root: Frame, size: number, tint: Color3?)
 	buildFrontCar(root, size, tint, true)
 end
 
+-- Disguise tile: a cardboard box with eyes and legs
+function builders.Disguise(root: Frame, size: number, tint: Color3?)
+	local ink = Color3.fromRGB(27, 26, 34)
+	for _, x in { 0.36, 0.64 } do
+		box(root, 0.08, 0.2, x, 0.84, ink, 1)
+		round(box(root, 0.2, 0.1, x - 0.03, 0.94, Color3.fromRGB(232, 50, 60), 2), 0.5)
+	end
+	round(box(root, 0.84, 0.62, 0.5, 0.46, tint or Color3.fromRGB(200, 149, 96), 2), 0.08)
+	box(root, 0.16, 0.62, 0.5, 0.46, Color3.fromRGB(230, 207, 160), 3)
+	for _, x in { 0.33, 0.67 } do
+		round(box(root, 0.24, 0.24, x, 0.46, WHITE, 4), 0.5)
+		round(box(root, 0.12, 0.12, x + 0.03, 0.48, ink, 5), 0.5)
+	end
+end
+
 -- Fishing tile: a blue fish on a white cloud
 function builders.Fishing(root: Frame, size: number, tint: Color3?)
 	local s = sw(size, 0.06, 1)
