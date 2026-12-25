@@ -369,9 +369,14 @@ function CrownService:Start()
 		Workspace:SetAttribute("CrownNextAt", nextAt)
 		local warned = false
 		-- never at the same time as the server boss (BossService)
-		while (os.time() < nextAt or Workspace:GetAttribute("BossActive")) and not forced do
+		while os.time() < nextAt and not forced do
+			if Workspace:GetAttribute("BossActive") and nextAt - os.time() <= C.Warning then
+				nextAt = os.time() + C.Warning + 1 -- after the fight there is still time to warn and to walk over
+				Workspace:SetAttribute("CrownNextAt", nextAt)
+				warned = false
+			end
 			local left = nextAt - os.time()
-			if left <= C.Warning and not warned and not Workspace:GetAttribute("BossActive") then
+			if left <= C.Warning and not warned then
 				warned = true
 				Remotes.Event("Notify"):FireAllClients(string.format("👑 Crown Clash starts in %d seconds, opposite the Crate Market!", left), GOLD, 5, true)
 			end
