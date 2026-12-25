@@ -107,6 +107,22 @@ local function makeRow(entry: { record: any, placed: boolean }, order: number)
 		star.Name = "Favorite"
 	end
 
+	-- dress up (UI/Closet), on the other shoulder
+	Theme.Button({
+		Name = "Dress",
+		Text = "🎩",
+		Color = Theme.Colors.Pink,
+		Position = UDim2.fromOffset(48, 52),
+		Size = UDim2.fromOffset(34, 34),
+		TextSize = 20,
+		Radius = 17,
+		ZIndex = 4,
+		Parent = row,
+		Callback = function()
+			ctx.OpenCloset(rec.Uid)
+		end,
+	})
+
 	Theme.Label({
 		Text = inf and inf.Name or rec.Id,
 		TextSize = 24,

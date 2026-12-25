@@ -337,6 +337,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, text = callService("GoldenPhoneService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Golden phones failed"))
 	end,
+	HatBox = function(player: Player)
+		local ok, zone = callService("ClosetService", "ForceBox", player)
+		notify(player, if ok and zone then "🛠️ [DEV] Lost Hat Box on " .. tostring(zone) else "🛠️ [DEV] No place for a hat box")
+	end,
 	BooBash = function(player: Player)
 		handleTeleportZone(player, nil, "boo")
 		local ok, done = callService("BooBashService", "ForceStart", player)

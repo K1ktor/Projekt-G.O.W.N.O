@@ -14,6 +14,7 @@ local Icons = {}
 local CREATE_IMAGE: { [string]: string } = {
 	Crates = "Crate",
 	Inventory = "Backpack",
+	Closet = "Crown",
 	Weapons = "Sword",
 	Store = "ShoppingBag",
 	Rebirth = "Rebirth",

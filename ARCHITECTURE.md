@@ -48,6 +48,7 @@ data = {
   CrateStash = { { Uid = "def", CrateId = "gold" } },    -- overflow queue (max Config.Game.MaxCrateStash)
   Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
   VehiclePaint = { [vehicleId] = { Body = "red", Accent = "gold", Rims = "white", Glow = "lime", GlowOwned = true } }, -- colour ids of Shared/VehiclePaint, missing = stock
+  Closet = { Owned = { cone = true }, Worn = { [uid] = { Hat = "cone" } } }, -- outfits, see ClosetService
   Horn = "stock",                                          -- horn id of Shared/Horns, one for all cars
   Stats = { CratesOpened = 0, CratesDelivered = 0, Steals = 0, TimesRobbed = 0, TowerBest = 0, TowerWins = 0 },
   Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
@@ -106,6 +107,12 @@ data = {
   - Void rescue (`Y < -110` on foot -> back to plaza); server-authoritative zone enforcement (`ZoneLockedName`, `ZoneLockedLevel`, `ZoneLocked` attributes on reject; `Zone = z.Id` attribute on valid island entry for `ZoneEnter` SFX).
   - Publishes `workspace.Map.Zones` Configuration folder.
 - Public API: `GetPlotModels() -> {Model}`, `GetCrateSpawnPoints() -> {Vector3}`, `GetRandomRoadPoint() -> Vector3`, `GetPlazaCFrame() -> CFrame`, `GetPlotCFrame(index) -> CFrame?`, `GetZones() -> {Zone}`, `GetZoneAt(pos) -> Zone?`, `CanEnter(player, zoneId) -> boolean`.
+
+### ClosetService (outfits of influencers, 2026-12-25)
+- 33 hats, face items and flying buddies: list, prices, box numbers and rules in `Shared/Closet`, models in `Models/Accessories`, panel `UI/Closet` (`ctx.OpenCloset(uid?)`; Inventory rows, Menu). Looks only: no income, no Robux.
+- THE RULE: an item is unlocked once and any number of influencers can wear it. It never leaves its owner's closet: outfits sit in `data.Closet = { Owned = {[itemId]=true}, Worn = {[uid]={Hat?,Face?,Buddy?}} }`, NOT in the influencer record, so steal, trade, sale, fusion and trade-up don't know about them and the new owner gets the influencer bare. Outfits of uids that are gone are cleaned when the save loads. Don't add outfits to records.
+- `Closet.WearOf(data, uid)` = what to draw. `ModelLibrary.InfluencerSpec(id, wear?)`, `ModelLibrary.Influencer(id, { wear })` and `BuildInfluencerModel(id, mutation, { Wear })` dress any spec: `Accessories.Dress` finds the top of the head, eyes and mouth by rays and part names (`Head`/`Skull`, `Eye*`, `Mouth*`...), so a new look needs nothing extra; own hats come off. The `Retinue` attribute carries the outfit as a 4th field.
+- Lost Hat Box: one at a time on a random island, first to touch it gets a found-only item (no `Price`) or cash. `ForceBox(player?)`, dev console "Lost Hat Box". Remote `ClosetAction`. Test: `lune run tests/closet_test`.
 
 ### HubToyService (toy corner, 2026-12-25)
 - Free props on the south edge of the hub (X 50..147, Z -298..-327), no score or rewards: 3 trampolines, a giant beach ball, golden toilet ("DO NOT SIT"), dizzy chair, whoopee couch. Numbers + positions `Shared/HubToysPlan`, models `IslandDecor/HubToys` (placed by `HubDecor`), own character `client/HubToys.client`.
