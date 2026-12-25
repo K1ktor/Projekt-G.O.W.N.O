@@ -37,10 +37,12 @@ Remotes.EventNames = {
 	"HiddenTrophyFound", -- (id: string, cash: number, count: number) ukryte trofeum z Shared/HiddenTrophies (HiddenTrophyService -> UI/HiddenTrophies)
 	"FishState", -- serwer -> klient: (state: { Phase: "Wait"|"Bite"|"Reel"|"Caught"|"Lost"|"Idle", ... }) łowienie w chmurach (CloudFishingService -> UI/CloudFishing)
 	"FishAction", -- klient -> serwer: (action: "Cast"|"Tap"|"Stop"|"BuyRod", arg: number?) Tap(czas serwera), BuyRod(poziom) (CloudFishingService)
+	"FeedState", -- (state: { Kind: "All", Posts, Liked, Said } | { Kind: "Post", Post } | { Kind: "Update", Id, Likes, LikedBy?, Comment? }) apka HONKLE w telefonie, tylko do graczy z otwartym telefonem (FeedService -> UI/Feed)
 	"SponsorCall", -- (call: { Phase: "Ring"|"Talk"|"Deal"|"HungUp"|"End", InfluencerId, Mutation, Brand, Step, Offer, Next?, Risk?, Until }) telefon od sponsora (SponsorService -> UI/SponsorPhone)
 	"WorldNumber", -- (influencerId: string, number: number) która to sztuka na świecie (WorldCountService -> UI/WorldNumber)
 	"CommunityPrompt", -- (groupId: number) pokaż okno dołączania do społeczności (CommunityService -> UI/Community)
 	-- klient -> serwer
+	"FeedAction", -- (action: "Open"|"Close"|"Like"|"Comment", postId: number?) telefon z HONKLE; komentarz to gotowy tekst losowany na serwerze (UI/Feed -> FeedService)
 	"SponsorAction", -- (action: "Ready"|"Answer"|"Decline"|"Take"|"More", step: number?) rozmowa ze sponsorem; oferty i losowanie są na serwerze (SponsorService)
 	"CommunityClaim", -- () gracz zamknął okno dołączania; serwer sam sprawdza członkostwo (CommunityService)
 	"BuyCrate", -- (crateId: string)
@@ -93,6 +95,8 @@ Remotes.EventNames = {
 	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) TradeUp.Cost influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash }?) nil = odmowa (TradeUpService)
 	"FusionAction", -- klient -> serwer: ("Put", side: "A"|"B", uid) influencer z listy do maszyny; serwer -> klient: ("Pick", side, uid z drugiej tuby?) pokaż listę (FusionService)
 	"FusionShow", -- serwer -> wszyscy: ({ UserId, Machine: Model, At: number (server time), A, B = { Id, Mutation }, Result = { Id, Mutation, Rarity, Copies, IsNew, Cash } }) scena fuzji (UI/Fusion)
+	"FireworkAction", -- klient -> serwer: ("Buy"|"Launch", id) fajerwerki (FireworkService, Shared/Fireworks)
+	"FireworkLaunch", -- serwer -> wszyscy: ({ Id, Feet: Vector3, Look: Vector3, At: number (server time), UserId }) ktoś odpalił fajerwerk (UI/Fireworks)
 	"ClosetAction", -- klient -> serwer: ("Buy", itemId, uid?) | ("Wear", uid, slot: "Hat"|"Face"|"Buddy", itemId | nil) stroje influencerów (ClosetService, Shared/Closet)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }

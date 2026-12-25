@@ -307,6 +307,7 @@ local function pull(player: Player, st: State)
 			st.Busy = false
 			st.Child = nil
 			changed(player, st)
+			call("NewsService", "Report", "fusion", player, { i = Config.Influencers[id].Name, id = id })
 		end
 	end)
 end

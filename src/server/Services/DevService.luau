@@ -289,6 +289,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		callService("NewsService", "Force")
 		notify(player, "🛠️ [DEV] New headline on the hub screens!")
 	end,
+	Feed = function(player: Player)
+		callService("FeedService", "Force", player)
+		notify(player, "🛠️ [DEV] New posts on the phone!")
+	end,
 	ServerEvent = handleServerEvent,
 	CloudClimb = function(player: Player)
 		callService("CloudClimbService", "DevVisit", player)
@@ -348,6 +352,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	Flex = function(player: Player)
 		local ok, done = callService("FlexService", "DevGive", player)
 		notify(player, if ok and done then "🛠️ [DEV] Flex Lawn: everything is yours, look in front of your base" else "🛠️ [DEV] Flex Lawn failed")
+	end,
+	NewYear = function(player: Player)
+		local ok, done = callService("NewYearService", "ForceStart")
+		notify(player, if ok and done then "🛠️ [DEV] Happy New Year! Look up over the hub" else "🛠️ [DEV] New Year show failed")
 	end,
 	HatBox = function(player: Player)
 		local ok, zone = callService("ClosetService", "ForceBox", player)
