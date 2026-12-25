@@ -1968,6 +1968,46 @@ Config.Boss = {
 		{ MinLevel = 50, Small = "galaxy", Big = "influencer" },
 	} :: { any },
 }
+
+----------------------------------------------------------------------
+-- Koncerty influencerów (ConcertService, UI/Concert, teksty i miejsca w Shared/ConcertPlan)
+-- Gracz wybiera 2-4 swoich influencerów, grają krótki koncert na scenie na hubie. Na scenie stoją tylko kopie do
+-- oglądania: prawdziwi zostają w bazie. Widownia tańczy i rzuca różami albo pomidorami, to nabija HYPE.
+----------------------------------------------------------------------
+Config.Concert = {
+	Enabled = true,
+	MinBand = 2,
+	Scale = 0.85, -- wielkość względem influencera na scenie w bazie
+	IntroSeconds = 5,
+	ShowSeconds = 45,
+	EndSeconds = 7,
+	RestSeconds = 60, -- przerwa sceny między koncertami
+	OwnerRest = 420, -- przerwa gracza po jego koncercie
+
+	-- punkty HYPE: hype = 1 - e^(-punkty / HypePoints)
+	HypePoints = 60,
+	DancePerSecond = 1,
+	WatchPerSecond = 0.15, -- samo stanie
+	ThrowPoints = 1,
+	ThrowMax = 20, -- tyle rzutów jednego gracza się liczy (rzucać można dalej)
+	ThrowGap = 0.6, -- s między rzutami
+	ViralTomatoes = 5,
+
+	-- nagrody: sekundy własnego dochodu. Właściciel: OwnerSeconds + HypeSeconds * hype
+	OwnerSeconds = 30,
+	HypeSeconds = 60,
+	OwnerCashMin = 1_500,
+	OwnerFame = 25,
+	HypeFame = 50,
+	FanPoints = 10, -- tyle własnych punktów trzeba, żeby dostać nagrodę widza
+	FanSeconds = 20,
+	FanCashMin = 750,
+	FanFame = 15,
+	TopFanFame = 15, -- dodatkowo dla najlepszego fana
+	NewsHype = 0.5, -- od tylu hype koncert trafia do VIRALO NEWS
+}
+
+----------------------------------------------------------------------
 -- Gwiezdne skoki na Cheese Moon (StarHopService, UI/StarHop, wzory w Shared/StarHopPlan)
 -- Na całej wyspie jest słaba grawitacja. Z trampoliny na trampolinę, po drodze zbierasz gwiazdy w powietrzu.
 -- Każdy ma własne gwiazdy, własny czas i własną przerwę.

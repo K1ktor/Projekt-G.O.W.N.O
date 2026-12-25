@@ -54,6 +54,12 @@ NewsLines.Kinds = {
 		"{i} caught by {p}! It asks for a towel and an agent",
 		"Scientists said {i} was made up. {p} brought it to the office",
 	} },
+	concert = { Tag = "MUSIC CORNER", Priority = 2, Lines = { -- {i} = the band, {n} = hype in %
+		"{i} rocks the concert stage: {n}% hype, one lost sock",
+		"Critics on {i}: 'Loud'. The {n}% hype meter agrees",
+		"{i} plays a sold-out show. Tickets were free, but still",
+		"Our reporter danced to {i} and now needs a new knee",
+	} },
 	flex = { Tag = "RICH PEOPLE", Priority = 3, Lines = {
 		"{p} buys something huge for the front yard. Neighbors now need sunglasses",
 		"Shopping trip of the day: {p} asked 'do you have it bigger?'",
