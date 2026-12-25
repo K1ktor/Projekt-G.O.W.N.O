@@ -121,7 +121,9 @@ for _ = 1, 200 do
 	end
 	check(visit(3600, state())[1].T == 600, "without a Battle Pass window the first offer comes after 10 min")
 end
-check(#visit(3600, state(function(_, s) s.Tutorial = { Id = "x" } end)) == 0, "offer during the tutorial")
+check(#visit(3600, state(function(st, s) st.PassPromo, s.Tutorial = true, { Id = "x" } end)) == 0, "sales window during the tutorial")
+check(#visit(3600, state(function(st, s) st.PassPromo, s.FirstJoin = true, st.Now - 899 end)) == 0, "sales window for a new player")
+check(visit(3600, state(function(st, s) st.PassPromo, s.FirstJoin = true, st.Now - 900 end))[1].T == 300, "after 15 min the normal schedule is back")
 check(#visit(3600, state(function(st) st.Studio = false end)) == 0 or Config.GamePasses.VIP.Id > 0, "live game without Ids stays quiet")
 -- one offer left: it does not come back again and again
 local only = visit(3 * 3600, state(function(st, s)

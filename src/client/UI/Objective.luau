@@ -10,6 +10,9 @@ local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Co
 local Theme = require(script.Parent.Theme)
 local Waypoint = require(script.Parent.Waypoint)
 
+local BasePlan = Config.BasePlan
+local CLAIM_HINT_LEVEL = 10 -- below this level the goals bar reminds of unclaimed rewards
+
 local Objective = {}
 
 local player = Players.LocalPlayer
@@ -28,7 +31,8 @@ local waypoint: any
 local collapsed = false
 local inTutorial = false
 local glow: UIStroke? = nil
-local lastStepId: string? = nil
+local lastStepId: string? = nil -- step + what the bar points at
+local lastIndex = 0
 local lastGoalWaypointKey: string? = nil
 local hadTutorial = false
 local serverTarget: Vector3? = nil -- snapshot.Tutorial.Target (fallback when we can't find the object)
@@ -57,7 +61,29 @@ local function buyButton(buildingId: string): () -> Instance?
 	end
 end
 
+-- Can I walk there? A crate behind a level gate is no goal.
+local function reachable(pos: Vector3): boolean
+	local map = workspace:FindFirstChild("Map")
+	local zones = map and map:FindFirstChild("Zones")
+	if zones then
+		for _, z in zones:GetChildren() do
+			local c, hx, hz = z:GetAttribute("Center"), z:GetAttribute("HalfX"), z:GetAttribute("HalfZ")
+			if c and hx and hz and pos.Y >= c.Y - 40 and math.abs(pos.X - c.X) <= hx and math.abs(pos.Z - c.Z) <= hz then
+				return Config.PlayerFameUnlocked(player, z:GetAttribute("MinLevel") or 0)
+			end
+		end
+	end
+	return true
+end
+
+-- asked every frame by the beam, so the answer is kept for a moment
+local crateFound: Instance? = nil
+local crateFoundAt = -1
 local function nearestMapCrate(): Instance?
+	if os.clock() - crateFoundAt < 0.3 and (not crateFound or crateFound.Parent) then
+		return crateFound
+	end
+	crateFoundAt, crateFound = os.clock(), nil
 	local folder = workspace:FindFirstChild("MapCrates")
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -69,11 +95,12 @@ local function nearestMapCrate(): Instance?
 		local part = if m:IsA("Model") then (m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)) elseif m:IsA("BasePart") then m else nil
 		if part then
 			local d = (part.Position - root.Position).Magnitude
-			if d < bestDist then
+			if d < bestDist and reachable(part.Position) then
 				best, bestDist = m, d
 			end
 		end
 	end
+	crateFound = best
 	return best
 end
 
@@ -240,7 +267,9 @@ end
 ----------------------------------------------------------------------
 -- Tutorial steps (client side: text + where to point). Server decides the order/progress.
 ----------------------------------------------------------------------
-type Step = { Text: string, Target: (() -> Instance?)?, Label: string?, Button: { string }? }
+-- Build = the step wants this base upgrade: while it is too expensive the bar leads to the money instead
+type Step = { Text: string, Target: (() -> Instance?)?, Label: string?, Button: { string }?, Build: string? }
+local MISSIONS_BUTTON = { "Menu", "Dock", "Missions" }
 
 local function steps(): { [string]: Step }
 	return {
@@ -249,11 +278,12 @@ local function steps(): { [string]: Step }
 		open_base_crate = { Text = "Press [E] on your glowing Unboxing Pad to open it!", Target = readyUnboxPad, Label = "🎁 OPEN CRATE" },
 		see_influencer = { Text = "Go see your new influencer at your base", Target = myInfluencer, Label = "🎥 YOUR INFLUENCER" },
 		collect_cash = { Text = "Step on the green pad to collect your cash", Target = collector, Label = "💰 COLLECT" },
-		buy_studio = { Text = "Step into the glowing Starter Studio circle in your base", Target = buyButton("studio_basic"), Label = "🎥 BUILD STUDIO" },
+		claim_rewards = { Text = "Open Missions and claim your rewards!", Button = MISSIONS_BUTTON },
+		buy_studio = { Build = "studio_basic", Text = "Step into the glowing Starter Studio circle in your base", Target = buyButton("studio_basic"), Label = "🎥 BUILD STUDIO" },
 		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Dock", "Crates" } },
-		buy_gate_lock = { Text = "Step into the Main Gate circle, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("gate"), Label = "🚪 GATE", Button = { "ActionBar", "Inner", "Lock" } },
+		buy_gate_lock = { Build = "gate", Text = "Step into the Main Gate circle, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("gate"), Label = "🚪 GATE", Button = { "ActionBar", "Inner", "Lock" } },
 		ride_scooter = { Text = "Spawn your scooter and ride it" .. Theme.KeyHint("F"), Button = { "ActionBar", "Inner", "Car" } },
-		buy_ringlight = { Text = "Step into the Neon Sign circle for more income", Target = buyButton("sign"), Label = "🪧 NEON SIGN" },
+		buy_hq = { Build = "main", Text = "Build your HQ to earn even more!", Target = buyButton("main"), Label = "🏢 BUILD HQ" },
 	}
 end
 
@@ -287,7 +317,6 @@ end
 -- returns (title, price) of the next thing to save up for
 -- cheapest base upgrade available right now, shaped like a building def (Id, Name, Price, Perk)
 local function nextBaseUpgrade(s: any): any
-	local BasePlan = Config.BasePlan
 	local id, level, price = BasePlan.Cheapest(s)
 	if not id then
 		return nil
@@ -308,13 +337,20 @@ end
 ----------------------------------------------------------------------
 -- Rendering
 ----------------------------------------------------------------------
-local function setGoalWaypoint(key: string, target: any, label: string?)
+local function setGoalWaypoint(key: string, target: any, label: string?, button: { string }?)
 	if lastGoalWaypointKey ~= key then
 		lastGoalWaypointKey = key
+		setGlow(if button then hudButton(button) else nil)
 		waypoint:SetTarget(target, label)
 	elseif label and waypoint.Label ~= label then
 		waypoint.Label = label
 	end
+end
+
+-- rewards waiting in Missions (tutorial steps, level-ups)
+local function pendingRewards(s: any): number
+	local m = s.Missions
+	return if type(m) == "table" and type(m.Pending) == "table" then #m.Pending else 0
 end
 
 local BAR_W = 480
@@ -335,7 +371,7 @@ local function applyCollapseLayout()
 	skipBtn.Visible = true
 end
 
-local function showTutorial(t: any)
+local function showTutorial(t: any, s: any)
 	lastGoalWaypointKey = nil
 	inTutorial = true
 	applyCollapseLayout()
@@ -344,6 +380,24 @@ local function showTutorial(t: any)
 	serverTarget = if typeof(t.Target) == "Vector3" then t.Target else nil
 	local def: Step? = defs[id]
 	local text = if type(t.Text) == "string" and t.Text ~= "" then t.Text elseif def then def.Text else id
+	-- where to point: the step itself, or the money for it
+	local mode, target, label, button = "step", def and def.Target, def and def.Label, def and def.Button
+	if def and def.Build and BasePlan.Level(s, def.Build) == 0 then
+		button = nil -- the Lock button only makes sense with a gate
+		local price, cash = BasePlan.Price(def.Build, 1) or 0, s.Cash or 0
+		if cash < price then
+			local name = BasePlan.ById[def.Build].Name
+			if pendingRewards(s) > 0 then
+				mode, target, label, button = "claim", nil, nil, MISSIONS_BUTTON
+				text = string.format("%s costs %s. Claim rewards in Missions!", name, Theme.Money(price))
+			else
+				mode, target, label = "save", collector, "💰 COLLECT"
+				text = string.format("%s %s / %s. Use the green pad!", name, Theme.Money(cash), Theme.Money(price))
+			end
+		end
+	elseif def and def.Build then
+		target, label = nil, nil -- built, only the button is left
+	end
 	if Theme.IsTouch() then
 		-- no keyboard: "Press [E] on" -> "Tap", drop "(F)" and "(L)"
 		text = text:gsub("Press %[E%] on", "Tap"):gsub(" %(%u%)", "")
@@ -362,21 +416,21 @@ local function showTutorial(t: any)
 	fill.Size = UDim2.fromScale(math.clamp((idx - 1) / total, 0, 1), 1)
 	fillGrad.Color = ColorSequence.new(Theme.Colors.Yellow, Theme.Colors.Orange)
 
-	if id ~= lastStepId then
-		if lastStepId ~= nil then
+	local key = id .. ":" .. mode .. ":" .. (if button then "button" else "")
+	if key ~= lastStepId then
+		if idx > lastIndex and lastIndex > 0 then
 			Theme.PlaySound("Win", 0.35, 1.4)
 			ctx.Effects.FloatText("✅ STEP DONE!", Theme.Colors.Yellow, UDim2.new(0.5, 0, 0, 115))
 		end
-		lastStepId = id
+		lastStepId, lastIndex = key, idx
 		local pop = bar:FindFirstChild("Pop") :: UIScale
 		pop.Scale = 1.12
 		Theme.Tween(pop, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
-		local find = def and def.Target
 		waypoint:SetTarget(function()
-			local inst = if find then find() else nil
-			return inst or serverTarget
-		end, if def then def.Label else nil)
-		setGlow(if def and def.Button then hudButton(def.Button) else nil)
+			local inst = if target then target() else nil
+			return inst or (if mode == "step" then serverTarget else nil)
+		end, label)
+		setGlow(if button then hudButton(button) else nil)
 	end
 end
 
@@ -463,7 +517,17 @@ local function showGoal(s: any)
 		return
 	end
 
-	-- Priority 3: smart progression milestone (next building or next hauler vehicle)
+	-- Priority 3: a new player learns that level-ups pay out in Missions
+	local waiting = pendingRewards(s)
+	if waiting > 0 and (tonumber(s.Level) or 1) < CLAIM_HINT_LEVEL then
+		Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(1, 1) })
+		fillGrad.Color = ColorSequence.new(Theme.Colors.Yellow, Theme.Colors.Orange)
+		textLabel.Text = if waiting == 1 then "🎁 A reward is waiting for you in Missions!" else string.format("🎁 %d rewards are waiting for you in Missions!", waiting)
+		setGoalWaypoint("claim", nil, nil, MISSIONS_BUTTON)
+		return
+	end
+
+	-- Priority 4: smart progression milestone (next building or next hauler vehicle)
 	local cash = s.Cash or 0
 	local bestBuilding = bestCheapestBuilding(s)
 	local bestHauler = bestNextHauler(s)
@@ -514,14 +578,14 @@ local function refresh(s: any)
 	end
 	if type(s.Tutorial) == "table" and s.Tutorial.Id then
 		hadTutorial = true
-		showTutorial(s.Tutorial)
+		showTutorial(s.Tutorial, s)
 	else
 		if hadTutorial then
 			hadTutorial = false
 			setGlow(nil)
 			ctx.Effects.Confetti(50)
 			Theme.PlaySound("Win", 0.5)
-			ctx.Toast("🎉 Tutorial complete! Keep building your influencer empire!", Theme.Colors.Yellow, 6)
+			ctx.Toast("🎉 Tutorial complete! Your prize is waiting in Missions!", Theme.Colors.Yellow, 6)
 		end
 		showGoal(s)
 	end

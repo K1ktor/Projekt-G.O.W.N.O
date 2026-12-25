@@ -329,7 +329,7 @@ function SponsorPhone.Init(c: any)
 		while true do
 			task.wait(3)
 			local at = Players.LocalPlayer:GetAttribute("SponsorNextAt")
-			if type(at) == "number" and Theme.Now() >= at and not ringer and not window and not PromoCard.IsOpen() and ctx.IsCalm and ctx.IsCalm() then
+			if type(at) == "number" and Theme.Now() >= at and not ringer and not window and not PromoCard.IsOpen() and ctx.IsCalm and ctx.IsCalm() and not ctx.IsNewcomer() then
 				action("Ready")
 			end
 		end

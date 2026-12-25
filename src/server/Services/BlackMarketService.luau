@@ -533,7 +533,7 @@ function BlackMarketService:Start()
 		end
 		if #Players:GetPlayers() > 0 then
 			pcall(function()
-				Remotes.Event("Notify"):FireAllClients("🕶️ Psst... a Mysterious Dealer arrives in " .. CFG.WarningBefore .. " seconds!", PURPLE, 5)
+				Remotes.Event("Notify"):FireAllClients("🕶️ Psst... a Mysterious Dealer arrives in " .. CFG.WarningBefore .. " seconds!", PURPLE, 5, true)
 			end)
 		end
 		while now() < nextAt do
