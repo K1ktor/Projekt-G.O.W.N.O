@@ -475,6 +475,18 @@ M.Scenarios.hotel_lobby = hotel("Lobby", 5, 0, { Boarding = 7 }, false)
 M.Scenarios.hotel_slide = hotel("Ride", 2, 6.5, { Level = 4, Floor = "disco", Mod = "Double" }, true)
 M.Scenarios.hotel_floor = hotel("Open", 1, 12, { Level = 4, Floor = "disco", Mod = "Double" }, true)
 M.Scenarios.hotel_hurry = hotel("Open", 9.5, 12, { Level = 4, Floor = "disco" }, true)
+-- hidden trophies: the tab with hints, and the card of a fresh one
+local function hiddenSave(st: any, api: any)
+	st.Tutorial = nil
+	st.HiddenTrophies = { Found = { wrong_house = api.Now, airbag = api.Now, tough_crowd = api.Now }, Pets = 4, Paid = {} }
+end
+M.Scenarios.hidden_trophies = { Profile = "mid", Snapshot = hiddenSave, Run = function(api)
+	api.ctx.OpenPanel("Achievements")
+	api.ctx.Panels.Achievements.Content:FindFirstChild("TabHidden").Activated:Fire()
+end }
+M.Scenarios.hidden_trophy_card = { Profile = "mid", Snapshot = hiddenSave, Run = function(api)
+	api.Remotes.HiddenTrophyFound.OnClientEvent:Fire("house_guest", 18_720, 4)
+end }
 -- entering an island that still hides golden phones
 M.Scenarios.golden_phone = { Profile = "mid", Snapshot = function(st)
 	st.GoldenPhones = { hub_1 = true, hub_4 = true, desert_1 = true }

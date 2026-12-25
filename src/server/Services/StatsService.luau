@@ -50,6 +50,9 @@ function StatsService.CountFall(...: any)
 	lastFall[player] = now
 	lastPos[player] = nil
 	add(player, "VoidFalls", 1)
+	if Registry.HiddenTrophyService then
+		Registry.HiddenTrophyService.Note(player, "Fall")
+	end
 end
 
 local function step(player: Player, dt: number)
