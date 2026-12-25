@@ -12,7 +12,7 @@ local Remotes = {}
 Remotes.EventNames = {
 	-- serwer -> klient
 	"DataUpdate", -- (snapshot: PlayerSnapshot) pełny stan gracza po każdej zmianie
-	"Notify", -- (text: string, color: Color3?, duration: number?)
+	"Notify", -- (text: string, color: Color3?, duration: number?, worldNews: boolean?) worldNews = do wszystkich o wydarzeniu na mapie, nowy gracz tego nie widzi
 	"Announce", -- (text: string, color: Color3?) wielki baner dla wszystkich
 	"CrateOpened", -- (crateId: string, result: {Uid, Id, Mutation, IsNew?}, reelIds: {string}, padPos: Vector3?) reelIds = 30 id, padPos = pozycja pada w bazie
 	"StealAlert", -- (thiefName: string, influencerName: string, thiefUserId: number) do okradanego

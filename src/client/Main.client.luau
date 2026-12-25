@@ -165,6 +165,19 @@ function ctx.HasBuildingKind(kind: string): boolean
 	return false
 end
 
+-- The tutorial is on screen. X = the player doesn't want to be led.
+function ctx.IsLearning(): boolean
+	local s = ctx.Snapshot
+	return s ~= nil and type(s.Tutorial) == "table" and s.Tutorial.Id ~= nil and s.ObjectiveHidden ~= true
+end
+
+-- In the tutorial and one minute after it: news from the map, cards and beams of other systems wait.
+local SETTLE = 60
+local learnedAt = -math.huge
+function ctx.IsNewcomer(): boolean
+	return ctx.IsLearning() or os.clock() - learnedAt < SETTLE
+end
+
 -- fallbacks (overwritten by modules during Init)
 ctx.Toast = function(text: string)
 	print("[Toast]", text)
@@ -253,7 +266,11 @@ local function applySnapshot(s: any)
 	if type(s) ~= "table" then
 		return
 	end
+	local wasLearning = ctx.IsLearning()
 	ctx.Snapshot = s
+	if wasLearning and not ctx.IsLearning() and s.ObjectiveHidden ~= true then
+		learnedAt = os.clock()
+	end
 	ctx.SnapshotChanged:Fire(s)
 	gui:SetAttribute("Ready", true) -- the loading screen (src/first) waits for this
 end
@@ -275,11 +292,18 @@ end
 
 onEvent("DataUpdate", applySnapshot)
 
-onEvent("Notify", function(text: string, color: Color3?, duration: number?)
+onEvent("Notify", function(text: string, color: Color3?, duration: number?, worldNews: boolean?)
+	if worldNews and ctx.IsNewcomer() then
+		return
+	end
 	ctx.Toast(tostring(text), if typeof(color) == "Color3" then color else nil, if type(duration) == "number" then duration else nil)
 end)
 
 onEvent("Announce", function(text: string, color: Color3?)
+	-- a newcomer only gets the banners about themselves
+	if ctx.IsNewcomer() and not string.find(tostring(text), player.Name, 1, true) and not string.find(tostring(text), player.DisplayName, 1, true) then
+		return
+	end
 	ctx.Announce(tostring(text), if typeof(color) == "Color3" then color else nil)
 end)
 

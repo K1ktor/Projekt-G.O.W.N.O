@@ -268,6 +268,13 @@ local function calcOpenTime(player: Player, crateId: string): number
 	if base <= 0 then
 		return 0
 	end
+	-- the very first crate opens right away, also when it is a gold one: no waiting in the first minute
+	local ds = svc("DataService")
+	local data = ds and ds.Get(player)
+	local stats = data and data.Stats
+	if type(stats) == "table" and (tonumber(stats.CratesOpened) or 0) == 0 and (tonumber(stats.CratesDelivered) or 0) == 0 then
+		return 0
+	end
 	-- Timer Booster in the player's base (PlotService, up to -25%)
 	local okB, bonus = tryCall("PlotService", "GetUnboxSpeedBonus", player)
 	if okB and type(bonus) == "number" and bonus > 0 then

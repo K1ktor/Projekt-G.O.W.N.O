@@ -2,6 +2,7 @@
 -- One schedule for everything that pops up by itself, so two sales windows never come back to back:
 --   * the Battle Pass window once per visit, PASS_AT s after joining (UI/PassPromo)
 --   * then one offer about every 10 minutes, each offer once before any comes back
+-- Nothing is sold in the tutorial and in the first NewPlayerFor seconds of a new player.
 -- An offer is skipped when it can't be bought (Id 0 outside Studio, PaidRandomOff), is owned, or already runs.
 local Config = require(script.Parent.Config)
 
@@ -9,6 +10,7 @@ local Offers = {}
 
 Offers.PassAt = 300 -- s after joining
 Offers.FirstAt = 600 -- first ordinary offer when there was no Battle Pass window before it
+Offers.NewPlayerFor = 900 -- s since the very first join without any sales window
 Offers.GapMin, Offers.GapMax = 540, 660 -- s between two windows
 
 export type Offer = { Key: string, Kind: "Pass" | "Product", Image: string, Color: Color3, Hero: string, Fx: { string }, Head: string, Lines: { string } }
@@ -119,11 +121,14 @@ function Offers.NewSchedule(rng: any)
 		if t < self.NextAt or type(s) ~= "table" then
 			return nil
 		end
+		local learning = type(s.Tutorial) == "table" and s.Tutorial.Id ~= nil and s.ObjectiveHidden ~= true
+		if learning or st.Now - (tonumber(s.FirstJoin) or 0) < Offers.NewPlayerFor then
+			return nil
+		end
 		if st.PassPromo and not self.PassDone then
 			return "Pass"
 		end
-		local learning = type(s.Tutorial) == "table" and s.Tutorial.Id ~= nil and s.ObjectiveHidden ~= true
-		if t < Offers.FirstAt or learning then
+		if t < Offers.FirstAt then
 			return nil
 		end
 		for _ = 1, 2 do

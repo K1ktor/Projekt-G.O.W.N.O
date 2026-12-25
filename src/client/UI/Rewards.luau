@@ -302,8 +302,12 @@ local function autoOpen(s: any)
 		autoOpened = panel.IsOpen or (type(d) == "table" and not d.CanClaim)
 		return
 	end
+	if ctx.IsLearning() then
+		autoOpenAt = os.clock() + 8 -- the end of the tutorial has its own confetti first
+		return
+	end
 	autoOpenAt = autoOpenAt or os.clock() + 5
-	if os.clock() < (autoOpenAt :: number) or (type(s.Tutorial) == "table" and s.Tutorial.Id) then
+	if os.clock() < (autoOpenAt :: number) then
 		return
 	end
 	if ctx.Gui:FindFirstChild("WelcomeBack") or (ctx.IsOpeningCrate and ctx.IsOpeningCrate()) then
