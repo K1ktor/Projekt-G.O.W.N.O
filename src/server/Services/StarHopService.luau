@@ -117,6 +117,14 @@ local function stepPlayer(player: Player, t: number)
 		g.notify(player, "Your star hop is over: no teleports and no cars!", RED)
 		return
 	end
+	if g.handsFull(player) then -- nobody can hit a hopper, so no loot during a run
+		if run.Count > 0 then
+			rest(player)
+		end
+		stop(player)
+		g.notify(player, "Your star hop is over: your hands are full!", RED)
+		return
+	end
 	local found = false
 	for i, star in Plan.Stars do
 		if not run.Taken[i] and Plan.Passed(run.At, pos, star) then

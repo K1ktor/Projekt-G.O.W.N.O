@@ -106,7 +106,7 @@ local function onHit(player: Player, beat: any, window: any)
 		return
 	end
 	local t = g.now()
-	s.Tokens = math.min(C.TapsPerSecond / 2, s.Tokens + (t - s.TapAt) * C.TapsPerSecond)
+	s.Tokens = math.min(C.TapsPerSecond, s.Tokens + (t - s.TapAt) * C.TapsPerSecond)
 	s.TapAt = t
 	if s.Tokens < 1 then
 		return
@@ -150,7 +150,7 @@ local function step()
 			end
 			on[player] = true
 			if not scores[player] then
-				scores[player] = { Points = 0, Hits = {}, Tokens = C.TapsPerSecond / 2, TapAt = t }
+				scores[player] = { Points = 0, Hits = {}, Tokens = C.TapsPerSecond, TapAt = t }
 				player:SetAttribute("BooScore", 0)
 			end
 			if not player:GetAttribute("InBooBash") then

@@ -1,26 +1,27 @@
--- VipFerryService: the flying yacht S.S. Clout and trips to the VIP island (zone "vip", Billionaire Bay).
+-- VipFerryService: the flying yacht S.S. Clout, trips to the VIP island (zone "vip", Billionaire Bay) and tickets.
 --   * The yacht runs on a timetable for the whole server (Config.VipFerry.Times): hub pier -> island -> back.
 --     Hold E on the hub pier while it is docked = pay the fare in cash and get on board. The way back is free.
---   * While the yacht is docked at the island, gifts lie around. A ticket allows Config.VipFerry.Picks of
---     them, plus the golden jackpot gift for whoever reaches it first. What is inside is rolled from the
---     picker's own VIP class (Fame level / rebirths), so the loot always fits the fare they paid.
---   * Everybody standing on the island pier when the yacht leaves is taken along. Who misses it waits for the
---     next one, but the gifts are gone. Home = crates go straight to the base (ViralRunService.SendHome).
---   * Falling off the island puts you back on its pier with everything you have. Dying or resetting ends
---     the trip and the gifts of this trip are lost, unless you are already on the yacht. Leaving the game
---     saves them.
+--   * A ticket includes one ride in the golden elevator of the Meow Palace (VipHotelService): that is where the
+--     loot is. Another ride can be bought at the front desk for the same fare. An unused ride is kept while the
+--     player stays on the server: they fly again for free.
+--   * What is in the crates is rolled from the player's VIP class (Fame level / rebirths), so the loot always
+--     fits the fare they paid. Crates go straight to the base (ViralRunService.SendHome).
+--   * Everybody standing on the island pier when the yacht leaves is taken along. The BASE button works too.
+--   * Falling off the island puts you back on its pier.
 --   * Nobody simulates the yacht. Riders are anchored; the server moves them along the shared path
 --     (Shared/VipFerryPlan) a few times a second, every client draws yacht and riders each frame.
 --
 -- Contract with UI/VipFerry:
 --   ReplicatedStorage.VipFerryState (Configuration): StartAt (server time of cycle 0), HubDock, IslandDock
 --     (CFrames of the moored yacht), child Model VipYacht (template).
---   Player attributes: VipFare, VipClass (price and class shown on the pier), VipTrip ("Out" | "Island" |
---     "Back"), VipBag ("id,id,..."), VipMissed (true = the yacht left without them), FerrySpot (place on the
---     deck while riding), OnFerry (also on the character).
---   Prompts "FerryBoardPrompt" (attribute Pier = "Hub" | "Island").
+--   Player attributes: VipFare, VipClass (price and class shown on the pier and at the front desk), VipRide (true =
+--     has an unused elevator ride), VipTrip ("Out" | "Island" | "Back"), FerrySpot (place on the deck while
+--     riding), OnFerry (also on the character).
+--   Prompts "FerryBoardPrompt" (attribute Pier = "Hub" | "Island"), "HotelRidePrompt" (front desk).
 --
--- Public API ("." and ":" both work): HomeRefusal(player) -> string?, DevVisit(player)
+-- Public API ("." and ":" both work): HomeRefusal(player) -> string?, DevVisit(player);
+--   for VipHotelService: OnTrip(player), HasRide(player) -> boolean, UseRide(player) -> tier?, RollCrate(tier) -> crateId,
+--   SendCrates(player, data, crateIds)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -35,31 +36,24 @@ local VipFerryService = {}
 
 local V = Config.VipFerry
 local TICK = 0.2
-local PICK_RADIUS = 6
 local PROMPT_REACH = 24
 local FALL_DEPTH = 25 -- studs below the island top = fell off
 
 local GOLD = Color3.fromRGB(255, 205, 70)
-local GREEN = Color3.fromRGB(90, 230, 110)
 local RED = Color3.fromRGB(255, 80, 90)
 local TEAL = Color3.fromRGB(64, 224, 208)
 
 type Trip = {
 	State: string, -- "Out" | "Island" | "Back"
 	Char: Model,
-	Tier: any,
-	Bag: { string },
-	Picks: number,
-	Visit: number, -- number of the island stop this ticket is for
 	Spot: number?,
 }
-type Gift = { Model: Model, Position: Vector3, Jackpot: boolean }
 
 local trips: { [Player]: Trip } = {}
-local gifts: { Gift } = {}
+local rides: { [Player]: any } = {} -- VIP class of an unused elevator ride ...
+local refund: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any -- ... and what it cost: given back to who leaves the game
 local busyUntil: { [Player]: number } = {}
 local tipShown: { [Player]: boolean } = {}
-local visit = 0 -- counts island stops
 local lastPhase: string? = nil
 local info: any -- MapService.GetVipInfo()
 local zone: any
@@ -120,9 +114,10 @@ local function tierOf(player: Player): any
 	return V.Tiers[i]
 end
 
-local function crateName(id: string): string
-	local c = Config.Crates[id]
-	return if c then c.Name else id
+local function setRide(player: Player, tier: any, paid: number?)
+	rides[player] = tier
+	refund[player] = paid
+	player:SetAttribute("VipRide", if tier then true else nil)
 end
 
 -- standing place on a pier, facing `inward`
@@ -136,10 +131,6 @@ local function onPier(pos: Vector3, edge: Vector3, out: Vector3): boolean
 	local d = pos - edge
 	local depth = d:Dot(out)
 	return math.abs(d.X) <= Plan.PierHalfWidth + 2 and depth > -8 and depth < Plan.PierDepth + 4 and math.abs(d.Y) < 25
-end
-
-local function showBag(player: Player, trip: Trip?)
-	player:SetAttribute("VipBag", if trip and #trip.Bag > 0 then table.concat(trip.Bag, ",") else nil)
 end
 
 ----------------------------------------------------------------------
@@ -183,7 +174,6 @@ local function board(player: Player, trip: Trip, tripState: string): boolean
 	player:SetAttribute("OnFerry", true)
 	player:SetAttribute("FerrySpot", spot)
 	player:SetAttribute("VipTrip", tripState)
-	player:SetAttribute("VipMissed", nil)
 	Sounds.PlayAt("Unlock", root.Position)
 	return true
 end
@@ -225,30 +215,6 @@ local function endTrip(player: Player)
 		end
 	end
 	player:SetAttribute("VipTrip", nil)
-	player:SetAttribute("VipMissed", nil)
-	showBag(player, nil)
-end
-
-local function sendHome(player: Player, trip: Trip)
-	if #trip.Bag == 0 then
-		return
-	end
-	local data = getData(player)
-	if not data then
-		return
-	end
-	local names = {}
-	for _, id in trip.Bag do
-		table.insert(names, crateName(id))
-	end
-	local waiting = tonumber(call("ViralRunService", "SendHome", player, data, trip.Bag)) or 0
-	trip.Bag = {}
-	showBag(player, nil)
-	call("DataService", "QueuePush", player)
-	notify(player, "🛥️ Delivered to your base: " .. table.concat(names, ", ") .. "!", GREEN, 7)
-	if waiting > 0 then
-		notify(player, ("📦 Your base is full: %d crates arrive as soon as you make space."):format(waiting), GOLD, 6)
-	end
 end
 
 ----------------------------------------------------------------------
@@ -266,10 +232,32 @@ local function boardRefusal(player: Player, data: any): string?
 	if why then
 		return why
 	end
-	if (tonumber(call("ViralRunService", "PendingRoom", data)) or 0) < V.Picks + 1 then
+	if (tonumber(call("ViralRunService", "PendingRoom", data)) or 0) < #Config.VipHotel.Prizes + 1 then
 		return "Too many crates are waiting for space in your base. Open some first!"
 	end
 	return nil
+end
+
+-- pays the fare and hands out an elevator ride
+local function buyRide(player: Player, data: any): boolean
+	-- the crates are random, so Roblox rules for paid random items apply (PaidPolicyService)
+	local policy = Registry.PaidPolicyService
+	if policy then
+		local allowed, no = policy.CanSpendOnRandom(player)
+		if not allowed then
+			notify(player, "🛥️ " .. no, RED)
+			return false
+		end
+	end
+	-- never more than the price tag the player saw
+	local fare = math.min(fareOf(player), tonumber(player:GetAttribute("VipFare")) or math.huge)
+	if (tonumber(data.Cash) or 0) < fare or call("DataService", "SpendCash", player, fare) ~= true then
+		notify(player, "🛥️ You can't afford this ticket yet!", RED)
+		return false
+	end
+	setRide(player, tierOf(player), fare)
+	call("DataService", "QueuePush", player)
+	return true
 end
 
 local function onHubPrompt(player: Player)
@@ -291,31 +279,45 @@ local function onHubPrompt(player: Player)
 		notify(player, "🛥️ " .. why, RED)
 		return
 	end
-	-- the gifts are random, so Roblox rules for paid random items apply (PaidPolicyService)
-	local policy = Registry.PaidPolicyService
-	if policy then
-		local allowed, no = policy.CanSpendOnRandom(player)
-		if not allowed then
-			notify(player, "🛥️ " .. no, RED)
+	local paid = false
+	if not rides[player] then
+		if not buyRide(player, data) then
 			return
 		end
+		paid = true
 	end
-	-- never more than the price tag the player saw
-	local fare = math.min(fareOf(player), tonumber(player:GetAttribute("VipFare")) or math.huge)
-	if (tonumber(data.Cash) or 0) < fare or call("DataService", "SpendCash", player, fare) ~= true then
-		notify(player, "🛥️ You can't afford this ticket yet!", RED)
-		return
-	end
-	local trip: Trip = { State = "Out", Char = char, Tier = tierOf(player), Bag = {}, Picks = 0, Visit = visit + 1, Spot = nil }
+	local trip: Trip = { State = "Out", Char = char, Spot = nil }
 	trips[player] = trip
 	if not board(player, trip, "Out") then
 		trips[player] = nil
-		call("DataService", "AddCash", player, fare)
-		notify(player, "🛥️ The yacht is full, take the next one!", RED)
+		notify(player, "🛥️ The yacht is full! Your ticket is good for the next one.", RED)
 		return
 	end
-	call("DataService", "QueuePush", player)
-	notify(player, ("🛥️ Welcome aboard, %s! Next stop: Billionaire Bay."):format(trip.Tier.Name), GOLD, 5)
+	notify(player, if paid then ("🛥️ Welcome aboard, %s! Next stop: Billionaire Bay."):format(rides[player].Name) else "🛥️ Welcome back! Your ticket is still good.", GOLD, 5)
+end
+
+-- front desk of the hotel: once more
+local function onDeskPrompt(player: Player)
+	local _, _, root = parts(player)
+	local trip = trips[player]
+	local data = getData(player)
+	if not root or not trip or trip.State ~= "Island" or not data then
+		return
+	end
+	if rides[player] then
+		notify(player, "🛗 You already have a ride. Step into the elevator!", TEAL)
+		return
+	end
+	if call("VipHotelService", "Refusal", player) then
+		return
+	end
+	local why = boardRefusal(player, data)
+	if why then
+		notify(player, "🛗 " .. why, RED)
+	elseif buyRide(player, data) then
+		Sounds.PlayAt("Cash", root.Position)
+		notify(player, "🛗 One more ride! The golden elevator is waiting.", GOLD, 5)
+	end
 end
 
 local function onIslandPrompt(player: Player)
@@ -329,68 +331,6 @@ local function onIslandPrompt(player: Player)
 	elseif not board(player, trip, "Back") then
 		notify(player, "🛥️ The yacht is full, take the next one!", RED)
 	end
-end
-
-----------------------------------------------------------------------
--- Gifts
-----------------------------------------------------------------------
-local function giftModel(pos: Vector3, jackpot: boolean): Model
-	local s = if jackpot then 5 else 3.6
-	local m = Instance.new("Model")
-	m.Name = if jackpot then "VipJackpot" else "VipGift"
-	local function box(size: Vector3, y: number, color: Color3, mat: Enum.Material): Part
-		local p = Instance.new("Part")
-		p.Size = size * s
-		p.CFrame = CFrame.new(pos + Vector3.new(0, y * s + 0.6, 0))
-		p.Color = color
-		p.Material = mat
-		p.Anchored = true
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.CastShadow = false
-		p.Parent = m
-		return p
-	end
-	local body = if jackpot then GOLD else Color3.fromRGB(250, 248, 242)
-	local ribbon = if jackpot then Color3.fromRGB(190, 25, 50) else GOLD
-	local core = box(Vector3.new(1, 0.8, 1), 0.4, body, if jackpot then Enum.Material.Foil else Enum.Material.SmoothPlastic)
-	box(Vector3.new(1.12, 0.24, 1.12), 0.86, body, Enum.Material.Foil)
-	box(Vector3.new(0.24, 1.02, 1.15), 0.5, ribbon, Enum.Material.Neon)
-	box(Vector3.new(1.15, 1.02, 0.24), 0.5, ribbon, Enum.Material.Neon)
-	box(Vector3.new(0.5, 0.3, 0.2), 1.12, ribbon, Enum.Material.Neon)
-	box(Vector3.new(0.2, 0.3, 0.5), 1.12, ribbon, Enum.Material.Neon)
-	local light = Instance.new("PointLight")
-	light.Color = GOLD
-	light.Range = if jackpot then 30 else 12
-	light.Parent = core
-	if jackpot then
-		local beam = box(Vector3.new(0.3, 30, 0.3), 16, GOLD, Enum.Material.Neon)
-		beam.Transparency = 0.5
-	end
-	m.PrimaryPart = core
-	return m
-end
-
-local function clearGifts()
-	for _, g in gifts do
-		g.Model:Destroy()
-	end
-	gifts = {}
-end
-
-local function dropGifts(passengers: number)
-	clearGifts()
-	local spots = table.clone(info.Gifts)
-	local function add(pos: Vector3, jackpot: boolean)
-		local m = giftModel(pos, jackpot)
-		m.Parent = folder
-		table.insert(gifts, { Model = m, Position = pos, Jackpot = jackpot })
-	end
-	for _ = 1, math.min(#spots, passengers * V.Picks + V.SpareGifts) do
-		add(table.remove(spots, rng:NextInteger(1, #spots)) :: Vector3, false)
-	end
-	add(info.Jackpots[rng:NextInteger(1, #info.Jackpots)], true)
 end
 
 local function roll(weights: { [string]: number }): string
@@ -410,39 +350,6 @@ local function roll(weights: { [string]: number }): string
 	return ids[#ids]
 end
 
-local function tryPick(player: Player, trip: Trip, root: BasePart)
-	if trip.Visit ~= visit then
-		return
-	end
-	local feet = root.Position - Vector3.new(0, 3, 0)
-	for i, g in gifts do
-		local d = g.Position - feet
-		if math.abs(d.Y) < 5 and Vector2.new(d.X, d.Z).Magnitude < PICK_RADIUS and (g.Jackpot or trip.Picks < V.Picks) then
-			table.remove(gifts, i)
-			g.Model:Destroy()
-			local id = if g.Jackpot then trip.Tier.Jackpot else roll(trip.Tier.Crates)
-			table.insert(trip.Bag, id)
-			showBag(player, trip)
-			if g.Jackpot then
-				Sounds.PlayAt("RankUp", g.Position)
-				for other, t in trips do
-					if t.State == "Island" then
-						notify(other, ("👑 %s found the JACKPOT gift: %s!"):format(player.DisplayName, crateName(id)), GOLD, 5)
-					end
-				end
-			else
-				trip.Picks += 1
-				Sounds.PlayAt("CratePickup", g.Position)
-				notify(player, ("🎁 %s! (%d/%d)"):format(crateName(id), trip.Picks, V.Picks), Config.Crates[id].Color:Lerp(Color3.new(1, 1, 1), 0.3), 3)
-				if trip.Picks == V.Picks then
-					notify(player, "🎁 That's all your ticket covers. Grab the golden jackpot or get back to the yacht!", GOLD, 5)
-				end
-			end
-			return
-		end
-	end
-end
-
 ----------------------------------------------------------------------
 -- Timetable
 ----------------------------------------------------------------------
@@ -456,7 +363,6 @@ local function enterPhase(phase: string)
 		for player, trip in table.clone(trips) do
 			if trip.State == "Back" then
 				disembark(player, trip, info.HubEdge, OUT_HUB)
-				sendHome(player, trip)
 				endTrip(player)
 			end
 		end
@@ -472,33 +378,22 @@ local function enterPhase(phase: string)
 			end
 		end
 	elseif phase == "IslandDock" then
-		visit += 1
 		horn(islandDock)
-		local arrived = 0
 		for player, trip in trips do
 			if trip.State == "Out" then
-				arrived += 1
-				trip.Visit = visit
 				trip.State = "Island"
 				disembark(player, trip, info.IslandEdge, OUT_ISLAND)
 				player:SetAttribute("VipTrip", "Island")
-				notify(player, ("🌴 Grab %d gifts and be back at the yacht in %d s!"):format(V.Picks, V.Times.IslandDock), GOLD, 6)
-			elseif trip.State == "Island" then
-				notify(player, "🛥️ The yacht is here. Hop on, it's free!", TEAL, 5)
+				notify(player, "🌴 Welcome to Billionaire Bay! Follow the red carpet to the golden elevator.", GOLD, 6)
 			end
 		end
-		if arrived > 0 then
-			dropGifts(arrived)
-		end
 	elseif phase == "Back" then
-		clearGifts()
 		horn(islandDock)
 		for player, trip in trips do
 			if trip.State == "Island" then
 				local _, _, root = parts(player)
-				if not (root and onPier(root.Position, info.IslandEdge, OUT_ISLAND) and board(player, trip, "Back")) then
-					player:SetAttribute("VipMissed", true)
-					notify(player, "🛥️ You missed the yacht! Your gifts are safe, take the next one home.", RED, 6)
+				if root and not root.Anchored and onPier(root.Position, info.IslandEdge, OUT_ISLAND) then
+					board(player, trip, "Back")
 				end
 			end
 			if trip.State == "Back" then
@@ -519,11 +414,6 @@ end
 local function stepTrip(player: Player, trip: Trip)
 	local char, hum, root = parts(player)
 	if not char or not hum or not root or char ~= trip.Char then
-		if trip.State == "Back" then
-			sendHome(player, trip) -- already on board: the gifts travel without you
-		elseif #trip.Bag > 0 then
-			notify(player, "🌴 Trip over! The gifts stayed on the island.", RED, 5)
-		end
 		endTrip(player)
 		return
 	end
@@ -532,7 +422,7 @@ local function stepTrip(player: Player, trip: Trip)
 		root.CFrame = Plan.RiderCFrame(Plan.BoatCFrame(hubDock, islandDock, elapsed(), V.Times), trip.Spot, rootHeight(hum, root))
 		return
 	end
-	if os.clock() < (busyUntil[player] or 0) then
+	if os.clock() < (busyUntil[player] or 0) or player:GetAttribute("InHotel") then
 		return
 	end
 	local pos = root.Position
@@ -541,9 +431,7 @@ local function stepTrip(player: Player, trip: Trip)
 	elseif pos.Y < zone.Center.Y - FALL_DEPTH then
 		place(char, pierCF(info.IslandEdge, OUT_ISLAND, 0))
 		busyUntil[player] = os.clock() + 1
-		notify(player, "🌴 Careful! Security pulled you back up. Your gifts are safe.", TEAL)
-	else
-		tryPick(player, trip, root)
+		notify(player, "🌴 Careful! Security pulled you back up.", TEAL)
 	end
 end
 
@@ -598,23 +486,62 @@ function VipFerryService.HomeRefusal(a: any, b: any): string?
 	if trip.State ~= "Island" then
 		return "Enjoy the flight first!"
 	end
-	return if #trip.Bag > 0 then "Your gifts only fly home on the yacht!" else nil
+	return nil
 end
 
--- dev console: straight to the island with a free ticket and fresh gifts
+function VipFerryService.OnTrip(a: any, b: any): boolean
+	local trip = trips[if a == VipFerryService then b else a]
+	return trip ~= nil and trip.State == "Island"
+end
+
+function VipFerryService.HasRide(a: any, b: any): boolean
+	local player = if a == VipFerryService then b else a
+	return rides[player] ~= nil and VipFerryService.OnTrip(player)
+end
+
+-- takes the ride and returns the VIP class it was paid for
+function VipFerryService.UseRide(a: any, b: any): any
+	local player = if a == VipFerryService then b else a
+	if not VipFerryService.HasRide(player) then
+		return nil
+	end
+	local tier = rides[player]
+	setRide(player, nil)
+	return tier
+end
+
+function VipFerryService.RollCrate(a: any, b: any): string
+	return roll((if a == VipFerryService then b else a).Crates)
+end
+
+-- `data` is passed in because a leaving player is saved this way too
+function VipFerryService.SendCrates(a: any, b: any, c: any, d: any)
+	local player, data, ids = a, b, c
+	if a == VipFerryService then
+		player, data, ids = b, c, d
+	end
+	local waiting = tonumber(call("ViralRunService", "SendHome", player, data, ids)) or 0
+	call("DataService", "QueuePush", player)
+	if waiting > 0 then
+		notify(player, ("📦 Your base is full: %d crates arrive as soon as you make space."):format(waiting), GOLD, 6)
+	end
+end
+
+-- dev console: straight to the island with a free ticket
 function VipFerryService.DevVisit(a: any, b: any)
 	local player = if a == VipFerryService then b else a
 	local char = parts(player)
-	if not char or trips[player] then
+	if not char then
 		return
 	end
-	trips[player] = { State = "Island", Char = char, Tier = tierOf(player), Bag = {}, Picks = 0, Visit = visit, Spot = nil }
+	setRide(player, tierOf(player))
+	if trips[player] then
+		return
+	end
+	trips[player] = { State = "Island", Char = char, Spot = nil }
 	player:SetAttribute("VipTrip", "Island")
 	busyUntil[player] = os.clock() + 2
 	place(char, pierCF(info.IslandEdge, OUT_ISLAND, 0))
-	if #gifts == 0 then
-		dropGifts(1)
-	end
 end
 
 local function makePrompt(pier: string, edge: Vector3, out: Vector3, action: string, onTriggered: (Player) -> ())
@@ -661,6 +588,19 @@ function VipFerryService:Init()
 	folder.Parent = Workspace
 	makePrompt("Hub", info.HubEdge, OUT_HUB, "Fly to Billionaire Bay", onHubPrompt)
 	makePrompt("Island", info.IslandEdge, OUT_ISLAND, "Fly home (free)", onIslandPrompt)
+	local desk = Workspace:FindFirstChild("Map") and Workspace.Map:FindFirstChild("HotelDesk", true)
+	if desk then
+		local pr = Instance.new("ProximityPrompt")
+		pr.Name = "HotelRidePrompt"
+		pr.ObjectText = "Front desk"
+		pr.ActionText = "One more ride"
+		pr.HoldDuration = 0.5
+		pr.MaxActivationDistance = 14
+		pr.RequiresLineOfSight = false
+		pr.KeyboardKeyCode = Enum.KeyCode.E
+		pr.Triggered:Connect(onDeskPrompt)
+		pr.Parent = desk
+	end
 
 	state = Instance.new("Configuration")
 	state.Name = "VipFerryState"
@@ -671,15 +611,14 @@ function VipFerryService:Init()
 	state.Parent = ReplicatedStorage
 
 	Registry.DataService.Removing:Connect(function(player: Player, data: any)
-		local trip = trips[player]
-		if trip then
-			trips[player] = nil
-			call("ViralRunService", "SendHome", player, data, trip.Bag)
-		end
+		data.Cash = (tonumber(data.Cash) or 0) + (refund[player] or 0)
+		refund[player] = nil
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		busyUntil[player] = nil
 		tipShown[player] = nil
+		trips[player] = nil
+		rides[player] = nil
 	end)
 end
 

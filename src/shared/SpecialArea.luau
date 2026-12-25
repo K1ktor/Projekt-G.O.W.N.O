@@ -2,7 +2,7 @@
 -- on people there and can't move anyone (weapon modules on both sides). New mini-game = add its attribute here.
 local Players = game:GetService("Players")
 
-local ON_CHARACTER = { "InViralRun", "InCloudClimb", "InColorCrunch", "OnFerry", "InDomainClash", "Ascending" }
+local ON_CHARACTER = { "InViralRun", "InCloudClimb", "InColorCrunch", "OnFerry", "InHotel", "InDomainClash", "Ascending" }
 local ON_PLAYER = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop" }
 
 return function(char: Model): boolean

@@ -43,6 +43,8 @@ local ORDER = {
 	"DomainClashService",
 	"ViralRunService",
 	"VipFerryService",
+	"VipHotelService",
+	"VipResortService",
 	"HomeService",
 	"EmoteService",
 	"RebirthService",

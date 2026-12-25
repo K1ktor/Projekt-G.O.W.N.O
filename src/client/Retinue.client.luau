@@ -222,6 +222,7 @@ local function allowed(p: Player, root: BasePart, hum: Humanoid): boolean
 	return not hum.SeatPart
 		and not p:GetAttribute("InViralRun")
 		and not p:GetAttribute("OnFerry")
+		and not p:GetAttribute("InHotel")
 		and not p:GetAttribute("InCloudClimb")
 		and not p:GetAttribute("InColorCrunch")
 		and not p:GetAttribute("InDinoNest")

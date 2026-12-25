@@ -49,6 +49,7 @@ local BlackMarket = require(UI:WaitForChild("BlackMarket"))
 local SwellCrate = require(UI:WaitForChild("SwellCrate"))
 local IceBlocks = require(UI:WaitForChild("IceBlocks"))
 local VipFerry = require(UI:WaitForChild("VipFerry"))
+local VipHotel = require(UI:WaitForChild("VipHotel"))
 local CloudClimb = require(UI:WaitForChild("CloudClimb"))
 local Sandstorm = require(UI:WaitForChild("Sandstorm"))
 local Volcano = require(UI:WaitForChild("Volcano"))
@@ -214,6 +215,7 @@ local modules = {
 	{ "SwellCrate", SwellCrate },
 	{ "IceBlocks", IceBlocks },
 	{ "VipFerry", VipFerry },
+	{ "VipHotel", VipHotel },
 	{ "CloudClimb", CloudClimb },
 	{ "Sandstorm", Sandstorm },
 	{ "Volcano", Volcano },
