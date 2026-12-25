@@ -313,6 +313,11 @@ data = {
 - API: `ForceReset() -> boolean`. Dev console: "Underburn: Bomb Run". Test (also proves the course is passable with slow reactions): `lune run tests/bomb_run_test`.
 - `src/server/IslandGame` = shared helper for such services: safe calls, notify, who is on the island, sign text, prizes.
 
+### GoldenPhoneService (hidden golden phones on the islands)
+- 30 phones, `src/shared/GoldenPhonePlan.luau` (`Islands`, offsets from the island centre, 6 on the hub and 3 on each gated island; ids are saved, so only append). At start the server moves each to the nearest free ground and publishes `ReplicatedStorage.GoldenPhoneSpots` (attribute id -> Vector3).
+- Found = the character stands next to it (server check every 0.25 s, level gate, no client remote). `data.GoldenPhones[id] = true`, `data.GoldenPhoneSet` = the full set was paid. Rewards: `Config.GoldenPhones`; the set prize goes to Missions (`MissionService.AddPending`).
+- `UI/GoldenPhones` draws only the phones the player misses on the current island, rings when close, shows the counter card (remote `GoldenPhoneFound`). Totals also in Trophies (`phones_10`, `phones_all`). Dev console: Next Golden Phone. Test: `lune run tests/golden_phone_test`.
+
 ### VolcanoService (Lava Rift eruption: crates rain over the island)
 - Idle -> Warning (60 s, banner for everybody who may enter, note with the needed level for the rest) -> Erupting (40 s) -> Idle for 8-12 min. Skipped while nobody online may enter `lava`. Rules in `Shared/VolcanoPlan.luau`, numbers in `Config.Volcano`; the normal island crates don't change.
 - Crates: 6 + 2 per player on the island (max 20), pool slightly weaker than `BiomeCrates.lava`, the last one is always the jackpot (`void`). They land on `MapService.GetCrateSpawnPoints` and become normal map crates there: `CrateService.SpawnMapCrate(id, position, true)` (third argument = already landed: exact place, no sky drop, attribute `NoDrones` keeps base drones away).

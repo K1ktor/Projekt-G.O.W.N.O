@@ -330,6 +330,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 			handleTeleportZone(player, nil, "underburn")
 		end
 	end,
+	GoldenPhone = function(player: Player)
+		local ok, text = callService("GoldenPhoneService", "DevNext", player)
+		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Golden phones failed"))
+	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)
 		local ok, done = callService("SponsorService", "ForceCall", player)
