@@ -349,27 +349,6 @@ function builders.Car(root: Frame, size: number, tint: Color3?)
 	buildFrontCar(root, size, tint, true)
 end
 
--- Fishing tile: a blue fish on a white cloud
-function builders.Fishing(root: Frame, size: number, tint: Color3?)
-	local s = sw(size, 0.06, 1)
-	local blue = tint or Color3.fromRGB(70, 165, 255)
-	for _, p in { { 0.24, 0.74, 0.34 }, { 0.5, 0.68, 0.46 }, { 0.77, 0.75, 0.34 } } do
-		local puff = box(root, p[3], p[3], p[1], p[2], WHITE, 1)
-		round(puff, 0.5)
-		outline(puff, DARK, s)
-	end
-	local tail = box(root, 0.24, 0.24, 0.84, 0.4, Theme.Darken(blue, 0.2), 2, 45)
-	round(tail, 0.2)
-	outline(tail, DARK, s)
-	local body = box(root, 0.64, 0.42, 0.46, 0.4, blue, 3)
-	round(body, 0.5)
-	outline(body, DARK, s)
-	round(box(root, 0.36, 0.1, 0.44, 0.53, Color3.fromRGB(205, 235, 255), 4), 0.5)
-	local eye = box(root, 0.15, 0.15, 0.31, 0.35, WHITE, 4)
-	round(eye, 0.5)
-	round(box(root, 0.08, 0.08, 0.29, 0.35, DARK, 5), 0.5)
-end
-
 function builders.Photo(root: Frame, size: number, tint: Color3?)
 	local s = sw(size, 0.06, 1)
 	local hump = box(root, 0.36, 0.2, 0.5, 0.26, Color3.fromRGB(60, 66, 104), 1)

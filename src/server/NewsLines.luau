@@ -49,11 +49,6 @@ NewsLines.Kinds = {
 		"Floor {n}! {p} can now see their house from the Fame Tower",
 		"{p} clears floor {n} and waves at a passing airship",
 	} },
-	fish = { Tag = "FISHING CORNER", Priority = 2, Lines = {
-		"{p} pulls {i} out of a cloud. Rain is now 40% scales",
-		"{i} caught by {p}! It asks for a towel and an agent",
-		"Scientists said {i} was made up. {p} brought it to the office",
-	} },
 	market = { Tag = "SHADY BUSINESS", Priority = 1, Lines = {
 		"Man in dark glasses near the Crate Market says he is 'just a lamp'",
 		"Mysterious Dealer is back in town. Nobody saw anything, everybody is shopping",

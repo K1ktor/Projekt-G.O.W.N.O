@@ -184,12 +184,6 @@ Sounds.Library = {
 	BeatDrop = { Layers = { { "Boom", 0, 1.2, 0.8 }, { "Announce", 0, 1.3, 0.6 }, { "Boom", 0.4, 1.2, 0.7 }, { "Boom", 0.8, 1.2, 0.7 }, { "Zap", 0.8, 1.6, 0.3 }, { "Boom", 1.2, 1.5, 0.7 } }, Dist = 150 },
 	ToyFlush = { Layers = { { "SoupSplash", 0, 1.2, 1 }, { "Boom", 0, 1.4, 0.6 }, { "JumpLaunch", 0.05, 1, 0.8 } }, Dist = 130 },
 
-	-- cloud fishing (CloudFishingService, UI/CloudFishing)
-	FishCast = { Layers = { { "Whoosh", 0, 1.3, 0.6 }, { "Notify", 0.45, 0.8, 0.35 } }, Dist = 60 },
-	FishBite = { Layers = { { "Land", 0, 1.8, 0.4 }, { "Notify", 0, 1.3, 0.7 }, { "Notify", 0.14, 1.6, 0.7 } }, Dist = 60 },
-	FishSplash = { Layers = { { "Land", 0, 1.5, 0.5 }, { "JumpLaunch", 0.03, 1.5, 0.5 } }, Dist = 80 },
-	FishTug = { Layers = { { "WheelTick", 0, 1.2, 0.6 }, { "WheelTick", 0.06, 1.35, 0.6 }, { "WheelTick", 0.12, 1.5, 0.6 } } }, -- a hit on the green field
-
 	-- base cat (client/BaseCats)
 	CatPurr = { Id = rbx(80317022777602), Volume = 0.45, Pitch = 0.42, Loop = true, NoJitter = true, Dur = 2.8, Dist = 35 }, -- the engine loop slowed down = a purr
 

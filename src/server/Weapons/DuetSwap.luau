@@ -102,6 +102,10 @@ local function land(player: Player, char: Model, weapon: any, target: any, rest:
 		kit.Hit(target, player, hit)
 		return "No duets with loot, but that hurt!"
 	end
+	if target.Dummy and target.Dummy.Giant then
+		kit.Hit(target, player, hit)
+		return "Too big for a duet, but that hurt!"
+	end
 	local refusal = ownRefusal(player, char, mine) or swapRefusal(player, target, mine, theirs)
 	if refusal then
 		return refusal

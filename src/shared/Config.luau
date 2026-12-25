@@ -1565,8 +1565,6 @@ Config.Achievements = {
 		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
 		{ Id = "phones_10", Name = "Who Lost This?", Desc = "Find 10 golden phones", Stat = "GoldenPhones", Count = true, Min = 10, BadgeId = 0 },
 		{ Id = "phones_all", Name = "Lost & Found", Desc = "Find all 30 golden phones", Stat = "GoldenPhones", Count = true, Min = 30, BadgeId = 0 },
-		{ Id = "fish_1", Name = "Gone Cloud Fishing", Desc = "Pull something out of the clouds", Stat = "Stats.CloudCatches", Min = 1, BadgeId = 0 },
-		{ Id = "fish_100", Name = "Cloud Whisperer", Desc = "Pull 100 things out of the clouds", Stat = "Stats.CloudCatches", Min = 100, BadgeId = 0 },
 		{ Id = "tower_10", Name = "Tower Climber", Desc = "Clear floor 10 of the Fame Tower", Stat = "Stats.TowerBest", Min = 10, BadgeId = 0 },
 		{ Id = "tower_50", Name = "Top of the Feed", Desc = "Clear floor 50 of the Fame Tower", Stat = "Stats.TowerBest", Min = 50, BadgeId = 0 },
 	},
@@ -1897,6 +1895,50 @@ Config.BooBash = {
 }
 
 ----------------------------------------------------------------------
+-- Boss serwera KING CRABARAZZI (BossService, UI/Boss, wzory w Shared/BossPlan)
+-- Życie rośnie z liczbą walczących, a trafienie jest warte tyle, ile gracz na nie czekał, więc każda broń się liczy.
+Config.Boss = {
+	Enabled = true,
+	Name = "KING CRABARAZZI",
+	FirstAfter = 420, -- s od startu serwera
+	Interval = 900, -- s od końca walki do następnej
+	WarnSeconds = 45,
+	DropSeconds = 1.3, -- lot z nieba na arenę
+	FightSeconds = 180, -- potem ucieka
+	EmptySeconds = 40, -- nikogo na arenie tak długo = ucieka wcześniej
+	EndSeconds = 7, -- scena końcowa
+
+	HitsPerSecond = 10, -- punkty za sekundę ciągłego bicia zwykłą bronią
+	HealthPerPlayer = 900, -- około 90 s bicia, uników i wstawania dla jednego gracza
+	ActiveSeconds = 15, -- kto tyle nie trafił, nie liczy się do życia bossa
+	RageBelow = 0.5, -- poniżej tej części życia atakuje szybciej i podwójnie
+
+	AttackGap = 1.6, -- s między atakami
+	RageGap = 0.9,
+	Phones = { Warn = 1.8, Radius = 9, PerPlayer = 0.8, Min = 3, Max = 10, Again = 1 },
+	Flash = { Warn = 2.4, Range = 50, HalfAngle = 45, Again = 1.8 },
+	Flop = { Warn = 1.6, Speed = 36, Height = 1.7, Again = 1.1 }, -- Height = tyle nad podłogą trzeba podskoczyć
+	LowSeconds = 7, -- rozładowana bateria: trafienia x LowMult
+	LowMult = 2,
+
+	OwnerSeconds = 90, -- skrzynka tylko dla właściciela przez tyle sekund
+	Fame = 40, -- za każdy próg nagrody
+	MvpFame = 60,
+	-- Share = własne punkty / HealthPerPlayer (1 = tyle, ile wypada na gracza). Bez zwycięstwa: próg niżej.
+	Prizes = {
+		{ Share = 0.05, CashSeconds = 60, CashMin = 2_500 },
+		{ Share = 0.3, Crate = "Small", BonusSeconds = 60, BonusMin = 2_500 },
+		{ Share = 0.7, Crate = "Big", BonusSeconds = 120, BonusMin = 5_000 },
+	} :: { any },
+	-- skrzynki według poziomu Fame gracza (ostatni pasujący wiersz)
+	Crates = {
+		{ MinLevel = 0, Small = "silver", Big = "gold" },
+		{ MinLevel = 10, Small = "gold", Big = "neon" },
+		{ MinLevel = 20, Small = "neon", Big = "diamond" },
+		{ MinLevel = 35, Small = "diamond", Big = "galaxy" },
+		{ MinLevel = 50, Small = "galaxy", Big = "influencer" },
+	} :: { any },
+}
 -- Gwiezdne skoki na Cheese Moon (StarHopService, UI/StarHop, wzory w Shared/StarHopPlan)
 -- Na całej wyspie jest słaba grawitacja. Z trampoliny na trampolinę, po drodze zbierasz gwiazdy w powietrzu.
 -- Każdy ma własne gwiazdy, własny czas i własną przerwę.
@@ -1916,92 +1958,6 @@ Config.StarHop = {
 		{ Count = 8, Crate = "influencer" },
 		{ Count = 15, Crate = "void" },
 		{ Count = 24, Crate = "void", BonusSeconds = 90, BonusMin = 250_000 },
-	} :: { any },
-}
-
-----------------------------------------------------------------------
--- Wyścigi aut (RaceService, UI/Race, trasy i czasy medali w Shared/RacePlan)
--- Stajesz autem w polu przed bramą, odliczanie, checkpointy na czas. Auta są podzielone na klasy po MaxSpeed:
--- rekordy, medale i miejsca liczą się tylko w swojej klasie. Supermoce aut w wyścigu nie działają.
-----------------------------------------------------------------------
-Config.Races = {
-	Enabled = true,
-	LobbySeconds = 6, -- od pierwszego auta w polu do ustawienia na linii
-	FriendSeconds = 6, -- tyle co najmniej zostaje po dołączeniu kolejnej osoby
-	LobbyMax = 20, -- ale lobby nigdy nie trwa dłużej
-	CountSeconds = 3, -- 3, 2, 1, GO
-	MaxRacers = 8,
-	RestSeconds = 180, -- tyle po nagrodzie ta sama trasa nie płaci (rekordy liczą się zawsze)
-	OutOfCarSeconds = 1.5, -- tyle można nie siedzieć w aucie
-	TimeOut = 3, -- wyścig kończy się po tylu czasach na brąz
-	WinBonus = 0.5, -- +50% kasy za 1. miejsce w klasie, gdy jechał ktoś jeszcze z tej klasy
-	Classes = { -- do MaxSpeed włącznie
-		{ Id = "rookie", Name = "Rookie", MaxSpeed = 60, Color = C(120, 230, 120) },
-		{ Id = "street", Name = "Street", MaxSpeed = 75, Color = C(90, 190, 255) },
-		{ Id = "sport", Name = "Sport", MaxSpeed = 95, Color = C(255, 190, 60) },
-		{ Id = "hyper", Name = "Hyper", MaxSpeed = math.huge, Color = C(255, 100, 200) },
-	},
-	-- Time = mnożnik czasu czystego przejazdu najwolniejszym autem klasy; Pay = dochód gracza za taką część czasu
-	-- na złoto (z WinBonus i lobby zostaje poniżej 75% spędzonego czasu); Share = część MinCash trasy (dla biednych)
-	Medals = {
-		{ Id = "Gold", Emoji = "🥇", Time = 1.06, Pay = 0.6, Share = 1, Fame = 15, Color = C(255, 210, 70) },
-		{ Id = "Silver", Emoji = "🥈", Time = 1.22, Pay = 0.42, Share = 0.7, Fame = 10, Color = C(215, 225, 240) },
-		{ Id = "Bronze", Emoji = "🥉", Time = 1.5, Pay = 0.3, Share = 0.5, Fame = 7, Color = C(235, 150, 90) },
-	},
-	Finish = { Pay = 0.15, Share = 0.25, Fame = 4 }, -- dojechał bez medalu
-}
-
-----------------------------------------------------------------------
--- Łowienie w chmurach (CloudFishingService, UI/CloudFishing, UI/FishingBook, połowy i wzory w Shared/CloudFishing)
--- Przy krawędzi każdej dużej wyspy gracz zarzuca wędkę w chmury. Branie: trzeba szybko tapnąć, potem kilka razy
--- trafić znacznikiem w zielone pole. Bez gracza przy ekranie nic nie wpada.
-----------------------------------------------------------------------
-Config.CloudFishing = {
-	Enabled = true,
-	EdgeReach = 13, -- studów od krawędzi, z których da się zarzucić
-	MoveLimit = 5, -- kto odejdzie dalej, zwija wędkę
-	WaitMin = 4, -- s do brania (losowo Min..Max), wędka to skraca
-	WaitMax = 9,
-	BiteSeconds = 1.8, -- tyle czasu na pierwsze tapnięcie
-	ReelSeconds = 14, -- potem żyłka pęka
-	Misses = 3, -- przy trzecim pudle ryba ucieka
-	Slack = 0.4, -- s opóźnienia, które wybaczamy (lag)
-	SpotCatches = 12, -- po tylu połowach w jednym miejscu chmury robią się puste...
-	SpotRadius = 45, -- ...dopóki gracz nie odejdzie o tyle studów
-	SpotSlow = 4, -- tyle razy dłużej czeka się wtedy na branie
-	NewFame = 10, -- dodatkowe Fame za pierwszy taki połów
-	OwnerSeconds = 120, -- tyle wyłowiona skrzynka czeka tylko na wędkarza
-	-- Weight = szansa (przed wędką), Seconds = nagroda w sekundach dochodu, Rounds = ile trafień trzeba,
-	-- Width = szerokość zielonego pola, Period = s na przejazd znacznika tam i z powrotem,
-	-- Luck = jaka część szczęścia wędki działa na tę grupę
-	Tiers = {
-		Junk = { Weight = 27, Seconds = 1, Fame = 1, Rounds = 1, Width = 0.32, Period = 2.4, Luck = 0 },
-		Common = { Weight = 48, Seconds = 3, Fame = 3, Rounds = 2, Width = 0.3, Period = 2.3, Luck = 0 },
-		Rare = { Weight = 11, Seconds = 8, Fame = 6, Rounds = 3, Width = 0.26, Period = 2.1, Luck = 0.5 },
-		Treasure = { Weight = 5, Seconds = 15, Fame = 4, Rounds = 2, Width = 0.26, Period = 2.1, Luck = 0.5 },
-		Crate = { Weight = 2.5, Seconds = 30, Fame = 10, Rounds = 3, Width = 0.24, Period = 2, Luck = 0.5 },
-		Epic = { Weight = 5.3, Seconds = 20, Fame = 15, Rounds = 3, Width = 0.22, Period = 1.9, Luck = 1 },
-		Legendary = { Weight = 1.2, Seconds = 120, Fame = 60, Rounds = 4, Width = 0.19, Period = 1.8, Luck = 1 },
-	} :: { [string]: any },
-	-- najmniej za sekundę dochodu, żeby połowy coś znaczyły na początku gry
-	MinPerSecond = {
-		hub = 8, vip = 8, desert = 40, boo = 45, jungle = 55, frost = 80, swamp = 100, candy = 130,
-		lava = 170, underburn = 250, cloud = 330, moon = 420,
-	} :: { [string]: number },
-	-- skrzynki z chmur: jak na wyspie (Config.BiomeCrates); tu tylko wyspy, których tam nie ma
-	Crates = { vip = { gold = 60, neon = 40 } } :: { [string]: { [string]: number } },
-	-- raz za komplet stworzeń z wyspy; czeka w zakładce Missions
-	PageCrates = {
-		hub = "gold", vip = "diamond", desert = "neon", boo = "brainrot", jungle = "bedrock", frost = "diamond", swamp = "diamond",
-		candy = "galaxy", lava = "galaxy", underburn = "influencer", cloud = "void", moon = "void",
-	} :: { [string]: string },
-	-- wędki za kasę z gry, zostają po rebirthie. Wait = mnożnik czekania, Luck = szczęście, Width = szersze zielone pole
-	Rods = {
-		{ Name = "Stick & String", Price = 0, Wait = 1, Luck = 1, Width = 0, Desc = "It is a stick. It has a string.", Pole = C(150, 100, 58), Grip = C(110, 70, 40), Line = C(240, 240, 240) },
-		{ Name = "Selfie Rod", Price = 10_000, Wait = 0.92, Luck = 1.25, Width = 0.02, Desc = "Takes a photo of every fish. Fish hate it.", Pole = C(60, 62, 78), Grip = C(255, 90, 168), Line = C(255, 190, 225) },
-		{ Name = "Neon Caster", Price = 500_000, Wait = 0.84, Luck = 1.5, Width = 0.035, Desc = "Glows in the dark. Also in the day.", Pole = C(40, 230, 255), Grip = C(35, 38, 58), Line = C(120, 245, 255), Neon = true },
-		{ Name = "Cloud Whisperer", Price = 15_000_000, Wait = 0.76, Luck = 1.85, Width = 0.05, Desc = "Says nice things to the clouds.", Pole = C(170, 100, 255), Grip = C(245, 245, 255), Line = C(215, 180, 255), Neon = true },
-		{ Name = "Golden Legend", Price = 400_000_000, Wait = 0.68, Luck = 2.3, Width = 0.065, Desc = "Too heavy, too shiny, just right.", Pole = C(255, 200, 50), Grip = C(150, 30, 60), Line = C(255, 235, 140), Neon = true },
 	} :: { any },
 }
 

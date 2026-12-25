@@ -19,10 +19,14 @@ local function solid(): RaycastParams
 			table.insert(skip, p.Character)
 		end
 	end
-	for _, name in { "HaterDummies", "CombatFX" } do
-		local f = workspace:FindFirstChild(name)
-		if f then
-			table.insert(skip, f)
+	local fx = workspace:FindFirstChild("CombatFX")
+	if fx then
+		table.insert(skip, fx)
+	end
+	local dummies = workspace:FindFirstChild("HaterDummies")
+	for _, d in if dummies then dummies:GetChildren() else {} do
+		if not d:GetAttribute("Giant") then -- the server boss is a wall: the piano lands at his feet
+			table.insert(skip, d)
 		end
 	end
 	params.FilterDescendantsInstances = skip

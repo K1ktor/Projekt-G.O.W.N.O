@@ -337,10 +337,6 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, text = callService("GoldenPhoneService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Golden phones failed"))
 	end,
-	CloudFishing = function(player: Player)
-		local ok, done = callService("CloudFishingService", "ForceBite", player)
-		notify(player, if ok and done then "🛠️ [DEV] A legendary is on the hook, tap!" else "🛠️ [DEV] Fishing failed (hands full or knocked?)")
-	end,
 	HatBox = function(player: Player)
 		local ok, zone = callService("ClosetService", "ForceBox", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Lost Hat Box on " .. tostring(zone) else "🛠️ [DEV] No place for a hat box")
@@ -355,10 +351,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, done = callService("StarHopService", "ForceStart", player)
 		notify(player, if ok and done then "🛠️ [DEV] Star Hop starts!" else "🛠️ [DEV] Star Hop failed (level too low?)")
 	end,
-	Race = function(player: Player)
-		local svc = Registry.RaceService
-		local started, why = svc.ForceStart(player)
-		notify(player, if started then "🛠️ [DEV] Race: GO!" else "🛠️ [DEV] No race: " .. tostring(why), if started then nil else Color3.fromRGB(255, 90, 90))
+	Boss = function(player: Player)
+		handleTeleportZone(player, nil, "hub") -- out of the car first
+		local ok, done = callService("BossService", "ForceStart", player)
+		notify(player, if ok and done then "🛠️ [DEV] KING CRABARAZZI is here!" else "🛠️ [DEV] Boss failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
 	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)

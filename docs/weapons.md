@@ -64,6 +64,7 @@ Server kit (`CombatService`, "weapon modules"): `Targets(attacker, center, radiu
 `HitProps(center, radius, attacker, damage)`), `AddProjectile` / `Projectiles` (things in flight that can be caught),
 `LaunchRocket(player, origin, dir)`.
 A target is a player (`State` "player" | "thief") or a hater dummy (`State` "dummy", `DummyService`): weapons work on both.
+`target.Dummy.Giant` = the server boss: hits count, but don't move, swap, capture or put effects on it (`tests/weapon_boss_test`).
 
 Client kit (`UI/Weapons`): `Send(action, payload)`, `Aim(range, center?)` -> `{ Position, Origin, Direction, Touch }`, `CanUse()`,
 `Tool()`, `Def()`, `Muzzle(tool)`, `SetCharge(alpha?, color?)`, `SetCooldown("Primary" | "Alt", seconds)`.

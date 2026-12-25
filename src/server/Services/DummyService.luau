@@ -2,6 +2,8 @@
 -- Public API (dot or colon):
 --   Near(position, radius) -> { Dummy }      standing dummies inside the sphere
 --   FromPart(part) -> Dummy?                 the standing dummy a raycast hit belongs to
+--   AddGiant(dummy) / ClearGiants()          targets of the server boss (BossService): { Model, Root, Down, OnHit(attacker, damage) -> boolean };
+--                                            they stay where they are: dummy.Giant = true, so weapons don't drag, swap or trap them
 --   Hit(dummy, attacker?, damage, velocity?, power) -> boolean   hard hits (Config.Dummies.LaunchSpeed) launch it at once
 -- Dummy = { Model, Root, Health, Down, Home: CFrame }
 local Players = game:GetService("Players")
@@ -20,6 +22,7 @@ local SHIRTS = { Color3.fromRGB(230, 70, 80), Color3.fromRGB(80, 110, 230), Colo
 
 local folder: Folder
 local dummies: { any } = {}
+local giants: { any } = {}
 local byModel: { [Instance]: any } = {}
 local lastReward: { [Player]: number } = {}
 
@@ -115,12 +118,35 @@ end
 function DummyService.Near(...: any): { any }
 	local position, radius = strip(...)
 	local out = {}
-	for _, d in dummies do
-		if not d.Down and (d.Root.Position - position).Magnitude <= radius then
-			table.insert(out, d)
+	for _, list in { dummies, giants } do
+		for _, d in list do
+			if not d.Down and (d.Root.Position - position).Magnitude <= radius then
+				table.insert(out, d)
+			end
 		end
 	end
 	return out
+end
+
+function DummyService.AddGiant(...: any)
+	local d = strip(...)
+	d.Giant = true
+	d.Health = 1 -- never "killed" by a hit
+	d.Home = d.Root.CFrame
+	d.Model.Name = "HaterDummy" -- weapons find their targets by this name
+	d.Model:SetAttribute("Giant", true)
+	byModel[d.Model] = d
+	table.insert(giants, d)
+	d.Model.Parent = folder
+end
+
+function DummyService.ClearGiants(...: any)
+	for _, d in giants do
+		d.Down = true
+		byModel[d.Model] = nil
+		d.Model:Destroy()
+	end
+	table.clear(giants)
 end
 
 function DummyService.FromPart(...: any): any?
@@ -147,6 +173,9 @@ function DummyService.Hit(...: any): boolean
 	local d, attacker, damage, velocity, _power = strip(...)
 	if type(d) ~= "table" or d.Down or not d.Model.Parent then
 		return false
+	end
+	if d.Giant then
+		return attacker ~= nil and d.OnHit(attacker, damage) == true
 	end
 	d.Health -= damage
 	local hard = velocity ~= nil and velocity.Magnitude >= C.LaunchSpeed

@@ -3,7 +3,7 @@
 local Players = game:GetService("Players")
 
 local ON_CHARACTER = { "InViralRun", "InCloudClimb", "InColorCrunch", "OnFerry", "InHotel", "InDomainClash", "Ascending" }
-local ON_PLAYER = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InRace" }
+local ON_PLAYER = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop" }
 
 return function(char: Model): boolean
 	for _, name in ON_CHARACTER do

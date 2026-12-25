@@ -2003,9 +2003,6 @@ end
 
 -- the crate goes into the player's car or hands; false = it stays where it is
 local function takeCrate(info: CrateInfo, player: Player, viaVehicle: boolean): boolean
-	if player:GetAttribute("InRace") then
-		return false -- racers drive past crates (RaceService)
-	end
 	local ds = svc("DataService")
 	if not ds or not ds.Get(player) then
 		return false

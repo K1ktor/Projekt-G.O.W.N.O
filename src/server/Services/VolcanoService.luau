@@ -274,7 +274,7 @@ end
 local function step()
 	local t = now()
 	if phase == "Idle" then
-		if t >= nextAt then
+		if t >= nextAt and not workspace:GetAttribute("BossActive") then -- one big event at a time
 			if someoneCanCome() and findIsland() then
 				startWarning(V.WarningSeconds)
 			else

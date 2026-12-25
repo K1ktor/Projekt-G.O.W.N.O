@@ -1,4 +1,4 @@
--- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test, boo_bash_test, star_hop_test, race_test).
+-- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test, boo_bash_test, star_hop_test, boss_test).
 -- Clock, players with a movable root part, instances with attributes / children / Triggered, and a registry of fake services.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -41,19 +41,6 @@ function M.new(zone: any)
 	function meta:GetAttribute(k) return self._attrs[k] end
 	function meta:SetAttribute(k, v) self._attrs[k] = v end
 	function meta:GetChildren() return table.clone(self._kids) end
-	function meta:GetDescendants()
-		local out = {}
-		for _, c in self._kids do
-			table.insert(out, c)
-			table.move(c:GetDescendants(), 1, #c:GetDescendants(), #out + 1, out)
-		end
-		return out
-	end
-	function meta:IsDescendantOf(other)
-		local up = self.Parent
-		while up and up ~= other do up = up.Parent end
-		return up ~= nil
-	end
 	function meta:FindFirstChild(name, deep)
 		for _, c in self._kids do
 			if c.Name == name then return c end
@@ -90,9 +77,12 @@ function M.new(zone: any)
 	w.workspace = workspaceMock
 	w.replicated = w.inst("ReplicatedStorage")
 	local names = setmetatable({}, { __index = function(_, k) return k end })
-	names.IslandDecor = names
 	local players = { list = {}, PlayerRemoving = signal() }
 	function players:GetPlayers() return table.clone(self.list) end
+	function players:GetPlayerFromCharacter(char)
+		for _, p in self.list do if p.Character == char then return p end end
+		return nil
+	end
 	w.players = players
 
 	function w.player(name: string, at: any, level: number?): any
@@ -142,19 +132,24 @@ function M.new(zone: any)
 		end,
 	}
 
+	local remotes: any = {} -- w.remote("Name").OnServerEvent:Fire(player) = what a client sends
+	function w.remote(name: string): any return w.load("Remotes").Event(name) end
 	local cache: any, env: any = {}, nil
 	function w.load(name: any): any
 		if name == "Registry" then return w.registry end
 		if name == "Remotes" then
 			return { Event = function(event)
-				return { OnServerEvent = signal(), FireClient = function(_, p, ...)
+				remotes[event] = remotes[event] or { OnServerEvent = signal(), FireClient = function(_, p, ...)
 					if event == "Notify" then table.insert(w.messages, { p, (...) }) else table.insert(w.fired, { event, p, ... }) end
+				end, FireAllClients = function(_, ...)
+					table.insert(w.fired, { event, "all", ... })
 				end }
+				return remotes[event]
 			end }
 		end
 		if name == "Sounds" then return { PlayAt = function(key) table.insert(w.sounds, key) end } end
 		if cache[name] == nil then
-			local path = if string.find(name, "Service$") then "src/server/Services/" elseif name == "IslandGame" then "src/server/" elseif name == "RaceStart" then "src/server/IslandDecor/" else "src/shared/"
+			local path = if string.find(name, "Service$") then "src/server/Services/" elseif name == "IslandGame" then "src/server/" else "src/shared/"
 			cache[name] = luau.load(fs.readFile(path .. name .. ".luau"), { debugName = name, environment = env, injectGlobals = true })()
 		end
 		return cache[name]
@@ -169,7 +164,7 @@ function M.new(zone: any)
 			return setmetatable({ Shared = names }, { __index = w.replicated, __newindex = w.replicated })
 		end },
 		Instance = { new = function(c, parent) return w.inst(c, nil, parent) end },
-		task = { wait = function() error("stop") end },
+		task = { wait = function() error("stop") end, spawn = function(fn, ...) fn(...) end },
 		warn = function(...) w.warnings += 1 print("WARN", ...) end,
 	}
 	-- the service parents its state here; keep one object so FindFirstChild works

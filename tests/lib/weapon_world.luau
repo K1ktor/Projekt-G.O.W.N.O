@@ -821,6 +821,7 @@ env.require = function(m)
 	return loaded[m][1]
 end
 World.Require = env.require
+World.Instance = newInst
 World.Env = env
 local function mount(dir: string, parent: any)
 	for _, entry in fs.readDir(dir) do
