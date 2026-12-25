@@ -48,7 +48,6 @@ Remotes.EventNames = {
 	"SpawnVehicle", -- (vehicleId: string)
 	"PaintVehicle", -- (vehicleId: string, paint: { Body: string?, Accent: string?, Rims: string?, Glow: string? }) color ids from Shared/VehiclePaint; nil = stock (VehicleService)
 	"BuyWeapon", -- (weaponId: string)
-	"WeaponFire", -- (weaponId: string, targetPosition: Vector3) bronie bez pola Module
 	"WeaponAction", -- (weaponId: string, action: string, payload: any?) bronie z polem Module (src/server/Weapons)
 	"WeaponFx", -- serwer -> klient: (weaponId: string | "Core", kind: string, attackerUserId: number (0 = nikt), data: any?) efekty broni (UI/Weapons, src/client/Weapons)
 	"PromptPurchase", -- (kind: "Pass"|"Product", key: string)
