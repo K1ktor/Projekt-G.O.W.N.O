@@ -140,8 +140,8 @@ local function addCat(plot: Instance, userId: number, frame: CFrame)
 	prompt.Name = "PetPrompt"
 	prompt.ObjectText = look.Name
 	prompt.ActionText = "Pet"
-	-- its own key, so the cat never takes E away from crates, stealing or cars next to it
-	prompt.KeyboardKeyCode = Enum.KeyCode.T
+	-- its own key, so the cat never takes E away from crates, stealing or cars next to it (T = emotes)
+	prompt.KeyboardKeyCode = Enum.KeyCode.P
 	prompt.GamepadKeyCode = Enum.KeyCode.DPadUp
 	prompt.MaxActivationDistance = 7
 	prompt.RequiresLineOfSight = false
