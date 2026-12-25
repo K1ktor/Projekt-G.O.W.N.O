@@ -66,9 +66,7 @@ local function newRig(player: Player, at: Vector3): Rig
 	float.Parent = folder
 
 	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-	a0.Position = Vector3.new(ROD * 0.225, 0, 0)
 	a0.Parent = tip
-	a1.Position = Vector3.new(0, 0.9, 0)
 	a1.Parent = ball
 	local line = Instance.new("Beam")
 	line.Attachment0, line.Attachment1 = a0, a1
@@ -156,7 +154,9 @@ local function drawRig(player: Player, rig: Rig, now: number, eye: Vector3)
 	-- a slack line hangs, a pulled one is straight
 	local slack = if phase == "Wait" and t >= CAST_TIME then 4 else 0
 	local a0, a1 = rig.Line.Attachment0 :: Attachment, rig.Line.Attachment1 :: Attachment
-	a0.WorldAxis, a1.WorldAxis = Vector3.new(0, -1, 0), Vector3.new(0, 1, 0)
+	-- a Beam bends along the X axis of its attachments: down at the tip, up at the float
+	a0.WorldCFrame = CFrame.new((rig.Tip.CFrame * CFrame.new(ROD * 0.225, 0, 0)).Position) * CFrame.Angles(0, 0, -math.pi / 2)
+	a1.WorldCFrame = CFrame.new(at + Vector3.new(0, 0.9, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 	rig.Line.CurveSize0, rig.Line.CurveSize1 = slack, slack * 0.5
 end
 

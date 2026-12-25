@@ -103,7 +103,7 @@ Plan.Pages = {
 		{ Id = "cheddarfish", Name = "Cheddarfish", Tier = "Common", Kg = { 0.3, 1.6 }, Joke = "The holes are for speed." },
 		{ Id = "cratercod", Name = "Crater Cod", Tier = "Common", Kg = { 0.1, 0.6 }, Joke = "Six times heavier back home." },
 		{ Id = "astronewt", Name = "Astro Newt", Tier = "Rare", Kg = { 0.6, 3 }, Joke = "One small step for a newt." },
-		{ Id = "ufojelly", Name = "Unidentified Flying Jelly", Tier = "Epic", Kg = { 4, 11 }, Joke = "It wanted to abduct YOU." },
+		{ Id = "ufojelly", Name = "U.F. Jelly", Tier = "Epic", Kg = { 4, 11 }, Joke = "It wanted to abduct YOU." },
 		{ Id = "eclipsemanta", Name = "Eclipse Manta", Tier = "Legendary", Kg = { 25, 75 }, Joke = "Blocks the sun when it's bored." },
 	} },
 	{ Zone = "vip", Name = "Billionaire Bay", Catches = {

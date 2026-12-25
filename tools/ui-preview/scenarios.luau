@@ -401,6 +401,49 @@ end, Run = function(api)
 	api.Player:SetAttribute("Zone", "desert")
 	c.Parent = api.Shared.Parent
 end }
+-- cloud fishing: the button at an edge, the bite, the bar, the catch; then the book (UI/FishingBook)
+local function fishLog(st: any)
+	st.Tutorial = nil
+	st.Fishing = { Rod = 2, Pages = {}, Log = {
+		fluffin = { N = 14, Kg = 1.12 }, wifish = { N = 9, Kg = 1.87 }, sidefish = { N = 2, Kg = 3.4 }, hashray = { N = 1, Kg = 11.05 },
+		boot = { N = 6, Kg = 2.2 }, pizza = { N = 3, Kg = 0.44 }, cactuna = { N = 1, Kg = 2.8 },
+	} }
+end
+local function fishing(...: any)
+	local states = { ... }
+	return { Profile = "mid", Snapshot = fishLog, Run = function(api)
+		local V3 = api.Roblox.Vector3.new
+		local char = api.New("Model", "Kid123", api.Workspace)
+		api.New("Part", "HumanoidRootPart", char).Position = V3(-236, 3, -334)
+		local hum = api.New("Humanoid", "Humanoid", char)
+		hum.Health, hum.MoveDirection = 100, V3(0, 0, 0)
+		api.Player.Character = char
+		api.Workspace.GetPartBoundsInBox = function() return {} end
+		local map = api.Workspace:FindFirstChild("Map") or api.New("Folder", "Map", api.Workspace)
+		local hub = api.New("Configuration", "hub", map:FindFirstChild("Zones") or api.New("Folder", "Zones", map))
+		for k, v in { Center = V3(0, 0, 0), HalfX = 900, HalfZ = 340 } do
+			hub:SetAttribute(k, v)
+		end
+		api.Task.wait(0.5)
+		for _, state in states do
+			api.Remotes.FishState.OnClientEvent:Fire(state)
+		end
+	end }
+end
+M.Scenarios.fish_edge = fishing()
+M.Scenarios.fish_bite = fishing({ Phase = "Bite" })
+M.Scenarios.fish_reel = fishing({ Phase = "Reel", Tier = "Legendary", Round = 2, Misses = 1, Start = -0.5, Rounds = { { Center = 0.5, Width = 0.2, Period = 2 }, { Center = 0.68, Width = 0.19, Period = 1.8 }, {}, {} } })
+M.Scenarios.fish_caught = fishing({ Phase = "Caught", Id = "cumuluswhale", Kg = 121.4, Cash = 37_400, New = true })
+M.Scenarios.fish_crate = fishing({ Phase = "Caught", Id = "crate", Kg = 41.3, Cash = 0, Crate = "Gold Crate", Record = true })
+local function book(tab: string)
+	return { Profile = "mid", Snapshot = fishLog, Run = function(api)
+		api.ctx.OpenPanel("Fishing")
+		api.ctx.Panels.Fishing.Content.Tabs[tab].Activated:Fire()
+	end }
+end
+M.Scenarios.fish_book = book("hub")
+M.Scenarios.fish_junk = book("anywhere")
+M.Scenarios.fish_rods = book("rods")
 M.Scenarios.emotes = panel("Emotes")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)

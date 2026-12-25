@@ -1945,8 +1945,8 @@ Config.CloudFishing = {
 	-- Luck = jaka część szczęścia wędki działa na tę grupę
 	Tiers = {
 		Junk = { Weight = 27, Seconds = 1, Fame = 1, Rounds = 1, Width = 0.32, Period = 2.4, Luck = 0 },
-		Common = { Weight = 42, Seconds = 3, Fame = 3, Rounds = 2, Width = 0.3, Period = 2.3, Luck = 0 },
-		Rare = { Weight = 17, Seconds = 8, Fame = 6, Rounds = 3, Width = 0.26, Period = 2.1, Luck = 0.5 },
+		Common = { Weight = 48, Seconds = 3, Fame = 3, Rounds = 2, Width = 0.3, Period = 2.3, Luck = 0 },
+		Rare = { Weight = 11, Seconds = 8, Fame = 6, Rounds = 3, Width = 0.26, Period = 2.1, Luck = 0.5 },
 		Treasure = { Weight = 5, Seconds = 15, Fame = 4, Rounds = 2, Width = 0.26, Period = 2.1, Luck = 0.5 },
 		Crate = { Weight = 2.5, Seconds = 30, Fame = 10, Rounds = 3, Width = 0.24, Period = 2, Luck = 0.5 },
 		Epic = { Weight = 5.3, Seconds = 20, Fame = 15, Rounds = 3, Width = 0.22, Period = 1.9, Luck = 1 },

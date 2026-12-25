@@ -435,7 +435,7 @@ function CloudFishingService.ForceBite(a: any, b: any): boolean
 	if hum.SeatPart or not zone or not Plan.Spot(zone, root.Position) then
 		hum.Sit = false
 		zone = zones.hub
-		char:PivotTo(CFrame.lookAlong(zone.Center + Vector3.new(Plan.HutX, 3.5, -zone.HalfZ + 6), Vector3.new(0, 0, -1)))
+		char:PivotTo(CFrame.new(zone.Center + Vector3.new(Plan.HutX, 3.5, -zone.HalfZ + 6))) -- looks at -Z, away from the island
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	local page = Plan.PageOf[zone.Id]

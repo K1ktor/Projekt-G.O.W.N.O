@@ -290,7 +290,6 @@ local function build()
 	card = Theme.new("Frame", {
 		Name = "Card",
 		BackgroundColor3 = Theme.Colors.Bg,
-		BackgroundTransparency = 0.08,
 		Size = UDim2.new(1, 0, 0, CARD_H),
 		Visible = false,
 		Parent = root,

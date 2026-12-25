@@ -356,9 +356,12 @@ function Notifications.Init(c: any)
 		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.92 / 380)
 		-- just above the action buttons (HUD ActionBar: 98 px high at min(HUD scale, 20% of the screen), 6 px off the edge)
 		local buttons = 98 * math.min(Theme.HudBaseScale(), vp.Y * 0.2 / 98) + 6
-		toastHolder.Position = UDim2.new(0.5, 0, 1, -math.ceil(buttons + 10))
+		local fishing = (tonumber(Players.LocalPlayer:GetAttribute("FishHud")) or 0) * Theme.HudBaseScale() -- UI/CloudFishing stands there
+		toastHolder.Position = UDim2.new(0.5, 0, 1, -math.ceil(buttons + 10 + fishing))
 		toastHolder.Size = UDim2.fromOffset(380, if vp.Y < 600 then 160 else 240)
 	end)
+
+	Players.LocalPlayer:GetAttributeChangedSignal("FishHud"):Connect(Theme.RefreshScales)
 
 	bannerHolder = Theme.new("Frame", {
 		Name = "Announcements",
