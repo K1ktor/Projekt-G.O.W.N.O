@@ -341,6 +341,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, text = callService("GoldenPhoneService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Golden phones failed"))
 	end,
+	HiddenRoom = function(player: Player)
+		local ok, text = callService("HiddenRoomService", "DevNext", player)
+		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Hidden rooms failed"))
+	end,
 	HiddenTrophy = function(player: Player)
 		local ok, text = callService("HiddenTrophyService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Hidden trophies failed"))

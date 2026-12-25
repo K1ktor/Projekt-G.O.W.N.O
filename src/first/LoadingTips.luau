@@ -20,6 +20,7 @@ return {
 		{ Id = "viral", Text = "Viral Run: the EXIT sends your loot home. If the haters catch you, the loot from that run is gone." },
 		{ Id = "fishing", Text = "Cloud fishing: stand at the edge of an island and cast your rod. Every island has 5 creatures of its own!" },
 		{ Id = "hidden", Text = "Trophies has a HIDDEN tab. Do something silly and see what happens!" },
+		{ Id = "rooms", Text = "There are 7 hidden rooms on the islands. Read the odd signs, even the ones that say no." },
 		{ Id = "desert", Text = "Neon Desert: a sandstorm uncovers buried treasure. Follow the hot and cold compass!" },
 		{ Id = "boo", Text = "Boo Hollow: tap the ghosts before they hide. Never tap a pumpkin!" },
 		{ Id = "jungle", Text = "Dino Jungle: walk while the T-Rex sleeps. When its eyes open, freeze!" },

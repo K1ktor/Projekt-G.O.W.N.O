@@ -1,4 +1,4 @@
--- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test, boo_bash_test, star_hop_test, race_test, boss_test).
+-- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test, hidden_rooms_test, boo_bash_test, star_hop_test, race_test, boss_test).
 -- Clock, players with a movable root part, instances with attributes / children / Triggered, and a registry of fake services.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -163,7 +163,7 @@ function M.new(zone: any)
 		end
 		if name == "Sounds" then return { PlayAt = function(key) table.insert(w.sounds, key) end } end
 		if cache[name] == nil then
-			local path = if string.find(name, "Service$") then "src/server/Services/" elseif name == "IslandGame" then "src/server/" elseif name == "RaceStart" then "src/server/IslandDecor/" else "src/shared/"
+			local path = if string.find(name, "Service$") then "src/server/Services/" elseif name == "IslandGame" then "src/server/" elseif name == "RaceStart" or name == "BiomeKit" or string.find(name, "^HiddenRoom[DS]") and name ~= "HiddenRoomService" then "src/server/IslandDecor/" else "src/shared/"
 			cache[name] = luau.load(fs.readFile(path .. name .. ".luau"), { debugName = name, environment = env, injectGlobals = true })()
 		end
 		return cache[name]
@@ -185,6 +185,14 @@ function M.new(zone: any)
 	local shared = w.replicated
 	shared.Shared = names
 	env.game = { GetService = function(_, n) return if n == "Players" then players else shared end }
+
+	-- HiddenRoomService with its real doors and rooms
+	function w.hiddenRooms(): (any, any)
+		env.Font = roblox.Font
+		env.ColorSequence, env.NumberSequence, env.NumberSequenceKeypoint, env.NumberRange = roblox.ColorSequence, roblox.NumberSequence, roblox.NumberSequenceKeypoint, roblox.NumberRange
+		meta.AddTag = function() end
+		return w.load("HiddenRoomService"), w.load("HiddenRoomDoors")
+	end
 
 	-- run the service step for `seconds`, calling each(clock) before every step
 	function w.run(service: any, seconds: number, each: (() -> ())?)

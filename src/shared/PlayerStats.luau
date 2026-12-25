@@ -100,6 +100,12 @@ PlayerStats.Groups = {
 				{ 25, "The pie shop knows your order." },
 				{ 200, "Toilet paper is sold out. Thanks to you." },
 			} },
+			{ Id = "rooms", Emoji = "🚪", Name = "Hidden rooms found", Path = "HiddenRooms", Count = true, Jokes = {
+				{ 0, "There are hidden rooms? Nobody told you?" },
+				{ 1, "Now you knock on every wall." },
+				{ 4, "Dinosaurs, fridges, coffins. You check them all." },
+				{ 7, "You found them all. The duck is not happy." },
+			} },
 			{ Id = "driven", Emoji = "🚗", Name = "Distance driven", Path = "Missions.DriveMeters", Format = "Meters", Jokes = {
 				{ 0, "The car is just a decoration." },
 				{ 1, "Turn signals used: 0." },

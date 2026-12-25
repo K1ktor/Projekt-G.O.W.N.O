@@ -71,6 +71,11 @@ NewsLines.Kinds = {
 		"Night shift at the clouds complains: {p} and that {i} again",
 		"{i} by {p} seen from three islands. Pilots clap",
 	} },
+	room = { Tag = "LOST & FOUND", Priority = 1, Lines = {
+		"{p} walked into a wall and came out on the other side. We are asking the wall",
+		"{p} found a hidden room! Our reporter is still looking for the door",
+		"Hidden room is not hidden anymore. {p} says: 'I just leaned on it'",
+	} },
 	market = { Tag = "SHADY BUSINESS", Priority = 1, Lines = {
 		"Man in dark glasses near the Crate Market says he is 'just a lamp'",
 		"Mysterious Dealer is back in town. Nobody saw anything, everybody is shopping",
