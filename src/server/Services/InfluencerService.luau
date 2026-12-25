@@ -1525,6 +1525,10 @@ local function incomeTick(dt: number)
 			if okCrown and type(crownMult) == "number" then
 				ips *= crownMult
 			end
+			local okDrama, dramaMult = svcCall("DramaService", "GetIncomeMult", 1, player)
+			if okDrama and type(dramaMult) == "number" then
+				ips *= dramaMult
+			end
 			local okCut, cut = svcCall("CoopService", "GetCut", 1, player)
 			if okCut and type(cut) == "number" then
 				ips += cut

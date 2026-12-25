@@ -118,7 +118,7 @@ local function calm(): boolean
 		return false
 	end
 	local confirm = ctx.Gui:FindFirstChild("ConfirmShade") -- always there, only shown when it asks something
-	if ctx.Gui:FindFirstChild("WelcomeBack") or ctx.Gui:FindFirstChild("SponsorRing") or ctx.Gui:FindFirstChild("SponsorCall") or (confirm and confirm.Visible) then
+	if ctx.Gui:FindFirstChild("WelcomeBack") or ctx.Gui:FindFirstChild("SponsorRing") or ctx.Gui:FindFirstChild("SponsorCall") or ctx.Gui:FindFirstChild("DramaCard") or Players.LocalPlayer:GetAttribute("DramaOn") or (confirm and confirm.Visible) then
 		return false
 	end
 	for _, p in ctx.Panels do
@@ -151,7 +151,7 @@ end
 
 function OfferPromo.Init(c: any)
 	ctx = c
-	ctx.IsCalm = calm -- UI/SponsorPhone rings only then
+	ctx.IsCalm = calm -- UI/SponsorPhone and UI/Drama start only then
 	ctx.ShowOffer = function(key: string?)
 		if key then
 			for i, o in Offers.List do

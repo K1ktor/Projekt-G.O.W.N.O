@@ -72,6 +72,7 @@ local NewYear = require(UI:WaitForChild("NewYear"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
+local Drama = require(UI:WaitForChild("Drama"))
 local Feed = require(UI:WaitForChild("Feed"))
 local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
@@ -265,6 +266,7 @@ local modules = {
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
+	{ "Drama", Drama }, -- after OfferPromo: uses ctx.IsCalm
 	{ "Feed", Feed },
 	{ "WorldNumber", WorldNumber },
 	{ "LiveEvent", LiveEvent },

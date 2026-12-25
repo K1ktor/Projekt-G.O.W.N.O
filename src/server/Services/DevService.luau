@@ -392,6 +392,19 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 			notify(player, "🛠️ [DEV] No call: finish the tutorial and place an influencer first", Color3.fromRGB(255, 90, 90))
 		end
 	end,
+	Drama = function(player: Player)
+		local char = player.Character
+		local okHome, home = callService("PlotService", "IsInPlot", player, if char then char:GetPivot().Position else Vector3.zero)
+		local okSpawn, spawn = callService("PlotService", "GetSpawnCFrame", player)
+		if char and okSpawn and spawn and not (okHome and home) then
+			handleTeleportZone(player, nil, "hub") -- out of the car first
+			char:PivotTo(spawn)
+		end
+		local ok, done = callService("DramaService", "ForceStart", player)
+		if not (ok and done) then
+			notify(player, "🛠️ [DEV] No drama: you need two different influencers in your base", Color3.fromRGB(255, 90, 90))
+		end
+	end,
 	-- arg1 = id from Config.LiveEvents.List, "" = stop. Goes to ALL servers (in Studio only to this one)
 	LiveEvent = function(player: Player, _data: any, arg1: any)
 		local ok, done = callService("LiveEventService", "StartGlobal", arg1)
