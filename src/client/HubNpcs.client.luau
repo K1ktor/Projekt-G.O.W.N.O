@@ -3,7 +3,8 @@
 -- Who they are, lines, models, poses and ways: Shared/HubNpcs.
 --   * Walkers follow the server clock (they wait while you stand next to them, then hurry after it).
 --     Kevin the fan and the statue are different for every player.
---   * Cost: ~30 parts each, only near the camera (DIST), one BulkMoveTo, far ones move every 4th frame.
+--   * Cost: ~35 parts each, only near the camera (DIST), one BulkMoveTo. Far ones and those outside the picture move
+--     every 4th frame.
 --   * Settings "Effects": Low = shorter distance and longer breaks, Off = they only talk when you press the button.
 --   * Button = the key of the base cat, so E stays free for crates, cars and stealing.
 local Debris = game:GetService("Debris")
@@ -25,6 +26,7 @@ local rng = Random.new()
 
 local DIST, DIST_LOW = 240, 130
 local SMOOTH = 90 -- further away = every 4th frame
+local EDGE = 12 -- studs around the picture that still count as seen: hats, arms and shadows
 local NEAR = 11 -- they turn to you
 local HEAR = 28
 local DANCE = 18
@@ -40,6 +42,7 @@ local PLATE = 20 -- pixels
 type Actor = {
 	Npc: HubNpcs.Npc,
 	Route: HubNpcs.Route?,
+	Slot: number, -- which of 4 frames is theirs when they move rarely, so the work is spread out
 	Model: Model,
 	Root: BasePart, -- invisible, follows the head: prompt, name, bubble, sounds
 	Prompt: ProximityPrompt,
@@ -295,7 +298,7 @@ local function newActor(npc: HubNpcs.Npc): Actor
 	prompt.Parent = root
 
 	local a: Actor = {
-		Npc = npc, Route = HubNpcs.Route(npc), Model = model, Root = root, Prompt = prompt, Top = 0,
+		Npc = npc, Route = HubNpcs.Route(npc), Slot = #actors, Model = model, Root = root, Prompt = prompt, Top = 0,
 		Parts = {}, PartJoint = {}, Offsets = {}, Joints = {},
 		Pos = Vector3.new(npc.X, 0.5, npc.Z), Rot = CFrame.Angles(0, math.rad(npc.Yaw), 0), Lag = 0, GroundAt = nil,
 		Stood = 0, ActAt = nil, LastTalk = 0, Clicks = {}, GreetedAt = -GREET_AGAIN, Topics = {},
@@ -391,6 +394,14 @@ end
 
 local frame = 0
 
+local function inPicture(cam: Camera, p: Vector3): boolean
+	local at = cam.CFrame:PointToObjectSpace(p)
+	local ahead = math.max(0, -at.Z)
+	local view = cam.ViewportSize
+	local high = math.tan(math.rad(cam.FieldOfView / 2)) * ahead
+	return at.Z < EDGE and math.abs(at.Y) < high * 1.05 + EDGE and math.abs(at.X) < high * 1.05 * view.X / math.max(1, view.Y) + EDGE
+end
+
 local function move(a: Actor, dt: number, now: number, me: Vector3?, dancing: boolean, cam: Camera, dist: number, parts: { BasePart }, cfs: { CFrame })
 	local npc = a.Npc
 	local eye = cam.CFrame.Position
@@ -460,9 +471,12 @@ local function move(a: Actor, dt: number, now: number, me: Vector3?, dancing: bo
 		return
 	end
 	local fresh = a.Model.Parent == nil
-	if far > SMOOTH and not fresh and frame % 4 ~= 0 then
-		a.Pos = Vector3.new(pos.X, a.Pos.Y, pos.Z)
-		return
+	if not fresh and (far > SMOOTH or not inPicture(cam, a.Pos + Vector3.new(0, 3, 0))) then
+		if (frame + a.Slot) % 4 ~= 0 then
+			a.Pos = Vector3.new(pos.X, a.Pos.Y, pos.Z)
+			return
+		end
+		dt *= 4
 	end
 	local y = ground(a, pos)
 	a.Pos = Vector3.new(pos.X, if fresh then y else a.Pos.Y + (y - a.Pos.Y) * math.min(1, dt * 12), pos.Z)
@@ -495,7 +509,7 @@ local function move(a: Actor, dt: number, now: number, me: Vector3?, dancing: bo
 
 	-- pose, joints glide from one to the next
 	local at = a.Rot + a.Pos
-	local blend = if fresh or npc.Id == "statue" then 1 else math.min(1, dt * (if mood == "Idle" then 8 else 18) * (if far > SMOOTH then 4 else 1))
+	local blend = if fresh or npc.Id == "statue" then 1 else math.min(1, dt * (if mood == "Idle" then 8 else 18))
 	for joint, target in HubNpcs.Pose(npc, mood, t, statue.Pose) do
 		local old = a.Joints[joint]
 		a.Joints[joint] = if old and blend < 1 then old:Lerp(target, blend) else target
