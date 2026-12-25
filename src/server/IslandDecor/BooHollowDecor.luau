@@ -239,7 +239,7 @@ local function graveyard(ctx, cf: CFrame)
 			end
 		end
 	end
-	ghost(b, 0, 3, 0, 1.1)
+	ghost(b, 0, 4, 10, 1.1) -- behind the coffin of the hidden room (HiddenRoomDoors)
 	ghost(b, 22, 5, 9, 0.7, SLIME)
 	for x = -36, 36, 6 do -- iron fence with a gap in front
 		for _, z in { -28, 28 } do

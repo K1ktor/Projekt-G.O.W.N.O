@@ -63,6 +63,7 @@ local rules: { [string]: { any } } = {
 	home = { "for " .. C.HomeTeleport.CastSeconds .. " seconds" },
 	crown = { "earns " .. C.CrownClash.Mult .. "x" },
 	swell = { true, C.SwellCrate.Enabled },
+	rooms = { load("HiddenRoomPlan").Total .. " hidden rooms", C.HiddenRooms.Enabled },
 	viral = { "EXIT" },
 	fishing = { #load("CloudFishing").Pages[1].Catches .. " creatures", C.CloudFishing.Enabled },
 	desert = { desert, load("SandstormPlan").Enabled },

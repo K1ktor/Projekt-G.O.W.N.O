@@ -341,6 +341,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, text = callService("GoldenPhoneService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Golden phones failed"))
 	end,
+	HiddenRoom = function(player: Player)
+		local ok, text = callService("HiddenRoomService", "DevNext", player)
+		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Hidden rooms failed"))
+	end,
 	HiddenTrophy = function(player: Player)
 		local ok, text = callService("HiddenTrophyService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Hidden trophies failed"))
@@ -360,6 +364,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	NewYear = function(player: Player)
 		local ok, done = callService("NewYearService", "ForceStart")
 		notify(player, if ok and done then "🛠️ [DEV] Happy New Year! Look up over the hub" else "🛠️ [DEV] New Year show failed")
+	end,
+	RedButton = function(player: Player)
+		local ok, gag = callService("RedButtonService", "Force", player)
+		notify(player, "🛠️ [DEV] " .. (if ok and gag then "DO NOT PRESS: " .. tostring(gag) .. " (press again for the next gag)" else "Red button failed"))
 	end,
 	Chaos = function(player: Player, _data: any, arg1: any)
 		local ok, done = callService("ChaosService", "ForceStart", arg1)
