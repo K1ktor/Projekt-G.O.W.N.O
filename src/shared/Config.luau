@@ -1485,6 +1485,8 @@ Config.Achievements = {
 		{ Id = "rebirth_10", Name = "Eternal Streamer", Desc = "Rebirth 10 times", Stat = "Rebirths", Min = 10, BadgeId = 0 },
 		{ Id = "level_10", Name = "Rising Star", Desc = "Reach level 10", Stat = "Level", Min = 10, BadgeId = 0 },
 		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
+		{ Id = "phones_10", Name = "Who Lost This?", Desc = "Find 10 golden phones", Stat = "GoldenPhones", Count = true, Min = 10, BadgeId = 0 },
+		{ Id = "phones_all", Name = "Lost & Found", Desc = "Find all 30 golden phones", Stat = "GoldenPhones", Count = true, Min = 30, BadgeId = 0 },
 		{ Id = "tower_10", Name = "Tower Climber", Desc = "Clear floor 10 of the Fame Tower", Stat = "Stats.TowerBest", Min = 10, BadgeId = 0 },
 		{ Id = "tower_50", Name = "Top of the Feed", Desc = "Clear floor 50 of the Fame Tower", Stat = "Stats.TowerBest", Min = 50, BadgeId = 0 },
 	},
@@ -1762,6 +1764,26 @@ Config.BombRun = {
 		{ Count = 1, CashSeconds = 60, CashMin = 15_000 },
 		{ Count = 2, Crate = "influencer" },
 		{ Count = 4, Crate = "void" },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Ukryte złote telefony (GoldenPhoneService, UI/GoldenPhones, miejsca w Shared/GoldenPhonePlan). Każdy raz na gracza.
+----------------------------------------------------------------------
+Config.GoldenPhones = {
+	Enabled = true,
+	Reach = 6, -- kratek od telefonu w poziomie
+	ReachY = 7,
+	Fame = 15,
+	CashSeconds = 60, -- tyle sekund dochodu za telefon, ale nie mniej niż CashMin wyspy
+	CashMin = {
+		hub = 500, desert = 3_000, jungle = 4_000, frost = 5_000, swamp = 6_000,
+		candy = 8_000, lava = 10_000, underburn = 15_000, cloud = 20_000,
+	} :: { [string]: number },
+	-- raz za komplet; czeka w zakładce Missions
+	SetRewards = {
+		{ Kind = "Cash", Seconds = 900, Min = 250_000 },
+		{ Kind = "Crate", CrateId = "void" },
 	} :: { any },
 }
 

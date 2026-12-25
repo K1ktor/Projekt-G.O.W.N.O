@@ -55,6 +55,7 @@ local DinoNest = require(UI:WaitForChild("DinoNest"))
 local ColorCrunch = require(UI:WaitForChild("ColorCrunch"))
 local SwampSoup = require(UI:WaitForChild("SwampSoup"))
 local BombRun = require(UI:WaitForChild("BombRun"))
+local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
@@ -214,6 +215,7 @@ local modules = {
 	{ "ColorCrunch", ColorCrunch },
 	{ "SwampSoup", SwampSoup },
 	{ "BombRun", BombRun },
+	{ "GoldenPhones", GoldenPhones },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm

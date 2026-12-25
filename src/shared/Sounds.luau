@@ -39,6 +39,7 @@ Sounds.Library = {
 	Whoosh = { Id = rbx(15675024286), Volume = 0.45, Jitter = 0.08 }, -- Roblox_UI_Whoosh_01
 	Notify = { Id = rbx(15675055424), Volume = 0.45 }, -- Roblox_UI_Cute_Pop
 	PhoneRing = { Layers = { { "Notify", 0, 1.5, 0.6 }, { "Notify", 0.12, 1.8, 0.6 }, { "Notify", 0.24, 1.5, 0.6 }, { "Notify", 0.36, 1.8, 0.6 } } }, -- a brand is calling (UI/SponsorPhone)
+	GoldenPhoneRing = { Layers = { { "Notify", 0, 2, 0.5 }, { "Notify", 0.1, 2.4, 0.5 }, { "Notify", 0.3, 2, 0.5 }, { "Notify", 0.4, 2.4, 0.5 } }, Dist = 55 }, -- a hidden golden phone is close (UI/GoldenPhones)
 	Announce = { Id = rbx(15675043410), Volume = 0.6 }, -- Roblox_UI_Tonal_Stinger
 	Camera = { Id = rbx(10066921516), Volume = 0.5 }, -- RBLX UI Camera
 

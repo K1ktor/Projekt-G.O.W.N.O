@@ -335,6 +335,17 @@ M.Scenarios.color_crunch = miniGame("ColorCrunchState", { Phase = "Show", EndsAt
 M.Scenarios.swamp_soup = miniGame("SwampSoupState", { Phase = "Collect", EndsAt = 0, Need_1 = 2, Have_1 = 1, Need_2 = 2, Have_2 = 0, Need_3 = 0, Have_3 = 0, Need_4 = 2, Have_4 = 2 }, "swamp", "SoupItems", function() return 2 end)
 M.Scenarios.bomb_run = miniGame("BombRunState", { Phase = "Sealed", EndsAt = 0, Health = 3, MaxHealth = 4 }, "underburn", "CarryingBomb", function(api) return api.Now + 14 end)
 M.Scenarios.bomb_run_open = miniGame("BombRunState", { Phase = "Open", EndsAt = 80, Health = 0, MaxHealth = 4 }, "underburn", "Nothing")
+-- entering an island that still hides golden phones
+M.Scenarios.golden_phone = { Profile = "mid", Snapshot = function(st)
+	st.GoldenPhones = { hub_1 = true, hub_4 = true, desert_1 = true }
+	st.Tutorial = nil
+end, Run = function(api)
+	local c = api.New("Configuration")
+	c.Name = "GoldenPhoneSpots"
+	c:SetAttribute("desert_2", api.Roblox.Vector3.new(0, 3, 0))
+	api.Player:SetAttribute("Zone", "desert")
+	c.Parent = api.Shared.Parent
+end }
 -- offer_<key>: the Robux offer window (UI/OfferPromo)
 for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate", "ViralCrate", "CashLarge", "ViralHour" } do
 	M.Scenarios["offer_" .. key] = { Profile = "mid", Run = function(api)

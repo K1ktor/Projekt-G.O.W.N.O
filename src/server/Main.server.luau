@@ -33,6 +33,7 @@ local ORDER = {
 	"ColorCrunchService",
 	"SwampSoupService",
 	"BombRunService",
+	"GoldenPhoneService",
 	"LevelService",
 	"AuraFarmService",
 	"DomainClashService",
