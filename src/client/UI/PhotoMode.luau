@@ -42,7 +42,7 @@ local FILTERS: { Filter } = {
 -- player attributes that mean "busy": mini-games, stolen or carried loot
 local BUSY = {
 	"InDomainClash", "InViralRun", "InCloudClimb", "CloudClimbStartAt", "InColorCrunch", "InDinoNest", "CarryingDinoEgg",
-	"CarryingBomb", "SoupItems", "InBooBash", "InStarHop", "InBossFight", "Fishing", "InRace", "RaceLobby", "OnFerry", "InHotel", "CarryingInfluencer", "CarryingOwn", "CarryingSwellCrate",
+	"CarryingBomb", "SoupItems", "InBooBash", "InStarHop", "InBossFight", "Fishing", "InRace", "InRocket", "RaceLobby", "OnFerry", "InHotel", "CarryingInfluencer", "CarryingOwn", "CarryingSwellCrate",
 }
 -- Captures stays on: saving the photo needs it
 local CORE = { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Chat, Enum.CoreGuiType.EmotesMenu }
@@ -374,6 +374,9 @@ end
 ----------------------------------------------------------------------
 -- Roblox makes the own character invisible in first person and stops updating that while a script has the camera
 local function showBody(s: Session, char: Instance)
+	if char:GetAttribute("Disguise") then
+		return -- hidden on purpose: Disguises.client draws a prop instead
+	end
 	local was: { [Instance]: number } = {}
 	for _, d in char:GetDescendants() do
 		if (d:IsA("BasePart") or d:IsA("Decal")) and d.LocalTransparencyModifier > 0 then

@@ -1,4 +1,4 @@
--- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test, hidden_rooms_test, boo_bash_test, star_hop_test, race_test, boss_test).
+-- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test, hidden_rooms_test, boo_bash_test, star_hop_test, race_test, boss_test, flex_test).
 -- Clock, players with a movable root part, instances with attributes / children / Triggered, and a registry of fake services.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -66,6 +66,10 @@ function M.new(zone: any)
 		for _, k in self._kids do if k.ClassName == c then return k end end
 		return nil
 	end
+	function meta:FindFirstChildWhichIsA(c)
+		for _, k in self._kids do if k:IsA(c) then return k end end
+		return nil
+	end
 	function meta:IsA(c) return self.ClassName == c or (c == "BasePart" and BASE_PARTS[self.ClassName] == true) end
 	function meta:Destroy()
 		self.Parent = nil
@@ -83,6 +87,16 @@ function M.new(zone: any)
 		local o = setmetatable({ _props = { ClassName = class, Name = name or class, Triggered = signal() }, _attrs = {}, _kids = {} }, meta)
 		if parent then o.Parent = parent end
 		return o
+	end
+
+	function meta:Clone()
+		local copy = w.inst(self.ClassName, self.Name)
+		for k, v in self._props do
+			if k ~= "Parent" and k ~= "Triggered" then copy._props[k] = v end
+		end
+		copy._attrs = table.clone(self._attrs)
+		for _, c in self._kids do c:Clone().Parent = copy end
+		return copy
 	end
 
 	local workspaceMock = w.inst("Workspace")
@@ -163,7 +177,7 @@ function M.new(zone: any)
 		end
 		if name == "Sounds" then return { PlayAt = function(key) table.insert(w.sounds, key) end } end
 		if cache[name] == nil then
-			local path = if string.find(name, "Service$") then "src/server/Services/" elseif name == "IslandGame" then "src/server/" elseif name == "RaceStart" or name == "BiomeKit" or string.find(name, "^HiddenRoom[DS]") and name ~= "HiddenRoomService" then "src/server/IslandDecor/" else "src/shared/"
+			local path = if string.find(name, "Service$") then "src/server/Services/" elseif name == "IslandGame" or name == "AvatarModel" then "src/server/" elseif name == "RaceStart" or name == "FlexLawn" or name == "DecorKit" or name == "BiomeKit" or string.find(name, "^HiddenRoom[DS]") and name ~= "HiddenRoomService" then "src/server/IslandDecor/" else "src/shared/"
 			cache[name] = luau.load(fs.readFile(path .. name .. ".luau"), { debugName = name, environment = env, injectGlobals = true })()
 		end
 		return cache[name]
@@ -181,6 +195,7 @@ function M.new(zone: any)
 		task = { wait = function() error("stop") end, spawn = function(fn, ...) fn(...) end },
 		warn = function(...) w.warnings += 1 print("WARN", ...) end,
 	}
+	w.env = env -- a test may add what its service needs on top
 	-- the service parents its state here; keep one object so FindFirstChild works
 	local shared = w.replicated
 	shared.Shared = names

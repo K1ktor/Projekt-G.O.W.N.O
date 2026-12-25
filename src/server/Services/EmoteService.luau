@@ -72,6 +72,10 @@ local function start(player: Player, id: string)
 		return
 	end
 	local hum = char:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local disguises = Registry.DisguiseService
+	if disguises then
+		disguises.Drop(player) -- a prop has nothing to dance with
+	end
 	hum:UnequipTools() -- weapons have poses of their own
 	active[player] = { Char = char, EndsAt = if def.Seconds then now + def.Seconds else nil }
 	char:SetAttribute("Emote", id)
@@ -90,6 +94,11 @@ local function step()
 			stop(player)
 		end
 	end
+end
+
+-- somebody else needs the body now (DisguiseService)
+function EmoteService.Stop(a: any, b: any)
+	stop(if a == EmoteService then b else a)
 end
 
 function EmoteService:Init()

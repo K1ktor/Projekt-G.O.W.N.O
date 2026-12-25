@@ -1735,6 +1735,9 @@ local function buildPlot(i: number)
 	plotModels[i] = model
 	plotCFrames[i] = cf
 	block(center, 90)
+	for _, x in { -58, -32, 32, 58 } do -- Flex Lawn (Shared/FlexPlan) sticks out of the plot
+		block(center + toRoad * 68 + Vector3.new(x, 0, 0), 14)
+	end
 
 	-- entrance ramp from the driveway up to the base top (outside the plot, local Z 42..46)
 	local rampCF = cf * CFrame.new(0, (ROAD_TOP + 0.35) - BASE_Y, PLOT_HALF_Z + 2) * CFrame.Angles(0, math.pi, 0)
