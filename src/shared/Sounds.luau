@@ -236,6 +236,8 @@ Sounds.Library = {
 	FishSplash = { Layers = { { "Land", 0, 1.5, 0.5 }, { "JumpLaunch", 0.03, 1.5, 0.5 } }, Dist = 80 },
 	FishTug = { Layers = { { "WheelTick", 0, 1.2, 0.6 }, { "WheelTick", 0.06, 1.35, 0.6 }, { "WheelTick", 0.12, 1.5, 0.6 } } }, -- a hit on the green field
 
+	GlassTap = { Layers = { { "WheelTick", 0, 0.8, 0.8 }, { "WheelTick", 0.16, 0.8, 0.8 }, { "Notify", 0.02, 2.2, 0.15 } }, Dist = 40 }, -- aquarium in the base
+
 	-- base cat (client/BaseCats)
 	CatPurr = { Id = rbx(80317022777602), Volume = 0.45, Pitch = 0.42, Loop = true, NoJitter = true, Dur = 2.8, Dist = 35 }, -- the engine loop slowed down = a purr
 

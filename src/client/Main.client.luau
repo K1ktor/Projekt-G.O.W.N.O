@@ -71,6 +71,7 @@ local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
 local HiddenRooms = require(UI:WaitForChild("HiddenRooms"))
 local FishingBook = require(UI:WaitForChild("FishingBook"))
 local CloudFishing = require(UI:WaitForChild("CloudFishing"))
+local Aquarium = require(UI:WaitForChild("Aquarium"))
 local Fireworks = require(UI:WaitForChild("Fireworks"))
 local NewYear = require(UI:WaitForChild("NewYear"))
 local Chaos = require(UI:WaitForChild("Chaos"))
@@ -272,6 +273,7 @@ local modules = {
 	{ "HiddenRooms", HiddenRooms },
 	{ "FishingBook", FishingBook },
 	{ "CloudFishing", CloudFishing },
+	{ "Aquarium", Aquarium },
 	{ "Fireworks", Fireworks },
 	{ "NewYear", NewYear },
 	{ "Chaos", Chaos },

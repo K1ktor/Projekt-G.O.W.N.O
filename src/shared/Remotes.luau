@@ -40,6 +40,7 @@ Remotes.EventNames = {
 	"HiddenTrophyFound", -- (id: string, cash: number, count: number) ukryte trofeum z Shared/HiddenTrophies (HiddenTrophyService -> UI/HiddenTrophies)
 	"FishState", -- serwer -> klient: (state: { Phase: "Wait"|"Bite"|"Reel"|"Caught"|"Lost"|"Idle", ... }) łowienie w chmurach (CloudFishingService -> UI/CloudFishing)
 	"FishAction", -- klient -> serwer: (action: "Cast"|"Tap"|"Stop"|"BuyRod", arg: number?) Tap(czas serwera), BuyRod(poziom) (CloudFishingService)
+	"AquariumAction", -- klient -> serwer: ("Toggle"|"Rename", catchId) | ("Tap"|"Feed", ownerUserId, x) akwarium w bazie (AquariumService, Shared/Aquarium)
 	"FeedState", -- (state: { Kind: "All", Posts, Liked, Said } | { Kind: "Post", Post } | { Kind: "Update", Id, Likes, LikedBy?, Comment? }) apka HONKLE w telefonie, tylko do graczy z otwartym telefonem (FeedService -> UI/Feed)
 	"DramaState", -- (state: { Phase: "Start", Drama, A, B, Until } | { Phase: "Result", Drama, Choice, Good, Reward: "Buzz"|"Tip"|"Cloud", Tip? } | { Phase: "Over" }) drama influencerów w bazie (DramaService -> UI/Drama)
 	"SponsorCall", -- (call: { Phase: "Ring"|"Talk"|"Deal"|"HungUp"|"End", InfluencerId, Mutation, Brand, Step, Offer, Next?, Risk?, Until }) telefon od sponsora (SponsorService -> UI/SponsorPhone)

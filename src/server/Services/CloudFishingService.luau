@@ -255,6 +255,8 @@ local function caught(player: Player, s: Session)
 		spot.Count += 1
 	end
 
+	g.call("AquariumService", "OnCatch", player, catch.Id, isNew)
+
 	-- the prize
 	local crateName: string? = nil
 	if catch.Tier == "Crate" then
