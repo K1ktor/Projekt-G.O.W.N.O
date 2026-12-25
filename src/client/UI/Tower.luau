@@ -11,6 +11,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local FighterStats = require(Shared:WaitForChild("FighterStats"))
 local TowerStats = require(Shared:WaitForChild("TowerStats"))
+local Vacations = require(Shared:WaitForChild("Vacations"))
 local Theme = require(script.Parent.Theme)
 local Scene = require(script.Parent.TowerScene)
 
@@ -220,7 +221,7 @@ end
 local function sortedRecords(): { any }
 	local s = ctx.Snapshot
 	local list = {}
-	for uid, rec in (s and s.Influencers) or {} do
+	for uid, rec in Vacations.Home(s, Theme.Now()) do
 		if type(rec) == "table" and Config.Influencers[rec.Id] then
 			table.insert(list, { Uid = uid, Rec = rec, F = fighterOf(rec) })
 		end

@@ -21,6 +21,7 @@ local CrateMarket = require(UI:WaitForChild("CrateMarket"))
 local CrateOpening = require(UI:WaitForChild("CrateOpening"))
 local Inventory = require(UI:WaitForChild("Inventory"))
 local Closet = require(UI:WaitForChild("Closet"))
+local Vacations = require(UI:WaitForChild("Vacations"))
 local Garage = require(UI:WaitForChild("Garage"))
 local Weapons = require(UI:WaitForChild("Weapons"))
 local Store = require(UI:WaitForChild("Store"))
@@ -86,6 +87,7 @@ local Mounts = require(UI:WaitForChild("Mounts"))
 local Disguise = require(UI:WaitForChild("Disguise"))
 local Pranks = require(UI:WaitForChild("Pranks"))
 local FoodMenu = require(UI:WaitForChild("FoodMenu"))
+local Police = require(UI:WaitForChild("Police"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 local Keys = require(UI:WaitForChild("Keys"))
 
@@ -220,6 +222,7 @@ local modules = {
 	{ "CrateOpening", CrateOpening },
 	{ "Inventory", Inventory },
 	{ "Closet", Closet },
+	{ "Vacations", Vacations },
 	{ "Garage", Garage },
 	{ "Weapons", Weapons },
 	{ "Store", Store },
@@ -285,6 +288,7 @@ local modules = {
 	{ "Pranks", Pranks },
 	{ "Mounts", Mounts },
 	{ "FoodMenu", FoodMenu },
+	{ "Police", Police },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do

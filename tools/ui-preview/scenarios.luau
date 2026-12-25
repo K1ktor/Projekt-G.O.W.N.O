@@ -81,6 +81,19 @@ function M.Snapshot(api, profile: string)
 	return s
 end
 
+local function vacation(st)
+	local uids = {}
+	for uid in st.Influencers do table.insert(uids, uid) end
+	table.sort(uids)
+	local function trip(uid, dest, ago, left, seed)
+		return { Dest = dest, Id = st.Influencers[uid].Id, Mutation = st.Influencers[uid].Mutation, Start = st.ServerTime - ago, Back = st.ServerTime + left, Seed = seed }
+	end
+	st.Vacation = {
+		Trips = { [uids[1]] = trip(uids[1], "sock", 2_700, 900, 7), [uids[2]] = trip(uids[2], "volcano", 14_500, -100, 21) },
+		Souvenirs = { couch_coin = 3, couch_chip = 1, couch_remote = 1, fridge_pea = 2, soup_duck = 1 }, Count = 5, Sets = { couch = true },
+	}
+end
+
 local function sponsor(api, phase: string, step: number)
 	local Sponsors = api.Require(api.Shared.Sponsors)
 	local more = Sponsors.Steps[step + 1]
@@ -285,6 +298,29 @@ M.Scenarios = {
 		char:SetAttribute("Disguise", "vending")
 		char:GetAttributeChangedSignal("Disguise"):Fire()
 	end },
+	travel_new = panel("Vacations", "new"),
+	travel = { Profile = "mid", Snapshot = vacation, Run = function(api)
+		api.ctx.OpenPanel("Vacations")
+	end },
+	travel_send = { Profile = "mid", Snapshot = function(st) st.Vacation = { Trips = {}, Souvenirs = { couch_coin = 1 }, Count = 5, Sets = {} } end, Run = function(api)
+		api.ctx.OpenPanel("Vacations")
+		local content = api.ctx.Panels.Vacations.Content
+		content:FindFirstChild("Send", true).Activated:Fire()
+		for _, b in content:GetDescendants() do
+			if b.Name:sub(1, 5) == "Pick_" then b.Activated:Fire() break end
+		end
+	end },
+	travel_shelf = { Profile = "mid", Snapshot = vacation, Run = function(api)
+		api.ctx.OpenPanel("Vacations")
+		api.ctx.Panels.Vacations.Content:FindFirstChild("Tab_Shelf", true).Activated:Fire()
+	end },
+	travel_unpack = { Profile = "mid", Snapshot = vacation, Run = function(api)
+		api.ctx.OpenPanel("Vacations")
+		api.Remotes.Vacation.OnClientEvent:Fire("Unpacked", { Id = "mrfeast", Mutation = "Normal", Dest = "soup", Souvenir = "soup_duck", New = true, Cash = 18_400, Crate = "gold" })
+	end },
+	travel_inventory = { Profile = "mid", Snapshot = vacation, Run = function(api)
+		api.ctx.OpenPanel("Inventory")
+	end },
 	closet_new = panel("Closet", "new"),
 	closet = { Profile = "mid", Snapshot = function(st)
 		st.Closet = { Owned = { cone = true, party = true, duck = true, pigeon = true, nerd = true }, Worn = {} }
@@ -470,6 +506,30 @@ M.Scenarios.race_lobby = race(function() return { RaceLobby = "block" } end)
 M.Scenarios.race_count = race(function(api) return { InRace = "block", RaceStartAt = api.Now + 2.5, RaceGate = 1 } end)
 M.Scenarios.race_drive = race(function(api) return { InRace = "block", RaceStartAt = api.Now - 24, RaceT0 = api.Now - 23.6, RaceGate = 4, RacePlace = "2/3" } end)
 M.Scenarios.race_result = race(function() return {} end, { Track = "block", Class = "street", Time = 44.87, Old = 46.02, Medal = "Silver", Cash = 12_600, Fame = 10, Place = 1, Of = 2, Win = true, Record = true })
+-- police: the wanted meter / a chase / the ticket / got away
+local function police(attributes: { [string]: any }, chase: number?, result: any?)
+	return { Profile = "mid", Run = function(api)
+		local folder = api.New("Configuration", "PoliceState")
+		for k, v in attributes do
+			api.Player:SetAttribute(k, v)
+		end
+		if chase then
+			local c = api.New("Configuration", tostring(api.Player.UserId))
+			for k, v in { At = api.Roblox.Vector3.new(0, 0, 20), Level = chase, StartAt = api.Now - 10, EndsAt = api.Now + 22, Phase = "Chase" } do
+				c:SetAttribute(k, v)
+			end
+			c.Parent = folder
+		end
+		folder.Parent = api.Shared.Parent
+		if result then
+			api.Remotes.PoliceResult.OnClientEvent:Fire(result)
+		end
+	end }
+end
+M.Scenarios.police_wanted = police({ PoliceHeat = 63, PoliceDeed = "Horn" })
+M.Scenarios.police_chase = police({}, 2)
+M.Scenarios.police_ticket = police({}, nil, { Kind = "Caught", Level = 1, Seconds = 9, Cash = 1_240 })
+M.Scenarios.police_escaped = police({}, nil, { Kind = "Escaped", Level = 2, Seconds = 32, Cash = 48_200, Fame = 8 })
 -- golden elevator of the VIP island: `into` = seconds since the phase started
 local function hotel(phase: string, into: number, length: number, more: { [string]: any }, inside: boolean)
 	return { Profile = "mid", Run = function(api)

@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
+local Vacations = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Vacations"))
 local Theme = require(script.Parent.Theme)
 
 local Trade = {}
@@ -235,7 +236,7 @@ local function renderTrade()
 	local snap = ctx.Snapshot
 	local list = {}
 	if snap and type(snap.Influencers) == "table" then
-		for uid, rec in snap.Influencers do
+		for uid, rec in Vacations.Home(snap, Theme.Now()) do
 			if type(rec) == "table" and not offered[uid] and Config.Influencers[rec.Id] then
 				table.insert(list, { Uid = uid, Id = rec.Id, Mutation = rec.Mutation or "Normal", Copies = rec.Copies })
 			end

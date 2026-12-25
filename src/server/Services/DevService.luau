@@ -381,6 +381,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, zone = callService("MountService", "ForceWild", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Wild potato on " .. tostring(zone) else "🛠️ [DEV] No place for a potato")
 	end,
+	Vacation = function(player: Player)
+		local ok, n = callService("VacationService", "ReturnAll", player)
+		notify(player, if ok and (tonumber(n) or 0) > 0 then "🛠️ [DEV] Back from vacation: " .. tostring(n) else "🛠️ [DEV] Nobody is on vacation, send somebody first (Menu, Travel)")
+	end,
 	HatBox = function(player: Player)
 		local ok, zone = callService("ClosetService", "ForceBox", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Lost Hat Box on " .. tostring(zone) else "🛠️ [DEV] No place for a hat box")
@@ -409,6 +413,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local svc = Registry.RaceService
 		local started, why = svc.ForceStart(player)
 		notify(player, if started then "🛠️ [DEV] Race: GO!" else "🛠️ [DEV] No race: " .. tostring(why), if started then nil else Color3.fromRGB(255, 90, 90))
+	end,
+	Police = function(player: Player)
+		local ok, why = Registry.PoliceService.ForceStart(player)
+		notify(player, if ok then "🛠️ [DEV] Wee-woo! Drive!" else "🛠️ [DEV] No chase: " .. tostring(why), if ok then nil else Color3.fromRGB(255, 90, 90))
 	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)

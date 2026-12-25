@@ -15,6 +15,7 @@ local ConcertShow = require(script.Parent.ConcertShow)
 local Inventory = require(script.Parent.Inventory)
 local Keys = require(script.Parent.Keys)
 local MiniGameHud = require(script.Parent.MiniGameHud)
+local Vacations = require(Shared:WaitForChild("Vacations"))
 local Theme = require(script.Parent.Theme)
 local Waypoint = require(script.Parent.Waypoint)
 
@@ -59,8 +60,7 @@ end
 -- Panel
 ----------------------------------------------------------------------
 local function records(): { [string]: any }
-	local s = ctx.Snapshot
-	return if s and type(s.Influencers) == "table" then s.Influencers else {}
+	return Vacations.Home(ctx.Snapshot, Theme.Now())
 end
 
 -- why START is grey now (nil = go)
@@ -147,7 +147,7 @@ function refresh()
 	end
 	local list, uids = {}, {}
 	for _, e in Inventory.GetSorted(ctx.Snapshot) do
-		if Config.Influencers[e.record.Id] then
+		if not e.away and Config.Influencers[e.record.Id] then
 			table.insert(list, e.record)
 			table.insert(uids, e.record.Uid)
 		end
