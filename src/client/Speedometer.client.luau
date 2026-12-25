@@ -11,6 +11,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Config = require(Shared:WaitForChild("Config"))
 local Keys = require(script.Parent:WaitForChild("UI"):WaitForChild("Keys"))
 local Theme = require(script.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+local RadioUI = require(script.Parent:WaitForChild("UI"):WaitForChild("Radio"))
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "Speedometer"
@@ -140,6 +141,7 @@ local PAD_SPOT = { -- centre in the pad, size
 	NitroButton = { 134, 134, 84 },
 	DriftButton = { 42, 134, 84 },
 	HornButton = { 134, 42, 68 },
+	RadioButton = { 42, 42, 68 },
 }
 
 local function makeActionBtn(name: string, order: number, width: number, color: Color3)
@@ -256,6 +258,16 @@ if TOUCH then
 	hornMain.TextSize = 30
 	hornMain.Position, hornMain.Size = UDim2.new(), UDim2.fromScale(1, 1)
 end
+local radioBtn, _, _, radioScale, radioMain, radioSub = makeActionBtn("RadioButton", 5, 58, Theme.Colors.Purple)
+radioMain.Text = "📻 RADIO"
+radioSub.Text = if TOUCH then "" else Keys.Label("Radio")
+radioBtn.Visible = true
+if TOUCH then
+	radioMain.Text = "📻"
+	radioMain.TextSize = 30
+	radioMain.Position, radioMain.Size = UDim2.new(), UDim2.fromScale(1, 1)
+end
+RadioUI.Mount(stack) -- station and what the DJ says, on top of the stack
 
 -- Driving & input state
 local currentModel: Model? = nil
@@ -412,6 +424,11 @@ local function syncBindings()
 			honk()
 		end
 	end)
+	syncKey("Radio", currentModel ~= nil, function(down: boolean)
+		if down then
+			RadioUI.Next()
+		end
+	end)
 end
 
 -- Clickable / touchable button handlers
@@ -431,6 +448,12 @@ hornBtn.Activated:Connect(function()
 	hornScale.Scale = 0.88
 	Theme.Tween(hornScale, 0.16, { Scale = 1 }, Enum.EasingStyle.Back)
 	honk()
+end)
+
+radioBtn.Activated:Connect(function()
+	radioScale.Scale = 0.88
+	Theme.Tween(radioScale, 0.16, { Scale = 1 }, Enum.EasingStyle.Back)
+	RadioUI.Next()
 end)
 
 driftBtn.InputBegan:Connect(function(input: InputObject)
@@ -492,6 +515,7 @@ RunService.RenderStepped:Connect(function()
 		end
 
 		gui.Enabled = true
+		radioBtn.Visible = player:GetAttribute("InRace") == nil
 		local root = model.PrimaryPart or seat
 		local v = (root :: BasePart).AssemblyLinearVelocity
 		local studsPerSec = Vector3.new(v.X, 0, v.Z).Magnitude

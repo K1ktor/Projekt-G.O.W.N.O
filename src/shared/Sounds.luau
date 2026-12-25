@@ -207,6 +207,15 @@ Sounds.Library = {
 	PoliceWoo = { Layers = { { "Horn", 0, 1.4, 0.3, 0.3 } }, Dist = 170, NoJitter = true },
 	PoliceOops = { Layers = { { "Skid", 0, 1.3, 0.7 }, { "HornClown", 0.2, 1, 0.6 } }, Dist = 150 },
 
+	-- car radio (UI/Radio): the knob and one jingle per station
+	RadioStatic = { Layers = { { "SandWind", 0, 2.2, 0.35, 0.4 }, { "Denied", 0, 1.7, 0.2 }, { "Tick", 0, 0.8, 0.8 } } },
+	RadioTire = { Layers = { { "Skid", 0, 1.2, 0.4, 0.6 }, { "Boom", 0.1, 1.4, 0.35 } } },
+	RadioGranny = { Layers = { { "Notify", 0, 1, 0.5 }, { "Notify", 0.22, 1.25, 0.5 }, { "Notify", 0.44, 1.5, 0.5 } } },
+	RadioHamster = { Layers = { { "WheelTick", 0, 2, 0.5 }, { "WheelTick", 0.06, 2.2, 0.5 }, { "WheelTick", 0.12, 2.4, 0.5 }, { "Notify", 0.18, 2.6, 0.4 } } },
+	RadioSnail = { Layers = { { "Notify", 0, 0.5, 0.6 }, { "Notify", 0.5, 0.4, 0.6 } } },
+	RadioTinfoil = { Layers = { { "Zap", 0, 0.7, 0.2 }, { "Announce", 0.1, 0.55, 0.35 } } },
+	RadioAds = { Layers = { { "Cash", 0, 1.15, 0.4 }, { "Coins", 0.25, 1.3, 0.3 } } },
+
 	-- pranks (PrankService)
 	PieSplat = { Layers = { { "Land", 0, 1.4, 0.7 }, { "SoupSplash", 0.02, 1.3, 0.6 } }, Dist = 90 },
 	PrankPop = { Layers = { { "JumpLaunch", 0, 1.8, 0.8 }, { "HornClown", 0.1, 1, 0.8 }, { "Coins", 0.05, 1.8, 0.4 } }, Dist = 120 },

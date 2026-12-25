@@ -76,6 +76,7 @@ Remotes.EventNames = {
 	"TrophyPoke", -- () 10 kliknięć w zablokowane ukryte trofeum (UI/HiddenTrophies -> HiddenTrophyService)
 	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
 	"SetHorn", -- (hornId: string) wybór klaksonu z Shared/Horns, zapis w data.Horn (AudioService)
+	"RadioTune", -- (stationId: string | "off") stacja radia we własnym aucie, w którym gracz siedzi, zapis w data.Radio (RadioService, Shared/Radio)
 	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)
 	"MenuSeen", -- (memory: { [MenuList id]: 1 seen | 2 opened }) which Menu tiles are not new any more (DataService, Settings.Menu)
 	"VehicleAction", -- (action: "Ability"|"Handbrake", active: boolean) the car's ability (Config.VehicleAbilities) and drift handbrake (VehicleService)
