@@ -319,7 +319,8 @@ local function hudInside(phase: string, left: number)
 		local t = Theme.Now() - attr("StartAt")
 		local nextUp = ("Next: %s %s %s"):format(floor.Icon, floor.Name, string.rep("💀", floor.Danger))
 		if level > 1 and t < C.HatchTo + 0.2 then
-			card.Show({ Title = "🟢 SLIDE = CASH OUT!", Text = goldText(), Color = GREEN, Left = 1 - t / C.HatchTo })
+			local crates = (Plan.Crates(tonumber(player:GetAttribute("HotelGold")) or 0))
+			card.Show({ Title = "🟢 SLIDE = CASH OUT!", Text = ("Slide: %d crate%s. Stay: more gold!"):format(crates, if crates == 1 then "" else "s"), Color = GREEN, Left = 1 - t / C.HatchTo })
 			waypoint:SetTarget(roomCF().Position + Vector3.new(0, 5, -Plan.CabDepth - 3), "💰 CASH OUT")
 		else
 			card.Show({ Title = ("🛗 FLOOR %d/%d"):format(level, total), Text = nextUp, Color = GOLD, Left = left / C.Ride })

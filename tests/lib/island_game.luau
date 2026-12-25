@@ -146,6 +146,7 @@ function M.new(zone: any)
 		return cache[name]
 	end
 	env = {
+		Random = { new = function() return { NextNumber = function(_, a, b) return (a or 0) + math.random() * ((b or 1) - (a or 0)) end, NextInteger = function(_, a, b) return math.random(a, b) end } end },
 		Color3 = roblox.Color3, Vector3 = V3, CFrame = CF, Enum = roblox.Enum, UDim2 = roblox.UDim2, Vector2 = roblox.Vector2,
 		script = { Parent = setmetatable({ Parent = names }, { __index = function(_, k) return k end }) },
 		require = w.load, workspace = workspaceMock,

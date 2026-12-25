@@ -77,7 +77,6 @@ end
 
 local NEON: Opts = { mat = M.Neon }
 local FOIL: Opts = { mat = M.Foil }
-local GLASS: Opts = { mat = M.Glass, alpha = 0.35 }
 
 local function text(part: BasePart, face: Enum.NormalId, msg: string, color: Color3)
 	local sg = Instance.new("SurfaceGui")

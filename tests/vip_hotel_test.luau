@@ -175,5 +175,164 @@ for i = 0, 200 do
 end
 check((last - Plan.Pool).Magnitude < 12, "slide ends in the pool")
 
+----------------------------------------------------------------------
+-- The server: lobby, ride, gold, slide, shut out, leaving
+----------------------------------------------------------------------
+local rides: { [any]: any }, sent: { [any]: { string } } = {}, {}
+local TIER = Config.VipFerry.Tiers[1]
+w.registry.VipFerryService = {
+	OnTrip = function() return true end,
+	HasRide = function(_, p) return rides[p] ~= nil end,
+	UseRide = function(_, p) local t = rides[p] rides[p] = nil return t end,
+	RollCrate = function() return "gold" end,
+	SendCrates = function(_, p, _, ids) sent[p] = sent[p] or {} for _, id in ids do table.insert(sent[p], id) end end,
+	DevVisit = function(_, p) rides[p] = TIER end,
+}
+local removing: { any } = {}
+w.registry.DataService.Removing = { Connect = function(_, fn) table.insert(removing, fn) end }
+local S = w.load("VipHotelService")
+S:Init()
+local state = w.replicated:FindFirstChild("VipHotelState")
+check(state ~= nil and state:GetAttribute("Phase") == "Lobby", "starts in the lobby")
+
+local LOBBY = CENTER + Plan.Origin + V3.new(0, 3, -10)
+local SUITE = CENTER + Plan.Origin + V3.new(0, Plan.SuiteY + 3, 0)
+local function guest(name: string, at: any): any
+	local p = w.player(name, at)
+	local hum, root = p.Character:FindFirstChild("Humanoid"), p.Character:FindFirstChild("HumanoidRootPart")
+	p.Parent, p.Character.Parent = w.players, w.workspace
+	hum.HipHeight, hum.WalkSpeed, hum.JumpPower, root.Size = 2, 16, 50, V3.new(2, 2, 1)
+	rides[p] = TIER
+	return p
+end
+local function phase(): string return state:GetAttribute("Phase") end
+local function waitFor(name: string, each: any?)
+	for _ = 1, 400 do
+		if phase() == name then return end
+		w.run(S, 0.1, each)
+	end
+	check(false, "never reached " .. name)
+end
+local function fx(p: any, kind: string): any
+	for _, f in w.fired do if f[1] == "HotelFx" and f[2] == p and f[3] == kind then return f end end
+	return nil
+end
+
+local ann, bob, eve = guest("Ann", LOBBY), guest("Bob", LOBBY + V3.new(4, 0, 0)), guest("Eve", CENTER)
+rides[eve] = nil
+S._seed(7)
+w.run(S, 1)
+check(phase() == "Lobby" and state:GetAttribute("Boarding") > w.clock, "countdown when somebody steps in")
+w.run(S, 3)
+check(phase() == "Ride" and state:GetAttribute("Level") == 1, "leaves early when everybody with a ticket is in")
+check(ann:GetAttribute("InHotel") and w.at(ann).Y > SUITE.Y - 1 and not rides[ann], "riders are in the suite and paid with their ride")
+check(not eve:GetAttribute("InHotel") and S.Refusal(ann) and not S.Refusal(eve), "others stay outside; no teleport from the ride")
+rides[eve] = TIER
+w.move(eve, LOBBY)
+
+-- first ride has no slide; standing at the hatch does nothing
+w.move(ann, SUITE + V3.new(0, 0, -Plan.CabDepth - 2))
+w.run(S, 3)
+check(ann:GetAttribute("InHotel") and not ann:GetAttribute("HotelSlide"), "no way out before the first floor")
+w.move(ann, SUITE + V3.new(0, 0, -10))
+
+local function floorLoot(): { any }
+	return Plan.Loot(state:GetAttribute("Floor"), state:GetAttribute("Level"), state:GetAttribute("Mod"), state:GetAttribute("Seed"))
+end
+-- visits every piece for one step, then goes back in (server-side teleports, so traps may hit in between)
+local function robEverything(p: any)
+	for _, l in floorLoot() do
+		w.move(p, SUITE + V3.new(l.X, l.Y, l.Z))
+		w.run(S, 0.1)
+	end
+	w.move(p, SUITE + V3.new(0, 0, -10))
+	w.run(S, 0.1)
+end
+
+waitFor("Open")
+robEverything(ann)
+local afterOne = ann:GetAttribute("HotelGold")
+check(afterOne > 0 and bob:GetAttribute("HotelGold") == 0, "gold is personal")
+w.move(ann, SUITE + V3.new(floorLoot()[1].X, floorLoot()[1].Y, floorLoot()[1].Z))
+w.run(S, 0.1)
+check(ann:GetAttribute("HotelGold") <= afterOne, "a coin counts once")
+w.move(ann, SUITE + V3.new(0, 0, -10))
+-- a trap hurts
+local before = ann:GetAttribute("HotelGold")
+for _ = 1, 60 do
+	if fx(ann, "Hit") then break end
+	local t = w.clock + 0.1 - state:GetAttribute("StartAt") - 0.12
+	for _, h in Plan.Hazards(state:GetAttribute("Floor"), 1, state:GetAttribute("Mod"), 7, t) do
+		if h.Hot and h.Z > 4 then w.move(ann, SUITE + V3.new(h.X, 0, h.Z)) break end
+	end
+	w.run(S, 0.1)
+end
+check(fx(ann, "Hit") ~= nil, "traps are checked on the server")
+w.move(ann, SUITE + V3.new(0, 0, -10))
+-- Bob dawdles outside
+w.move(bob, SUITE + V3.new(38, 0, 40))
+waitFor("Ride")
+check(fx(bob, "Left") and bob:GetAttribute("HotelSlide") and not sent[bob], "shut out = down the slide, no crate without gold")
+check(state:GetAttribute("Level") == 2 and ann:GetAttribute("InHotel") and not ann:GetAttribute("HotelSlide"), "Ann rides on")
+w.run(S, 0.2)
+check(S.Refusal(bob) ~= nil, "no teleport while sliding")
+waitFor("Open")
+check(not bob:GetAttribute("InHotel") and (w.at(bob) - CENTER - Plan.Pool).Magnitude < 14, "the slide ends in the pool")
+check(not bob.Character:FindFirstChild("HumanoidRootPart").Anchored, "and lets go")
+robEverything(ann)
+waitFor("Ride")
+local gold = ann:GetAttribute("HotelGold")
+check(gold >= C.Prizes[1], "two floors are enough for a crate, got " .. gold)
+w.run(S, 2)
+w.move(ann, SUITE + V3.new(0, 0, -Plan.CabDepth - 2))
+w.run(S, 0.1)
+check(fx(ann, "Bank") and sent[ann] and #sent[ann] == (Plan.Crates(gold)), "the slide turns gold into crates")
+check(string.find(state:GetAttribute("Record") or "", "Ann", 1, true), "record of the day")
+w.run(S, 0.2)
+check(phase() == "Lobby", "nobody left inside: the elevator comes back")
+
+-- all the way up, with the crown
+S._seed(11)
+w.move(eve, LOBBY)
+waitFor("Open")
+for lvl = 1, #C.Danger do
+	check(state:GetAttribute("Level") == lvl, "floor by floor")
+	robEverything(eve)
+	if lvl < #C.Danger then
+		waitFor("Ride")
+		waitFor("Open")
+	end
+end
+check(state:GetAttribute("Floor") == "penthouse" and eve:GetAttribute("HotelCrown") == true, "the crown is on the last floor")
+waitFor("Lobby")
+check(sent[eve] and sent[eve][#sent[eve]] == TIER.Jackpot, "the crown is the jackpot crate")
+w.run(S, C.SlideSeconds + 1)
+check(not eve:GetAttribute("InHotel") and not eve:GetAttribute("HotelSlide") and not eve.Character:GetAttribute("InHotel"), "clean state after the ride")
+
+-- leaving the game in the elevator keeps the same share as being shut out; dying loses the gold
+sent = {}
+S._seed(7)
+rides[ann], rides[bob] = TIER, TIER
+w.move(ann, LOBBY)
+w.move(bob, LOBBY)
+waitFor("Open")
+robEverything(ann)
+waitFor("Ride")
+waitFor("Open")
+robEverything(ann)
+gold = ann:GetAttribute("HotelGold")
+for _, fn in removing do fn(ann, {}) end
+w.kick(ann)
+check(#(sent[ann] or {}) == (Plan.Crates(math.floor(gold * C.LeftKeep))), "leaving the game saves half of the gold")
+bob.Character:FindFirstChild("Humanoid").Health = 0
+w.run(S, 0.3)
+check(not bob:GetAttribute("InHotel") and not sent[bob] and phase() == "Lobby", "dying ends the ride")
+
+-- dev console
+check(S.ForceStart(eve) == true, "dev start")
+waitFor("Ride")
+check(eve:GetAttribute("InHotel"), "dev start puts you in the elevator")
+check(w.warnings == 0, "no warnings")
+
 print(if failed == 0 then "OK" else failed .. " failed")
 process.exit(if failed == 0 then 0 else 1)
