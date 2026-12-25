@@ -508,11 +508,9 @@ local function knocked(seconds: any, launch: any, spin: any)
 end
 
 -- Core effects sent by CombatService (Remote WeaponFx, weaponId "Core")
-function Feel.OnCore(kind: string, attacker: Player?, data: any)
+function Feel.OnCore(kind: string, _attacker: Player?, data: any)
 	if kind == "Push" and typeof(data.Velocity) == "Vector3" then
 		Feel.Launch(data.Velocity)
-	elseif kind == "Swing" then
-		Feel.Play(attacker and attacker.Character, tostring(data.Style))
 	elseif kind == "Impact" and typeof(data.Pos) == "Vector3" then
 		local power = tonumber(data.Power) or 0.3
 		Feel.Impact(data.Pos, power)
