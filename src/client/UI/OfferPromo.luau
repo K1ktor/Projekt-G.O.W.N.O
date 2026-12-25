@@ -25,7 +25,7 @@ local PEACE = 120 -- s without offers after a theft or a knock-out
 local CALM_FOR = 10 -- s the moment has to stay calm before a window opens
 local SECRET = Color3.fromRGB(70, 30, 110) -- its own colour is white, unreadable under white text
 -- player attributes that mean "in the middle of something"
-local BUSY = { "InDomainClash", "InViralRun", "InCloudClimb", "InColorCrunch", "InDinoNest", "CarryingBomb", "SoupItems", "OnFerry", "CarryingInfluencer", "CarryingSwellCrate", "CloudClimbStartAt" }
+local BUSY = { "InDomainClash", "InViralRun", "InCloudClimb", "InColorCrunch", "InDinoNest", "CarryingBomb", "SoupItems", "InBooBash", "InStarHop", "OnFerry", "CarryingInfluencer", "CarryingSwellCrate", "CloudClimbStartAt" }
 
 local ctx: any
 local devIndex = 0

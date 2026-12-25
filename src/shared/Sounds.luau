@@ -161,7 +161,7 @@ Sounds.Library = {
 	IceCrack = { Layers = { { "HeavyHit", 0, 1.1, 0.8 }, { "Zap", 0.03, 1.4, 0.5 } }, Dist = 120 },
 	IceShatter = { Layers = { { "Smash", 0, 1.3, 0.8 }, { "Zap", 0.02, 1.6, 0.7 }, { "Coins", 0.12, 1.8, 0.6 } }, Dist = 170 },
 
-	-- side island mini-games (DinoNest, ColorCrunch, SwampSoup, BombRun)
+	-- side island mini-games (DinoNest, ColorCrunch, SwampSoup, BombRun, BooBash, StarHop)
 	RexGrowl = { Layers = { { "TruckHorn", 0, 0.32, 0.5 }, { "Boom", 0.05, 0.9, 0.4 } }, Dist = 200 }, -- a truck horn slowed down = deep growl
 	RexRoar = { Layers = { { "TruckHorn", 0, 0.45, 0.9 }, { "Horn", 0.04, 0.4, 0.6 }, { "Boom", 0, 0.8, 0.9 } }, Dist = 300 },
 	MudrickShout = { Layers = { { "Horn", 0, 0.38, 0.7 }, { "TruckHorn", 0.03, 0.55, 0.45 } }, Dist = 260 },
@@ -170,6 +170,11 @@ Sounds.Library = {
 	FuseLit = { Layers = { { "Zap", 0, 1.7, 0.4 }, { "StealGrab", 0.05, 1.3, 0.6 } }, Dist = 90 },
 	BombBoom = { Layers = { { "Explosion", 0, 1, 0.8 }, { "Boom", 0, 1, 0.7 } }, Dist = 260 },
 	VaultBurst = { Layers = { { "Explosion", 0, 0.75, 1 }, { "Boom", 0.05, 0.8, 0.9 }, { "Crash", 0.2, 0.7, 0.7 }, { "Coins", 0.5, 1.1, 0.8 } }, Dist = 320 },
+	GhostLaugh = { Layers = { { "Horn", 0, 1.7, 0.4 }, { "Horn", 0.18, 1.4, 0.4 }, { "Whoosh", 0.1, 0.6, 0.6 } }, Dist = 240 },
+	GhostPop = { Layers = { { "Notify", 0, 0.7, 0.6 } } },
+	GhostHit = { Layers = { { "Hit", 0, 1.5, 0.5 }, { "StealGrab", 0.02, 1.4, 0.5 } } },
+	PumpkinSplat = { Layers = { { "Land", 0, 1.2, 0.8 }, { "Denied", 0.05, 0.8, 0.5 } } },
+	StarGrab = { Layers = { { "Coins", 0, 1.5, 0.6 }, { "Notify", 0.02, 1.6, 0.5 } } },
 	CrunchDrop = { Layers = { { "Crash", 0, 1.6, 0.4 }, { "Whoosh", 0.05, 0.7, 0.7 } }, Dist = 200 },
 
 	-- hub toys (HubToyService, HubToys.client)

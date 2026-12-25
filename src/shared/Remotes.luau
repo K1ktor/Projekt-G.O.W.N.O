@@ -35,6 +35,7 @@ Remotes.EventNames = {
 	"SponsorAction", -- (action: "Ready"|"Answer"|"Decline"|"Take"|"More", step: number?) rozmowa ze sponsorem; oferty i losowanie są na serwerze (SponsorService)
 	"CommunityClaim", -- () gracz zamknął okno dołączania; serwer sam sprawdza członkostwo (CommunityService)
 	"BuyCrate", -- (crateId: string)
+	"BooHit", -- (beat: number, window: number) klepnięty duch na Boo Hollow (UI/BooBash -> BooBashService)
 	"IceClick", -- (block: Model) kliknięcie w bryłę lodu (UI/IceBlocks -> IceBlockService)
 	"CollectCash", -- ()
 	"SellInfluencer", -- (uid: string)

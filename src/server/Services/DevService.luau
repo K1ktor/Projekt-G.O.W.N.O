@@ -174,7 +174,7 @@ local function handleTeleportZone(player: Player, _data: any, arg1: any)
 		return
 	end
 	-- the middle of a side island belongs to its mini-game: stand in front of it
-	char:PivotTo(CFrame.new(targetZone.Center + Vector3.new(0, 6, if zoneId == "candy" then 80 elseif zoneId == "swamp" then -30 elseif zoneId == "underburn" then -45 else 0)))
+	char:PivotTo(CFrame.new(targetZone.Center + Vector3.new(0, 6, if zoneId == "candy" then 80 elseif zoneId == "swamp" then -30 elseif zoneId == "underburn" then -45 elseif zoneId == "boo" or zoneId == "moon" then -40 else 0)))
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -333,6 +333,20 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	GoldenPhone = function(player: Player)
 		local ok, text = callService("GoldenPhoneService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Golden phones failed"))
+	end,
+	BooBash = function(player: Player)
+		local ok, done = callService("BooBashService", "ForceStart")
+		notify(player, if ok and done then "🛠️ [DEV] Ghost Bash is ready, step on the purple plaza!" else "🛠️ [DEV] Ghost Bash is already running")
+		if ok and done then
+			handleTeleportZone(player, nil, "boo")
+		end
+	end,
+	StarHop = function(player: Player)
+		local ok, done = callService("StarHopService", "ForceReady", player)
+		notify(player, if ok and done then "🛠️ [DEV] Star Hop is ready, step on START!" else "🛠️ [DEV] Star Hop failed")
+		if ok and done then
+			handleTeleportZone(player, nil, "moon")
+		end
 	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)

@@ -17,7 +17,7 @@ Config.Game = {
 	OfflineCashCap = 10_000_000,
 	OfflineIncomeRate = 1,
 	IncomeTick = 1, -- co ile sekund nalicza się dochód
-	MapCrateMax = 22, -- ile skrzynek naraz leży na mapie
+	MapCrateMax = 26, -- ile skrzynek naraz leży na mapie
 	MapCrateRespawn = 5, -- co ile sekund nowa skrzynka
 	-- Dodatkowe skrzynki tylko na głównej wyspie (hub), ponad limit MapCrateMax. Pula: Config.HubExtraCrates.
 	HubCrateMax = 18, -- do ilu skrzynek naraz dopełniamy główną wyspę (bez dodatkowych było średnio ok. 4)
@@ -759,12 +759,14 @@ Config.BiomeCrates = {
 	hub = { cardboard = 52, basic = 30, silver = 14, gold = 4 },
 	desert = { gold = 30, neon = 35, brainrot = 20, diamond = 15 },
 	jungle = { gold = 10, neon = 35, brainrot = 25, bedrock = 15, diamond = 15 },
+	boo = { gold = 18, neon = 35, brainrot = 27, bedrock = 8, diamond = 12 },
 	frost = { neon = 20, bedrock = 30, diamond = 35, galaxy = 15 },
 	candy = { bedrock = 25, diamond = 42, galaxy = 28, influencer = 5 },
 	swamp = { neon = 8, bedrock = 30, diamond = 42, galaxy = 20 },
 	lava = { diamond = 25, galaxy = 35, influencer = 25, void = 15 },
 	underburn = { diamond = 10, galaxy = 34, influencer = 34, void = 22 },
 	cloud = { galaxy = 25, influencer = 40, void = 35 },
+	moon = { galaxy = 10, influencer = 40, void = 50 },
 } :: { [string]: { [string]: number } }
 
 -- Pula dodatkowych skrzynek na głównej wyspie: bez golda i z mniejszą szansą na silver niż BiomeCrates.hub,
@@ -1605,6 +1607,8 @@ Config.SwellCrate = {
 		underburn = { "bedrock", "diamond", "galaxy", "influencer", "void" },
 		lava = { "brainrot", "bedrock", "diamond", "galaxy", "influencer", "void" },
 		cloud = { "bedrock", "diamond", "galaxy", "influencer", "void" },
+		boo = { "gold", "neon", "brainrot", "bedrock", "diamond", "galaxy" },
+		moon = { "diamond", "galaxy", "influencer", "void" },
 	} :: { [string]: { string } },
 	StageSeconds = { 45, 60, 75, 90, 105 }, -- ile trwa etap 1, 2, ... (ostatni etap = MAX, już nie rośnie)
 	SizeMin = 4, -- szerokość w studach na starcie i na MAX
@@ -1784,6 +1788,56 @@ Config.GoldenPhones = {
 	SetRewards = {
 		{ Kind = "Cash", Seconds = 900, Min = 250_000 },
 		{ Kind = "Crate", CrateId = "void" },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Klepanie duchów na Boo Hollow (BooBashService, UI/BooBash, wzory w Shared/BooBashPlan)
+-- Duchy wyskakują z okien nawiedzonego dworu, trzeba je kliknąć, zanim się schowają. Dyni nie ruszać.
+-- Każdy ma własny wynik i każdy może klepnąć każdego ducha, więc gracze sobie nie przeszkadzają.
+----------------------------------------------------------------------
+Config.BooBash = {
+	Enabled = true,
+	ZoneId = "boo",
+	WarnSeconds = 7, -- od wejścia na plac do startu
+	RestSeconds = 60,
+	Beats = 28, -- ile razy okna się zmieniają w jednej grze
+	BeatFirst = 1.8, -- s: na początku i na końcu gry
+	BeatLast = 1.05,
+	HideSeconds = 0.25, -- na tyle duch chowa się przed następną zmianą
+	Slack = 0.35, -- s spóźnienia, które wybaczamy (lag)
+	TapsPerSecond = 8, -- szybsze klikanie nic nie daje
+	GoldPoints = 3,
+	PumpkinPoints = -2,
+	OwnerSeconds = 45,
+	FamePerPoint = 1,
+	Prizes = {
+		{ Count = 1, CashSeconds = 45, CashMin = 2_000 },
+		{ Count = 14, Crate = "bedrock" },
+		{ Count = 30, Crate = "diamond" },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Gwiezdne skoki na Cheese Moon (StarHopService, UI/StarHop, wzory w Shared/StarHopPlan)
+-- Na całej wyspie jest słaba grawitacja. Z trampoliny na trampolinę, po drodze zbierasz gwiazdy w powietrzu.
+-- Każdy ma własne gwiazdy, własny czas i własną przerwę.
+----------------------------------------------------------------------
+Config.StarHop = {
+	Enabled = true,
+	ZoneId = "moon",
+	Gravity = 0.3, -- część normalnej grawitacji, tylko na piechotę
+	PadSpeed = 80, -- studów/s w górę z trampoliny
+	Seconds = 45,
+	RestSeconds = 100, -- przerwa gracza po jego grze
+	Reach = 8, -- studów od gwiazdy
+	OwnerSeconds = 45,
+	FamePerStar = 6,
+	Prizes = {
+		{ Count = 1, CashSeconds = 60, CashMin = 25_000 },
+		{ Count = 8, Crate = "influencer" },
+		{ Count = 15, Crate = "void" },
+		{ Count = 24, Crate = "void", BonusSeconds = 300, BonusMin = 250_000 },
 	} :: { any },
 }
 

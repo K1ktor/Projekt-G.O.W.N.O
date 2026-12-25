@@ -41,7 +41,7 @@ local FILTERS: { Filter } = {
 -- player attributes that mean "busy": mini-games, stolen or carried loot
 local BUSY = {
 	"InDomainClash", "InViralRun", "InCloudClimb", "CloudClimbStartAt", "InColorCrunch", "InDinoNest", "CarryingDinoEgg",
-	"CarryingBomb", "SoupItems", "OnFerry", "CarryingInfluencer", "CarryingOwn", "CarryingSwellCrate",
+	"CarryingBomb", "SoupItems", "InBooBash", "InStarHop", "OnFerry", "CarryingInfluencer", "CarryingOwn", "CarryingSwellCrate",
 }
 -- Captures stays on: saving the photo needs it
 local CORE = { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Chat, Enum.CoreGuiType.EmotesMenu }

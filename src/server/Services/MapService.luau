@@ -4,12 +4,14 @@
 --     ringed by the global leaderboards, 8 player plots, ring roads, avenues.
 --   * Neon Desert (lvl 10): stunt park, mesas, cacti, kickers.
 --   * Dino Jungle (lvl 15, south of the desert): T-Rex den with the nest heist, everything in IslandDecor.
+--   * Boo Hollow (lvl 12, north of the desert): haunted fair with the ghost manor, everything in IslandDecor.
 --   * Frost Peaks (lvl 20): pines, ice lake, ski jump.
 --   * Candy Land (lvl 28, south of Frost Peaks): Color Crunch stage, everything in IslandDecor.
 --   * Grumble Swamp (lvl 24, north of Frost Peaks): Mudrick's soup pot, everything in IslandDecor.
 --   * Lava Rift (lvl 35): volcano, lava pools (hurt on foot).
 --   * The Underburn (lvl 42, north of Lava Rift): bomb run to the vault, everything in IslandDecor.
 --   * Cloud Kingdom (lvl 50): golden temple + VIRALO HQ tower.
+--   * Cheese Moon (lvl 60, north of Cloud Kingdom): low gravity, star hop, everything in IslandDecor.
 --   * Viral Run (north of the hub): run track with loot and a hater wave, built by ViralRunService.
 -- Islands are linked by wide drivable bridges. Gated islands have a level gate at the bridge end.
 -- All walkable island tops sit at world Y = 0 (roads at 0.3), so other services can keep assuming a
@@ -82,8 +84,8 @@ local BOULEVARD_W = 44 -- the straight "drag strip" along Z = 0 that crosses all
 local LOOP_HX = 780 -- hub outer loop (rounded rectangle)
 local LOOP_HZ = 255
 local AVE_X = 390 -- the two hub cross streets at X = -AVE_X / +AVE_X
-local SIDE_X = 1810 -- X of the bridges to Dino Jungle (+), Candy Land (-) and Grumble Swamp (-), and the middle of those islands
-local UNDER_X = 2780 -- the same for The Underburn
+local SIDE_X = 1810 -- X of the bridges to Dino Jungle, Boo Hollow (+), Candy Land and Grumble Swamp (-), and the middle of those islands
+local UNDER_X = 2780 -- the same for The Underburn (+) and Cheese Moon (-)
 local LOOP_R = 120 -- wide corner radius so cars can take it fast
 local LOOP_W = 36
 local CROSS_W = 36
@@ -191,6 +193,8 @@ local ISLAND_DEFS = {
 	-- side islands to the north
 	{ Id = "swamp", Height = 2, Name = "Grumble Swamp", MinLevel = 24, Center = Vector3.new(-SIDE_X, 0, 960), Half = Vector2.new(420, 320), Color = rgb(170, 200, 60), Biome = "swamp", From = "frost" },
 	{ Id = "underburn", Height = -52, Name = "The Underburn", MinLevel = 42, Center = Vector3.new(UNDER_X, 0, 960), Half = Vector2.new(420, 320), Color = rgb(255, 60, 90), Biome = "underburn", From = "lava" },
+	{ Id = "boo", Height = 0, Name = "Boo Hollow", MinLevel = 12, Center = Vector3.new(SIDE_X, 0, 960), Half = Vector2.new(420, 320), Color = rgb(190, 110, 255), Biome = "boo", From = "desert" },
+	{ Id = "moon", Height = 66, Name = "Cheese Moon", MinLevel = 60, Center = Vector3.new(-UNDER_X, 0, 960), Half = Vector2.new(420, 320), Color = rgb(255, 215, 90), Biome = "moon", From = "cloud" },
 	-- Viral Run: long island north of the hub. MapService builds the island, bridge and parking road;
 	-- the track itself (start line at ViralRunPlan.LobbyDepth from the south edge) is ViralRunService's.
 	{ Id = "viral", Height = 24, Name = "Viral Run", MinLevel = 1, Center = Vector3.new(-AVE_X, 0, HUB_HALF_Z + 200 + ViralRunPlan.IslandLength / 2), Half = Vector2.new(ViralRunPlan.IslandHalfWidth, ViralRunPlan.IslandLength / 2), Color = rgb(255, 80, 200), Biome = "viral", From = "hub" },
@@ -942,6 +946,8 @@ local BIOME_TOP: { [string]: { Color: Color3, Material: Enum.Material, Rim: Colo
 	jungle = { Color = rgb(84, 158, 66), Material = Enum.Material.Grass, Rim = rgb(150, 255, 70) },
 	candy = { Color = rgb(255, 190, 222), Material = Enum.Material.SmoothPlastic, Rim = rgb(255, 90, 180) },
 	swamp = { Color = rgb(88, 104, 56), Material = Enum.Material.Mud, Rim = rgb(190, 220, 70) },
+	boo = { Color = rgb(70, 74, 92), Material = Enum.Material.Grass, Rim = rgb(190, 110, 255) },
+	moon = { Color = rgb(188, 188, 204), Material = Enum.Material.Sandstone, Rim = rgb(255, 215, 90) },
 	underburn = { Color = rgb(92, 36, 52), Material = Enum.Material.Slate, Rim = rgb(255, 60, 90) },
 	lava = { Color = rgb(55, 45, 45), Material = Enum.Material.Basalt, Rim = rgb(255, 90, 20) },
 	cloud = { Color = rgb(250, 250, 255), Material = Enum.Material.SmoothPlastic, Rim = GOLD },
@@ -2128,7 +2134,7 @@ local function buildCandy(z: Zone)
 	islets(z, 8)
 end
 
--- Grumble Swamp and The Underburn: the same stunts on the cross road and the far side of the loop
+-- the islands to the north: the same stunts on the cross road and the far side of the loop
 local function buildNorthIsland(z: Zone, col: Color3, col2: Color3)
 	local c = z.Center
 	kicker(c + Vector3.new(250, ROAD_TOP, -60), Vector3.new(-1, 0, 0), 18, 26, col2, "StripKicker")
@@ -2913,7 +2919,7 @@ local function islandDecor(name: string, z: Zone): (any, any)
 end
 
 -- bridge lanes: E/W bridges run on the drag strip (Z = 0); N/S bridges on the hub cross streets
-local BRIDGE_LANE: { [string]: number } = { desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X, jungle = SIDE_X, candy = -SIDE_X, swamp = -SIDE_X, underburn = UNDER_X }
+local BRIDGE_LANE: { [string]: number } = { desert = 0, frost = 0, lava = 0, cloud = 0, viral = -AVE_X, jungle = SIDE_X, candy = -SIDE_X, swamp = -SIDE_X, underburn = UNDER_X, boo = SIDE_X, moon = -UNDER_X }
 
 local function buildWorld()
 	local old = Workspace:FindFirstChild("Map")
@@ -2982,6 +2988,8 @@ local function buildWorld()
 		sideRoad(zoneById.candy)
 		sideRoad(zoneById.swamp)
 		sideRoad(zoneById.underburn)
+		sideRoad(zoneById.boo)
+		sideRoad(zoneById.moon)
 	end)
 	local desertDecor, desertCtx = islandDecor("NeonDesertDecor", zoneById.desert)
 	local frostDecor, frostCtx = islandDecor("FrostPeaksDecor", zoneById.frost)
@@ -3010,10 +3018,12 @@ local function buildWorld()
 		buildCandy(z)
 		decor.Build(ctx)
 	end)
-	-- Grumble Swamp + The Underburn, the same way
+	-- the islands to the north, the same way
 	for _, side in {
 		{ Id = "swamp", Decor = "GrumbleSwampDecor", Road = rgb(104, 84, 58), Kind = "SwampRoad", Col = rgb(200, 255, 90), Col2 = rgb(160, 110, 230) },
 		{ Id = "underburn", Decor = "UnderburnDecor", Road = rgb(58, 34, 52), Kind = "UnderburnRoad", Col = rgb(255, 150, 40), Col2 = rgb(255, 50, 90) },
+		{ Id = "boo", Decor = "BooHollowDecor", Road = rgb(62, 54, 82), Kind = "BooRoad", Col = rgb(255, 150, 50), Col2 = rgb(170, 90, 240) },
+		{ Id = "moon", Decor = "CheeseMoonDecor", Road = rgb(98, 98, 120), Kind = "MoonRoad", Col = rgb(110, 230, 255), Col2 = rgb(255, 200, 60) },
 	} do
 		runSection(side.Id, function()
 			local z = zoneById[side.Id]

@@ -56,6 +56,8 @@ local DinoNest = require(UI:WaitForChild("DinoNest"))
 local ColorCrunch = require(UI:WaitForChild("ColorCrunch"))
 local SwampSoup = require(UI:WaitForChild("SwampSoup"))
 local BombRun = require(UI:WaitForChild("BombRun"))
+local BooBash = require(UI:WaitForChild("BooBash"))
+local StarHop = require(UI:WaitForChild("StarHop"))
 local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
@@ -219,6 +221,8 @@ local modules = {
 	{ "ColorCrunch", ColorCrunch },
 	{ "SwampSoup", SwampSoup },
 	{ "BombRun", BombRun },
+	{ "BooBash", BooBash },
+	{ "StarHop", StarHop },
 	{ "GoldenPhones", GoldenPhones },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
