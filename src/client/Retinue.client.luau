@@ -231,6 +231,7 @@ local function allowed(p: Player, root: BasePart, hum: Humanoid): boolean
 		and not p:GetAttribute("InRocket")
 		and not p:GetAttribute("InDomainClash")
 		and p:GetAttribute("CarryingInfluencer") == nil
+		and not (p.Character and p.Character:GetAttribute("Disguise")) -- a plant with three fans is no plant
 		and not inOwnBase(p, root.Position)
 end
 

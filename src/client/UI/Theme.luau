@@ -274,6 +274,11 @@ end
 function Theme.ActionTop(): number
 	return math.ceil(Theme.HOTBAR + 4 + Theme.ACTION_H * Theme.ActionScale())
 end
+-- px taken right above it by a status pill: aura farming (AuraFarm.client) or a disguise (UI/Disguise)
+function Theme.PillHeight(): number
+	local me = game:GetService("Players").LocalPlayer
+	return if me:GetAttribute("AuraFarming") or me:GetAttribute("DisguiseHud") then 42 else 0
+end
 -- Touch: distance from the bottom right corner to the bottom right corner of the thumb buttons left of Roblox's
 -- jump button (70 px on small screens, 120 px on large ones), and their scale. FIRE/ALT and the car buttons sit there.
 function Theme.ThumbPad(): (number, number, number)
