@@ -17,7 +17,7 @@
 --   yet), Grid (one digit per tile), Alive, Center (middle of the floor), MinLevel.
 -- Player + character attribute InColorCrunch = true while playing (CombatService: nobody can hit you),
 --   player attribute ColorCrunchRounds = rounds survived in this game.
--- API: ForceStart(seconds?) -> boolean (dev console)
+-- API: ForceStart(seconds?, player?) -> boolean (dev console: puts the player on the floor)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -437,13 +437,28 @@ local function step()
 end
 ColorCrunchService._step = step -- for tests/color_crunch_test
 
--- dev console: a game in a few seconds
-function ColorCrunchService.ForceStart(a: any, b: any): boolean
-	local seconds = tonumber(if a == ColorCrunchService then b else a) or 10
-	if not zone or (phase ~= "Idle" and phase ~= "Warn") then
+-- dev console: a new game after the given seconds, also in the middle of another one (that one pays nothing).
+-- The player is put on the floor.
+function ColorCrunchService.ForceStart(a: any, b: any, c: any): boolean
+	local seconds, player = a, b
+	if a == ColorCrunchService then
+		seconds, player = b, c
+	end
+	if not zone then
 		return false
 	end
-	warnAll(seconds)
+	for racer in table.clone(racers) do
+		remove(racer)
+	end
+	readyAt = 0
+	warnAll(tonumber(seconds) or 10)
+	if player then
+		local char, _, root = parts(player)
+		if char and root then
+			char:PivotTo(CFrame.new(stage + Vector3.new(0, 5, 0)))
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
 	return true
 end
 

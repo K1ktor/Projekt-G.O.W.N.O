@@ -172,6 +172,14 @@ check(state:GetAttribute("Phase") == "Warn", "and again")
 w.move(ann, away)
 w.run(Service, 0.2)
 check(Service.ForceStart(), "dev start")
+local prizes = #w.crates
+for _ = 1, 2 do -- the second time in the middle of a game
+	check(Service.ForceStart(ann), "dev start with a player")
+	w.run(Service, 1.4)
+	check(state:GetAttribute("Phase") == "Play" and ann:GetAttribute("InBooBash"), "playing at once")
+	w.run(Service, 2)
+end
+check(#w.crates == prizes, "a restarted game pays nothing")
 check(w.warnings == 0, "no warnings")
 
 print(if failed == 0 then "OK" else failed .. " failed")

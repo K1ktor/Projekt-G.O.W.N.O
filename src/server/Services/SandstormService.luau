@@ -12,7 +12,7 @@
 --   workspace:GetServerTimeNow(): Phase "Idle"|"Warning"|"Storm"|"Hunt", StormAt, EndsAt, NextAt (Idle), Dir (1/-1 =
 --   wind along +X/-X), Center, HalfX, HalfZ, Total, Left (mounds not dug yet, also the still buried ones).
 --   One child Configuration per uncovered mound: Position (ground), Royal, Dug (set right before removal).
--- API: ForceStart() -> boolean (dev console)
+-- API: ForceStart(warningSeconds?) -> boolean (dev console: 0 = at once)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -316,6 +316,9 @@ local function startWarning(seconds: number)
 	endsAt = stormAt + Plan.Cross + Plan.Hunt
 	state:SetAttribute("Dir", if math.random() < 0.5 then 1 else -1)
 	setPhase("Warning")
+	if seconds < 1 then
+		return
+	end
 	notifyEligible(("🌪️ A SANDSTORM hits the %s in %d seconds! It uncovers buried treasure, get there and dig it up!"):format(zone.Name, math.floor(seconds)))
 end
 
@@ -391,13 +394,14 @@ SandstormService._pickSpots = pickSpots
 ----------------------------------------------------------------------
 -- API + lifecycle
 ----------------------------------------------------------------------
--- dev console: a new storm in a few seconds, whatever is going on now
-function SandstormService.ForceStart(...: any): boolean
+-- a new storm after the given seconds (0 = at once), whatever is going on now
+function SandstormService.ForceStart(a: any, b: any): boolean
+	local seconds = if a == SandstormService then b else a
 	if not zone then
 		return false
 	end
 	finish()
-	startWarning(6)
+	startWarning(math.max(0, tonumber(seconds) or 6))
 	return true
 end
 

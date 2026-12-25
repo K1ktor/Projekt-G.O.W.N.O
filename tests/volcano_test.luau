@@ -232,6 +232,16 @@ while get("Phase") ~= "Idle" do run(0.1) end
 print(("a player who never moves is hit %.1f times per eruption"):format(#knocks / 40))
 check(#knocks / 40 > 1 and #knocks / 40 < 12, "bomb pressure")
 
+-- dev console: at once, also in the middle of an eruption
+for _ = 1, 3 do
+	check(Svc.ForceStart(0, true), "dev restart")
+	run(0.6)
+	check(get("Phase") == "Erupting", "erupts at once")
+	run(8)
+end
+while get("Phase") ~= "Idle" do run(0.1) end
+check(Svc:ForceStart(0, true), "colon call works")
+
 if failed > 0 then
 	print(failed .. " checks failed")
 	process.exit(1)

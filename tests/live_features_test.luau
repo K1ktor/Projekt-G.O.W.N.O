@@ -466,10 +466,11 @@ do
 		end
 	end
 	check(not sa.StartGlobal("nope"), "unknown event refused")
-	local startAt = math.floor(now) + Config.LiveEvents.Lead
-	check(sa.StartGlobal("luck_party"), "starts")
+	local lead = 120
+	local startAt = math.floor(now) + lead
+	check(sa.StartGlobal("luck_party", lead), "starts")
 	check(b.Workspace:GetAttribute("LiveEventId") == "luck_party" and #logB == 0, "the other server counts down too")
-	pass(Config.LiveEvents.Lead + 1)
+	pass(lead + 1)
 	check(#logA == 1 and #logB == 1 and math.abs(logA[1].At - logB[1].At) < 1 and logA[1].At >= startAt, "both start at the same time, once")
 	pass(200)
 	local c, _, logC = world()
@@ -499,6 +500,16 @@ do
 	check(logA[#logA].Name == "Cash" and logB[#logB].Name == "Cash", "the schedule starts by itself")
 	table.clear(Config.LiveEvents.Schedule)
 	pass(1200)
+
+	-- the dev console: at once, and again right after
+	for _ = 1, 2 do
+		local wasA, wasB = #logA, #logB
+		check(sa.StartGlobal("luck_party"), "dev start")
+		pass(1)
+		check(#logA == wasA + 1 and #logB == wasB + 1, "starts at once on both servers")
+	end
+	sa.StartGlobal("", 0)
+	pass(1)
 
 	inStudio = true
 	local d, sd = world()

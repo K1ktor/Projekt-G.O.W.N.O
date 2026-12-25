@@ -6,7 +6,7 @@
 -- the server checks the time and rings. Offers and the dice live only here.
 -- Remotes: SponsorAction (client -> server): "Ready" | "Answer" | "Decline" | "Take" | "More", step
 --          SponsorCall (server -> client): { Phase = "Ring"|"Talk"|"Deal"|"HungUp"|"End", ... } (see send)
--- API: SponsorService.ForceCall(player) -> boolean   -- dev console: rings right now
+-- API: SponsorService.ForceCall(player) -> boolean   -- dev console: rings right now, also in the middle of another call
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -167,7 +167,13 @@ end
 function SponsorService.ForceCall(...: any): boolean
 	local args = { ... }
 	local player = if args[1] == SponsorService then args[2] else args[1]
-	return ring(player)
+	local old = calls[player]
+	calls[player] = nil
+	if ring(player) then
+		return true
+	end
+	calls[player] = old
+	return false
 end
 
 function SponsorService:Init()

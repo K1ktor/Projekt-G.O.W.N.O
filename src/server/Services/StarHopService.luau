@@ -7,7 +7,7 @@
 -- State for clients: ReplicatedStorage.StarHopState (Configuration), attribute Center.
 -- Player attributes: InStarHop (server time when the run ends; nobody can hit you, no cars), StarHopMask ("0101..",
 --   1 = taken), StarHopReadyAt (server time when they may start again).
--- API: ForceReady(player) (dev console: no break)
+-- API: ForceStart(player) -> boolean (dev console: no break, a new run at once)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -150,12 +150,21 @@ local function step()
 end
 StarHopService._step = step -- for tests/star_hop_test
 
-function StarHopService.ForceReady(player: Player): boolean
-	if not g.zone then
+function StarHopService.ForceStart(a: any, b: any): boolean
+	local player = if a == StarHopService then b else a
+	if not g.zone or not g.mayPlay(player) then
 		return false
 	end
+	local char, _, root = g.parts(player)
+	if not char or not root then
+		return false
+	end
+	stop(player)
 	readyAt[player] = nil
 	player:SetAttribute("StarHopReadyAt", nil)
+	-- standing on START starts the run
+	char:PivotTo(CFrame.new(g.zone.Center + Plan.Start + Vector3.new(0, 5, 0)) * CFrame.Angles(0, math.pi, 0))
+	root.AssemblyLinearVelocity = Vector3.zero
 	return true
 end
 

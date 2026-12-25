@@ -330,8 +330,11 @@ check(not bob:GetAttribute("InHotel") and not sent[bob] and phase() == "Lobby", 
 
 -- dev console
 check(S.ForceStart(eve) == true, "dev start")
-waitFor("Ride")
-check(eve:GetAttribute("InHotel"), "dev start puts you in the elevator")
+check(phase() == "Ride" and eve:GetAttribute("InHotel"), "dev start leaves at once")
+waitFor("Open")
+check(S.ForceStart(eve) == true and phase() == "Ride" and eve:GetAttribute("InHotel"), "again in the middle of a ride")
+w.run(S, 1)
+check(eve:GetAttribute("InHotel"), "still inside")
 check(w.warnings == 0, "no warnings")
 
 print(if failed == 0 then "OK" else failed .. " failed")

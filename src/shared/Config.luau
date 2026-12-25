@@ -1490,7 +1490,7 @@ Config.WorldCount = {
 -- Every = powtarzaj co tyle sekund do końca eventu.
 ----------------------------------------------------------------------
 Config.LiveEvents = {
-	Lead = 120, -- s odliczania po kliknięciu w konsoli
+	Lead = 0, -- s odliczania po kliknięciu w konsoli (0 = od razu; odliczanie dla graczy robi Schedule)
 	ScheduleLead = 15 * 60, -- s odliczania przed eventem z Schedule
 	Schedule = {} :: { { Id: string, StartAt: number } },
 	List = {

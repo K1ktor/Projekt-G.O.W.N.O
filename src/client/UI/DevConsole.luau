@@ -251,7 +251,7 @@ function DevConsole.Init(ctx: any)
 	-- Live events: the same one on every server at once (LiveEventService). The list is in Config.LiveEvents.
 	local live = Config.LiveEvents
 	local liveRows = math.ceil((#live.List + 1) / 3)
-	local liveCard = makeSection(scroller, string.format("LIVE EVENTS ON ALL SERVERS  (START IN %d MIN)", live.Lead // 60), Theme.Colors.Red, 2, 26 + liveRows * 34)
+	local liveCard = makeSection(scroller, "LIVE EVENTS ON ALL SERVERS  (START NOW)", Theme.Colors.Red, 2, 26 + liveRows * 34)
 	local liveGrid = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
