@@ -341,6 +341,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, done = callService("CloudFishingService", "ForceBite", player)
 		notify(player, if ok and done then "🛠️ [DEV] A legendary is on the hook, tap!" else "🛠️ [DEV] Fishing failed (hands full or knocked?)")
 	end,
+	NewYear = function(player: Player)
+		local ok, done = callService("NewYearService", "ForceStart")
+		notify(player, if ok and done then "🛠️ [DEV] Happy New Year! Look up over the hub" else "🛠️ [DEV] New Year show failed")
+	end,
 	HatBox = function(player: Player)
 		local ok, zone = callService("ClosetService", "ForceBox", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Lost Hat Box on " .. tostring(zone) else "🛠️ [DEV] No place for a hat box")

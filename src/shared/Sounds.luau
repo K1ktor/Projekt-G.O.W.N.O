@@ -123,6 +123,10 @@ Sounds.Library = {
 	Smash = { Layers = { { "Crash", 0, 1.1, 0.8 }, { "Boom", 0.02, 1.3, 0.6 }, { "PropFly", 0.05, 1, 0.5 } } },
 	Firework = { Layers = { { "Whoosh", 0, 1.6, 0.6 }, { "Explosion", 0.45, 1.5, 0.7 }, { "Coins", 0.55, 1.9, 0.6 } } },
 
+	-- bought fireworks and the New Year show (UI/FireworkSky, 2D with its own falloff)
+	FireworkRise = { Layers = { { "Whoosh", 0, 1.6, 0.6 } } },
+	FireworkBurst = { Layers = { { "Explosion", 0, 1.5, 0.7 }, { "Coins", 0.1, 1.9, 0.5 } } },
+
 	-- Progression
 	XP = { Id = rbx(15675032796), Volume = 0.25, Pitch = 1.5 },
 	LevelUp = { Layers = { { "Unlock", 0, 1, 0.7 }, { "Announce", 0.15, 1.2, 0.6 } } },

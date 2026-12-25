@@ -32,6 +32,7 @@ Keys.List = {
 	{ Id = "Home", Key = K.B, When = "World", Does = "Go to base" },
 	{ Id = "Domain", Key = K.Q, Pad = K.DPadRight, When = "World", Does = "Domain" },
 	{ Id = "Emotes", Key = K.T, Pad = K.DPadDown, When = "World", Does = "Dance" },
+	{ Id = "Firework", Key = K.X, When = "World", Does = "Shoot a firework" },
 	{ Id = "Photo", Key = K.P, When = "World", Does = "Photo mode" },
 	{ Id = "Fish", Key = K.R, Pad = K.ButtonY, When = "Foot", Does = "Fish (at an edge)" },
 	{ Id = "PetCat", Key = K.K, Pad = K.DPadUp, When = "Prompt", Does = "Pet the cat" },
