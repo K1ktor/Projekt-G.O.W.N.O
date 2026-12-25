@@ -57,6 +57,7 @@ local function setPhase(name: string, now: number, seconds: number)
 	state:SetAttribute("StartAt", now)
 	state:SetAttribute("EndsAt", endsAt)
 	state:SetAttribute("Phase", name)
+	workspace:SetAttribute("ConcertActive", if name == "Idle" then nil else true) -- for events that must not overlap
 end
 
 local function fanOf(player: Player): Fan

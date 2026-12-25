@@ -135,7 +135,7 @@ check(w.phase() == "Idle", "concert during the boss fight")
 w.workspace:SetAttribute("BossActive", nil)
 
 w.ask(wendy, "Book", { "c", "a", "b" }, 5)
-check(w.phase() == "Intro", "booking works")
+check(w.phase() == "Intro" and w.workspace:GetAttribute("ConcertActive"), "booking works")
 check(Plan.AtShow(w.at(wendy)), "the owner is brought to the stage")
 check(string.sub(w.state:GetAttribute("Band"), 1, 11) == "crypto_chad", "the singer comes first")
 check(#string.split(w.state:GetAttribute("Band"), ";") == 3 and wendy:GetAttribute("BandOnStage"), "three on stage")

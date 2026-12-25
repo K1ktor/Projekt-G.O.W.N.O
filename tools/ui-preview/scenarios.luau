@@ -688,6 +688,80 @@ M.Scenarios.photo_exit = photo(function(api, root, hum)
 	print("photo_exit: OK")
 end)
 M.Scenarios.photo_exit.Wait = 10
+-- two influencers fight in my base (UI/Drama): the question, a good end, a bad end; drama_check has the assertions
+local function drama(index: number, after: ((any, any) -> ())?)
+	return { Profile = "mid", Wait = 9, Run = function(api)
+		local char = api.New("Model", "Char", api.Workspace)
+		local root = api.New("Part", "HumanoidRootPart", char)
+		root.Position = api.Roblox.Vector3.new(0, 3, 0)
+		api.Player.Character = char
+		local plot = api.New("Model", "Plot1", api.Workspace:FindFirstChild("Plots") or api.New("Folder", "Plots", api.Workspace))
+		plot:SetAttribute("OwnerUserId", api.Player.UserId)
+		local base = api.New("Part", "Base", plot)
+		base.Position = api.Roblox.Vector3.new(0, 0, 0)
+		local list = api.Config.InfluencerList
+		local folder = api.New("Folder", "Influencers", plot)
+		for _, uid in { "a", "b" } do
+			local star = api.New("Model", uid, folder)
+			star:SetAttribute("Uid", uid)
+			local head = api.New("Part", "Head", star)
+			head.Position, head.Size = api.Roblox.Vector3.new(5, 5, 0), api.Roblox.Vector3.new(2, 2, 2)
+			local plate = api.New("BillboardGui", "InfluencerBillboard", star)
+			plate.Adornee, plate.Size, plate.StudsOffsetWorldSpace = head, api.Roblox.UDim2.fromOffset(210, 114), api.Roblox.Vector3.new(0, 3.2, 0)
+		end
+		api.Remotes.DramaState.OnClientEvent:Fire({ Phase = "Start", Drama = index, Until = api.Workspace:GetServerTimeNow() + 45,
+			A = { Uid = "a", Id = list[150].Id, Mutation = "Gold" }, B = { Uid = "b", Id = list[60].Id, Mutation = "Normal" } })
+		api.Task.wait(6)
+		api.ctx.CloseAll() -- the daily rewards opened by themselves
+		if after then
+			after(api, root)
+		end
+	end }
+end
+local function dramaEnd(good: boolean, reward: string)
+	return function(api)
+		api.Remotes.DramaState.OnClientEvent:Fire({ Phase = "Result", Drama = 1, Choice = 1, Good = good, Reward = reward, Tip = if reward == "Tip" then 9_400 else nil })
+	end
+end
+M.Scenarios.drama = drama(8)
+M.Scenarios.drama_buzz = drama(1, dramaEnd(true, "Buzz"))
+M.Scenarios.drama_tip = drama(1, dramaEnd(true, "Tip"))
+M.Scenarios.drama_cloud = drama(1, dramaEnd(false, "Cloud"))
+M.Scenarios.drama_check = drama(2, function(api, root)
+	local me, gui = api.Player, api.ctx.Gui
+	local card = assert(gui:FindFirstChild("DramaCard"), "the card comes after the first lines")
+	assert(me:GetAttribute("DramaOn") and not api.ctx.IsCalm(), "nothing else may pop up")
+	card.Body.Choice2.Activated:Fire()
+	assert(gui:FindFirstChild("DramaCard"), "waits for the answer")
+	dramaEnd(true, "Buzz")(api)
+	assert(gui.DramaCard.Body:FindFirstChild("Ending"), "shows how it ended")
+	assert(not api.Workspace:FindFirstChild("DramaCloud"), "no rain after a good end")
+	gui.DramaCard.Skip.Activated:Fire()
+	assert(not gui:FindFirstChild("DramaCard"), "X closes the result")
+	api.Task.wait(7)
+	assert(not gui:FindFirstChild("DramaCard") and not me:GetAttribute("DramaOn"), "leaves by itself")
+	api.Remotes.DramaState.OnClientEvent:Fire({ Phase = "Start", Drama = 3, Until = api.Workspace:GetServerTimeNow() + 45, A = { Uid = "a", Id = "mrfeast" }, B = { Uid = "b", Id = "leo_messy" } })
+	api.Task.wait(6)
+	assert(gui:FindFirstChild("DramaCard"), "the second one")
+	root.Position = api.Roblox.Vector3.new(500, 3, 0)
+	api.Task.wait(1)
+	assert(not gui:FindFirstChild("DramaCard"), "walking away closes it")
+	api.Remotes.DramaState.OnClientEvent:Fire({ Phase = "Over" })
+	api.Task.wait(8)
+	assert(not me:GetAttribute("DramaOn"), "over")
+	root.Position = api.Roblox.Vector3.new(0, 3, 0)
+	api.Remotes.DramaState.OnClientEvent:Fire({ Phase = "Start", Drama = 1, Until = api.Workspace:GetServerTimeNow() + 45, A = { Uid = "a", Id = "mrfeast" }, B = { Uid = "b", Id = "leo_messy" } })
+	api.Task.wait(0.5)
+	local shown = 0
+	for _, b in api.Workspace.DramaFX:GetChildren() do
+		shown += if b.Enabled then 1 else 0
+	end
+	assert(shown == 1, "one of them is shouting")
+	dramaEnd(false, "Cloud")(api)
+	assert(api.Workspace:FindFirstChild("DramaCloud"), "rain after a bad end")
+	print("drama_check: OK")
+end)
+M.Scenarios.drama_check.Wait = 40
 -- the phone with HONKLE (UI/Feed): a drop, a post of an own influencer, nonsense; feed_mine = second tab
 local function feed(run: ((any) -> ())?)
 	return { Profile = "mid", Wait = 1, Run = function(api)
@@ -862,5 +936,50 @@ M.Scenarios.concert_show = { Profile = "mid", Run = function(api)
 end }
 M.Scenarios.concert_join = { Profile = "mid", Run = function(api)
 	concertState(api, "Show", false)
+end }
+-- the Menu window: first minute, first levels, everything seen, search
+local function menu(profile: string, edit: ((any, any) -> ())?, search: string?)
+	return { Profile = profile, Snapshot = edit, Run = function(api)
+		api.ctx.OpenPanel("Menu")
+		if search then
+			api.ctx.Panels.Menu.Frame.Header.Search.Text = search
+		end
+	end }
+end
+local function seenAll(s, api)
+	s.Settings.Menu = {}
+	for _, e in api.Require(api.Shared.MenuList).List do
+		s.Settings.Menu[e.Id] = 2
+	end
+end
+M.Scenarios.menu_new = menu("new")
+M.Scenarios.menu_level3 = menu("mid", function(s)
+	s.Level = 3
+end)
+M.Scenarios.menu_all = menu("rich", seenAll)
+M.Scenarios.menu_search = menu("mid", seenAll, "ha")
+M.Scenarios.menu_search_none = menu("mid", seenAll, "zebra")
+M.Scenarios.hud_seen = { Profile = "mid", Snapshot = seenAll }
+-- opening a feature in any way takes its NEW tag away and is remembered
+M.Scenarios.menu_check = { Profile = "mid", Run = function(api)
+	local ctx, sent = api.ctx, {}
+	local fire = ctx.Fire
+	ctx.Fire = function(name, ...)
+		sent[name] = ...
+		fire(name, ...)
+	end
+	ctx.OpenPanel("Menu")
+	local stats, invite = ctx.MenuButtons.Stats, ctx.MenuButtons.Invite
+	assert(invite.NewTag.Visible and not stats.NewTag.Visible, "first three get the tag")
+	invite.Activated:Fire()
+	assert(ctx.Panels.Invite.IsOpen and not ctx.Panels.Menu.IsOpen, "a tile opens its panel instead of the menu")
+	ctx.OpenPanel("Menu")
+	assert(not invite.NewTag.Visible, "opened = not new")
+	ctx.TogglePanel("Crew")
+	ctx.OpenPanel("Menu")
+	assert(not ctx.MenuButtons.Crew.NewTag.Visible, "a key counts too")
+	ctx.Panels.Menu.Frame.Header.Search.Text = "car"
+	assert(not ctx.Panels.Menu.Content.Groups.Visible and ctx.Panels.Menu.Content.Results.Garage.Visible, "search")
+	print("menu_check: OK")
 end }
 return M

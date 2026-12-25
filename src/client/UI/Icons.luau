@@ -869,6 +869,10 @@ function builders.Dev(root: Frame, size: number, tint: Color3?)
 	})
 end
 
+function Icons.Has(name: string): boolean
+	return CREATE_IMAGE[name] ~= nil or builders[name] ~= nil
+end
+
 function Icons.Create(parent: Instance, name: string, size: number, tint: Color3?): Frame
 	local holder: Frame = Theme.new("Frame", {
 		Name = name .. "Icon",

@@ -1,4 +1,4 @@
--- SpeechBubble: comic speech bubble over a part in the world (InfluencerChatter.client, HubNpcs.client).
+-- SpeechBubble: comic speech bubble over a part in the world (InfluencerChatter.client, HubNpcs.client, UI/Drama).
 -- new(parent) makes a hidden one, Show moves it to somebody and pops it up, Hide closes it. Reuse them, don't destroy.
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
@@ -100,6 +100,21 @@ function SpeechBubble.Show(b: Bubble, text: string, anchor: BasePart, offset: Ve
 	b.Gui.Enabled = true
 	b.Scale.Scale = 0.2
 	TweenService:Create(b.Scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end
+
+-- over an influencer in a base; returns the head, nil = not streamed in yet or already gone
+function SpeechBubble.ShowOver(b: Bubble, text: string, model: Model): BasePart?
+	local plate = model:FindFirstChild("InfluencerBillboard")
+	if not plate or not plate:IsA("BillboardGui") then
+		return nil
+	end
+	local head = plate.Adornee
+	if not head or not head:IsA("BasePart") then
+		return nil
+	end
+	-- the name plate is centred on its point: sit right on top of it, whatever its height
+	SpeechBubble.Show(b, text, head, plate.StudsOffsetWorldSpace, plate.Size.Y.Offset / 2)
+	return head
 end
 
 function SpeechBubble.Hide(b: Bubble)
