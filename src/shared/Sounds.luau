@@ -171,6 +171,9 @@ Sounds.Library = {
 	VaultBurst = { Layers = { { "Explosion", 0, 0.75, 1 }, { "Boom", 0.05, 0.8, 0.9 }, { "Crash", 0.2, 0.7, 0.7 }, { "Coins", 0.5, 1.1, 0.8 } }, Dist = 320 },
 	CrunchDrop = { Layers = { { "Crash", 0, 1.6, 0.4 }, { "Whoosh", 0.05, 0.7, 0.7 } }, Dist = 200 },
 
+	-- base cat (client/BaseCats)
+	CatPurr = { Id = rbx(80317022777602), Volume = 0.45, Pitch = 0.42, Loop = true, NoJitter = true, Dur = 2.8, Dist = 35 }, -- the engine loop slowed down = a purr
+
 	-- Combat UI / Vehicle Nitro
 	HitMarker = { Id = rbx(15675059323), Volume = 0.55, Pitch = 1.6, Jitter = 0.05 }, -- crisp short hit confirmation tick
 	NitroBoost = { Layers = { { "Lock", 0, 1.35, 0.55 }, { "Boom", 0.02, 1.25, 0.65 }, { "Whoosh", 0.04, 0.75, 0.85 } }, Dist = 180 },
@@ -190,7 +193,7 @@ Sounds.Fallback = {
 	CrateDeliver = LOCAL .. "action_jump_land.mp3", CrateReady = LOCAL .. "action_get_up.mp3",
 	CargoLoad = LOCAL .. "action_jump_land.mp3", Unlock = LOCAL .. "action_get_up.mp3", WinRare = LOCAL .. "action_get_up.mp3",
 	DropLegendary = LOCAL .. "action_get_up.mp3", DropMythic = LOCAL .. "action_get_up.mp3",
-	Engine = "", CrateHum = "", SupplyHum = "", SandWind = "", -- loops: better silent than a looping click
+	Engine = "", CatPurr = "", CrateHum = "", SupplyHum = "", SandWind = "", -- loops: better silent than a looping click
 }
 function Sounds.MarkFailed(id: string)
 	Sounds.Failed[id] = true
