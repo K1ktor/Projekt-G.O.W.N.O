@@ -107,6 +107,7 @@ function OfflineEarnings.Show(amount: number, seconds: number, cap: number)
 	local fill = Theme.new("Frame", { BackgroundColor3 = Theme.Colors.Green, Size = UDim2.fromScale(0, 1), Parent = track })
 	Theme.Corner(fill, 11)
 	local capped = cap > 0 and amount >= cap
+	-- the next generator level helps only if it holds more than the current cap (rich players get OfflineMinSeconds of income)
 	local best = cap >= Config.Game.OfflineCashCap + BasePlan.StatAt(BasePlan.ById.generator, "Offline", BasePlan.ById.generator.Max)
 	Theme.Tween(fill, 0.8, { Size = UDim2.fromScale(if cap > 0 then math.clamp(amount / cap, 0, 1) else 1, 1) })
 	Theme.Label({
