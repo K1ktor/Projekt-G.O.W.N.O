@@ -10,6 +10,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TradeUp = require(ReplicatedStorage.Shared.TradeUp)
+local Vacations = require(ReplicatedStorage.Shared.Vacations)
 
 local COOLDOWN = 0.5
 local REVEAL = 20 -- s: koło (ok. 9) + animacja gacha nowej postaci (10.6) u gracza; powiadomienie "NEW in Index" nie może zdradzić wyniku
@@ -43,7 +44,8 @@ local function run(player: Player, crateId: any, rarity: any, picks: any): (any,
 	if trading == true then
 		return nil, "Finish your trade first."
 	end
-	local nextRarity, mutation = TradeUp.Check(data.Influencers, crateId, rarity, picks)
+	-- who is on vacation is not there
+	local nextRarity, mutation = TradeUp.Check(Vacations.Home(data, os.time()), crateId, rarity, picks)
 	if not nextRarity then
 		return nil, mutation
 	end

@@ -113,7 +113,7 @@ local ISV = luau.load("local InfluencerService = {}\n" .. string.sub(isvSource, 
 	debugName = "TakeCopies",
 	injectGlobals = true,
 	environment = {
-		Config = Config, plotModels = {}, cancelTweens = noop, afterChange = noop,
+		Config = Config, Vacations = load("Vacations"), plotModels = {}, cancelTweens = noop, afterChange = noop,
 		strip = function(...) return ... end,
 		getData = function() return data end,
 	},
@@ -129,7 +129,7 @@ local clock = 100
 local players = { PlayerRemoving = { Connect = noop } }
 local modules = {
 	Registry = { InfluencerService = ISV, DataService = { Get = function() return data end, SaveNow = noop } },
-	Config = Config, TradeUp = TradeUp,
+	Config = Config, TradeUp = TradeUp, Vacations = load("Vacations"),
 	Remotes = { Event = function(n) return if n == "TradeUp" then remote else { FireClient = noop } end },
 }
 local names = setmetatable({}, { __index = function(_, k) return k end })
@@ -140,7 +140,7 @@ local svc = source("src/server/Services/TradeUpService.luau", {
 	Color3 = roblox.Color3,
 	CFrame = roblox.CFrame,
 	Random = { new = function() return { NextInteger = function(_, a, b) return math.random(a, b) end } end },
-	os = { clock = function() return clock end },
+	os = { clock = function() return clock end, time = os.time },
 	task = { spawn = function(f, ...) f(...) end },
 })
 svc:Init()

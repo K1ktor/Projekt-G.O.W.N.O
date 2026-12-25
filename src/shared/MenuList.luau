@@ -40,6 +40,7 @@ MenuList.List = {
 
 	{ Id = "Closet", Label = "Closet", Icon = "Closet", Group = "Stuff", Level = 3, Words = "closet hats clothes glasses outfit skin dress" },
 	{ Id = "Mounts", Label = "Mounts", Icon = "Mounts", Group = "Stuff", Level = 4, Words = "mounts ride horse chicken snail frog bed animal pet" },
+	{ Id = "Vacations", Label = "Travel", Icon = "Travel", Group = "Stuff", Level = 3, New = true, Words = "travel vacation holiday trip postcard souvenir plane suitcase" },
 	{ Id = "Disguise", Label = "Disguise", Icon = "Disguise", Group = "Stuff", Level = 6, Words = "disguise hide prop box toilet plant" },
 	{ Id = "Crates", Label = "Crates", Icon = "Crates", Group = "Stuff", Hud = true, Words = "crates shop buy box open" },
 	{ Id = "Inventory", Label = "Inventory", Icon = "Inventory", Group = "Stuff", Hud = true, Words = "inventory influencers bag sell backpack" },

@@ -194,7 +194,7 @@ local modules: any = {
 		PlotService = { GetPlot = function() return plot end, IsInPlot = function() return true end },
 		StealService = { BuildCarryModel = function() return { Parent = true, Destroy = noop } end },
 	},
-	Config = Config, FusionScene = Scene,
+	Config = Config, FusionScene = Scene, Vacations = load("Vacations"),
 	Remotes = { Event = function(n)
 		return {
 			OnServerEvent = { Connect = function(_, fn) onAction = fn end },
@@ -215,7 +215,7 @@ local svc = source("src/server/Services/FusionService.luau", {
 	script = { Parent = { Parent = names } },
 	require = function(n) return modules[n] end,
 	Color3 = roblox.Color3, CFrame = roblox.CFrame, Vector3 = roblox.Vector3,
-	os = { clock = function() return clock end },
+	os = { clock = function() return clock end, time = os.time },
 	warn = function(...)
 		print("WARN", ...)
 		failed = true
