@@ -8,6 +8,7 @@ Instance streaming is ON (the map has ~43k parts, a tablet gets only what is wit
 - Server: call `player:RequestStreamAroundAsync(position)` before a long teleport.
 - Flat, tiny and neon map parts cast no shadow (MapService.newPart, BiomeKit).
 - Never run an endless tween or loop on the server for looks: every step is sent to every player. Tag the instance and animate it in `client/IdleAnims.client` (influencers, map crates, buy circle rings, mutation colours, REC labels), which only plays what is near the camera.
+- Figures that clients move every frame (`HubNpcs.client`): only who is in the picture and close moves every frame, the rest every 4th, each in its own frame. Nothing runs for features that are not going on.
 - `client/DetailCuller.client` hides parts of `workspace.Map` and `workspace.Plots` smaller than 8 studs once they are a few pixels big, and far lights (rules `Shared/DetailPlan`, test `lune run tests/detail_culler_test`). It owns their `LocalTransparencyModifier`: don't set it there from other scripts, use `Transparency`.
 - `DataUpdate` is whole only the first time, later only changed fields (`Shared/SnapshotPatch`). On the client never connect to it: use `client/PlayerData` (`Current`, `Changed(snapshot, changed)`) or `ctx.SnapshotChanged`, both always give a complete snapshot. Treat it as read-only.
 - Straight edges in MapService go through `joinStraights`, bridge sides through `pieces`: a few long parts instead of dozens of short ones.
