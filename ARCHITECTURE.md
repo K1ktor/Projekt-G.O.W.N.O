@@ -48,6 +48,7 @@ data = {
   CrateStash = { { Uid = "def", CrateId = "gold" } },    -- overflow queue (max Config.Game.MaxCrateStash)
   Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
   VehiclePaint = { [vehicleId] = { Body = "red", Accent = "gold", Rims = "white", Glow = "lime", GlowOwned = true } }, -- colour ids of Shared/VehiclePaint, missing = stock
+  Horn = "stock",                                          -- horn id of Shared/Horns, one for all cars
   Stats = { CratesOpened = 0, CratesDelivered = 0, Steals = 0, TimesRobbed = 0, TowerBest = 0, TowerWins = 0 },
   Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
   RewardState = { DailyDay = 0, Streak = 0, PlayDay = day, PlaySeconds = 0, PlayClaimed = {}, TutorialStep = 1 },
@@ -456,7 +457,7 @@ Each generator is pure Luau: `G.build(params) -> PartSpec`; `ModelSpec.Build(spe
 ## Sounds (owner: Bindziarz — every sound effect in the game)
 - `Shared.Sounds` is the only sound library: `Sounds.Library[key] = {Id, Volume, ...}` with `Sounds.Fallback` for failed Creator Store IDs and `Sounds.Legacy` for remapping old `rbxasset://sounds/` paths. API: `Sounds.Play(key, opts?)` (2D client), `Sounds.PlayAt(key, where, opts?)` (3D), `Sounds.Attach(key, part, opts?)` (loops), `Sounds.Fix(sound)`, `Sounds.Group() -> SoundGroup` (`SoundService.SFX`).
 - All SFX route to `SoundService.SFX` (controlled locally via `Muted` / `UserVolume` attributes); music uses `SoundService.Music`.
-- `AudioService` (server) hooks: steal prompt hold/grab + alarm, turret laser zap, explosion bass, map crate hum, car spawn poof, horn (`Horn` remote), loot drop/pickup (`DroppedInfluencer` / `LootUid`), `LevelService.LevelChanged`, `CombatService.PlayerKilled`.
+- `AudioService` (server) hooks: steal prompt hold/grab + alarm, turret laser zap, explosion bass, map crate hum, car spawn poof, horn (`Horn` remote plays the player's pick `data.Horn` from `Shared/Horns` for everyone nearby, 1.6 s cooldown; `SetHorn` saves the pick made in `UI/HornPicker`), loot drop/pickup (`DroppedInfluencer` / `LootUid`), `LevelService.LevelChanged`, `CombatService.PlayerKilled`.
 - `Sounds.client` (client): engine loop per car (pitch from speed & `NitroActive`), crash/skid (`Drifting` / high steer), jump/land raycast, cargo load/unload (`CargoCount`), weapon equip, knock `Oof`, horn input (`H`/`ButtonY`/touch), and snapshot diffs (`Rebirth`, `LevelUp`, `XP`, `TitleUnlock`, `StealSuccess`, `Robbed`, `Build`, `Unlock`, `Lock`, `Purchase`).
 - **Tag & attribute contracts**:
   - Server tag `"SFX:<Key>"` on Part/Attachment/Model/Player (`NitroBoost` attaches 3D sound directly to `where` so it moves with chassis; others play at position; tag auto-removed). Client-only tag: `"LSFX:<Key>"`.
