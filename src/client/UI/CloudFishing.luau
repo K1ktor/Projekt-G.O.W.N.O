@@ -261,7 +261,7 @@ local function build()
 	})
 	Theme.CustomScale(slot, function(sc, vp)
 		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.5 / CARD_W)
-		local aura = if player:GetAttribute("AuraFarming") then 42 else 0 -- its pill sits right above the buttons
+		local aura = Theme.PillHeight() -- its pill sits right above the buttons
 		slot.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura))
 	end)
 	root = Theme.new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = slot })

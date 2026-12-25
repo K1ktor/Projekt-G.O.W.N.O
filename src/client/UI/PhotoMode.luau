@@ -374,6 +374,9 @@ end
 ----------------------------------------------------------------------
 -- Roblox makes the own character invisible in first person and stops updating that while a script has the camera
 local function showBody(s: Session, char: Instance)
+	if char:GetAttribute("Disguise") then
+		return -- hidden on purpose: Disguises.client draws a prop instead
+	end
 	local was: { [Instance]: number } = {}
 	for _, d in char:GetDescendants() do
 		if (d:IsA("BasePart") or d:IsA("Decal")) and d.LocalTransparencyModifier > 0 then

@@ -269,6 +269,18 @@ M.Scenarios = {
 	crates = panel("Crates"), inventory = panel("Inventory"), garage = panel("Garage"), weapons = panel("Weapons"),
 	store = panel("Store"), rewards = panel("Rewards"), missions = panel("Missions"), index = panel("Index"),
 	stats_new = panel("Stats", "new"),
+	disguise = { Profile = "mid", Snapshot = function(st)
+		st.Disguises = { Owned = { box = true, plant = true } }
+	end, Run = function(api)
+		api.ctx.OpenPanel("Disguise")
+	end },
+	disguise_on = { Profile = "mid", Run = function(api)
+		local char = api.New("Model", "Me", api.Workspace)
+		api.Player.Character = char
+		api.Player.CharacterAdded:Fire(char)
+		char:SetAttribute("Disguise", "vending")
+		char:GetAttributeChangedSignal("Disguise"):Fire()
+	end },
 	closet_new = panel("Closet", "new"),
 	closet = { Profile = "mid", Snapshot = function(st)
 		st.Closet = { Owned = { cone = true, party = true, duck = true, pigeon = true, nerd = true }, Worn = {} }
