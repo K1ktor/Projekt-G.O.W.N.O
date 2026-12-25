@@ -154,7 +154,17 @@ function H.FoodTruck(cf: CFrame, name: string, c1: string, c2: string)
 	b:B(10.4, 3.7, 0, 4, 4.8, 7.6, c1)
 	b:B(10.9, 5, 0, 3.4, 2, 7.8, "#9FE3FF", "Glass")
 	b:B(-1.5, 5.6, -4.05, 10, 3.4, 0.2, "#FFF1C4", "Neon")
-	b:B(-1.5, 3.7, -4.7, 10.6, 0.4, 1.6, WHITE)
+	b:B(-1.5, 3.7, -4.7, 10.6, 0.4, 1.6, WHITE).Name = "FoodCounter" -- FoodService sells weird food here (Shared/WeirdFood)
+	-- the chef in the window
+	b:B(-3.6, 4.7, -4.45, 1.7, 1.7, 0.7, WHITE)
+	b:S(-3.6, 6.1, -4.5, 1.4, "#F2C49B")
+	b:C(-3.6, 7, -4.5, 0.7, 1.3, WHITE)
+	for _, x in { -3.85, -3.35 } do
+		b:S(x, 6.25, -5.12, 0.26, DARK)
+	end
+	b:B(-3.6, 5.85, -5.15, 0.8, 0.16, 0.2, "#5B3A29") -- moustache
+	b:T(6.6, 2.4, -5.4, 4.4, 3.2, "WEIRD FOOD INSIDE!", "#FFD23F", DARK) -- chalkboard on the ground next to the counter
+	b:B(6.6, 0.4, -5.2, 4.8, 0.8, 0.5, "#A9713F")
 	for i = 0, 4 do -- striped awning
 		b:B(-5.7 + i * 2.1, 7.7, -5.4, 2.1, 0.3, 3.2, if i % 2 == 0 then c2 else WHITE, nil, { -18, 0, 0 })
 	end

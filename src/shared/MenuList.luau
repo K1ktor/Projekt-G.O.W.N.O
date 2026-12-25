@@ -64,6 +64,7 @@ MenuList.Elsewhere = {
 	Menu = "the window itself",
 	BlackMarket = "next to the Mysterious Dealer",
 	Fusion = "at the Fusion Machine",
+	FoodMenu = "at the food trucks on the hub",
 	Tower = "at the Fame Tower",
 	DevConsole = "creator only",
 } :: { [string]: string }

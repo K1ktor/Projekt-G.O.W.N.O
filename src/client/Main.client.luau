@@ -82,6 +82,7 @@ local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
 local Mounts = require(UI:WaitForChild("Mounts"))
 local Disguise = require(UI:WaitForChild("Disguise"))
 local Pranks = require(UI:WaitForChild("Pranks"))
+local FoodMenu = require(UI:WaitForChild("FoodMenu"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 local Keys = require(UI:WaitForChild("Keys"))
 
@@ -277,6 +278,7 @@ local modules = {
 	{ "Disguise", Disguise },
 	{ "Pranks", Pranks },
 	{ "Mounts", Mounts },
+	{ "FoodMenu", FoodMenu },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do
