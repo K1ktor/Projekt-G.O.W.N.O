@@ -657,7 +657,7 @@ end
 local compiled = {}
 for _, root in { shared, client, first } do
 	for _, m in root:GetDescendants() do
-		if m._path and (root == shared or root == first or m.Parent == client or m.Parent.Name == "UI" or m.Parent.Name == "Weapons") then
+		if m._path and (root == shared or root == first or m.Parent == client or m.Parent.Name == "UI" or m.Parent.Name == "Weapons" or m.Parent.Name == "Bosses") then
 			compiled[m] = compile(m)
 		end
 	end
