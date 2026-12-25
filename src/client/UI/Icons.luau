@@ -403,6 +403,27 @@ function builders.Feed(root: Frame, size: number, tint: Color3?)
 	box(screen, 0.21, 0.15, 0.5, 0.83, red, 4, 45)
 end
 
+-- Mounts tile: a chicken with a big eye
+function builders.Mounts(root: Frame, size: number, tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	for i, x in { 0.38, 0.52, 0.66 } do
+		local comb = box(root, 0.2, 0.2, x, if i == 2 then 0.13 else 0.18, Color3.fromRGB(235, 60, 70), 1)
+		round(comb, 0.5)
+		outline(comb, DARK, s)
+	end
+	local beak = box(root, 0.24, 0.24, 0.16, 0.55, Color3.fromRGB(255, 170, 50), 1, 45)
+	round(beak, 0.15)
+	outline(beak, DARK, s)
+	local head = box(root, 0.7, 0.7, 0.54, 0.56, tint or Color3.fromRGB(255, 246, 226), 2)
+	round(head, 0.5)
+	outline(head, DARK, s)
+	local eye = box(root, 0.28, 0.28, 0.42, 0.48, WHITE, 3)
+	round(eye, 0.5)
+	outline(eye, DARK, math.max(1, s * 0.7))
+	round(box(root, 0.12, 0.12, 0.38, 0.5, DARK, 4), 0.5)
+	round(box(root, 0.18, 0.1, 0.72, 0.66, Color3.fromRGB(255, 160, 170), 3), 0.5)
+end
+
 -- Fireworks tile: a red rocket with a gold tip and three sparks
 function builders.Fireworks(root: Frame, size: number, tint: Color3?)
 	local s = sw(size, 0.06, 1)

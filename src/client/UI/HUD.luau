@@ -975,6 +975,7 @@ function HUD.Init(c: any)
 		Concert = moreTile("Concert", "Concert", 8, openFromMenu("Concert")),
 		Feed = moreTile("Feed", "Phone", 9, openFromMenu("Feed")),
 		Fireworks = moreTile("Fireworks", "Fireworks", 8, openFromMenu("Fireworks")),
+		Mounts = moreTile("Mounts", "Mounts", 6, openFromMenu("Mounts")),
 		Closet = moreTile("Closet", "Closet", 6, openFromMenu("Closet")),
 		Disguise = moreTile("Disguise", "Disguise", 9, openFromMenu("Disguise")),
 		Rewards = rewardsBtn,

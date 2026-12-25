@@ -262,6 +262,7 @@ local function launch(lawn: Lawn, rocket: Model)
 		g.notify(player, why, RED)
 		return
 	end
+	g.call("MountService", "Dismount", player, true)
 	local total = Plan.Rocket.Total
 	lawn.ReadyAt = now + total + Plan.Rocket.Cooldown
 	flights[player] = char

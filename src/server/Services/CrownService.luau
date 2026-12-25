@@ -188,6 +188,7 @@ local function step(now: number, dt: number)
 		local root, hum = fighter(p)
 		local busy = root ~= nil and carrying(p) -- hands full of loot: keeps the thief's own speed, no crown
 		if root and hum and not busy then
+			call("MountService", "Dismount", p) -- everybody runs on their own feet here
 			roots[p] = root
 			if paced[p] ~= hum then
 				paced[p] = hum

@@ -193,6 +193,16 @@ Sounds.Library = {
 	PrankPop = { Layers = { { "JumpLaunch", 0, 1.8, 0.8 }, { "HornClown", 0.1, 1, 0.8 }, { "Coins", 0.05, 1.8, 0.4 } }, Dist = 120 },
 	PrankPaper = { Layers = { { "Whoosh", 0, 1.2, 0.8 }, { "Whoosh", 0.18, 1.4, 0.8 }, { "Whoosh", 0.36, 1.1, 0.8 } }, Dist = 160 },
 
+	-- mounts (MountService, client/Mounts)
+	MountNeigh = { Layers = { { "Notify", 0, 1.5, 0.5 }, { "Notify", 0.09, 1.9, 0.5 }, { "Notify", 0.18, 1.6, 0.5 }, { "Notify", 0.27, 1.2, 0.4 } }, Dist = 60 },
+	MountCluck = { Layers = { { "Notify", 0, 0.9, 0.5 }, { "Notify", 0.12, 0.9, 0.5 }, { "Notify", 0.26, 1.5, 0.7 } }, Dist = 60 },
+	MountSqueak = { Layers = { { "WheelTick", 0, 2, 0.5 }, { "WheelTick", 0.08, 2.3, 0.4 }, { "Whoosh", 0, 1.7, 0.3 } }, Dist = 50 },
+	MountSneeze = { Layers = { { "Whoosh", 0, 1.8, 0.8 }, { "Land", 0.05, 1.7, 0.6 }, { "TruckHorn", 0.05, 1.9, 0.3 } }, Dist = 80 },
+	MountCroak = { Layers = { { "TruckHorn", 0, 0.8, 0.25 }, { "Notify", 0.02, 0.5, 0.5 } }, Dist = 60 },
+	MountSnore = { Layers = { { "Whoosh", 0, 0.5, 0.6 }, { "Whoosh", 0.7, 0.8, 0.35 } }, Dist = 45 },
+	MountHum = { Layers = { { "Notify", 0, 0.7, 0.5 }, { "Notify", 0.2, 0.62, 0.5 } }, Dist = 60 },
+	MountRumble = { Layers = { { "Land", 0, 0.6, 0.6 }, { "Land", 0.14, 0.7, 0.5 }, { "Land", 0.28, 0.8, 0.4 } }, Dist = 70 },
+
 	-- hub locals (client/HubNpcs)
 	NpcBonk = { Layers = { { "Hit", 0, 1.7, 0.45 }, { "Notify", 0.02, 0.6, 0.6 } }, Dist = 50 },
 	NpcWhistle = { Layers = { { "Notify", 0, 2.4, 0.4 }, { "Notify", 0.09, 2.6, 0.4 }, { "Notify", 0.18, 2.4, 0.4 } }, Dist = 50 },
