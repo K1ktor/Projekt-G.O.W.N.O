@@ -6,6 +6,7 @@
 local Kit = require(script.Parent.DecorKit)
 local H = require(script.Parent.HubProps)
 local CrownArena = require(script.Parent.CrownArena)
+local HubToys = require(script.Parent.HubToys)
 
 local HubDecor = {}
 
@@ -171,6 +172,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(tinted(H.SelfieBooth, CYAN), 446, -312, 180, 8)
 	pl:Put(H.Donut, 490, S, 180, 11, { Pad = { 34, "#FFE9B8" } })
 	pl:Put(H.Carousel, 640, S, 180, 17, { Pad = { 46, "#DCCBFF" } })
+	HubToys.Place(pl) -- toy corner between the garden and the coffee house
 
 	------------------------------------------------------------------
 	-- Corners + the two ends next to the desert / frost bridges

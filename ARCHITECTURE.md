@@ -103,6 +103,10 @@ data = {
   - Publishes `workspace.Map.Zones` Configuration folder.
 - Public API: `GetPlotModels() -> {Model}`, `GetCrateSpawnPoints() -> {Vector3}`, `GetRandomRoadPoint() -> Vector3`, `GetPlazaCFrame() -> CFrame`, `GetPlotCFrame(index) -> CFrame?`, `GetZones() -> {Zone}`, `GetZoneAt(pos) -> Zone?`, `CanEnter(player, zoneId) -> boolean`.
 
+### HubToyService (toy corner, 2026-12-25)
+- Free props on the south edge of the hub (X 50..147, Z -298..-327), no score or rewards: 3 trampolines, a giant beach ball, golden toilet ("DO NOT SIT"), dizzy chair, whoopee couch. Numbers + positions `Shared/HubToysPlan`, models `IslandDecor/HubToys` (placed by `HubDecor`), own character `client/HubToys.client`.
+- The ball (`workspace.HubToys.GiantBall`, unanchored, `CanQuery = false`) may only be in the south strip (loop road + grass, no plots); outside of it, fallen or stuck it goes home. Thrown players over somebody else's base are put back; loot carriers only get a normal jump. Test: `lune run tests/hub_toys_test`.
+
 ### CrownService + MonumentService (hub centre, 2026-12-22)
 - `CrownService` = Crown Clash: every `Config.CrownClash.Interval` (10 min) a crown appears for `Duration` (3 min) in the arena south of the boulevard, opposite the Crate Market (`IslandDecor/CrownArena` -> `workspace.Map.CrownClash.CrownArena`, attributes `Center`, `Radius`, part `CrownSpot`). The wearer earns x`Mult` (5); whoever touches them takes it. Leaving the arena, dying, a vehicle or a Domain Clash returns it to the middle; players carrying stolen loot can't take it. During the event the service owns `WalkSpeed` of everyone in the arena (`RunSpeed` / `HolderSpeed`) and restores it on exit.
 - `GetIncomeMult(player)` is applied only in the InfluencerService income tick and in the snapshot (`IncomePerSecond`, `IncomeMultiplier`), not in `GetIncomePerSecond`, so rewards and cash packs don't scale with the crown. API: `GetHolder()`, `ForceStart()` (dev console "Crown Clash"). Attributes: workspace `CrownEndsAt` / `CrownNextAt`, player `HasCrown`.
