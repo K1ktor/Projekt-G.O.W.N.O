@@ -17,8 +17,6 @@ local InfluencerService = {}
 type Record = { Uid: string, Id: string, Mutation: string, Copies: number? }
 
 local DEFAULT_SKIN = Color3.fromRGB(255, 205, 160)
-local SELL_SECONDS = 60
-local SELL_MIN = 10
 local SELL_COOLDOWN = 0.3
 local PUSH_INTERVAL = 1
 local GREEN = Color3.fromRGB(90, 230, 120)
@@ -1189,15 +1187,6 @@ local function findMergeTarget(data: any, id: string, mutation: string, exceptUi
 	return best
 end
 
--- wartość sprzedaży jednej kopii (bez gwiazdek)
-local function copyValue(id: string, mutation: string?): number
-	local inf = Config.Influencers[id]
-	if not inf then
-		return SELL_MIN
-	end
-	return math.max(SELL_MIN, math.floor(inf.Income * mutationOf(mutation).Mult * SELL_SECONDS))
-end
-
 -- Dolicza kopie do istniejącego rekordu. Kopie ponad MaxCopies -> kasa.
 -- Zwraca info o ulepszeniu (dla UI otwierania skrzynek / powiadomień).
 local function mergeInto(player: Player, data: any, target: any, copies: number): any
@@ -1208,7 +1197,7 @@ local function mergeInto(player: Player, data: any, target: any, copies: number)
 	target.Copies = total - over
 	local cash = 0
 	if over > 0 then
-		cash = copyValue(target.Id, target.Mutation) * over
+		cash = Config.SellValue(target.Id, target.Mutation) * over
 		data.Cash = math.floor((tonumber(data.Cash) or 0) + cash)
 	end
 	local starsAfter = Config.StarsFromCopies(target.Copies)
@@ -1488,9 +1477,9 @@ end
 function InfluencerService.GetSellValue(...: any): number
 	local record = strip(...)
 	if type(record) ~= "table" or not Config.Influencers[record.Id] then
-		return SELL_MIN
+		return Config.Game.SellMin
 	end
-	return copyValue(record.Id, record.Mutation) * Config.SanitizeCopies(record.Copies)
+	return Config.SellValue(record.Id, record.Mutation) * Config.SanitizeCopies(record.Copies)
 end
 
 function InfluencerService.Sell(...: any): number?

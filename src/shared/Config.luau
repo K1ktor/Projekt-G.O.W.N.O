@@ -15,6 +15,7 @@ Config.Game = {
 	-- Offline: 100% dochodu bez limitu czasu, ale tylko do pułapu kasy (Wiktor 2026-12-24).
 	-- Pułap podnosi Power Generator w bazie (BasePlan "generator", stat Offline).
 	OfflineCashCap = 10_000_000,
+	OfflineMinSeconds = 15 * 60, -- pułap to co najmniej tyle sekund dochodu (przy 200M/s goły pułap to kilka sekund)
 	OfflineIncomeRate = 1,
 	IncomeTick = 1, -- co ile sekund nalicza się dochód
 	MapCrateMax = 26, -- ile skrzynek naraz leży na mapie
@@ -30,10 +31,14 @@ Config.Game = {
 	LockCooldown = 45,
 	NewPlayerShieldSeconds = 10 * 60,
 	KnockdownSeconds = 1.5, -- domyślnie; broń może mieć własne KnockSeconds
-	SellRefund = 0.25, -- sprzedaż influencera = 25% wartości skrzynki x dochód
+	SellSeconds = 60, -- sprzedaż influencera = tyle sekund jego dochodu...
+	-- ...a z najtańszych skrzynek mniej: skrzynka zwraca się tam w kilka sekund, więc kupowanie i sprzedawanie
+	-- w kółko dawało kasę bez końca (Config.SellValue, pilnuje tests/economy_test.luau)
+	SellSecondsByCrate = { cardboard = 3, basic = 3, silver = 5, gold = 15, neon = 40 } :: { [string]: number },
+	SellMin = 10,
 	AnnounceRarityOrder = 5, -- Legendary i wyżej ogłaszane na serwerze
-	RebirthBaseCost = 10_000_000,
-	RebirthCostGrowth = 6, -- koszt rebirtha = Base * Growth^Rebirths (10M, 60M, 360M, 2.2B, 13B...)
+	RebirthBaseCost = 25_000_000, -- więcej niż OfflineCashCap: jedna noc offline nie kupuje pierwszego rebirtha
+	RebirthCostGrowth = 5, -- koszt rebirtha = Base * Growth^Rebirths (25M, 125M, 625M, 3.1B, 15.6B...)
 	RebirthMultiplierStep = 0.5, -- +50% dochodu za rebirth (kolekcja zostaje, resetuje się kasa, budynki i Fame; reszta: Config.Rebirth)
 	FavoriteBase = 1, -- ilu ulubionych (nie do ukradzenia) na start
 	FavoritePerRebirths = 2, -- +1 ulubiony co tyle rebirthów
@@ -601,6 +606,22 @@ function Config.FusionId(one: any, two: any): (string?, string?)
 	return "fuse:" .. part(one) .. "+" .. part(two), nil
 end
 
+-- Cena sprzedaży jednej kopii (bez gwiazdek). Tę samą liczbę liczy serwer (InfluencerService) i plecak (UI/Inventory).
+function Config.SellValue(id: string, mutation: string?): number
+	local g = Config.Game
+	local inf = Config.Influencers[id]
+	if not inf then
+		return g.SellMin
+	end
+	local mult = 1
+	for _, m in Config.Mutations do
+		if m.Name == mutation then
+			mult = m.Mult
+		end
+	end
+	return math.max(g.SellMin, math.floor(inf.Income * mult * (g.SellSecondsByCrate[inf.Crate] or g.SellSeconds)))
+end
+
 function Config.FusionCost(id: string): number
 	local inf = Config.Influencers[id]
 	return if inf then math.ceil(inf.Income * Config.Fusion.CostSeconds) else 0
@@ -1120,7 +1141,7 @@ Config.Levels = {
 		TutorialStep = 20,
 	},
 	-- Nagroda za level: kasa = max(Min, dochód/s * Seconds); co CrateEvery leveli darmowa skrzynka wg poziomu.
-	LevelUpCash = { Seconds = 120, Min = 200 },
+	LevelUpCash = { Seconds = 60, Min = 200 },
 	CrateEvery = 5,
 	CrateByLevel = { { 1, "basic" }, { 10, "silver" }, { 20, "gold" }, { 35, "neon" }, { 50, "diamond" }, { 75, "galaxy" } },
 	-- Tytuły: od jakiego levelu (rosnąco). AnnounceFrom = od tego levelu ogłoszenie na cały serwer.
@@ -1247,9 +1268,10 @@ Config.ViralRun = {
 	StunSeconds = 0.8, -- po trafieniu przeszkodą: odrzut i chwila zwolnienia
 	HitSafeSeconds = 1.7, -- tyle po trafieniu nic nie trafi drugi raz
 	Slots = 4, -- ile rzeczy naraz można zabrać na jeden bieg
-	-- Opłata za wejście = max(FeePerLevel * Fame level, FeeIncomeSeconds * dochód/s), zaokrąglona
+	-- Opłata za wejście = max(FeePerLevel * Fame level, FeeIncomeSeconds * dochód/s), zaokrąglona, najwyżej FeeMax
 	FeePerLevel = 1_000, -- Lv 1 = $1k, Lv 10 = $10k, Lv 50 = $50k
 	FeeIncomeSeconds = 45,
+	FeeMax = 2_000_000, -- ok. 10% wartości pełnego łupu z ostatniego etapu; bez tego bogaci płaciliby miliardy
 	-- Boost za Robux (Config.Products, Kind = "ViralBoost"), zużywany po jednym na bieg
 	BoostSpeed = 0.12, -- +12% prędkości
 	VipSlots = 2, -- gamepass VIP: +2 miejsca na łup w każdym biegu, na stałe (liczba jest też w opisie VIP-a i w Offers)
@@ -1289,12 +1311,13 @@ Config.ViralRun = {
 -- Bilet = lot + jeden przejazd złotą windą w hotelu Meow Palace (Config.VipHotel). Co jest w skrzynkach
 -- za złoto, losuje klasa VIP gracza (Tiers), więc każdy dostaje łup o stopień lepszy niż na najlepszej
 -- wyspie, na którą i tak może wejść za darmo.
--- Bilet = max(Fare klasy, FareIncomeSeconds * dochód/s). Fare to ok. 10% ceny sklepowej 3 skrzynek.
+-- Bilet = max(Fare klasy, FareIncomeSeconds * dochód/s), najwyżej FareMaxMult * Fare. Fare to ok. 10% ceny sklepowej 3 skrzynek.
 -- Po zmianie puli albo cen odpal `lune run tests/vip_ferry_test` i `lune run tests/vip_hotel_test`.
 ----------------------------------------------------------------------
 Config.VipFerry = {
 	Times = { HubDock = 40, Fly = 18, IslandDock = 50 }, -- s: postój w hubie, lot w jedną stronę, postój na wyspie
 	FareIncomeSeconds = 120,
+	FareMaxMult = 5, -- 5 x Fare to nadal mniej niż warte są skrzynki z dobrego przejazdu
 	-- Level = Fame, Rebirths = minimum rebirthów, Jackpot = co daje korona Lorda Meowswortha (ostatnie piętro)
 	Tiers = {
 		{ Name = "Bronze VIP", Level = 0, Fare = 6_000, Jackpot = "neon", Crates = { silver = 35, gold = 45, neon = 20 } },
@@ -1597,10 +1620,10 @@ Config.Missions = {
 		{ Stat = "CratesDelivered", Text = "Deliver %s crates to your base", Target = 15, Reward = { Kind = "Cash", Min = 30_000, Seconds = 900 } },
 		{ Stat = "Discovered", Text = "Discover %s new influencers", Target = 10, Reward = { Kind = "Crate", Seconds = 1_800, Floor = "neon" } },
 		{ Stat = "Steals", Text = "Steal %s influencers", Target = 5, Reward = { Kind = "Cash", Min = 60_000, Seconds = 1_200 } },
-		{ Stat = "Earned", Text = "Earn $%s", Target = 1_000_000, Reward = { Kind = "Crate", Seconds = 2_400, Floor = "neon" } },
+		{ Stat = "Earned", Text = "Earn $%s", Target = { Seconds = 900, Min = 1_000_000 }, Reward = { Kind = "Crate", Seconds = 2_400, Floor = "neon" } },
 		{ Stat = "CratesOpened", Text = "Open %s crates", Target = 75, Reward = { Kind = "Crate", Seconds = 3_600, Floor = "brainrot" } },
 		{ Stat = "BaseUpgrades", Text = "Buy %s base upgrades", Target = 25, Reward = { Kind = "Cash", Min = 250_000, Seconds = 1_800 } },
-		{ Stat = "Earned", Text = "Earn $%s", Target = 25_000_000, Reward = { Kind = "Crate", Seconds = 4_800, Floor = "diamond" } },
+		{ Stat = "Earned", Text = "Earn $%s", Target = { Seconds = 1_800, Min = 25_000_000 }, Reward = { Kind = "Crate", Seconds = 4_800, Floor = "diamond" } },
 	},
 	-- po ostatniej misji Story wraca do misji nr RepeatFrom; liczbowe cele rosną o LoopGrowth * pętla
 	RepeatFrom = 11,
@@ -1770,7 +1793,7 @@ Config.ColorCrunch = {
 		{ Rounds = 2, CashSeconds = 60, CashMin = 5_000 },
 		{ Rounds = 4, Crate = "diamond" },
 		{ Rounds = 6, Crate = "galaxy" },
-		{ Rounds = 8, Crate = "influencer", CashSeconds = 120, CashMin = 10_000 },
+		{ Rounds = 8, Crate = "influencer", CashSeconds = 60, CashMin = 10_000 },
 	} :: { any },
 }
 
@@ -1891,7 +1914,7 @@ Config.StarHop = {
 		{ Count = 1, CashSeconds = 60, CashMin = 25_000 },
 		{ Count = 8, Crate = "influencer" },
 		{ Count = 15, Crate = "void" },
-		{ Count = 24, Crate = "void", BonusSeconds = 300, BonusMin = 250_000 },
+		{ Count = 24, Crate = "void", BonusSeconds = 90, BonusMin = 250_000 },
 	} :: { any },
 }
 
