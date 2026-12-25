@@ -143,6 +143,9 @@ local function addRecord(player: Player, trackId: string, classId: string, ms: n
 end
 
 local function onLoaded(player: Player)
+	for trackId, at in restUntil[player.UserId] or {} do -- came back to this server: the break goes on, show it
+		player:SetAttribute("RaceRest_" .. trackId, at)
+	end
 	local best = bestTable(player)
 	for trackId, classes in best or {} do
 		if records[trackId] and type(classes) == "table" then
@@ -155,6 +158,8 @@ local function onLoaded(player: Player)
 		end
 	end
 end
+
+RaceService._loaded = onLoaded -- for tests/race_test
 
 ----------------------------------------------------------------------
 -- Race
@@ -231,6 +236,7 @@ local function finish(heat: Heat, racer: Racer, seconds: number)
 		end
 	end
 	local cash, fame = pay(player, track, classId, medal, win)
+	g.call("HiddenTrophyService", "Note", player, "Race", medal and medal.Id)
 	g.call("DataService", "QueuePush", player)
 	Remotes.Event("RaceResult"):FireClient(player, {
 		Track = track.Id, Class = classId, Time = ms / 1000, Old = old and old / 1000, Medal = medal and medal.Id,
@@ -350,6 +356,9 @@ local function places(heat: Heat)
 		table.insert(list, { Racer = r, Left = (heat.Track.Gates[r.Gate].P - r.At).Magnitude })
 	end
 	if #list + done < 2 then
+		for _, e in list do
+			e.Racer.Player:SetAttribute("RacePlace", nil) -- the others gave up
+		end
 		return
 	end
 	table.sort(list, function(a, b)

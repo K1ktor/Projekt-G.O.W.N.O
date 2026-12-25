@@ -201,6 +201,23 @@ check(rc.Place == 1 and rc.Of == 1 and not rc.Win and rc.Class == "hyper", "alon
 check(rb.Cash == math.floor(gold * 1.5) and ra.Cash == gold, "winner gets +50%")
 check(rb.Record and w.told(ann, "beat Ann"), "a beaten record is announced")
 
+-- the break is shown again after rejoining the same server
+ann:SetAttribute("RaceRest_block", nil)
+Race._loaded(ann)
+check((ann:GetAttribute("RaceRest_block") or 0) > w.clock, "the break is still shown after a rejoin")
+
+-- the other one gives up: no place to show any more
+ann.park(block, 0)
+bob.park(block, 8)
+run(30, function() return ann:GetAttribute("InRace") ~= nil end)
+run(0.2)
+check(ann:GetAttribute("InRace") and bob:GetAttribute("InRace") and string.find(ann:GetAttribute("RacePlace") or "", "/2"), "two racers see their places")
+w.remote("RaceQuit").OnServerEvent:Fire(bob)
+run(0.2)
+check(ann:GetAttribute("InRace") and not ann:GetAttribute("RacePlace"), "alone again: no old place on the card")
+w.remote("RaceQuit").OnServerEvent:Fire(ann)
+bob.chassis.CFrame = CF.new(0, 2, 0)
+
 -- the start: held until GO, false start, late start
 w.clock += C.RestSeconds
 ann.park(block, 0)
