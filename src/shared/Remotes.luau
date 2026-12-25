@@ -60,7 +60,7 @@ Remotes.EventNames = {
 	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
 	"SetHorn", -- (hornId: string) wybór klaksonu z Shared/Horns, zapis w data.Horn (AudioService)
 	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)
-	"VehicleAction", -- (action: "Nitro"|"Handbrake", active: boolean) car nitro boost (Rocket) and drift handbrake (VehicleService)
+	"VehicleAction", -- (action: "Ability"|"Handbrake", active: boolean) the car's ability (Config.VehicleAbilities) and drift handbrake (VehicleService)
 	"OpenBaseCrate", -- (padIndex: number) open a ready crate on player's base unboxing pad (CrateService)
 	"DevCommand", -- (cmd: string, arg1: any?, arg2: any?) temporary Studio/Creator dev console (DevService)
 	"CrateCutsceneDone", -- (uid: string?) client finished/skipped FIFA crate cutscene; clears server opening lock early (CrateService)

@@ -869,13 +869,30 @@ end
 ----------------------------------------------------------------------
 Config.VehicleList = {
 	{ Id = "scooter", Name = "Kukirin", Price = 0, MaxSpeed = 45, Torque = 2_000, Accel = 26, Color = C(240, 240, 240), Size = "Small", RequiresGarage = false, CrateSlots = 1 },
+	{ Id = "cart", Name = "Runaway Cart", Price = 3_500, MaxSpeed = 56, Torque = 2_600, Accel = 30, Color = C(230, 60, 60), Size = "Small", Style = "cart", RequiresGarage = true, CrateSlots = 2, Ability = "Blast", Tag = "🛒 STOLEN", Perk = "Brakes not included" },
 	{ Id = "hatchback", Name = "Vlog Hatchback", Price = 8_000, MaxSpeed = 65, Torque = 4_000, Accel = 32, Color = C(230, 60, 60), Size = "Medium", RequiresGarage = true, BodyStyle = "vlog", CrateSlots = 2 },
 	{ Id = "tuner", Name = "Street Tuner", Price = 25_000, MaxSpeed = 88, Torque = 5_000, Accel = 44, Color = C(40, 120, 255), AccentColor = C(255, 210, 0), Size = "Medium", RequiresGarage = true, BodyStyle = "tuner", CrateSlots = 2 },
 	{ Id = "van", Name = "Content House Van", Price = 50_000, MaxSpeed = 70, Torque = 6_000, Accel = 28, Color = C(255, 255, 255), Size = "Large", RequiresGarage = true, CargoSlots = 3, CrateSlots = 4 },
+	{ Id = "throne", Name = "Golden Throne", Price = 75_000, MaxSpeed = 80, Torque = 5_000, Accel = 40, Color = C(255, 196, 40), AccentColor = C(150, 60, 220), Size = "Small", Style = "throne", RequiresGarage = true, CrateSlots = 3, Ability = "Flush", Tag = "🚽 ROYAL", Perk = "Chasers slip on your puddle" },
 	{ Id = "getaway", Name = "Getaway Truck", Price = 120_000, MaxSpeed = 72, Torque = 9_000, Accel = 30, Color = C(70, 70, 80), Size = "Large", RequiresGarage = true, CargoSlots = 6, Trailer = true, CrateSlots = 8 },
+	{ Id = "lowrider", Name = "Bouncy Lowrider", Price = 250_000, MaxSpeed = 92, Torque = 6_500, Accel = 42, Color = C(255, 90, 170), AccentColor = C(90, 230, 240), Size = "Medium", Style = "lowrider", RequiresGarage = true, CrateSlots = 4, Ability = "Hop", Tag = "🎶 HYDRAULICS", Perk = "Jumps over players and cars" },
 	{ Id = "sports", Name = "Sponsor Supercar", Price = 400_000, MaxSpeed = 105, Torque = 7_000, Accel = 50, Color = C(255, 200, 0), Size = "Medium", RequiresGarage = true, CrateSlots = 3 },
 	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Accel = 40, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true, CargoSlots = 2, CrateSlots = 5 },
-	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar", CrateSlots = 4 },
+	{ Id = "duck", Name = "Quackmobile", Price = 5_000_000, MaxSpeed = 90, Torque = 10_000, Accel = 42, Color = C(255, 214, 40), AccentColor = C(255, 130, 30), Size = "Large", Style = "duck", RequiresGarage = true, CargoSlots = 2, CrateSlots = 6, Ability = "Quack", Tag = "🦆 ANGRY", Perk = "One QUACK knocks over everyone nearby" },
+	{ Id = "saucer", Name = "Totally Not A UFO", Price = 25_000_000, MaxSpeed = 108, Torque = 8_000, Accel = 52, Color = C(175, 185, 205), AccentColor = C(90, 255, 140), Size = "Large", Style = "saucer", RequiresGarage = true, CargoSlots = 3, CrateSlots = 7, Ability = "Beam", Tag = "👽 HOVERS", Perk = "Sucks up crates around you" },
+	{ Id = "jet", Name = "Grounded Jet", Price = 150_000_000, MaxSpeed = 115, Torque = 12_000, Accel = 56, Color = C(245, 245, 250), AccentColor = C(220, 40, 60), Size = "Large", Style = "jet", RequiresGarage = true, CargoSlots = 4, CrateSlots = 10, Ability = "Takeoff", Tag = "✈️ NO LICENSE", Perk = "Takes off and glides for a moment" },
+	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar", CrateSlots = 4, Ability = "Nitro" },
+}
+-- One button per car (Shift / touch). Boost: MaxSpeed and Thrust while Duration runs (VehicleDrive). Jump = launch speed,
+-- Glide = seconds of slow falling after it. The other kinds are in src/server/VehicleAbilities.luau. Sound = Sounds.Library key.
+Config.VehicleAbilities = {
+	Nitro = { Emoji = "🔥", Text = "NITRO", Active = "NITRO ON!", Sound = "NitroBoost", Duration = 3, Cooldown = 7, Boost = { MaxSpeed = 155, Thrust = 62 } },
+	Blast = { Emoji = "🧯", Text = "BLAST", Active = "WHOOSH!", Sound = "NitroBoost", Duration = 1.4, Cooldown = 6, Boost = { MaxSpeed = 85, Thrust = 45 } },
+	Flush = { Emoji = "🚽", Text = "FLUSH", Active = "SPLASH!", Sound = "ToyFlush", Duration = 1, Cooldown = 10, Kind = "Flush", Radius = 8, Seconds = 8, Damage = 15, SpinSeconds = 0.9 },
+	Hop = { Emoji = "🦘", Text = "HOP", Active = "BOING!", Sound = "ToyBoing", Duration = 0.5, Cooldown = 4, Jump = 72 },
+	Quack = { Emoji = "🦆", Text = "QUACK", Active = "QUACK!", Sound = "HornDuck", Duration = 0.8, Cooldown = 12, Kind = "Quack", Radius = 26, Damage = 25 },
+	Beam = { Emoji = "🛸", Text = "BEAM", Active = "PULLING", Sound = "HornLaser", Duration = 4, Cooldown = 14, Kind = "Beam", Radius = 60 },
+	Takeoff = { Emoji = "🛫", Text = "TAKEOFF", Active = "FLYING!", Sound = "NitroBoost", Duration = 2.6, Cooldown = 11, Jump = 66, Glide = 2.6, Boost = { MaxSpeed = 135, Thrust = 50 } },
 }
 Config.Vehicles = {}
 for _, v in Config.VehicleList do
@@ -896,6 +913,12 @@ Config.VehicleHandling = {
 	getaway = { Weight = 1.7, AccelCurve = 1.1, TopEnd = 0.2, SteerMax = 31, SteerMin = 8, LatGrip = 150, SteerIn = 3, SteerOut = 5, YawAccel = 11, MaxYaw = 2.3, SuspHz = 2.2, RollPerG = 6, PitchPerG = 4 },
 	sports = { Weight = 1.0, AccelCurve = 2.6, TopEnd = 0.45, SteerMax = 33, SteerMin = 9, LatGrip = 240, SteerIn = 4.2, SteerOut = 7, YawAccel = 18, MaxYaw = 3.0, SuspHz = 3.8, RollPerG = 2, PitchPerG = 1.5 },
 	monster = { Weight = 1.8, AccelCurve = 1.4, TopEnd = 0.3, SteerMax = 35, SteerMin = 9, LatGrip = 170, SteerIn = 3.2, SteerOut = 5.5, YawAccel = 12, MaxYaw = 2.5, SuspHz = 1.8, SuspTravel = 1.1, RollPerG = 7, PitchPerG = 5 },
+	cart = { Weight = 0.8, AccelCurve = 1.4, TopEnd = 0.3, SteerMax = 36, SteerMin = 10, LatGrip = 150, SteerIn = 4.4, SteerOut = 5, YawAccel = 18, MaxYaw = 3.2, SuspHz = 3.4, SuspTravel = 0.35, RollPerG = 5, PitchPerG = 4 },
+	throne = { Weight = 1.0, AccelCurve = 1.8, TopEnd = 0.35, SteerMax = 36, SteerMin = 9, LatGrip = 210, SteerIn = 4.2, SteerOut = 6.5, YawAccel = 18, MaxYaw = 3.1, SuspHz = 3, SuspTravel = 0.5, RollPerG = 5, PitchPerG = 5 },
+	lowrider = { Weight = 1.2, AccelCurve = 1.8, TopEnd = 0.35, SteerMax = 34, SteerMin = 9, LatGrip = 180, SteerIn = 3.4, SteerOut = 5.5, YawAccel = 13, MaxYaw = 2.6, SuspHz = 1.7, SuspDamping = 0.35, SuspTravel = 0.7, RollPerG = 7, PitchPerG = 7 },
+	duck = { Weight = 1.5, AccelCurve = 1.6, TopEnd = 0.35, SteerMax = 34, SteerMin = 9, LatGrip = 175, SteerIn = 3.4, SteerOut = 5.5, YawAccel = 13, MaxYaw = 2.6, SuspHz = 2, SuspDamping = 0.4, SuspTravel = 0.8, RollPerG = 8, PitchPerG = 6 },
+	saucer = { Weight = 1.1, AccelCurve = 2.4, TopEnd = 0.45, SteerMax = 38, SteerMin = 11, LatGrip = 200, SteerIn = 3.6, SteerOut = 4, YawAccel = 20, MaxYaw = 3.4, SuspHz = 1.5, SuspDamping = 0.7, SuspTravel = 0.8, RollPerG = -7, PitchPerG = -5 },
+	jet = { Weight = 1.6, AccelCurve = 2.8, TopEnd = 0.5, SteerMax = 30, SteerMin = 8, LatGrip = 190, SteerIn = 3, SteerOut = 5, YawAccel = 12, MaxYaw = 2.3, SuspHz = 2.6, RollPerG = 3, PitchPerG = 3 },
 	rocket = { Weight = 1.1, AccelCurve = 3.0, TopEnd = 0.5, SteerMax = 32, SteerMin = 8, LatGrip = 240, SteerIn = 4.2, SteerOut = 7, YawAccel = 18, MaxYaw = 3.0, SuspHz = 3.8, RollPerG = 2, PitchPerG = 1.5 },
 }
 

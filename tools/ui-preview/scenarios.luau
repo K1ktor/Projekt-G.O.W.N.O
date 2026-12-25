@@ -141,7 +141,7 @@ end
 
 M.Scenarios = {
 	garage_paint = garage("PaintButton", "Body", "purple"), garage_neon = garage("PaintButton", "Glow", "lime"),
-	garage_main = garage(), garage_horn = garage("HornButton", "Horn_duck"),
+	garage_main = garage(), garage_jet = garage("Dot_jet"), garage_throne = garage("Dot_throne"), garage_horn = garage("HornButton", "Horn_duck"),
 	pass = pass(), pass_challenges = pass("CHALLENGES"), pass_style = pass("MY STYLE"),
 	pass_new = pass(nil, function(s, st)
 		st.Points, st.Premium, st.Free, st.Paid, st.Tasks, s.Cosmetics = 0, false, {}, {}, {}, nil

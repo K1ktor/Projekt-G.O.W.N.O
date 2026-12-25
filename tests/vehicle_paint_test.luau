@@ -1,5 +1,5 @@
 -- Car paint: rules, saves, and "colours never change the list of parts" (VehicleService repaints cars part by part).
--- Run from the repo root with Lune: `lune run tests/vehicle_paint_test`
+-- Also the ability button of every car on the real VehicleService. Run from the repo root: `lune run tests/vehicle_paint_test`
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
@@ -36,7 +36,8 @@ local saved = Paint.CleanSave({ van = { Glow = "lime", GlowOwned = true }, gone 
 check(saved.van.Glow == "lime" and saved.van.GlowOwned and not saved.gone and not saved.sports and not saved.tuner, "CleanSave")
 check(Paint.Same({ Body = "red", GlowOwned = true }, { Body = "red" }) and not Paint.Same({ Body = "red" }, nil) and Paint.Same(nil, {}), "Same")
 
-local FILES = { hatchback = "Hatchback", tuner = "Tuner", van = "Van", getaway = "Getaway", sports = "Supercar", monster = "Monster", rocket = "Rocket" }
+local FILES = { hatchback = "Hatchback", tuner = "Tuner", van = "Van", getaway = "Getaway", sports = "Supercar", monster = "Monster", rocket = "Rocket",
+	cart = "Cart", throne = "Throne", lowrider = "Lowrider", duck = "Duck", saucer = "Saucer", jet = "Jet" }
 local function hex(color)
 	return color and "#" .. color:ToHex()
 end
@@ -159,6 +160,7 @@ workspaceMock.Gravity = 196.2
 methods.Raycast = function(_, from)
 	return { Position = V3.new(from.X, 0, from.Z), Normal = V3.new(0, 1, 0), Instance = workspaceMock }
 end
+function methods.GetServerTimeNow() return clock + 5000 end
 methods.GetPartBoundsInBox = function() return {} end
 local root = new("Part")
 root.Name, root.CFrame = "HumanoidRootPart", CF.new(0, 3, 0)
@@ -171,7 +173,9 @@ local data = { Cash = 0, Vehicles = {}, VehiclePaint = {} }
 for _, v in Config.VehicleList do
 	data.Vehicles[v.Id] = true
 end
+local baseAhead = nil
 local registry = {
+	PlotService = { GetPlotAt = function(pos) return nil, if pos.Z < -15 then baseAhead else nil end },
 	DataService = {
 		Get = function(_) return data end,
 		Push = function(_) end,
@@ -198,7 +202,8 @@ for k, v in roblox do
 	env[k] = v
 end
 local anyModule = setmetatable({}, { __index = function(_, k) return k end })
-local serviceMock = { GetPlayers = function() return { player } end, GetPlayerFromCharacter = function() return player end, PlayerAdded = anySignal, PlayerRemoving = anySignal }
+local tags, used = {}, {}
+local serviceMock = { HasTag = function() return false end, AddTag = function(_, _, tag) tags[tag] = true end, GetPlayers = function() return { player } end, GetPlayerFromCharacter = function() return player end, PlayerAdded = anySignal, PlayerRemoving = anySignal }
 env.game = { GetService = function(_, n) return if n == "ReplicatedStorage" then { Shared = setmetatable({ Models = anyModule }, { __index = function(_, k) return k end }) } else serviceMock end }
 env.workspace, env.Instance = workspaceMock, { new = new }
 env.script = { Parent = { Parent = anyModule } }
@@ -212,7 +217,9 @@ env.warn = function(...)
 	check(false, "warn: " .. table.concat({ ... }, " "))
 end
 env.require = function(name)
-	if name == "Registry" then
+	if name == "VehicleAbilities" then
+		return setmetatable({}, { __index = function(_, kind) return function(car) used[kind] = car end end })
+	elseif name == "Registry" then
 		return registry
 	elseif name == "ModelLibrary" then
 		return library
@@ -221,7 +228,7 @@ env.require = function(name)
 	elseif name == "Signal" then
 		return { new = function() return { Fire = function() end, Connect = function() end } end }
 	elseif name == "VehicleDrive" then
-		return { Constants = {}, Bind = function() return {} end, GetHandling = function(id) return Config.VehicleHandling[id] end }
+		return { Constants = { DRIFT_ENTER_SPEED = 20, DRIFT_EXIT_SPEED = 15 }, Bind = function() return {} end, GetHandling = function(id) return Config.VehicleHandling[id] end }
 	elseif name == "Remotes" then
 		return { Event = function(n)
 			return { FireClient = function(_, _, text) table.insert(messages, text) end, OnServerEvent = { Connect = function(_, fn) handlers[n] = fn end } }
@@ -296,6 +303,65 @@ for _, v in Config.VehicleList do
 	clock += 10
 	handlers.PaintVehicle(player, v.Id, LOOK)
 	check(same(colours(Service.SpawnVehicle(player, v.Id)), painted), v.Id .. ": a new spawn has the saved paint")
+end
+-- the ability button: only the seated driver, one use per cooldown, a fresh car does not shorten it
+local soundKeys = fs.readFile("src/shared/Sounds.luau")
+for _, v in Config.VehicleList do
+	clock += 100
+	local model = Service.SpawnVehicle(player, v.Id)
+	local seat = model:FindFirstChild("DriverSeat")
+	model:FindFirstChild("Chassis").AssemblyLinearVelocity = V3.zero
+	table.clear(used)
+	table.clear(tags)
+	handlers.VehicleAction(player, "Ability", true)
+	check(next(tags) == nil, v.Id .. ": ability without sitting in the car")
+	hum.SeatPart, seat.Occupant = seat, hum
+	handlers.VehicleAction(player, "Ability", true)
+	local ab = v.Ability and Config.VehicleAbilities[v.Ability]
+	if not ab then
+		check(next(tags) == nil, v.Id .. ": has no ability")
+	else
+		check(tags["SFX:" .. ab.Sound] and string.find(soundKeys, "\n\t" .. ab.Sound .. " = {"), v.Id .. ": ability sound")
+		check(model:GetAttribute("AbilityReadyAt") == clock + 5000 + ab.Cooldown, v.Id .. ": cooldown")
+		check((model:GetAttribute("NitroActive") == true) == (ab.Boost ~= nil), v.Id .. ": boost flag")
+		check((model:GetAttribute("HopAt") ~= nil) == (ab.Jump ~= nil), v.Id .. ": hop flag")
+		check((ab.Kind == nil) == (next(used) == nil) and (not ab.Kind or used[ab.Kind].Alive()), v.Id .. ": world effect")
+		table.clear(tags)
+		clock += ab.Cooldown - 0.1
+		handlers.VehicleAction(player, "Ability", true)
+		hum.SeatPart = nil
+		clock += if ab.Cooldown > 5 then 0 else 1
+		check(next(tags) == nil, v.Id .. ": used again too early")
+	end
+	local mounts = #load("Models/Cars/Drive" .. (FILES[v.Id] or "Van")).build({ id = "t" }).meta.crateMounts
+	check(not v.Style or (mounts == v.CrateSlots and v.Tag and v.Perk and v.Ability and Config.VehicleHandling[v.Id]), v.Id .. ": crate places and texts")
+	hum.SeatPart = nil
+end
+do
+	clock += 100
+	local model = Service.SpawnVehicle(player, "lowrider")
+	local seat = model:FindFirstChild("DriverSeat")
+	model:FindFirstChild("Chassis").AssemblyLinearVelocity = V3.new(0, 0, -30)
+	hum.SeatPart, seat.Occupant, baseAhead = seat, hum, new("Player")
+	handlers.VehicleAction(player, "Ability", true)
+	check(model:GetAttribute("HopAt") == nil and string.find(messages[#messages], "bases"), "no hop into another player's base")
+	baseAhead = nil
+	handlers.VehicleAction(player, "Ability", true)
+	check(model:GetAttribute("HopAt") ~= nil, "a refused hop costs no cooldown")
+	hum.SeatPart = nil
+end
+do
+	local jet = Config.Vehicles.jet
+	clock += 100
+	local first = Service.SpawnVehicle(player, "jet")
+	first:FindFirstChild("Chassis").AssemblyLinearVelocity = V3.zero
+	local seat = first:FindFirstChild("DriverSeat")
+	hum.SeatPart, seat.Occupant = seat, hum
+	handlers.VehicleAction(player, "Ability", true)
+	clock += 6
+	local again = Service.SpawnVehicle(player, "jet")
+	check(math.abs(again:GetAttribute("AbilityReadyAt") - (clock + 5000 + Config.VehicleAbilities[jet.Ability].Cooldown - 6)) < 0.01, "a respawn keeps the cooldown")
+	hum.SeatPart = nil
 end
 data.Vehicles.sports = nil
 clock += 1

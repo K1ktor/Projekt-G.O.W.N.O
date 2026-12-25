@@ -388,7 +388,14 @@ end
 ----------------------------------------------------------------------
 local function getChips(v: any): { { text: string, color: Color3 } }
 	local chips = {}
-	if v.Id == "rocket" then
+	if v.Tag then -- newer cars describe themselves in Config.VehicleList
+		local ab = Config.VehicleAbilities[v.Ability]
+		table.insert(chips, { text = v.Tag, color = Theme.Colors.Cyan })
+		table.insert(chips, { text = ab.Emoji .. " " .. ab.Text, color = Theme.Colors.Pink })
+		if v.CargoSlots then
+			table.insert(chips, { text = ("🎭 %d CARGO"):format(v.CargoSlots), color = Theme.Colors.Orange })
+		end
+	elseif v.Id == "rocket" then
 		table.insert(chips, { text = "🔥 NITRO", color = Theme.Colors.Pink })
 		table.insert(chips, { text = "💨 DRIFT", color = Theme.Colors.Orange })
 		table.insert(chips, { text = "⭐ GAME PASS", color = Theme.Colors.Yellow })
@@ -422,7 +429,10 @@ end
 
 local function perkSummary(v: any): string
 	local driftHint = if Theme.IsTouch() then "Drift" else "Drift (Ctrl)"
-	if v.Id == "rocket" then
+	if v.Perk then
+		local ab = Config.VehicleAbilities[v.Ability]
+		return ("%s %s%s • %s"):format(ab.Emoji, ab.Text, if Theme.IsTouch() then "" else " (Shift)", v.Perk)
+	elseif v.Id == "rocket" then
 		local nitroHint = if Theme.IsTouch() then "Nitro Boost" else "Nitro (Shift)"
 		return "🚀 Fastest ride • " .. nitroHint .. " • " .. driftHint
 	elseif v.BodyStyle == "vlog" then

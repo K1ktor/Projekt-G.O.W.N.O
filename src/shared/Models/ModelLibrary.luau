@@ -372,7 +372,7 @@ end
 
 -- Drivable garage cars (showroom-quality CarKit models in Models/Cars/Drive*.luau).
 -- Spec space: ground y=0, front -Z, wheel centres at y=meta.wheelR, x=±meta.wheelX, z=±wheelbase/2 (= VehicleService SPECS).
--- spec.meta = { wheelR, wheelX, seatX?, seatY, seatZ, crateMounts={{x,y,z}}, cargoSlots={{x,y,z}}, nozzles?, hitchY?, hitchZ? }
+-- spec.meta = { wheelR, wheelX, seatX?, seatY, seatZ, crateMounts={{x,y,z}}, cargoSlots={{x,y,z}}, nozzles?, puffs?, hover?, hitchY?, hitchZ? }
 -- Parts with g="wheel" are welded to the physical wheels (they spin and steer); "Tyre*" parts are skipped.
 ModelLibrary.DriveModules = {
 	hatchback = "DriveHatchback",
@@ -382,6 +382,12 @@ ModelLibrary.DriveModules = {
 	sports = "DriveSupercar",
 	monster = "DriveMonster",
 	rocket = "DriveRocket",
+	cart = "DriveCart",
+	throne = "DriveThrone",
+	lowrider = "DriveLowrider",
+	duck = "DriveDuck",
+	saucer = "DriveSaucer",
+	jet = "DriveJet",
 }
 local function driveGen(vehicleId)
 	local name = ModelLibrary.DriveModules[vehicleId]

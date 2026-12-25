@@ -2006,25 +2006,19 @@ local function isReserved(info: CrateInfo): boolean
 	return info.OwnerUntil ~= nil and os.clock() < info.OwnerUntil
 end
 
-local function onCrateTouched(info: CrateInfo, hit: BasePart)
-	if info.Claimed or not info.Landed then
-		return
-	end
-	local player, viaVehicle = resolveTouch(hit)
-	if not player then
-		return
-	end
+-- the crate goes into the player's car or hands; false = it stays where it is
+local function takeCrate(info: CrateInfo, player: Player, viaVehicle: boolean): boolean
 	local ds = svc("DataService")
 	if not ds or not ds.Get(player) then
-		return
+		return false
 	end
 	local crate = Config.Crates[info.CrateId]
 	if not crate then
-		return
+		return false
 	end
 	if isReserved(info) and info.Owner ~= player then
 		notifyRateLimited(player, "crate_reserved", "🔒 Not yours yet! Free for everyone in a few seconds.", COL_AMBER, 2.5)
-		return
+		return false
 	end
 
 	if viaVehicle then
@@ -2034,12 +2028,12 @@ local function onCrateTouched(info: CrateInfo, hit: BasePart)
 		})
 		if not okLoad or loaded == false then
 			notifyRateLimited(player, "trunk_full", "📦 Trunk FULL! Deliver crates to your Base Drop-Off!", COL_AMBER, 3)
-			return
+			return false
 		end
 	else
 		if carriedCrates[player] ~= nil then
 			notifyRateLimited(player, "hands_full", "📦 Hands FULL (1/1)! Return to base or spawn a car (F)!", COL_AMBER, 3)
-			return
+			return false
 		end
 		local visual = attachCarriedVisual(player, info.CrateId)
 		carriedCrates[player] = {
@@ -2061,6 +2055,17 @@ local function onCrateTouched(info: CrateInfo, hit: BasePart)
 	syncCarryAttributes(player)
 	tryCall("DataService", "Push", player)
 	notify(player, "📦 Loaded " .. crate.Name .. "! Deliver to your Base!", COL_READY_GREEN, 3.5)
+	return true
+end
+
+local function onCrateTouched(info: CrateInfo, hit: BasePart)
+	if info.Claimed or not info.Landed then
+		return
+	end
+	local player, viaVehicle = resolveTouch(hit)
+	if player then
+		takeCrate(info, player, viaVehicle)
+	end
 end
 
 local function checkOverlap(info: CrateInfo)
@@ -2766,6 +2771,16 @@ function CrateService.ClaimMapCrate(a: any, b: any): string?
 	pickupEffect(pos, crate and crate.Color or Color3.new(1, 1, 1))
 	fadeAndDestroy(info)
 	return info.CrateId
+end
+
+-- a car pulls a map crate into its trunk from a distance (VehicleAbilities, Beam)
+function CrateService.PullMapCrate(a: any, b: any, c: any): boolean
+	local player, model = a, b
+	if a == CrateService then
+		player, model = b, c
+	end
+	local info = active[model]
+	return info ~= nil and not info.Claimed and info.Landed and takeCrate(info, player, true)
 end
 
 -- free pad + stash places for one more crate

@@ -9,6 +9,7 @@ local player = Players.LocalPlayer
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Config = require(Shared:WaitForChild("Config"))
 local Theme = require(script.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local gui = Instance.new("ScreenGui")
@@ -222,7 +223,7 @@ local nitroBtn, nitroStroke, nitroGrad, nitroScale, nitroMain, nitroSub = makeAc
 -- Driving & input state
 local currentModel: Model? = nil
 local currentVehicleId: string? = nil
-local canNitro = false
+local ability: any = nil -- Config.VehicleAbilities entry of the current car
 local canDrift = false
 local nitroBound = false
 local driftBound = false
@@ -324,13 +325,12 @@ local function clearHandbrake()
 end
 
 local function triggerNitro()
-	if not canNitro or not currentModel then
+	if not ability or not currentModel then
 		return
 	end
 	local now = Theme.Now()
-	local active = currentModel:GetAttribute("NitroActive") == true
-	local readyAt = tonumber(currentModel:GetAttribute("NitroReadyAt")) or 0
-	if active or readyAt > now then
+	local readyAt = tonumber(currentModel:GetAttribute("AbilityReadyAt")) or 0
+	if readyAt > now then
 		return
 	end
 	local clk = os.clock()
@@ -338,7 +338,7 @@ local function triggerNitro()
 		return
 	end
 	lastNitroFire = clk
-	fireVehicleAction("Nitro", true)
+	fireVehicleAction("Ability", true)
 end
 
 local function onNitroKey(_name: string, state: Enum.UserInputState)
@@ -366,7 +366,7 @@ local function onHandbrakeKey(_name: string, state: Enum.UserInputState)
 end
 
 local function syncBindings()
-	if canNitro and not nitroBound then
+	if ability and not nitroBound then
 		nitroBound = true
 		ContextActionService:BindActionAtPriority(
 			NITRO_ACTION,
@@ -375,7 +375,7 @@ local function syncBindings()
 			Enum.ContextActionPriority.High.Value,
 			Enum.KeyCode.LeftShift
 		)
-	elseif not canNitro and nitroBound then
+	elseif not ability and nitroBound then
 		nitroBound = false
 		ContextActionService:UnbindAction(NITRO_ACTION)
 	end
@@ -452,9 +452,10 @@ RunService.RenderStepped:Connect(function()
 			clearHandbrake()
 			currentModel = model
 			currentVehicleId = vehicleId :: string
-			canNitro = vehicleId == "rocket"
+			local def = Config.Vehicles[vehicleId]
+			ability = def and def.Ability and Config.VehicleAbilities[def.Ability]
 			canDrift = vehicleId ~= "scooter"
-			nitroBtn.Visible = canNitro
+			nitroBtn.Visible = ability ~= nil
 			driftBtn.Visible = canDrift
 			syncBindings()
 			bindTrunk(model)
@@ -468,7 +469,7 @@ RunService.RenderStepped:Connect(function()
 		label.Text = string.format("%d", math.floor(studsPerSec * 0.28 * 3.6 + 0.5))
 
 		local now = Theme.Now()
-		local nitroActive = canNitro and model:GetAttribute("NitroActive") == true
+		local nitroActive = model:GetAttribute("NitroActive") == true
 		if nitroActive then
 			speedStroke.Color = Theme.Colors.Yellow
 			frame.BackgroundColor3 = SPEED_BG_NITRO
@@ -479,14 +480,14 @@ RunService.RenderStepped:Connect(function()
 			speedGrad.Color = ColorSequence.new(Theme.Lighten(SPEED_BG_NORMAL, 0.16), Theme.Darken(SPEED_BG_NORMAL, 0.25))
 		end
 
-		if canNitro then
-			local endAt = tonumber(model:GetAttribute("NitroEndAt")) or 0
-			local readyAt = tonumber(model:GetAttribute("NitroReadyAt")) or 0
-			if nitroActive and endAt > now then
+		if ability then
+			local endAt = tonumber(model:GetAttribute("AbilityEndAt")) or 0
+			local readyAt = tonumber(model:GetAttribute("AbilityReadyAt")) or 0
+			if endAt > now then
 				local rem = math.max(0, endAt - now)
 				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Cyan, Theme.Colors.Yellow, 2.2)
-				nitroMain.Text = string.format("⚡ %.1fs", rem)
-				nitroSub.Text = "NITRO ON!"
+				nitroMain.Text = string.format("%s %.1fs", ability.Emoji, rem)
+				nitroSub.Text = ability.Active
 			elseif readyAt > now then
 				local rem = math.max(0, readyAt - now)
 				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Grey, Theme.Colors.Dark, 2)
@@ -494,7 +495,7 @@ RunService.RenderStepped:Connect(function()
 				nitroSub.Text = "CHARGING"
 			else
 				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Pink, Theme.Colors.White, 2)
-				nitroMain.Text = "🔥 NITRO"
+				nitroMain.Text = ability.Emoji .. " " .. ability.Text
 				nitroSub.Text = if Theme.IsTouch() then "TAP" else "L-SHIFT"
 			end
 		end
@@ -521,7 +522,7 @@ RunService.RenderStepped:Connect(function()
 			clearHandbrake()
 			currentModel = nil
 			currentVehicleId = nil
-			canNitro = false
+			ability = nil
 			canDrift = false
 			nitroBtn.Visible = false
 			driftBtn.Visible = false
