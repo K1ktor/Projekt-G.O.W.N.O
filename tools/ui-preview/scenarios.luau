@@ -269,6 +269,18 @@ M.Scenarios = {
 	crates = panel("Crates"), inventory = panel("Inventory"), garage = panel("Garage"), weapons = panel("Weapons"),
 	store = panel("Store"), rewards = panel("Rewards"), missions = panel("Missions"), index = panel("Index"),
 	stats_new = panel("Stats", "new"),
+	disguise = { Profile = "mid", Snapshot = function(st)
+		st.Disguises = { Owned = { box = true, plant = true } }
+	end, Run = function(api)
+		api.ctx.OpenPanel("Disguise")
+	end },
+	disguise_on = { Profile = "mid", Run = function(api)
+		local char = api.New("Model", "Me", api.Workspace)
+		api.Player.Character = char
+		api.Player.CharacterAdded:Fire(char)
+		char:SetAttribute("Disguise", "vending")
+		char:GetAttributeChangedSignal("Disguise"):Fire()
+	end },
 	closet_new = panel("Closet", "new"),
 	closet = { Profile = "mid", Snapshot = function(st)
 		st.Closet = { Owned = { cone = true, party = true, duck = true, pigeon = true, nerd = true }, Worn = {} }
@@ -542,6 +554,32 @@ M.Scenarios.fish_book = book("hub")
 M.Scenarios.fish_junk = book("anywhere")
 M.Scenarios.fish_rods = book("rods")
 M.Scenarios.emotes = panel("Emotes")
+-- fireworks: the shop, the AGAIN button after a shot, the New Year countdown
+local function stocked(st: any)
+	st.Tutorial = nil
+	st.Fireworks = { Stock = { pop = 3, heart = 2, party = 1 }, Gift = 0 }
+end
+M.Scenarios.fireworks = { Profile = "rich", Snapshot = stocked, Run = function(api)
+	api.ctx.OpenPanel("Fireworks")
+end }
+M.Scenarios.fireworks_again = { Profile = "rich", Snapshot = stocked, Run = function(api)
+	api.ctx.OpenPanel("Fireworks")
+	api.ctx.Panels.Fireworks.Content:FindFirstChild("Item_heart", true).Shoot.Activated:Fire()
+end }
+local function newYear(left: number)
+	return { Profile = "mid", Snapshot = stocked, Run = function(api)
+		local light, C = api.Workspace.Parent.Lighting, api.Roblox.Color3.fromRGB
+		light.ClockTime, light.Brightness, light.Ambient, light.OutdoorAmbient = 14.5, 2, C(130, 130, 142), C(175, 176, 190)
+		api.Workspace:SetAttribute("NewYearPlace", "Tokyo")
+		api.Workspace:SetAttribute("NewYearYear", 2027)
+		api.Workspace:SetAttribute("NewYearAt", api.Workspace:GetServerTimeNow() + left)
+	end }
+end
+M.Scenarios.newyear_soon = newYear(400)
+M.Scenarios.newyear_call = newYear(40)
+M.Scenarios.newyear_ten = newYear(8)
+M.Scenarios.newyear_now = newYear(1)
+M.Scenarios.pranks = panel("Pranks")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)
@@ -644,6 +682,88 @@ M.Scenarios.photo_exit = photo(function(api, root, hum)
 	print("photo_exit: OK")
 end)
 M.Scenarios.photo_exit.Wait = 10
+-- the phone with HONKLE (UI/Feed): a drop, a post of an own influencer, nonsense; feed_mine = second tab
+local function feed(run: ((any) -> ())?)
+	return { Profile = "mid", Wait = 1, Run = function(api)
+		local ctx, rgb = api.ctx, api.Roblox.Color3.fromRGB
+		local star, own = api.Config.InfluencerList[150], api.Config.InfluencerList[60]
+		local function post(id, extra)
+			local p = { Id = id, Kind = "x", Text = "", At = api.Now - id * 70, Crowd = 4_000, Likes = 0, Comments = { { By = "potato_cam", Text = "who is watching this from a tree?" }, { By = "snail_mail", Text = "please put this on a mug" } } }
+			for k, v in extra do
+				p[k] = v
+			end
+			return p
+		end
+		ctx.OpenPanel("Feed")
+		api.Remotes.FeedState.OnClientEvent:Fire({ Kind = "All", Liked = { 1 }, Said = { 1 }, Posts = {
+			post(1, { Name = "Crate Gossip", Handle = "crate_gossip", Emoji = "👀", Color = rgb(255, 120, 190), Text = "Wiktor_The_Great_123 + " .. star.Name .. " = the collab nobody saw coming. Except me. I see everything.", Likes = 3, LikedBy = "Kid123",
+				Pic = { Emoji = "📦", Colors = { rgb(255, 170, 40), rgb(255, 90, 140) }, Star = star.Id }, Comments = { { By = "llama_dot_exe", Text = "the box did all the work, change my mind" }, { By = "Kid123", Text = "honk honk", Real = true } } }),
+			post(2, { Name = own.Name, Handle = "somebody_famous", Star = own.Id, Owner = api.Player.UserId, Mutation = "Gold", Text = "I make $1.2K a second and I still can't reach the itch on my back." }),
+			post(3, { Name = "Pond Duck", Handle = "duck_official", Emoji = "🦆", Color = rgb(90, 190, 110), Text = "Loud boom. Feathers everywhere. Turns out Kid123 did Rebirth 4. Respect.", Pic = { Emoji = "💥", Colors = { rgb(255, 90, 40), rgb(255, 220, 70) } } }),
+		} })
+		if run then
+			run(api)
+		end
+	end }
+end
+M.Scenarios.feed = feed()
+M.Scenarios.feed_scrolled = feed(function(api)
+	api.Remotes.FeedState.OnClientEvent:Fire({ Kind = "Post", Post = { Id = 9, Kind = "quiet", Name = "Pond Duck", Handle = "duck_official", Emoji = "🦆", Color = api.Roblox.Color3.new(0, 1, 0), Text = "Quack.", At = api.Now, Crowd = 5, Likes = 0, Comments = {} } })
+	api.ctx.Panels.Feed.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, 560)
+end)
+M.Scenarios.feed_mine = feed(function(api)
+	api.ctx.Panels.Feed.Content.TabMine.Activated:Fire()
+end)
+M.Scenarios.feed_menu = { Profile = "mid", Run = function(api)
+	api.Workspace:SetAttribute("FeedSeq", 3)
+	api.ctx.MenuButtons.Rewards.Parent.Menu.Activated:Fire()
+end }
+-- likes, comments, pill and tabs without a picture to look at
+M.Scenarios.feed_check = feed(function(api)
+	local ctx, content = api.ctx, api.ctx.Panels.Feed.Content
+	local list, sent = content.ScrollingFrame, {}
+	ctx.Fire = function(name, ...)
+		table.insert(sent, { name, ... })
+	end
+	local function cards()
+		local out = {}
+		for _, c in list:GetChildren() do
+			if c.Name == "Post" then
+				table.insert(out, c)
+			end
+		end
+		table.sort(out, function(a, b)
+			return a.LayoutOrder < b.LayoutOrder
+		end)
+		return out
+	end
+	local c = cards()
+	assert(#c == 3, "three posts")
+	assert(c[1].LikedBy.Text:find("you", 1, true), "liked by you")
+	c[2].Bar.Like.Activated:Fire()
+	assert(#sent == 1 and sent[1][2] == "Like" and sent[1][3] == 2 and c[2].LikedBy.Visible, "like")
+	c[2].Bar.Like.Activated:Fire()
+	assert(#sent == 1, "two likes at once")
+	api.Task.wait(0.5)
+	c[3].Bar.Say.Activated:Fire()
+	c[3].Bar.Say.Activated:Fire()
+	assert(#sent == 2 and sent[2][2] == "Comment", "one comment")
+	api.Remotes.FeedState.OnClientEvent:Fire({ Kind = "Update", Id = 3, Likes = 5, LikedBy = "Ann", Comment = { By = "Kid", Text = "honk", Real = true } })
+	assert(c[3].LikedBy.Text == "Liked by Ann and 4 more here", c[3].LikedBy.Text)
+	assert(#c[3].Comments:GetChildren() == 4, "new comment is shown")
+	api.Remotes.FeedState.OnClientEvent:Fire({ Kind = "Post", Post = { Id = 9, Kind = "quiet", Name = "Pond Duck", Handle = "d", Emoji = "🦆", Color = api.Roblox.Color3.new(0, 1, 0), Text = "Quack.", At = api.Now, Crowd = 5, Likes = 0, Comments = {} } })
+	assert(#cards() == 3 and content.NewPosts.Visible, "a new post waits behind the pill")
+	content.TabMine.Activated:Fire()
+	assert(#cards() == 1 and not content.NewPosts.Visible, "my stars")
+	content.TabAll.Activated:Fire()
+	assert(#cards() == 4, "all with the new one")
+	ctx.CloseAll()
+	assert(sent[#sent][2] == "Close", "server is told")
+	api.Task.wait(0.5)
+	assert(#cards() == 0, "cards are removed")
+	print("feed_check: OK")
+end)
+M.Scenarios.feed_check.Wait = 3
 -- offer_<key>: the Robux offer window (UI/OfferPromo)
 for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate", "ViralCrate", "CashLarge", "ViralHour" } do
 	M.Scenarios["offer_" .. key] = { Profile = "mid", Run = function(api)

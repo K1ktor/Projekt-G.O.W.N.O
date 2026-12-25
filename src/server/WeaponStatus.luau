@@ -28,6 +28,7 @@ function Status.End(player: Player, why: string?)
 		immuneUntil[player] = os.clock() + S.Immunity
 	end
 	s.Char:SetAttribute("StatusBusy", nil)
+	s.Char:SetAttribute("StatusKind", nil)
 	kit.Fx("Status", "Off", nil, { Char = s.Char, Why = why })
 end
 
@@ -118,6 +119,7 @@ function Status.Apply(target: any, attacker: Player?, kind: string, opts: { Dir:
 	end
 	local idle = next(states) == nil
 	states[player] = s
+	target.Char:SetAttribute("StatusKind", kind) -- DisguiseService: a disguise pops off
 	if info.Busy then
 		target.Char:SetAttribute("StatusBusy", true)
 	end

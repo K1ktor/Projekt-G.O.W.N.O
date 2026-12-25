@@ -6,7 +6,8 @@
 -- finished steal are reported by CrateService (announcePull) and StealService (deliverItem), because
 -- only they know when it is no longer a spoiler and who was stolen.
 --
--- API (. and :): Report(kind, player?, vars?), Drop(player, infId, crateId), Steal(player, infId), Force()
+-- API (. and :): Report(kind, player?, vars?), Drop(player, infId, crateId), Steal(player, infId), Force(),
+-- Listen(fn(kind, player?, vars?)) = every report, also those the screens skip (FeedService, the phone).
 -- Workspace attributes: NewsText + NewsTag = headline now, NewsTicker = text of the running strip,
 -- NewsSeq = counter, set last (clients redraw when it changes).
 local Players = game:GetService("Players")
@@ -34,6 +35,7 @@ type Item = { Text: string, Tag: string, Priority: number, At: number }
 
 local queue: { Item } = {}
 local recent: { Item } = {}
+local listeners: { (string, Player?, { [string]: any }?) -> () } = {}
 local lastReport: { [Player]: number } = {}
 local bags: { [any]: { any } } = {}
 local lastShown = -math.huge
@@ -106,12 +108,20 @@ end
 ----------------------------------------------------------------------
 -- API
 ----------------------------------------------------------------------
-function NewsService.Report(...: any): boolean
-	local first = ...
-	local kind: string, player: Player?, vars: { [string]: any }? = select(if first == NewsService then 2 else 1, ...)
+function NewsService.Report(a: any, b: any, c: any, d: any): boolean
+	if a == NewsService then -- called with a colon (IslandGame.call)
+		a, b, c = b, c, d
+	end
+	local kind: string, player: Player?, vars: { [string]: any }? = a, b, c
 	local def = Lines.Kinds[kind]
 	if not def then
 		return false
+	end
+	for _, fn in listeners do
+		local ok, err = pcall(fn, kind, player, vars)
+		if not ok then
+			warn("[NewsService] listener: " .. tostring(err))
+		end
 	end
 	local now = os.clock()
 	if player then
@@ -137,12 +147,17 @@ function NewsService.Report(...: any): boolean
 	return true
 end
 
+function NewsService.Listen(fn: (string, Player?, { [string]: any }?) -> ())
+	table.insert(listeners, fn)
+end
+
 -- Legendary+ drop, called at the moment the server hears about it
 function NewsService.Drop(player: Player, infId: string, crateId: string)
 	local inf, crate = Config.Influencers[infId], Config.Crates[crateId]
 	if inf then
 		NewsService.Report(if inf.Rarity == "Secret" then "secret" else "drop", player, {
 			i = inf.Name,
+			id = infId,
 			r = inf.Rarity,
 			c = if crate then "the " .. crate.Name else "a crate",
 		})
@@ -152,7 +167,7 @@ end
 function NewsService.Steal(player: Player, infId: string)
 	local inf = Config.Influencers[infId]
 	if inf then
-		NewsService.Report("steal", player, { i = inf.Name })
+		NewsService.Report("steal", player, { i = inf.Name, id = infId })
 	end
 end
 
@@ -242,7 +257,7 @@ function NewsService:Start()
 	end
 end
 
-for _, name in { "Report", "Drop", "Steal", "Force" } do
+for _, name in { "Report", "Drop", "Steal", "Force", "Listen" } do
 	local impl = NewsService[name]
 	NewsService[name] = function(first, ...)
 		if first == NewsService then

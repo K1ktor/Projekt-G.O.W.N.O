@@ -355,7 +355,7 @@ function Notifications.Init(c: any)
 	-- Anchored bottom-center above the hotbar without creeping into screen center.
 	Theme.CustomScale(toastHolder, function(sc, vp)
 		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.92 / 380)
-		local aura = if player:GetAttribute("AuraFarming") then 42 else 0 -- its pill sits right above the buttons
+		local aura = Theme.PillHeight() -- its pill sits right above the buttons
 		local fishing = math.ceil((tonumber(player:GetAttribute("FishHud")) or 0) * Theme.HudBaseScale()) -- UI/CloudFishing stands there
 		local concert = if player:GetAttribute("ConcertHud") then math.ceil(64 * sc.Scale) else 0 -- rose and tomato buttons (UI/Concert)
 		toastHolder.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura + fishing + concert))
@@ -363,6 +363,7 @@ function Notifications.Init(c: any)
 	end)
 
 	player:GetAttributeChangedSignal("AuraFarming"):Connect(Theme.RefreshScales)
+	player:GetAttributeChangedSignal("DisguiseHud"):Connect(Theme.RefreshScales)
 	player:GetAttributeChangedSignal("FishHud"):Connect(Theme.RefreshScales)
 	player:GetAttributeChangedSignal("ConcertHud"):Connect(Theme.RefreshScales)
 

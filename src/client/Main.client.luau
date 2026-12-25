@@ -67,13 +67,18 @@ local Race = require(UI:WaitForChild("Race"))
 local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
 local FishingBook = require(UI:WaitForChild("FishingBook"))
 local CloudFishing = require(UI:WaitForChild("CloudFishing"))
+local Fireworks = require(UI:WaitForChild("Fireworks"))
+local NewYear = require(UI:WaitForChild("NewYear"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
+local Feed = require(UI:WaitForChild("Feed"))
 local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
 local Community = require(UI:WaitForChild("Community"))
 local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
+local Disguise = require(UI:WaitForChild("Disguise"))
+local Pranks = require(UI:WaitForChild("Pranks"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 local Keys = require(UI:WaitForChild("Keys"))
 
@@ -254,13 +259,18 @@ local modules = {
 	{ "GoldenPhones", GoldenPhones },
 	{ "FishingBook", FishingBook },
 	{ "CloudFishing", CloudFishing },
+	{ "Fireworks", Fireworks },
+	{ "NewYear", NewYear },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
+	{ "Feed", Feed },
 	{ "WorldNumber", WorldNumber },
 	{ "LiveEvent", LiveEvent },
 	{ "Community", Community },
 	{ "EmoteWheel", EmoteWheel },
+	{ "Disguise", Disguise },
+	{ "Pranks", Pranks },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do
@@ -349,7 +359,7 @@ end)
 -- Keybinds
 ----------------------------------------------------------------------
 -- the list of keys lives in UI/Keys; M, T, P, Q and the car keys are bound by their own features
-for _, name in { "Crates", "Inventory", "Garage" } do
+for _, name in { "Crates", "Inventory", "Garage", "Feed" } do
 	Keys.OnPress(name, function()
 		ctx.TogglePanel(name)
 	end)

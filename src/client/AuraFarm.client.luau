@@ -140,8 +140,8 @@ local function buildSwirl(p: Player): Swirl?
 end
 
 local function wanted(p: Player): boolean
-	if p:GetAttribute("AuraFarming") ~= true then
-		return false
+	if p:GetAttribute("AuraFarming") ~= true or (p.Character and p.Character:GetAttribute("Disguise")) then
+		return false -- props don't sparkle
 	end
 	local q = quality()
 	if p ~= localPlayer then
@@ -232,7 +232,7 @@ stroke.Parent = pill
 local tired = false
 local function updatePill()
 	local on = localPlayer:GetAttribute("AuraFarming") == true
-	pill.Visible = on
+	pill.Visible = on and not localPlayer:GetAttribute("DisguiseHud") -- UI/Disguise stands there
 	if on then
 		pill.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 6))
 		local mult = tonumber(localPlayer:GetAttribute("AuraFarmMult")) or 1
@@ -323,6 +323,7 @@ local function hook(p: Player)
 	end)
 	if p == localPlayer then
 		p:GetAttributeChangedSignal("AuraFarmMult"):Connect(updatePill)
+		p:GetAttributeChangedSignal("DisguiseHud"):Connect(updatePill)
 	end
 	p.CharacterAdded:Connect(function()
 		destroySwirl(p)

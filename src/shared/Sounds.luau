@@ -123,6 +123,10 @@ Sounds.Library = {
 	Smash = { Layers = { { "Crash", 0, 1.1, 0.8 }, { "Boom", 0.02, 1.3, 0.6 }, { "PropFly", 0.05, 1, 0.5 } } },
 	Firework = { Layers = { { "Whoosh", 0, 1.6, 0.6 }, { "Explosion", 0.45, 1.5, 0.7 }, { "Coins", 0.55, 1.9, 0.6 } } },
 
+	-- bought fireworks and the New Year show (UI/FireworkSky, 2D with its own falloff)
+	FireworkRise = { Layers = { { "Whoosh", 0, 1.6, 0.6 } } },
+	FireworkBurst = { Layers = { { "Explosion", 0, 1.5, 0.7 }, { "Coins", 0.1, 1.9, 0.5 } } },
+
 	-- Progression
 	XP = { Id = rbx(15675032796), Volume = 0.25, Pitch = 1.5 },
 	LevelUp = { Layers = { { "Unlock", 0, 1, 0.7 }, { "Announce", 0.15, 1.2, 0.6 } } },
@@ -183,6 +187,11 @@ Sounds.Library = {
 	ToyGong = { Layers = { { "HeavyHit", 0, 0.45, 0.9 }, { "Announce", 0.02, 0.45, 1 }, { "Boom", 0, 0.7, 0.5 } }, Dist = 260 },
 	BeatDrop = { Layers = { { "Boom", 0, 1.2, 0.8 }, { "Announce", 0, 1.3, 0.6 }, { "Boom", 0.4, 1.2, 0.7 }, { "Boom", 0.8, 1.2, 0.7 }, { "Zap", 0.8, 1.6, 0.3 }, { "Boom", 1.2, 1.5, 0.7 } }, Dist = 150 },
 	ToyFlush = { Layers = { { "SoupSplash", 0, 1.2, 1 }, { "Boom", 0, 1.4, 0.6 }, { "JumpLaunch", 0.05, 1, 0.8 } }, Dist = 130 },
+
+	-- pranks (PrankService)
+	PieSplat = { Layers = { { "Land", 0, 1.4, 0.7 }, { "SoupSplash", 0.02, 1.3, 0.6 } }, Dist = 90 },
+	PrankPop = { Layers = { { "JumpLaunch", 0, 1.8, 0.8 }, { "HornClown", 0.1, 1, 0.8 }, { "Coins", 0.05, 1.8, 0.4 } }, Dist = 120 },
+	PrankPaper = { Layers = { { "Whoosh", 0, 1.2, 0.8 }, { "Whoosh", 0.18, 1.4, 0.8 }, { "Whoosh", 0.36, 1.1, 0.8 } }, Dist = 160 },
 
 	-- hub locals (client/HubNpcs)
 	NpcBonk = { Layers = { { "Hit", 0, 1.7, 0.45 }, { "Notify", 0.02, 0.6, 0.6 } }, Dist = 50 },

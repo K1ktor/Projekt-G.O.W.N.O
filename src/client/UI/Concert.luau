@@ -226,7 +226,7 @@ local function buildPanel()
 				end
 			end,
 		})
-		Theme.Label({ Name = "Emoji", Text = role.Emoji, TextSize = 26, Position = UDim2.fromOffset(2, 0), Size = UDim2.fromOffset(34, 32), ZIndex = 4, Parent = b })
+		Theme.Label({ Name = "Emoji", Text = role.Emoji, TextSize = 18, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.42, -8, 1, -3), Size = UDim2.fromOffset(22, 22), ZIndex = 4, Parent = b })
 		slots[i] = {
 			Button = b,
 			Picture = Theme.new("Frame", { Name = "Picture", BackgroundTransparency = 1, Position = UDim2.fromOffset(6, 4), Size = UDim2.new(0.42, -8, 1, -8), Parent = b }),

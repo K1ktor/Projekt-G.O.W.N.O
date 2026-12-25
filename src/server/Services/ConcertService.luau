@@ -269,6 +269,8 @@ local function bookRefusal(player: Player, records: { any }?, seed: any): string
 		return `Your band needs a nap: {clock(rest)}`
 	elseif workspace:GetAttribute("BossActive") then
 		return "Everybody is busy with the giant crab. Try after the fight!"
+	elseif g.call("NewYearService", "Busy", C.IntroSeconds + C.ShowSeconds + C.EndSeconds) then
+		return "Everybody looks at the sky. Try after the fireworks!"
 	elseif not records or type(seed) ~= "number" or seed ~= seed or seed < 0 or seed >= Plan.Seeds then
 		return "Pick your band again!"
 	end

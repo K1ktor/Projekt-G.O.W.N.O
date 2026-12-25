@@ -13,7 +13,7 @@ Instance streaming is ON (the map has ~43k parts, a tablet gets only what is wit
 - Straight edges in MapService go through `joinStraights`, bridge sides through `pieces`: a few long parts instead of dozens of short ones.
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `BasePlan`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `FighterStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
 
-- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `PaidPolicyService`, `MapService`, `PlotService`, `CoopService`, `InfluencerService`, `CrateService`, `StealService`, `DummyService`, `CombatService`, `VehicleService`, `EventService`, `LuckService`, `CrownService`, `LevelService`, `RewardService`, `AudioService`, `TowerService`, `LeaderboardService`, `MonumentService`, `CodeService`, `SponsorService`, `WorldCountService`, `LiveEventService`, `CommunityService`, `InviteService`, `AchievementService`, `HiddenTrophyService`, `MissionService`, `BattlePassService`, `TradeService`, `TradeUpService`, `DevService`; `EmoteService` right after `HomeService`; `BossService` right after `StarHopService`; `VipFerryService`, `VipHotelService`, `VipResortService` right after `ViralRunService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
+- `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `PaidPolicyService`, `MapService`, `PlotService`, `CoopService`, `InfluencerService`, `CrateService`, `StealService`, `DummyService`, `CombatService`, `VehicleService`, `EventService`, `LuckService`, `CrownService`, `LevelService`, `RewardService`, `AudioService`, `TowerService`, `LeaderboardService`, `MonumentService`, `CodeService`, `SponsorService`, `WorldCountService`, `LiveEventService`, `CommunityService`, `InviteService`, `AchievementService`, `HiddenTrophyService`, `MissionService`, `BattlePassService`, `TradeService`, `TradeUpService`, `DevService`; `EmoteService`, `DisguiseService`, `PrankService` right after `HomeService`; `BossService` right after `StarHopService`; `FireworkService`, `NewYearService` right after `RaceService`; `ConcertService` right after `BossService`; `VipFerryService`, `VipHotelService`, `VipResortService` right after `ViralRunService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
 - `src/first` -> `ReplicatedFirst.Loading`: the loading screen (`LoadingScreen.client`, `LoadingTips`). Runs before everything else, so it can't use Shared or UI. It closes when `Main.client` has applied the first snapshot (attribute `Ready` on `InfluencerCratesUI`) and the player stands in their base, at the latest after 25 s. Numbers in the tips are typed by hand: run `lune run tests/loading_tips_test` after changing them in Config.
 - `src/client` -> `StarterPlayer.StarterPlayerScripts.Client`. `src/client/Main.client.luau` is the client entry; UI modules in `src/client/UI/` (`UI/Juice.luau` = client-only dopamine layer: "+$X" pops over influencers each income tick, coins flying into the cash counter on collect, HYPE combo, cash milestones, banners for upgrades/level/rebirth/heists, world damage numbers on `HitConfirm`; quality Full/Low/Off saved as `data.Settings.Effects`, exposed as `ctx.Juice` with `Pop/Banner/FlyCoins/CoinRain/Hype/SetQuality`); standalone LocalScripts: `HideOwnStealPrompts.client.luau`, `Music.client.luau`, `Sounds.client.luau`, `Speedometer.client.luau`, `TitleAuras.client.luau` (ground aura per level title for every player, drawn by each client, tier designs in the file, follows FxQuality Full/Low/Off), `ZoneGates.client.luau`.
 - File naming (Rojo): `X.luau` = ModuleScript, `X.server.luau` = Script, `X.client.luau` = LocalScript.
@@ -52,6 +52,7 @@ data = {
   CrateStash = { { Uid = "def", CrateId = "gold" } },    -- overflow queue (max Config.Game.MaxCrateStash)
   Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
   VehiclePaint = { [vehicleId] = { Body = "red", Accent = "gold", Rims = "white", Glow = "lime", GlowOwned = true } }, -- colour ids of Shared/VehiclePaint, missing = stock
+  Disguises = { Owned = { box = true } },                  -- props to turn into (Shared/Disguises)
   Closet = { Owned = { cone = true }, Worn = { [uid] = { Hat = "cone" } } }, -- outfits, see ClosetService
   Horn = "stock",                                          -- horn id of Shared/Horns, one for all cars
   Stats = { CratesOpened = 0, CratesDelivered = 0, Steals = 0, TimesRobbed = 0, TowerBest = 0, TowerWins = 0 },
@@ -118,6 +119,13 @@ data = {
 - `Closet.WearOf(data, uid)` = what to draw. `ModelLibrary.InfluencerSpec(id, wear?)`, `ModelLibrary.Influencer(id, { wear })` and `BuildInfluencerModel(id, mutation, { Wear })` dress any spec: `Accessories.Dress` finds the top of the head, eyes and mouth by rays and part names (`Head`/`Skull`, `Eye*`, `Mouth*`...), so a new look needs nothing extra; own hats come off. The `Retinue` attribute carries the outfit as a 4th field.
 - Lost Hat Box: one at a time on a random island, first to touch it gets a found-only item (no `Price`) or cash. `ForceBox(player?)`, dev console "Lost Hat Box". Remote `ClosetAction`. Test: `lune run tests/closet_test`.
 
+### DisguiseService (turn into a prop, 2026-12-25)
+- 8 props for cash ($2.5K-$10B, kept forever, looks only): list, prices, cooldowns `Shared/Disguises`, models `Models/DisguiseModels` (group `eyes`), panel + pill `UI/Disguise` (Menu -> Disguise, key H = quick hide).
+- Character attribute `Disguise` = id. `Disguises.client` hides the body, name tag and effects on every client and draws the prop: still = on the ground, moving = on two legs with open eyes. A still one peeks for 0.7 s every 9 s. The hitbox is untouched.
+- THE RULE: a hiding place, not a shield. Any hit, knock, weapon effect (`StatusKind` on the character), drawn weapon, seat, loot, crown, boss fight, fishing, mini-game (`SpecialArea`) or a held `StealPrompt` ends it, with a cooldown (10 s after hits and stealing). A new thing to carry or a new scene: add it to `refusal`, or set its attribute in `SpecialArea`.
+- Anything drawn around players from a client script (aura, retinue...) has to check `Disguise`, or it gives them away. `Theme.PillHeight()` = room for the pill above the buttons.
+- API: `Drop(player, gap?)`, `Of(player)`. Tests: `lune run tests/disguise_test`, `lune run tests/disguise_client_test`.
+
 ### HubToyService (toy corner, 2026-12-25)
 - Free props on the south edge of the hub (X 50..147, Z -298..-327), no score or rewards: 3 trampolines, a giant beach ball, golden toilet ("DO NOT SIT"), dizzy chair, whoopee couch. Numbers + positions `Shared/HubToysPlan`, models `IslandDecor/HubToys` (placed by `HubDecor`), own character `client/HubToys.client`.
 - The ball (`workspace.HubToys.GiantBall`, unanchored, `CanQuery = false`) may only be in the south strip (loop road + grass, no plots); outside of it, fallen or stuck it goes home. Thrown players over somebody else's base are put back; loot carriers only get a normal jump. Test: `lune run tests/hub_toys_test`.
@@ -136,6 +144,12 @@ data = {
 - Joke headlines about this server on hub screens (`IslandDecor/NewsBoards`: strip on the Crate Market roof edge + 2 TVs carried by drones beside the crown arena; parts tagged `NewsScreen`, drawn by `News.client.luau`). Nothing on the HUD, no banner, no sound. Texts: `src/server/NewsLines.luau` (never joke about the named player, never name a victim).
 - Watches attributes `Rebirths`, `HasCrown`, `CrownEndsAt`, `BlackMarketEndsAt` and `TowerService.FloorCleared`; `CrateService.announcePull` and `StealService.deliverItem` call `Drop` / `Steal`. New source: `NewsService.Report(kind, player?, vars?)` + a kind in `NewsLines`. Queue, min gap and per-player cooldown are inside.
 - Workspace attributes `NewsText`, `NewsTag`, `NewsTicker`, `NewsSeq` (set last). Dev console: "Hub: News Headline". Test: `lune run tests/news_test`.
+
+### FeedService (HONKLE on the phone, 2026-12-25)
+- Parody social app (Menu -> Phone, key N, client `UI/Feed`). Posts about everything reported to `NewsService` (`NewsService.Listen`, also what the hub screens skip) 12 s after the event, and posts of influencers standing in the bases (one every 75 s, plus new own ones when a player opens the phone). Nothing is saved.
+- Texts: `src/server/FeedLines.luau` (rules at its top: no victims, no free text). A new `NewsService.Report` kind works without changes (it borrows its headline from `NewsLines`); add it to `FeedLines.Kinds` for own posts and a picture.
+- Likes give nothing; a comment is one ready-made line per player and post. Remotes `FeedAction` / `FeedState`; posts go only to players with the phone open. Workspace attribute `FeedSeq` = newest news post, shown as a still dot on the Phone tile (on purpose not the red badge: no toasts, sounds or wobbling).
+- Dev console: "Phone: New Posts". Tests: `lune run tests/feed_test`, UI: scenarios `feed*` in `tools/ui-preview` (`feed_check` has the assertions).
 
 ### PlotService (agent C — tycoon)
 - Assigns a free plot on join (after `DataService.Loaded`), sets `plot:SetAttribute("OwnerUserId", id)`, `OwnerName`, `player:SetAttribute("PlotIndex", index)`, teleports/sets respawn at `Spawn`. Frees on leave (clears `Owned`, `Influencers`, `UnboxCrates`).
@@ -325,7 +339,7 @@ data = {
 - Everybody plays for themselves: prize by rounds survived (2 cash, 4 diamond, 6 galaxy, 8 influencer crate + cash) + Fame per round. Player + character attribute `InColorCrunch`: nobody can hit you, no cars; thieves with loot can't join.
 - `ReplicatedStorage.ColorCrunchState` attributes `Phase`, `EndsAt`, `Round`, `Safe`, `Grid`, `Alive`, `Center`, `MinLevel`; drawn by `UI/ColorCrunch`.
 - API: `ForceStart(seconds?, player?) -> boolean` (restarts a running game, puts the player on the floor). Dev console: "Candy: Color Crunch". Test: `lune run tests/color_crunch_test`.
-- `UI/MiniGameHud` = chip + card for island mini-games; `tests/lib/island_game` = fake Roblox for testing such a service.
+- `UI/MiniGameHud` = chip + card for island mini-games, `Join` = the "JOIN!" chip of a hub event; `tests/lib/island_game` = fake Roblox for testing such a service.
 
 ### SwampSoupService (Grumble Swamp mini-game: soup for Mudrick)
 - Mudrick, a grumpy catfish, wants 3 kinds of ingredients (6 for one player, +3 per player, max 15). Only wanted ones lie on the island. Walk over them (3 at a time, on foot), walk up to the pot and they fly in. Pot full -> Cook 5 s -> prize by own ingredients (1 cash, 3 diamond, 6 galaxy crate) -> Nap 75 s. An empty island resets the soup after 20 s.
@@ -348,7 +362,7 @@ data = {
 - The whole island has 0.3 gravity for people on foot, and 7 pads throw them up: both done by the client that owns the character (`UI/StarHop`). Step on START -> 45 s, 24 stars on the curves between the pads (`Shared/StarHopPlan`), prize by stars, 100 s personal break. A teleport, a car or loot ends the run.
 - The server follows the body every 0.1 s and counts the stars it passes. `ReplicatedStorage.StarHopState` attribute `Center`; player attributes `InStarHop` (end time; nobody can hit you, no cars), `StarHopMask`, `StarHopReadyAt`. Numbers: `Config.StarHop`.
 - API: `ForceStart(player) -> boolean` (no break, a new run at once). Dev console: "Moon: Star Hop". Test: `lune run tests/star_hop_test`.
-- `src/server/IslandGame` = shared helper for such services: safe calls, notify, who is on the island, sign text, prizes.
+- `src/server/IslandGame` = shared helper for such services: safe calls, notify, who is on the island, sign text, prizes, `travelRefusal` / `travel` for JOIN buttons.
 
 ### RaceService (car races on the normal roads)
 - `Shared/RacePlan`: 5 tracks (`block`, `loop` on the hub, `drag`, `ice`, `sky` behind the island levels), car classes by `MaxSpeed`, medal times simulated from each class's slowest car. Kickers on the roads work one way only: a track must follow them. Numbers: `Config.Races`. Start arch, box and record board: `IslandDecor/RaceStart`.
@@ -356,6 +370,12 @@ data = {
 - Car attribute `HoldUntil` (server time): `VehicleDrive` keeps the brakes on until then. Player attribute `InRace`: no hits, abilities, ramming, crates or BASE button. A new thing that hits, teleports or gives loot has to respect it (`Shared/SpecialArea`).
 - Cash = income for `Pay` x gold time of the class, once per `RestSeconds` and track. Best times in `data.Races.Best[track][class]` (ms); the board shows this server only; the ghost lives only in the client's memory.
 - `ForceStart(player)` (dev console "Car Race (nearest)") skips lobby and countdown. After changing tracks or cars run `lune run tests/race_test`; previews `race_box`, `race_lobby`, `race_count`, `race_drive`, `race_result`.
+
+### FireworkService + NewYearService (fireworks, 2026-12-25)
+- 10 fireworks for cash ($250 .. $1B, a sink: they pay nothing back), one use each: list, shots, dot pictures and limits in `Shared/Fireworks`; stock `data.Fireworks.Stock[id]` (0 stays, a new save starts with 3 Pop Rockets). Remotes `FireworkAction("Buy"|"Launch", id)`, `FireworkLaunch` to all. One at a time per player, `MaxInAir` per server, not in mini-games (`SpecialArea`). `Give(player, {id = n})`. Shop + key X + AGAIN button: `UI/Fireworks` (panel `Fireworks`).
+- `UI/FireworkSky` draws everything on the client: particles for balls, neon dots moved with one `BulkMoveTo` for pictures. No lamps, no screen flashes: keep it that way (epilepsy, tablets). Limits per effects quality at the top of the file. A new picture = lines in `Fireworks.Pictures`, letters in `LETTERS`.
+- New Year (`Shared/NewYear`): midnight somewhere every full hour, Dec 31 10:00 UTC to Jan 1 12:00 UTC, every year by date. Pill 10 min before, card in the last minute, 10..1, 46 s show over the hub made from the year, a present once a year (`data.Fireworks.Gift`). Server only sets workspace attributes `NewYearPlace`, `NewYearYear`, `NewYearAt` (last); `UI/NewYear` counts, draws and makes it night near the hub (waits for `SceneLight` and `ServerMomentCC`, puts the day back itself).
+- `NewYearService.Busy(ahead)`: BossService doesn't start a fight that would run into the show. `ForceStart()`: dev console "New Year Fireworks" (3, 2, 1, go). Test: `lune run tests/fireworks_test`; previews `fireworks`, `fireworks_again`, `newyear_*`.
 
 ### GoldenPhoneService (hidden golden phones on the islands)
 - 30 phones, `src/shared/GoldenPhonePlan.luau` (`Islands`, offsets from the island centre, 6 on the hub and 3 on each gated island; ids are saved, so only append). At start the server moves each to the nearest free ground and publishes `ReplicatedStorage.GoldenPhoneSpots` (attribute id -> Vector3).
@@ -384,6 +404,13 @@ data = {
 - In the fight = on the platform, on foot, hands free: player attribute `InBossFight` (no friendly fire, no Domain Clash, no cars). People with loot are left alone. `BossJoin` teleports, except with loot, in a car or in another mini-game.
 - Prizes by own points, nobody shares. Workspace attribute `BossActive`: Crown Clash, volcano and live events wait for it and he waits for them; a new big event should do the same.
 - `ForceStart(player?)`, dev console "Server Boss" (at once, also during a fight). Tests: `lune run tests/boss_test`, `tests/weapon_boss_test` (every weapon; add a new weapon's action there).
+
+### ConcertService (influencer concerts on the hub, 2026-12-25)
+- A player picks 2-4 of their influencers (Menu -> Concert, or the BOOK A SHOW desk) and they play a 45 s show on the hub stage (`IslandDecor/ConcertStage`, X -610, Z 305; it replaced the old COLLAB STAGE). Places, roles, hype, names, songs and lyrics: `Shared/ConcertPlan`; numbers: `Config.Concert`.
+- THE RULE: the band on stage is only a picture. Records are never touched, moved or locked, so the influencers stay in the base, keep earning and can be sold, traded or stolen during the show. When the owner leaves, the show goes on and the crowd still gets paid.
+- State for everybody: attributes of `ReplicatedStorage.ConcertState` (`Phase` Idle -> Intro -> Show -> End, `StartAt`, `Band`, `Seed`, `Hype`...). `UI/ConcertShow` draws band, lights, little fans and throws on each client, only near the stage; `UI/Concert` = panel, card, buttons, JOIN chip.
+- Hype grows from dancing (emotes), roses and tomatoes of other players, each player's share is capped. Rewards are seconds of the player's own income (tests/economy_test); limits: `RestSeconds` per stage, `OwnerRest` per player. Not during the boss or the New Year show.
+- Player attributes: `AtConcert` (in the audience: music, no offers), `BandOnStage` (retinue hidden), `ShowReadyAt`. Remote `Concert`. `ForceStart(player?)`, dev console "Hub: Concert". Tests: `lune run tests/concert_test`, `lune run tests/concert_show_test`.
 
 ### HomeService (BASE button: back to your own plot)
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
@@ -548,7 +575,7 @@ Each generator is pure Luau: `G.build(params) -> PartSpec`; `ModelSpec.Build(spe
 
 ## Music (soundtrack only, no SFX)
 - `src/shared/MusicConfig.luau` — playlists per context (`City`, `Base`, `Drive`, `Chase`), `MasterVolume = 0.5`, crossfade. Only Roblox-licensed Creator Store tracks (`@DistrokidOfficial` / `@APMOfficial`).
-- `src/client/Music.client.luau` — self-contained LocalScript: context priority `Chase` (`CarryingInfluencer` or recent `StealAlert`) > `Drive` (`VehicleSeat`) > `Base` (inside own plot) > `City`; crossfade + resume position per context; ducks on `CrateOpened`, muffles on `Knocked`. Own ScreenGui `MusicUI` with `🎵` button top-right.
+- `src/client/Music.client.luau` — self-contained LocalScript: context priority `Chase` (`CarryingInfluencer` or recent `StealAlert`) > `Drive` (`VehicleSeat`) > `Concert` (`AtConcert` during a show, the same track at the same moment for everybody) > `Base` (inside own plot) > `City`; crossfade + resume position per context; ducks on `CrateOpened`, muffles on `Knocked`. Own ScreenGui `MusicUI` with `🎵` button top-right.
 - All music plays through `SoundService.Music` (`Muted` bool and `UserVolume` 0..1 attributes).
 
 ## Emotes (dances and gestures)
@@ -556,3 +583,10 @@ Each generator is pure Luau: `G.build(params) -> PartSpec`; `ModelSpec.Build(spe
 - `EmoteService`: remote `Emote(id | nil)`, character attributes `Emote` + `EmoteAt`. Ends when a gesture is over, on Knocked / Pinned / Ascending / InDomainClash, in a seat, with a tool or loot in the hands. A new state that needs the body: add it there (`BUSY_CHARACTER`, `HANDS_FULL`).
 - `Emotes.client`: writes the dances into the joints of everybody nearby; ends mine at once when I move. All loops run on the server clock, so the same dance is always in step. `UI/EmoteWheel`: DANCE button (HUD frame `SideActions`), key T, panel `Emotes`.
 - Test: `lune run tests/emotes_test`, preview scenario `emotes`.
+
+## Pranks
+- `Shared/Pranks`: five gadgets paid per use (nothing saved or stocked), all distances, rests and lifetimes. `PrankService` checks and builds them (folder `workspace.Pranks`; signs and pies hang on the character), `UI/Pranks` = PRANK button (key J, left of DANCE), window, words, my hop, cream on my screen.
+- Remotes: `PrankAction` ("Use" + id, "Busy" + on, "Opt" + off), `PrankFx` (kind, at, victimUserId, fromUserId).
+- Harmless on purpose: no Knock, no damage, only a hop straight up that is lower than a jump. One victim rests 60 s (180 s from the same prankster), one base 300 s. `data.Settings.NoPranks` = opted out, can't prank either.
+- Nobody is pranked while busy: `Shared/SpecialArea`, `Pranks.Busy` (player attributes), the tutorial, and scenes the client reports ("Busy": hidden HUD, crate opening, newcomer). A new mini-game outside SpecialArea adds its attribute to `Pranks.Busy`.
+- Test: `lune run tests/prank_test`, preview scenario `pranks`.
