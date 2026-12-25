@@ -50,6 +50,7 @@ local ORDER = {
 	"VipResortService",
 	"HomeService",
 	"EmoteService",
+	"PrankService",
 	"RebirthService",
 	"RewardService",
 	"AudioService",
