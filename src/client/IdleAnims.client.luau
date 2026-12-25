@@ -2,6 +2,7 @@
 -- The server just tags the models. As server tweens each of them was sent to every player all the time: two moving
 -- parts per influencer in every base, two per map crate, the pulse of every buy circle.
 --   AnimInfluencer (model)  head bobs, right arm swings (parts with the attribute Anim = Head / Arm)
+--                           during Influencer Disco (attribute ChaosShow on my player) the whole model dances instead
 --   AnimCrate (model)       landed map crate bobs and spins
 --   AnimPulse (part)        ring of a buy circle grows and fades (attribute PulseTo = diameter)
 --   MutationGlow (Highlight)  outline of mutated influencers, off when far away
@@ -11,6 +12,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -76,6 +78,63 @@ local function animInfluencer(model: Instance): Stop?
 	end
 end
 
+-- Influencer Disco: everybody near me jumps, turns and leans on the same beat
+local BEAT = 0.48 -- s
+type Dancer = { Pivot: CFrame, Parts: { BasePart }, Homes: { CFrame }, Style: number }
+local dancers: { [Instance]: Dancer } = {}
+
+local function dance(model: Instance): Stop?
+	local root = (model :: Model).PrimaryPart
+	if not root then
+		return nil
+	end
+	local parts, homes = {}, {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") and d.Anchored then -- the others are welded to these
+			table.insert(parts, d)
+			table.insert(homes, d.CFrame)
+		end
+	end
+	-- turns around the spot under its feet, which is where the model starts
+	local low = math.huge
+	for _, d in parts do
+		low = math.min(low, d.Position.Y - d.Size.Y / 2)
+	end
+	local at = root.Position
+	dancers[model] = {
+		Pivot = root.CFrame.Rotation + Vector3.new(at.X, low, at.Z), Parts = parts, Homes = homes,
+		Style = math.floor(math.abs(at.X * 3 + at.Z * 7)) % 4,
+	}
+	return function()
+		dancers[model] = nil
+		for i, d in parts do
+			d.CFrame = homes[i]
+		end
+	end
+end
+
+RunService.RenderStepped:Connect(function()
+	if not next(dancers) then
+		return
+	end
+	local beat = Workspace:GetServerTimeNow() / BEAT
+	local parts, frames = {}, {}
+	for _, d in dancers do
+		local up = math.abs(math.sin(beat * math.pi)) * 0.7
+		local lean = math.sin(beat * math.pi) * 0.2
+		local turn = if d.Style == 0 then beat % 4 / 4 * math.pi * 2 -- spins
+			elseif d.Style == 1 then math.floor(beat) % 2 * math.pi -- flips around on every beat
+			elseif d.Style == 2 then math.sin(beat * math.pi / 2) * 0.9 -- twists
+			else 0
+		local move = d.Pivot * CFrame.new(if d.Style == 3 then lean * 4 else 0, up, 0) * CFrame.Angles(0, turn, lean) * d.Pivot:Inverse()
+		for i, part in d.Parts do
+			table.insert(parts, part)
+			table.insert(frames, move * d.Homes[i])
+		end
+	end
+	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end)
+
 local function animCrate(model: Instance): Stop?
 	local root = (model :: Model).PrimaryPart
 	local motor = root and root:FindFirstChild("Spin")
@@ -137,6 +196,23 @@ local function positionOf(inst: Instance): Vector3?
 	return if root then root.Position else nil
 end
 
+local disco = false
+local function checkDisco()
+	local on = localPlayer:GetAttribute("ChaosShow") == "disco"
+	if on == disco then
+		return
+	end
+	disco = on
+	KINDS.AnimInfluencer.Start = if on then dance else animInfluencer
+	for _, inst in CollectionService:GetTagged("AnimInfluencer") do
+		local stop = running[inst]
+		if stop then
+			running[inst] = nil -- look() starts it again, the other way
+			stop()
+		end
+	end
+end
+
 local function lowQuality(): boolean
 	local q = localPlayer:GetAttribute("FxQuality")
 	return q == "Low" or q == "Off"
@@ -171,7 +247,7 @@ end
 for tag in KINDS do
 	CollectionService:GetInstanceRemovedSignal(tag):Connect(function(inst)
 		-- destroyed or streamed out: the tweens end with it, a new copy starts fresh
-		running[inst], resting[inst] = nil, nil
+		running[inst], resting[inst], dancers[inst] = nil, nil, nil
 	end)
 end
 
@@ -220,6 +296,7 @@ while true do
 	if cam then
 		n += 1
 		local eye, scale = cam.CFrame.Position, if lowQuality() then 0.6 else 1
+		checkDisco()
 		look(eye, scale)
 		paintRainbow(eye, KINDS.MutationGlow.Dist * scale)
 		if n % 2 == 0 then

@@ -341,6 +341,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, text = callService("GoldenPhoneService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Golden phones failed"))
 	end,
+	HiddenRoom = function(player: Player)
+		local ok, text = callService("HiddenRoomService", "DevNext", player)
+		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Hidden rooms failed"))
+	end,
 	HiddenTrophy = function(player: Player)
 		local ok, text = callService("HiddenTrophyService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Hidden trophies failed"))
@@ -356,6 +360,14 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	NewYear = function(player: Player)
 		local ok, done = callService("NewYearService", "ForceStart")
 		notify(player, if ok and done then "🛠️ [DEV] Happy New Year! Look up over the hub" else "🛠️ [DEV] New Year show failed")
+	end,
+	Chaos = function(player: Player, _data: any, arg1: any)
+		local ok, done = callService("ChaosService", "ForceStart", arg1)
+		if not (ok and done) then
+			notify(player, "🛠️ [DEV] Chaos failed", Color3.fromRGB(255, 90, 90))
+		elseif arg1 == "clones" and #Players:GetPlayers() < 2 then
+			notify(player, "🛠️ [DEV] Clone Day needs 2 players to see anything")
+		end
 	end,
 	WildPotato = function(player: Player)
 		local ok, zone = callService("MountService", "ForceWild", player)

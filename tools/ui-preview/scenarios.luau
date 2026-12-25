@@ -226,6 +226,10 @@ M.Scenarios = {
 		api.Remotes.Announce.OnClientEvent:Fire("📦 CRATE STORM IS LIVE! Great crates fall from the sky every 30 seconds!", api.Config.LiveEvents.List[2].Color)
 		api.Remotes.WorldNumber.OnClientEvent:Fire("mrfeast", 1_204)
 	end },
+	chaos = { Profile = "mid", Run = function(api)
+		api.Workspace:SetAttribute("ChaosEndsAt", api.Now + 43)
+		api.Workspace:SetAttribute("ChaosId", "heads")
+	end },
 	index_world = { Profile = "rich", Run = function(api)
 		local counts = api.New("Configuration", "WorldCounts", api.Shared.Parent)
 		counts:SetAttribute("Ready", true)
@@ -522,6 +526,13 @@ M.Scenarios.hidden_trophies = { Profile = "mid", Snapshot = hiddenSave, Run = fu
 end }
 M.Scenarios.hidden_trophy_card = { Profile = "mid", Snapshot = hiddenSave, Run = function(api)
 	api.Remotes.HiddenTrophyFound.OnClientEvent:Fire("house_guest", 18_720, 4)
+end }
+-- the card after the first visit in a hidden room
+M.Scenarios.hidden_room = { Profile = "mid", Snapshot = function(st)
+	st.HiddenRooms = { luck = true, slumber = true }
+	st.Tutorial = nil
+end, Run = function(api)
+	api.Remotes.HiddenRoom.OnClientEvent:Fire("In", "staff", 37_440)
 end }
 -- entering an island that still hides golden phones
 M.Scenarios.golden_phone = { Profile = "mid", Snapshot = function(st)

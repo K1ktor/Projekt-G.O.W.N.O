@@ -1565,6 +1565,7 @@ Config.Achievements = {
 		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
 		{ Id = "phones_10", Name = "Who Lost This?", Desc = "Find 10 golden phones", Stat = "GoldenPhones", Count = true, Min = 10, BadgeId = 0 },
 		{ Id = "phones_all", Name = "Lost & Found", Desc = "Find all 30 golden phones", Stat = "GoldenPhones", Count = true, Min = 30, BadgeId = 0 },
+		{ Id = "rooms_all", Name = "I Know A Place", Desc = "Visit all 7 hidden rooms", Stat = "HiddenRooms", Count = true, Min = 7, BadgeId = 0 },
 		{ Id = "fish_1", Name = "Gone Cloud Fishing", Desc = "Pull something out of the clouds", Stat = "Stats.CloudCatches", Min = 1, BadgeId = 0 },
 		{ Id = "fish_100", Name = "Cloud Whisperer", Desc = "Pull 100 things out of the clouds", Stat = "Stats.CloudCatches", Min = 100, BadgeId = 0 },
 		{ Id = "tower_10", Name = "Tower Climber", Desc = "Clear floor 10 of the Fame Tower", Stat = "Stats.TowerBest", Min = 10, BadgeId = 0 },
@@ -1862,6 +1863,19 @@ Config.HiddenTrophies = {
 		{ Count = 5, Reward = { Kind = "Crate", Seconds = 600, Floor = "silver" } },
 		{ Count = 13, Reward = { Kind = "Crate", Seconds = 1_800, Floor = "gold" } },
 		{ Reward = { Kind = "Crate", CrateId = "void" } },
+	} :: { any },
+}
+
+-- Ukryte pokoje na wyspach (HiddenRoomService, UI/HiddenRooms, miejsca i triki w Shared/HiddenRoomPlan). Każdy raz na gracza.
+Config.HiddenRooms = {
+	Enabled = true,
+	Fame = 40,
+	CashSeconds = 120, -- tyle sekund dochodu za pokój, ale nie mniej niż CashMin wyspy
+	CashMin = {
+		hub = 1_000, desert = 6_000, boo = 7_000, jungle = 8_000, candy = 16_000, lava = 20_000, cloud = 40_000,
+	} :: { [string]: number },
+	SetRewards = { -- raz za komplet; czeka w zakładce Missions
+		{ Kind = "Crate", CrateId = "void" },
 	} :: { any },
 }
 
