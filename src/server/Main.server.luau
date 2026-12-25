@@ -63,6 +63,7 @@ local ORDER = {
 	"CommunityService",
 	"InviteService",
 	"AchievementService",
+	"HiddenTrophyService",
 	"MissionService",
 	"StatsService",
 	"BattlePassService",
