@@ -20,12 +20,7 @@ local dirty = true
 
 local function sellValue(record: any): number
 	-- same as server: value of one copy x copies (merged duplicates)
-	local inf = Config.Influencers[record.Id]
-	if not inf then
-		return 10
-	end
-	local one = math.max(10, math.floor(inf.Income * (Theme.Mutation(record.Mutation).Mult or 1) * 60))
-	return one * Config.SanitizeCopies(record.Copies)
+	return Config.SellValue(record.Id, record.Mutation) * Config.SanitizeCopies(record.Copies)
 end
 
 -- Sorted records + placed flag

@@ -289,12 +289,13 @@ do
 	check(away(59, 1e6, 0) == 0, "under a minute pays nothing")
 	local before = Config.Game.OfflineCashCap
 	for level = 1, BasePlan.ById.generator.Max do
-		local cap = away(365 * 86400, 1e9, level)
+		local cap = away(365 * 86400, 1e4, level)
 		check(cap > before, "generator level " .. level .. " raises the cap")
 		check(string.find(BasePlan.Describe("generator", level), "offline cash", 1, true), "generator text " .. level)
 		before = cap
 	end
 	check(before == 1e9, "full generator holds $1B")
+	check(away(8 * 3600, 2e8, 5) == 2e8 * Config.Game.OfflineMinSeconds, "rich players still get 15 min of income")
 end
 
 -- dearer crates never open faster
