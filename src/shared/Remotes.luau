@@ -73,6 +73,7 @@ Remotes.EventNames = {
 	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
 	"SetHorn", -- (hornId: string) wybór klaksonu z Shared/Horns, zapis w data.Horn (AudioService)
 	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)
+	"MenuSeen", -- (memory: { [MenuList id]: 1 seen | 2 opened }) which Menu tiles are not new any more (DataService, Settings.Menu)
 	"VehicleAction", -- (action: "Ability"|"Handbrake", active: boolean) the car's ability (Config.VehicleAbilities) and drift handbrake (VehicleService)
 	"OpenBaseCrate", -- (padIndex: number) open a ready crate on player's base unboxing pad (CrateService)
 	"DevCommand", -- (cmd: string, arg1: any?, arg2: any?) temporary Studio/Creator dev console (DevService)

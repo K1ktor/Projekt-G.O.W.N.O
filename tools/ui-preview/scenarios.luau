@@ -827,4 +827,50 @@ end }
 M.Scenarios.clickbait_ads = { Profile = "mid", Run = function(api)
 	api.Remotes.WeaponFx.OnClientEvent:Fire("clickbait_trap", "Ads", 0, { Count = 4, Seconds = 60 })
 end }
+
+-- the Menu window: first minute, first levels, everything seen, search
+local function menu(profile: string, edit: ((any, any) -> ())?, search: string?)
+	return { Profile = profile, Snapshot = edit, Run = function(api)
+		api.ctx.OpenPanel("Menu")
+		if search then
+			api.ctx.Panels.Menu.Frame.Header.Search.Text = search
+		end
+	end }
+end
+local function seenAll(s, api)
+	s.Settings.Menu = {}
+	for _, e in api.Require(api.Shared.MenuList).List do
+		s.Settings.Menu[e.Id] = 2
+	end
+end
+M.Scenarios.menu_new = menu("new")
+M.Scenarios.menu_level3 = menu("mid", function(s)
+	s.Level = 3
+end)
+M.Scenarios.menu_all = menu("rich", seenAll)
+M.Scenarios.menu_search = menu("mid", seenAll, "ha")
+M.Scenarios.menu_search_none = menu("mid", seenAll, "zebra")
+M.Scenarios.hud_seen = { Profile = "mid", Snapshot = seenAll }
+-- opening a feature in any way takes its NEW tag away and is remembered
+M.Scenarios.menu_check = { Profile = "mid", Run = function(api)
+	local ctx, sent = api.ctx, {}
+	local fire = ctx.Fire
+	ctx.Fire = function(name, ...)
+		sent[name] = ...
+		fire(name, ...)
+	end
+	ctx.OpenPanel("Menu")
+	local stats, invite = ctx.MenuButtons.Stats, ctx.MenuButtons.Invite
+	assert(invite.NewTag.Visible and not stats.NewTag.Visible, "first three get the tag")
+	invite.Activated:Fire()
+	assert(ctx.Panels.Invite.IsOpen and not ctx.Panels.Menu.IsOpen, "a tile opens its panel instead of the menu")
+	ctx.OpenPanel("Menu")
+	assert(not invite.NewTag.Visible, "opened = not new")
+	ctx.TogglePanel("Crew")
+	ctx.OpenPanel("Menu")
+	assert(not ctx.MenuButtons.Crew.NewTag.Visible, "a key counts too")
+	ctx.Panels.Menu.Frame.Header.Search.Text = "car"
+	assert(not ctx.Panels.Menu.Content.Groups.Visible and ctx.Panels.Menu.Content.Results.Garage.Visible, "search")
+	print("menu_check: OK")
+end }
 return M
