@@ -117,6 +117,11 @@ check(act("Wear", nil) == nil and act("Wear", "box") == nil, "no flickering on a
 later(2)
 check(act("Wear", "box") == "box", "and on again")
 
+local closed: any = nil
+reg.DomainClashService = { Close = function(_, who) closed = who end }
+later(20) act("Wear", nil) later(2) act("Wear", "box")
+check(closed == p, "an open domain closes")
+
 local function popsOff(name: string, on: () -> (), off: () -> (), gap: number)
 	check(fresh() == "box", name .. ": wears it before")
 	on()
@@ -139,7 +144,7 @@ for _, name in { "Knocked", "Pinned", "Ascending", "StatusKind" } do
 	attribute(name, false, D.HitGap)
 end
 attribute("CarryingInfluencer", true, D.HitGap, "x")
-for _, name in { "InRace", "InStarHop", "InBooBash", "InDinoNest", "CarryingBomb", "HasCrown", "InBossFight", "CarryingSwellCrate" } do
+for _, name in { "InRace", "InStarHop", "InBooBash", "InDinoNest", "CarryingBomb", "HasCrown", "InBossFight", "CarryingSwellCrate", "CarryingOwn", "SoupItems" } do
 	attribute(name, true, D.SwitchGap)
 end
 for _, name in { "InViralRun", "InCloudClimb", "InDomainClash", "OnFerry", "InHotel" } do

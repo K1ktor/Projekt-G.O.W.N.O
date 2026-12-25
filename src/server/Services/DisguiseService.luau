@@ -53,7 +53,7 @@ local function refusal(player: Player, char: Model, hum: Humanoid): (string?, nu
 	if player:GetAttribute("CarryingInfluencer") ~= nil then
 		return "A plant can't carry stolen people!", Disguises.HitGap
 	end
-	if g.handsFull(player) then
+	if g.handsFull(player) or player:GetAttribute("CarryingOwn") or player:GetAttribute("SoupItems") then
 		return "Your hands are full!", Disguises.SwitchGap
 	end
 	if player:GetAttribute("HasCrown") then
@@ -98,6 +98,7 @@ local function put(player: Player, id: string)
 	end
 	g.call("EmoteService", "Stop", player)
 	g.call("MountService", "Dismount", player)
+	g.call("DomainClashService", "Close", player) -- a dome over a plant fools nobody
 	hum:UnequipTools()
 	active[player] = { Char = char, Health = hum.Health }
 	char:SetAttribute("Disguise", id)

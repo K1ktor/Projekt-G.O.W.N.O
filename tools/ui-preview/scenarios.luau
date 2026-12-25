@@ -889,6 +889,19 @@ M.Scenarios.controls = { Profile = "mid", Scripts = { "DomainClash" }, Run = fun
 	api.Player.PlayerGui:FindFirstChild("ChallengeButton", true).Visible = true
 	api.ctx.Toast("🎯 Mission done: Open 5 crates")
 end }
+-- the same with every optional button on: PRANK, RIDE, firework AGAIN, FISH
+M.Scenarios.controls_all = { Profile = "mid", Scripts = { "DomainClash" }, Run = function(api)
+	M.Scenarios.controls.Run(api)
+	for _, b in api.Player.PlayerGui:FindFirstChild("SideActions", true).Inner:GetChildren() do
+		if b:IsA("GuiObject") then
+			b.Visible = true
+		end
+	end
+	local fish = api.Player.PlayerGui:FindFirstChild("FishButton", true)
+	if fish then
+		fish.Visible, fish.Parent.Visible = true, true
+	end
+end }
 M.Scenarios.controls_menu = { Profile = "mid", Scripts = { "DomainClash" }, Run = function(api)
 	robloxControls(api, 6)
 	api.ctx.MenuButtons.Rewards.Parent.Menu.Activated:Fire()

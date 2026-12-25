@@ -668,7 +668,7 @@ local function refreshModes()
 			table.insert(filter, seat:FindFirstAncestorWhichIsA("Model") or seat)
 		end
 		a.Ray.FilterDescendantsInstances = filter
-		table.insert(list, { A = a, D = (a.Root.Position - camPos).Magnitude, Me = p == localPlayer })
+		table.insert(list, { A = a, D = (a.Root.Position - camPos).Magnitude, Me = p == localPlayer, Away = p:GetAttribute("InRocket") ~= nil })
 	end
 	table.sort(list, function(x, y)
 		if x.Me ~= y.Me then
@@ -690,8 +690,8 @@ local function refreshModes()
 				mode = 1
 			end
 		end
-		if e.A.Root.Parent and e.A.Root.Parent:GetAttribute("Disguise") then
-			mode = 0 -- a glowing trash can fools nobody
+		if e.Away or (e.A.Root.Parent and e.A.Root.Parent:GetAttribute("Disguise")) then
+			mode = 0 -- up in the rocket; and a glowing trash can fools nobody
 		end
 		setMode(e.A, mode)
 		if e.A.Light then
