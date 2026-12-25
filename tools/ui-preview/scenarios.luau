@@ -542,6 +542,31 @@ M.Scenarios.fish_book = book("hub")
 M.Scenarios.fish_junk = book("anywhere")
 M.Scenarios.fish_rods = book("rods")
 M.Scenarios.emotes = panel("Emotes")
+-- fireworks: the shop, the AGAIN button after a shot, the New Year countdown
+local function stocked(st: any)
+	st.Tutorial = nil
+	st.Fireworks = { Stock = { pop = 3, heart = 2, party = 1 }, Gift = 0 }
+end
+M.Scenarios.fireworks = { Profile = "rich", Snapshot = stocked, Run = function(api)
+	api.ctx.OpenPanel("Fireworks")
+end }
+M.Scenarios.fireworks_again = { Profile = "rich", Snapshot = stocked, Run = function(api)
+	api.ctx.OpenPanel("Fireworks")
+	api.ctx.Panels.Fireworks.Content:FindFirstChild("Item_heart", true).Shoot.Activated:Fire()
+end }
+local function newYear(left: number)
+	return { Profile = "mid", Snapshot = stocked, Run = function(api)
+		local light, C = api.Workspace.Parent.Lighting, api.Roblox.Color3.fromRGB
+		light.ClockTime, light.Brightness, light.Ambient, light.OutdoorAmbient = 14.5, 2, C(130, 130, 142), C(175, 176, 190)
+		api.Workspace:SetAttribute("NewYearPlace", "Tokyo")
+		api.Workspace:SetAttribute("NewYearYear", 2027)
+		api.Workspace:SetAttribute("NewYearAt", api.Workspace:GetServerTimeNow() + left)
+	end }
+end
+M.Scenarios.newyear_soon = newYear(400)
+M.Scenarios.newyear_call = newYear(40)
+M.Scenarios.newyear_ten = newYear(8)
+M.Scenarios.newyear_now = newYear(1)
 M.Scenarios.pranks = panel("Pranks")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)

@@ -54,6 +54,11 @@ NewsLines.Kinds = {
 		"{i} caught by {p}! It asks for a towel and an agent",
 		"Scientists said {i} was made up. {p} brought it to the office",
 	} },
+	firework = { Tag = "BREAKING NOISE", Priority = 1, Lines = {
+		"{p} launches a {i}. Dogs, cats and the mayor are under the bed",
+		"Night shift at the clouds complains: {p} and that {i} again",
+		"{i} by {p} seen from three islands. Pilots clap",
+	} },
 	market = { Tag = "SHADY BUSINESS", Priority = 1, Lines = {
 		"Man in dark glasses near the Crate Market says he is 'just a lamp'",
 		"Mysterious Dealer is back in town. Nobody saw anything, everybody is shopping",
