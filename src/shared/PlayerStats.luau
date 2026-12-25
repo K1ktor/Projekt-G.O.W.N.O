@@ -106,6 +106,18 @@ PlayerStats.Groups = {
 				{ 25, "The chef named a table after you." },
 				{ 200, "Doctors want to take a photo with you." },
 			} },
+			{ Id = "escapes", Emoji = "🚓", Name = "Police chases escaped", Path = "Stats.PoliceEscapes", Jokes = {
+				{ 0, "You stop at every crossing. And wave." },
+				{ 1, "The police wrote a song about you." },
+				{ 20, "Deputy Doze has your poster at home." },
+				{ 100, "They gave up and named a donut after you." },
+			} },
+			{ Id = "tickets", Emoji = "🧾", Name = "Joke tickets received", Path = "Stats.PoliceTickets", Jokes = {
+				{ 0, "A clean record. Or very good brakes." },
+				{ 1, "It looks nice on the fridge." },
+				{ 20, "You collect them like stickers." },
+				{ 100, "You paid for the new donut machine." },
+			} },
 			{ Id = "driven", Emoji = "🚗", Name = "Distance driven", Path = "Missions.DriveMeters", Format = "Meters", Jokes = {
 				{ 0, "The car is just a decoration." },
 				{ 1, "Turn signals used: 0." },

@@ -43,6 +43,7 @@ local ORDER = {
 	"GoldenPhoneService",
 	"CloudFishingService",
 	"RaceService",
+	"PoliceService",
 	"FireworkService",
 	"NewYearService",
 	"LevelService",
