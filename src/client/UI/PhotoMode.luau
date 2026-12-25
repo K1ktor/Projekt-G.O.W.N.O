@@ -374,8 +374,8 @@ end
 ----------------------------------------------------------------------
 -- Roblox makes the own character invisible in first person and stops updating that while a script has the camera
 local function showBody(s: Session, char: Instance)
-	if char:GetAttribute("Disguise") then
-		return -- hidden on purpose: Disguises.client draws a prop instead
+	if char:GetAttribute("Disguise") or char:GetAttribute("ChaosStandIn") then
+		return -- hidden on purpose: Disguises.client draws a prop instead, Chaos.client a stand-in
 	end
 	local was: { [Instance]: number } = {}
 	for _, d in char:GetDescendants() do

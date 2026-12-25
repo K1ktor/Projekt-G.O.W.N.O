@@ -70,6 +70,7 @@ local FishingBook = require(UI:WaitForChild("FishingBook"))
 local CloudFishing = require(UI:WaitForChild("CloudFishing"))
 local Fireworks = require(UI:WaitForChild("Fireworks"))
 local NewYear = require(UI:WaitForChild("NewYear"))
+local Chaos = require(UI:WaitForChild("Chaos"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
@@ -266,6 +267,7 @@ local modules = {
 	{ "CloudFishing", CloudFishing },
 	{ "Fireworks", Fireworks },
 	{ "NewYear", NewYear },
+	{ "Chaos", Chaos },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
