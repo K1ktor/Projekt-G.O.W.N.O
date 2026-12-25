@@ -140,7 +140,7 @@ local ISV = luau.load("local InfluencerService = {}\ntype Record = any\n" .. cut
 	debugName = "InfluencerService",
 	injectGlobals = true,
 	environment = {
-		Config = Config, MUTATIONS = mults, plotModels = {}, cancelTweens = noop, afterChange = noop, discover = noop, notify = noop,
+		Config = Config, Vacations = load("Vacations"), MUTATIONS = mults, plotModels = {}, cancelTweens = noop, afterChange = noop, discover = noop, notify = noop,
 		mutationOf = function(n) return mults[n] end,
 		strip = function(...) return ... end,
 		getData = function() return data end,
