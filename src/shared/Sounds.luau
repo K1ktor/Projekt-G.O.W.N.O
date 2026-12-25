@@ -171,6 +171,11 @@ Sounds.Library = {
 	VaultBurst = { Layers = { { "Explosion", 0, 0.75, 1 }, { "Boom", 0.05, 0.8, 0.9 }, { "Crash", 0.2, 0.7, 0.7 }, { "Coins", 0.5, 1.1, 0.8 } }, Dist = 320 },
 	CrunchDrop = { Layers = { { "Crash", 0, 1.6, 0.4 }, { "Whoosh", 0.05, 0.7, 0.7 } }, Dist = 200 },
 
+	-- hub toys (HubToyService, HubToys.client)
+	ToyBoing = { Layers = { { "JumpLaunch", 0, 1.7, 0.6 }, { "Notify", 0.02, 0.7, 0.5 } }, Dist = 90 },
+	ToyFart = { Layers = { { "TruckHorn", 0, 0.5, 0.5 }, { "TruckHorn", 0.18, 0.36, 0.5 } }, Dist = 90 }, -- a truck horn slowed down
+	ToyFlush = { Layers = { { "SoupSplash", 0, 1.2, 1 }, { "Boom", 0, 1.4, 0.6 }, { "JumpLaunch", 0.05, 1, 0.8 } }, Dist = 130 },
+
 	-- base cat (client/BaseCats)
 	CatPurr = { Id = rbx(80317022777602), Volume = 0.45, Pitch = 0.42, Loop = true, NoJitter = true, Dur = 2.8, Dist = 35 }, -- the engine loop slowed down = a purr
 
