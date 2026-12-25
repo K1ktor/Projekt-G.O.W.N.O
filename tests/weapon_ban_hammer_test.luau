@@ -55,7 +55,7 @@ if process.args[1] ~= "client" then
 	World.Box(V3.new(0, 10, -60), V3.new(40, 20, 2))
 	World.Root(b).CFrame = World.CFrame.new(4, 3, -56)
 	World.Equip(a, "drama_rocket")
-	World.Shared.Parent.Remotes.WeaponFire.OnServerEvent:Fire(a, "drama_rocket", V3.new(0, 3, -60))
+	World.Action(a, "drama_rocket", "Fire", V3.new(0, 3, -60))
 	World.Step(1.5)
 	check(World.Combat.IsKnocked(b), "rocket explodes next to the player")
 	World.Leave(a)
