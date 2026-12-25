@@ -111,6 +111,11 @@ data = {
 - `GetIncomeMult(player)` is applied only in the InfluencerService income tick and in the snapshot (`IncomePerSecond`, `IncomeMultiplier`), not in `GetIncomePerSecond`, so rewards and cash packs don't scale with the crown. API: `GetHolder()`, `ForceStart()` (dev console "Crown Clash"). Attributes: workspace `CrownEndsAt` / `CrownNextAt`, player `HasCrown`.
 - `MonumentService` = statue on the Crate Market roof (`IslandDecor/TopMonument`): avatar of #1 of the global `Earned` leaderboard, "TOP INFLUENCER" + nick. Golden dummy when nobody is ranked or the avatar can't be loaded.
 
+### NewsService (VIRALO NEWS, 2026-12-25)
+- Joke headlines about this server on hub screens (`IslandDecor/NewsBoards`: strip on the Crate Market roof edge + 2 TVs carried by drones beside the crown arena; parts tagged `NewsScreen`, drawn by `News.client.luau`). Nothing on the HUD, no banner, no sound. Texts: `src/server/NewsLines.luau` (never joke about the named player, never name a victim).
+- Watches attributes `Rebirths`, `HasCrown`, `CrownEndsAt`, `BlackMarketEndsAt` and `TowerService.FloorCleared`; `CrateService.announcePull` and `StealService.deliverItem` call `Drop` / `Steal`. New source: `NewsService.Report(kind, player?, vars?)` + a kind in `NewsLines`. Queue, min gap and per-player cooldown are inside.
+- Workspace attributes `NewsText`, `NewsTag`, `NewsTicker`, `NewsSeq` (set last). Dev console: "Hub: News Headline". Test: `lune run tests/news_test`.
+
 ### PlotService (agent C — tycoon)
 - Assigns a free plot on join (after `DataService.Loaded`), sets `plot:SetAttribute("OwnerUserId", id)`, `OwnerName`, `player:SetAttribute("PlotIndex", index)`, teleports/sets respawn at `Spawn`. Frees on leave (clears `Owned`, `Influencers`, `UnboxCrates`).
 - Builds `CrateDropZone` on the front driveway apron (`Z = 37.5`) and `UnboxPads` (`UnboxPad_1..6`: 1–4 unlocked at start, 5 via `studio2`, 6 via `studio4`).

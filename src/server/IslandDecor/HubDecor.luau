@@ -6,6 +6,7 @@
 local Kit = require(script.Parent.DecorKit)
 local H = require(script.Parent.HubProps)
 local CrownArena = require(script.Parent.CrownArena)
+local NewsBoards = require(script.Parent.NewsBoards)
 
 local HubDecor = {}
 
@@ -202,6 +203,11 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Reserve(CrownArena.CENTER.X, CrownArena.CENTER.Z, CrownArena.OUTER)
 	pl:Reserve(-66, -40, 11)
 	pl:Reserve(66, -40, 11)
+	-- VIRALO NEWS: running strip on the Crate Market roof edge, TVs in the air over the arena corners, turned to the spawn
+	NewsBoards.Strip(CFrame.new(0, 30.4, 95.8), 112):Done(ctx.Parent)
+	for _, sx in { -1, 1 } do
+		NewsBoards.TV(CFrame.new(sx * 64, 27, -48) * CFrame.Angles(0, math.rad(180 - sx * 25), 0)):Done(ctx.Parent)
+	end
 	pl:Put(H.DuckPond, 0, -199, 180, 20.5, { Force = true })
 	for _, sx in { -1, 1 } do
 		pl:Put(truck(if sx < 0 then "PRETZEL POST" else "LEMONADE LIVE", if sx < 0 then ORANGE else YELLOW, PURPLE), sx * 52, -206, 180, 11, { Force = true })

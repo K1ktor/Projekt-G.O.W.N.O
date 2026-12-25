@@ -228,6 +228,8 @@ local cs = fs.readFile("src/server/Services/CrateService.luau")
 local from = assert(string.find(cs, "local function sendAnnounce", 1, true))
 local to = assert(string.find(cs, "local function roll(", from, true)) - 1
 local pendingAnnounce: any = {}
+local headlines = 0
+modules.Registry.NewsService = { Drop = function() headlines += 1 end }
 local cut = luau.load(string.sub(cs, from, to) .. "\nreturn { flush = flushAnnounces, pull = announcePull }", {
 	debugName = "announces",
 	injectGlobals = true,
@@ -262,6 +264,7 @@ end
 table.clear(sent)
 cut.pull(ann, legendary.Id, "Normal", legendary.Crate, "text", nil)
 check(#sent == 1 and sent[1][1] == "Announce", "Legendary keeps the banner")
+check(headlines == 2, "both pulls are reported to the news screens")
 
 print(if failed == 0 then "OK" else failed .. " failed")
 process.exit(if failed > 0 then 1 else 0)
