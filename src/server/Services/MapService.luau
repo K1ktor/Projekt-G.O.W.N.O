@@ -3023,6 +3023,8 @@ local function buildWorld()
 	-- the yacht piers need a gap in the fence too
 	table.insert(openings.hub, Vector3.new(AVE_X, 0, HUB_HALF_Z))
 	table.insert(openings.vip, zoneById.vip.Center - Vector3.new(0, 0, zoneById.vip.HalfZ))
+	-- and the bridge to the boss platform (IslandDecor/BossArena)
+	table.insert(openings.hub, require(script.Parent.Parent.IslandDecor.BossArena).Entrance[1] - Vector3.new(0, 0, 18))
 	for _, z in zones do
 		islandBody(z, openings[z.Id])
 	end
@@ -3117,6 +3119,8 @@ local function buildWorld()
 		}
 		require(decor.CrownArena).Build(folder("CrownClash", map))
 		block(require(decor.CrownArena).CENTER, require(decor.CrownArena).OUTER)
+		require(decor.BossArena).Build(folder("BossFight", map))
+		block(table.unpack(require(decor.BossArena).Entrance))
 		require(decor.HubDecor).Build(ctx, isInsidePlot)
 	end)
 

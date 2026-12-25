@@ -380,6 +380,42 @@ M.Scenarios.bomb_run = miniGame("BombRunState", { Phase = "Sealed", EndsAt = 0, 
 M.Scenarios.boo_bash = miniGame("BooBashState", { Phase = "Play", EndsAt = 18, StartAt = 0, Seed = 5, ReadyAt = -5 }, "boo", "InBooBash")
 M.Scenarios.star_hop = miniGame("StarHopState", {}, "moon", "InStarHop", function(api) return api.Now + 21 end)
 M.Scenarios.bomb_run_open = miniGame("BombRunState", { Phase = "Open", EndsAt = 80, Health = 0, MaxHealth = 4 }, "underburn", "Nothing")
+-- server boss: `at` = where the player stands, `attack` = the last BossAttack
+local function boss(attributes: { [string]: any }, at: { number }, attack: any?)
+	return { Profile = "mid", Run = function(api)
+		local c = api.New("Configuration")
+		c.Name = "BossState"
+		for k, v in attributes do
+			c:SetAttribute(k, if k == "EndsAt" or k == "StartAt" then api.Now + v else v)
+		end
+		api.Player:SetAttribute("InBossFight", attack ~= nil)
+		api.Player:SetAttribute("BossShare", 0.42)
+		local char = api.New("Model", "Me", api.Workspace)
+		local root = api.New("Part", "HumanoidRootPart", char)
+		root.Position = api.Roblox.Vector3.new(at[1], at[2], at[3])
+		root.CFrame = api.Roblox.CFrame.new(root.Position)
+		api.Player.Character = char
+		api.Workspace.BulkMoveTo = function(_, parts, frames)
+			for i, p in parts do
+				p.CFrame = frames[i]
+			end
+		end
+		c.Parent = api.Shared.Parent
+		if attack then
+			attack.At = api.Now + 1
+			if attack.Kind == "Low" then
+				attack.Ends = api.Now + 8
+			end
+			api.Task.delay(0.3, function()
+				api.Remotes.BossAttack.OnClientEvent:Fire(attack)
+			end)
+		end
+	end }
+end
+M.Scenarios.boss_join = boss({ Phase = "Warn", StartAt = -5, EndsAt = 40, Health = 1 }, { 0, 3, 0 })
+M.Scenarios.boss_wait = boss({ Phase = "Warn", StartAt = -5, EndsAt = 40, Health = 1 }, { -92, 4, -410 })
+M.Scenarios.boss_flash = boss({ Phase = "Fight", StartAt = -60, EndsAt = 120, Health = 0.64, Yaw = math.pi }, { -92, 4, -430 }, { Kind = "Flash", Dir = math.pi })
+M.Scenarios.boss_low = boss({ Phase = "Fight", StartAt = -60, EndsAt = 120, Health = 0.31, Yaw = math.pi, Rage = true }, { -92, 4, -430 }, { Kind = "Low" })
 -- car races: parked in the box / driving / the card after the finish
 local function race(attributes: (any) -> { [string]: any }, result: any?)
 	return { Profile = "mid", Snapshot = function(st)

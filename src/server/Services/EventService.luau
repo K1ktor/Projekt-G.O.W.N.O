@@ -229,6 +229,11 @@ function EventService:Start()
 		Workspace:SetAttribute("NextEventName", nextEventName)
 
 		task.wait(EVENT_INTERVAL - WARNING_BEFORE)
+		while Workspace:GetAttribute("BossActive") do -- one big event at a time (BossService)
+			nextEventAt = os.time() + WARNING_BEFORE
+			Workspace:SetAttribute("NextEventAt", nextEventAt)
+			task.wait(1)
+		end
 		if #Players:GetPlayers() > 0 then
 			notifyAll(string.format("⏰ %s starts in %d seconds!", ev.Name, WARNING_BEFORE), GOLD, 5)
 		end

@@ -204,6 +204,7 @@ function DevConsole.Init(ctx: any)
 
 	-- Events: every event and island mini-game, started right now. A new event = one line here.
 	local events: { { Label: string, Color: Color3, Cmd: string, Arg: string? } } = {
+		{ Label = "Server Boss", Color = Color3.fromRGB(230, 60, 80), Cmd = "Boss" },
 		{ Label = "Lava: Volcano", Color = Color3.fromRGB(230, 80, 20), Cmd = "Volcano" },
 		{ Label = "Desert: Sandstorm", Color = Color3.fromRGB(195, 118, 32), Cmd = "Sandstorm" },
 		{ Label = "Frost: Ice Blocks", Color = Color3.fromRGB(52, 145, 195), Cmd = "IceBlocks" },

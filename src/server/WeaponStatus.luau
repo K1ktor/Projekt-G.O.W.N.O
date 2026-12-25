@@ -67,7 +67,7 @@ end
 local function dummy(target: any, attacker: Player?, kind: string, dir: Vector3)
 	local d = target.Dummy
 	local now = os.clock()
-	if d.Down or (d.StatusUntil or 0) > now then
+	if d.Down or d.Giant or (d.StatusUntil or 0) > now then
 		return
 	end
 	local seconds = S.Kinds[kind].Seconds

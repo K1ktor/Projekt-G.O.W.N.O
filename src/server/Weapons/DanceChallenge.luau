@@ -97,6 +97,10 @@ end
 -- true when this target joins the dance
 local function start(target: any, owner: Player, w: any, at: number): boolean
 	local dummy = target.Dummy
+	if dummy and dummy.Giant then
+		kit.Tap(target, owner, { Weapon = w, Damage = w.Damage, Power = 0.3 })
+		return false
+	end
 	if dummy then
 		if dancingDummies[target.Char] then
 			return false
@@ -112,6 +116,9 @@ local function start(target: any, owner: Player, w: any, at: number): boolean
 		return true
 	end
 	local player = target.Player
+	if player ~= owner and player:GetAttribute("InBossFight") then
+		return false -- no stopping the others while they fight the server boss
+	end
 	local char, hum, root = kit.GetAlive(player)
 	if not char or not mayDance(player, char, hum, root) or not kit.MayEnter(owner, root.Position, true) then
 		return false

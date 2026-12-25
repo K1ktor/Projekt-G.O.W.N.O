@@ -1897,6 +1897,50 @@ Config.BooBash = {
 }
 
 ----------------------------------------------------------------------
+-- Boss serwera KING CRABARAZZI (BossService, UI/Boss, wzory w Shared/BossPlan)
+-- Życie rośnie z liczbą walczących, a trafienie jest warte tyle, ile gracz na nie czekał, więc każda broń się liczy.
+Config.Boss = {
+	Enabled = true,
+	Name = "KING CRABARAZZI",
+	FirstAfter = 420, -- s od startu serwera
+	Interval = 900, -- s od końca walki do następnej
+	WarnSeconds = 45,
+	DropSeconds = 1.3, -- lot z nieba na arenę
+	FightSeconds = 180, -- potem ucieka
+	EmptySeconds = 40, -- nikogo na arenie tak długo = ucieka wcześniej
+	EndSeconds = 7, -- scena końcowa
+
+	HitsPerSecond = 10, -- punkty za sekundę ciągłego bicia zwykłą bronią
+	HealthPerPlayer = 900, -- około 90 s bicia, uników i wstawania dla jednego gracza
+	ActiveSeconds = 15, -- kto tyle nie trafił, nie liczy się do życia bossa
+	RageBelow = 0.5, -- poniżej tej części życia atakuje szybciej i podwójnie
+
+	AttackGap = 1.6, -- s między atakami
+	RageGap = 0.9,
+	Phones = { Warn = 1.8, Radius = 9, PerPlayer = 0.8, Min = 3, Max = 10, Again = 1 },
+	Flash = { Warn = 2.4, Range = 50, HalfAngle = 45, Again = 1.8 },
+	Flop = { Warn = 1.6, Speed = 36, Height = 1.7, Again = 1.1 }, -- Height = tyle nad podłogą trzeba podskoczyć
+	LowSeconds = 7, -- rozładowana bateria: trafienia x LowMult
+	LowMult = 2,
+
+	OwnerSeconds = 90, -- skrzynka tylko dla właściciela przez tyle sekund
+	Fame = 40, -- za każdy próg nagrody
+	MvpFame = 60,
+	-- Share = własne punkty / HealthPerPlayer (1 = tyle, ile wypada na gracza). Bez zwycięstwa: próg niżej.
+	Prizes = {
+		{ Share = 0.05, CashSeconds = 60, CashMin = 2_500 },
+		{ Share = 0.3, Crate = "Small", BonusSeconds = 60, BonusMin = 2_500 },
+		{ Share = 0.7, Crate = "Big", BonusSeconds = 120, BonusMin = 5_000 },
+	} :: { any },
+	-- skrzynki według poziomu Fame gracza (ostatni pasujący wiersz)
+	Crates = {
+		{ MinLevel = 0, Small = "silver", Big = "gold" },
+		{ MinLevel = 10, Small = "gold", Big = "neon" },
+		{ MinLevel = 20, Small = "neon", Big = "diamond" },
+		{ MinLevel = 35, Small = "diamond", Big = "galaxy" },
+		{ MinLevel = 50, Small = "galaxy", Big = "influencer" },
+	} :: { any },
+}
 -- Gwiezdne skoki na Cheese Moon (StarHopService, UI/StarHop, wzory w Shared/StarHopPlan)
 -- Na całej wyspie jest słaba grawitacja. Z trampoliny na trampolinę, po drodze zbierasz gwiazdy w powietrzu.
 -- Każdy ma własne gwiazdy, własny czas i własną przerwę.

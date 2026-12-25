@@ -508,6 +508,10 @@ local function grab(aim: any, range: number): Grab
 	local from, dir = aim.Origin, aim.Direction
 	local hit = T.Cast(from, from + dir * range)
 	local model, part = pickTarget(from, dir, if hit then hit.Distance else range, if aim.Touch then T.AssistTouch else T.AssistMouse)
+	local giant = hit and hit.Instance:FindFirstAncestor("HaterDummy")
+	if giant and giant:GetAttribute("Giant") then -- the server boss is hit wherever the stick touches him
+		model, part = giant :: Model, giant:FindFirstChild("Root") :: BasePart?
+	end
 	return {
 		Model = model,
 		Part = part,

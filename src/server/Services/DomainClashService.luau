@@ -39,7 +39,7 @@ local DomainClashService = {}
 local D = Config.DomainClash
 local TICK = 0.1
 local DOMAIN_SCAN = 0.25
-local MINI_GAMES = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop" } -- player attributes
+local MINI_GAMES = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InBossFight" } -- player attributes
 
 type Clash = {
 	Id: number,

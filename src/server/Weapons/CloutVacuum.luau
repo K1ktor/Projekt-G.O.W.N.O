@@ -268,6 +268,11 @@ local function pullPeople(s: State, started: number): { any }
 			if victim and not kit.MayEnter(victim, s.Root.Position, target.State == "thief") then
 				continue
 			end
+			if target.Dummy and target.Dummy.Giant then -- too big for the tank: the suction itself hurts
+				restUntil[target.Dummy] = now + 0.4
+				kit.Tap(target, s.Player, { Weapon = s.Weapon, Damage = 10, Power = 0.1 })
+				continue
+			end
 			if close and now - started >= T.SwallowAfter then
 				swallow(s, target)
 				if s.Victim then

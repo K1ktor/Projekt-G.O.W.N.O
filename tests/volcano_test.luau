@@ -32,6 +32,7 @@ local CRATER = V3.new(2840, 17.6, 150)
 local craterPart = inst("Part", { Position = CRATER })
 local workspaceMock: any = {}
 function workspaceMock:GetServerTimeNow() return clock end
+function workspaceMock:GetAttribute() return nil end -- BossActive
 function workspaceMock:FindFirstChild(n)
 	return if n == "Map" then { FindFirstChild = function(_, k) return if k == "Crater" then craterPart else nil end } else nil
 end

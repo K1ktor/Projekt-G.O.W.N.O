@@ -606,6 +606,10 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 	if attacker ~= target and (target:GetAttribute("CarryingBomb") or target:GetAttribute("InBooBash") or target:GetAttribute("InStarHop") or target:GetAttribute("InRace")) then
 		return false
 	end
+	-- against the server boss everybody is on the same side; the boss itself has no attacker (BossService)
+	if attacker and attacker ~= target and target:GetAttribute("InBossFight") then
+		return nil
+	end
 	local now = os.clock()
 	if (knockedUntil[target] or 0) > now or (immuneUntil[target] or 0) > now then
 		return nil
