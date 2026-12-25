@@ -49,7 +49,7 @@ end
 
 local function notifyAll(text: string, color: Color3?, duration: number?)
 	pcall(function()
-		Remotes.Event("Notify"):FireAllClients(text, color, duration)
+		Remotes.Event("Notify"):FireAllClients(text, color, duration, true)
 	end)
 end
 

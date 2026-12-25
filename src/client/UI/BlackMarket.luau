@@ -277,7 +277,7 @@ local function onState(s: any, openShop: boolean?)
 	end
 	state = s
 	if s.Active and not wasActive then
-		beamOn = true -- the big announcement banner comes from the server (Announce)
+		beamOn = not ctx.IsNewcomer() -- one beam at a time in the tutorial; the big announcement banner comes from the server (Announce)
 	end
 	wasActive = s.Active == true
 	updateBeam()

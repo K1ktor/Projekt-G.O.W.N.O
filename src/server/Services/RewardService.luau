@@ -37,6 +37,10 @@ local SEE_INFLUENCER_RADIUS = 18
 local GOLD = Color3.fromRGB(255, 200, 40)
 local GREEN = Color3.fromRGB(80, 220, 120)
 local CYAN = Color3.fromRGB(80, 220, 255)
+-- The save holds the step NUMBER, so a new step list needs a new version and a map from the old numbers.
+-- V1 (8 steps, until 2026-12-25) had no claim_rewards and ended with buy_ringlight instead of buy_hq.
+local TUTORIAL_VERSION = 2
+local STEP_FROM_V1 = { 1, 2, 3, 4, 5, 7, 8, 9 }
 
 type Session = {
 	JoinedAt: number,
@@ -50,6 +54,7 @@ type Session = {
 }
 
 local sessions: { [Player]: Session } = {}
+local uiReady: { [Player]: boolean } = {} -- the client can be faster than its save and plot (no session yet)
 
 ----------------------------------------------------------------------
 -- Helpers
@@ -142,7 +147,10 @@ local function state(data: any): any
 		-- New save: start the tutorial unless the player is clearly past it.
 		local earned = tonumber(data.TotalEarned) or 0
 		s.TutorialStep = if earned >= R.VeteranEarned then #R.Tutorial + 1 else 1
+	elseif s.TutorialVersion ~= TUTORIAL_VERSION then
+		s.TutorialStep = STEP_FROM_V1[s.TutorialStep] or #R.Tutorial + 1 -- finished stays finished
 	end
+	s.TutorialVersion = TUTORIAL_VERSION
 	if s.PlayDay ~= today() then
 		s.PlayDay = today()
 		s.PlaySeconds = 0
@@ -487,6 +495,19 @@ local function hasCarriedCrate(player: Player): boolean
 	return (tonumber(player:GetAttribute("CrateCarryCount")) or 0) > 0
 end
 
+-- tutorial rewards still waiting in Missions
+local function hasTutorialReward(data: any): boolean
+	local pending = type(data.Missions) == "table" and data.Missions.Pending
+	if type(pending) == "table" then
+		for _, p in pending do
+			if type(p) == "table" and p.Source == "Tutorial" then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function stepDone(stepId: string, player: Player, data: any, session: Session): boolean
 	if stepId == "pickup_crate" then
 		return hasCarriedCrate(player) or hasBaseOrDeliveredCrate(data) or countInfluencers(data) >= 1
@@ -500,6 +521,8 @@ local function stepDone(stepId: string, player: Player, data: any, session: Sess
 		end
 		local ok, has = call("MonetizationService", "HasPass", player, "AutoCollect")
 		return ok and has == true
+	elseif stepId == "claim_rewards" then
+		return not hasTutorialReward(data)
 	elseif stepId == "buy_studio" then
 		return owns(data, "studio_basic")
 	elseif stepId == "ride_scooter" then
@@ -516,13 +539,14 @@ local function stepDone(stepId: string, player: Player, data: any, session: Sess
 		end
 		local ok, locked = call("PlotService", "IsLocked", player)
 		return ok and locked == true
-	elseif stepId == "buy_ringlight" then
-		return owns(data, "sign")
+	elseif stepId == "buy_hq" then
+		return owns(data, "main")
 	end
 	return false
 end
 
--- [id] = { done(player, data, session) -> boolean, target(player, data) -> Vector3? }
+-- [id] = { done(player, data, session) -> boolean, target(player, data) -> Vector3?,
+--          text(player, data) -> string? = other words than Config for the second half of a step }
 local STEPS: { [string]: any } = {
 	pickup_crate = {
 		done = function(p, data, session)
@@ -558,6 +582,14 @@ local STEPS: { [string]: any } = {
 			return plot and partPos(plot:FindFirstChild("Collector", true)) or nil
 		end,
 	},
+	claim_rewards = {
+		done = function(p, data, session)
+			return stepDone("claim_rewards", p, data, session)
+		end,
+		target = function()
+			return nil -- HUD Missions button
+		end,
+	},
 	buy_studio = {
 		done = function(p, data, session)
 			return stepDone("buy_studio", p, data, session)
@@ -587,6 +619,9 @@ local STEPS: { [string]: any } = {
 			end
 			return buttonPos(p, "gate")
 		end,
+		text = function(_p, data)
+			return if owns(data, "gate") then "Now press Lock (L) to lock your base!" else nil
+		end,
 	},
 	ride_scooter = {
 		done = function(p, data, session)
@@ -596,12 +631,12 @@ local STEPS: { [string]: any } = {
 			return nil
 		end,
 	},
-	buy_ringlight = {
+	buy_hq = {
 		done = function(p, data, session)
-			return stepDone("buy_ringlight", p, data, session)
+			return stepDone("buy_hq", p, data, session)
 		end,
 		target = function(p)
-			return buttonPos(p, "sign")
+			return buttonPos(p, "main")
 		end,
 	},
 }
@@ -615,24 +650,31 @@ local function tutorialView(player: Player, data: any, s: any): any
 		return nil
 	end
 	local def = R.Tutorial[s.TutorialStep]
-	local step = STEPS[def.Id]
-	local target = nil
+	local shown = def
+	if def.Id == "deliver_crate" and not hasCarriedCrate(player) and not hasBaseOrDeliveredCrate(data) then
+		shown = R.Tutorial[1] -- the crate is gone: show the way to another one
+	end
+	local step = STEPS[shown.Id]
+	local target, text = nil, nil
 	if step then
 		local ok, t = pcall(step.target, player, data)
 		target = ok and typeof(t) == "Vector3" and t or nil
+		text = step.text and step.text(player, data)
 	end
 	return {
-		Id = def.Id,
+		Id = shown.Id,
 		Index = s.TutorialStep,
 		Total = #R.Tutorial,
-		Text = def.Text,
+		Text = text or shown.Text,
 		Reward = rewardText(player, def.Reward),
 		Target = target,
 	}
 end
 
+-- Toast with the goal, only for a client without the objective bar (the bar shows it all the time).
 local function showStep(player: Player, s: any)
-	if tutorialDone(s) then
+	local session = sessions[player]
+	if tutorialDone(s) or (session and session.UIReady) then
 		return
 	end
 	local def = R.Tutorial[s.TutorialStep]
@@ -659,7 +701,7 @@ local function checkTutorial(player: Player, data: any, session: Session)
 		-- reward waits in Missions (claimed by hand: no surprise crate opening mid-tutorial)
 		local okP, queued = call("MissionService", "AddPending", player, "Tutorial: " .. def.Text, def.Reward, "Tutorial")
 		if okP and queued then
-			notify(player, string.format("✅ %s  Reward %s waiting in Missions!", def.Text, rewardText(player, def.Reward)), GREEN, 4)
+			notify(player, string.format("✅ Well done! %s is waiting in Missions", rewardText(player, def.Reward)), GREEN, 4)
 		else
 			local text = grant(player, def.Reward)
 			notify(player, string.format("✅ %s  +%s", def.Text, text), GREEN, 4)
@@ -671,7 +713,9 @@ local function checkTutorial(player: Player, data: any, session: Session)
 	end
 	if advanced then
 		if tutorialDone(s) then
-			notify(player, "🎉 Tutorial complete! Keep opening crates and build your empire!", GOLD, 6)
+			if not session.UIReady then -- the objective bar has its own toast
+				notify(player, "🎉 Tutorial complete! Keep opening crates and build your empire!", GOLD, 6)
+			end
 			logCustom(player, "TutorialComplete")
 		else
 			showStep(player, s)
@@ -728,7 +772,7 @@ local function onPlayerReady(player: Player)
 	end
 	local session: Session = {
 		JoinedAt = os.time(),
-		UIReady = false,
+		UIReady = uiReady[player] == true,
 		LastPending = 0,
 		CratesAtBuy = nil,
 		BuyAt = 0,
@@ -785,6 +829,7 @@ function RewardService:Init()
 		push(player)
 	end)
 	Remotes.Event("RewardsUIReady").OnServerEvent:Connect(function(player)
+		uiReady[player] = true
 		local session = sessions[player]
 		if session then
 			session.UIReady = true
@@ -803,6 +848,7 @@ function RewardService:Init()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
+		uiReady[player] = nil
 	end)
 end
 
