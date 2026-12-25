@@ -120,7 +120,7 @@ local function redraw()
 	elseif phase == "Wait" then
 		setButton("REEL IN", Theme.Colors.Grey)
 	else
-		setButton("🎣 FISH" .. (if Theme.IsTouch() then "" else "\n[R]"), BLUE)
+		setButton("🎣 FISH" .. (if Theme.IsTouch() then "" else "\n[" .. Keys.Label("Fish") .. "]"), BLUE)
 	end
 	-- Notifications lifts the toasts by this many HUD pixels
 	player:SetAttribute("FishHud", if not root.Visible then nil elseif card.Visible then BUTTON + CARD_H + 20 else BUTTON + 10)
@@ -261,7 +261,8 @@ local function build()
 	})
 	Theme.CustomScale(slot, function(sc, vp)
 		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.5 / CARD_W)
-		slot.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10))
+		local aura = if player:GetAttribute("AuraFarming") then 42 else 0 -- its pill sits right above the buttons
+		slot.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura))
 	end)
 	root = Theme.new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = slot })
 

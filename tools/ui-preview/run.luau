@@ -112,6 +112,8 @@ local DEFAULTS = {
 	UIStroke = { Color = Color3.new(), Thickness = 1, Transparency = 0, Enabled = true, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual },
 	UIGradient = { Color = roblox.ColorSequence.new(Color3.new(1, 1, 1)), Rotation = 0, Enabled = true, Transparency = roblox.NumberSequence.new(0), Offset = Vector2.new() },
 	UIScale = { Scale = 1 },
+	ColorCorrectionEffect = { Saturation = 0, Brightness = 0, Contrast = 0 },
+	VehicleSeat = { SteerFloat = 0, ThrottleFloat = 0 },
 	UICorner = { CornerRadius = UDim.new(0, 8) },
 	UIPadding = { PaddingTop = UDim.new(), PaddingBottom = UDim.new(), PaddingLeft = UDim.new(), PaddingRight = UDim.new() },
 	UIListLayout = { Padding = UDim.new(), FillDirection = Enum.FillDirection.Vertical, HorizontalAlignment = Enum.HorizontalAlignment.Left, VerticalAlignment = Enum.VerticalAlignment.Top, SortOrder = Enum.SortOrder.Name, Wraps = false },
@@ -124,7 +126,7 @@ local DEFAULTS = {
 	Sound = { Volume = 0.5, PlaybackSpeed = 1, TimeLength = 1, TimePosition = 0, IsLoaded = true, IsPlaying = false, SoundId = "" },
 	SoundGroup = { Volume = 0.5 },
 }
-local SIGNALS = { "Activated", "Deactivated", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "MouseButton1Click", "InputBegan", "InputEnded", "InputChanged", "FocusLost", "Focused", "ChildAdded", "ChildRemoved", "DescendantAdded", "DescendantRemoving", "Destroying", "AncestryChanged", "Changed", "OnClientEvent", "Ended", "Loaded", "Died", "CharacterAdded", "CharacterRemoving", "PlayerAdded", "PlayerRemoving", "AttributeChanged", "Touched", "Triggered", "PromptShown", "PromptHidden", "PromptTriggered", "RenderStepped", "Heartbeat", "Stepped", "PreRender", "PreSimulation", "PostSimulation", "Completed", "JumpRequest", "LastInputTypeChanged", "Seated", "StateChanged", "MenuOpened", "MenuClosed", "GameInvitePromptClosed", "TouchTap", "PromptButtonHoldBegan", "PromptButtonHoldEnded", "Stopped", "TouchStarted", "TouchEnded", "TouchMoved", "Equipped", "Unequipped", "TouchTapInWorld", "WindowFocused", "WindowFocusReleased", "ReturnPressedFromOnScreenKeyboard" }
+local SIGNALS = { "Activated", "Deactivated", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "MouseButton1Click", "InputBegan", "InputEnded", "InputChanged", "FocusLost", "Focused", "ChildAdded", "ChildRemoved", "DescendantAdded", "DescendantRemoving", "Destroying", "AncestryChanged", "Changed", "OnClientEvent", "Ended", "Loaded", "Died", "CharacterAdded", "CharacterRemoving", "PlayerAdded", "PlayerRemoving", "AttributeChanged", "Touched", "Triggered", "PromptShown", "PromptHidden", "PromptTriggered", "RenderStepped", "Heartbeat", "Stepped", "PreRender", "PreSimulation", "PostSimulation", "Completed", "JumpRequest", "LastInputTypeChanged", "Seated", "StateChanged", "MenuOpened", "MenuClosed", "GameInvitePromptClosed", "TouchTap", "PromptButtonHoldBegan", "PromptButtonHoldEnded", "Stopped", "TouchStarted", "TouchEnded", "TouchMoved", "Equipped", "Unequipped", "TouchTapInWorld", "WindowFocused", "WindowFocusReleased", "TextBoxFocused", "ReturnPressedFromOnScreenKeyboard" }
 local isSignal = {}
 for _, n in SIGNALS do
 	isSignal[n] = true
@@ -482,6 +484,9 @@ end
 UIS.IsKeyDown = function()
 	return false
 end
+UIS.GetLastInputType = function()
+	return Enum.UserInputType.Keyboard
+end
 service("GuiService").GetGuiInset = function()
 	return Vector2.new(0, 58), Vector2.new()
 end
@@ -694,7 +699,7 @@ end
 
 local S = luau.load(fs.readFile("tools/ui-preview/scenarios.luau"), { debugName = "scenarios", injectGlobals = true })()
 local sc = assert(S.Scenarios[SCENARIO], "unknown scenario " .. tostring(SCENARIO))
-local api = { Config = Config, Now = NOW, Player = lp, Workspace = workspaceInst, Remotes = remoteFolder, Roblox = roblox, New = newInst, Shared = shared, Require = env.require, Task = fakeTask }
+local api = { Config = Config, Now = NOW, Player = lp, Workspace = workspaceInst, Remotes = remoteFolder, Roblox = roblox, New = newInst, Shared = shared, Require = env.require, Touch = TOUCH, Task = fakeTask }
 local snap = S.Snapshot(api, sc.Profile or "mid")
 if sc.Snapshot then
 	sc.Snapshot(snap, api)
@@ -743,6 +748,11 @@ if sc.Loading ~= "only" then
 	fakeTask.spawn(function()
 		run(client.Main)
 	end)
+	for _, name in sc.Scripts or {} do -- other LocalScripts that draw on the HUD
+		fakeTask.spawn(function()
+			run(client[name])
+		end)
+	end
 end
 step(1)
 api.ctx = env._G.ctx

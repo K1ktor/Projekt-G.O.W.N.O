@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Emotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Emotes"))
+local Keys = require(script.Parent.Keys)
 local Theme = require(script.Parent.Theme)
 
 local EmoteWheel = {}
@@ -93,18 +94,14 @@ end
 function EmoteWheel.Init(ctx: any)
 	local panel: any = { IsOpen = false }
 
-	-- the button, right above DOMAIN (DomainClash.client). The slot is hidden by cutscenes, the button while seated.
-	local slot = Theme.new("Frame", {
-		Name = "EmoteSlot",
-		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(1, -158, 0.52, -54),
-		Size = UDim2.fromOffset(68, 68),
-		Parent = ctx.Gui,
-	})
-	local open = round(slot, "TextButton", "EmoteButton", 64, UDim2.fromScale(0.5, 0.5), Color3.fromRGB(150, 90, 255))
+	-- the button, right above DOMAIN (DomainClash.client); the HUD hides both in cutscenes and while seated
+	local slot = ctx.Gui:WaitForChild("SideActions"):WaitForChild("Inner")
+	local open = round(slot, "TextButton", "EmoteButton", 68, UDim2.new(0.5, 0, 0, 36), Color3.fromRGB(150, 90, 255))
+	Keys.OnPress("Emotes", function()
+		ctx.TogglePanel("Emotes")
+	end)
 	text(open, "💃", 30, UDim2.fromScale(0.5, 0.38), UDim2.fromScale(0.7, 0.5))
-	text(open, if Theme.IsTouch() then "DANCE" else "DANCE [T]", 13, UDim2.fromScale(0.5, 0.8), UDim2.fromScale(0.98, 0.26))
+	text(open, if Theme.IsTouch() then "DANCE" else "DANCE [" .. Keys.Label("Emotes") .. "]", 13, UDim2.fromScale(0.5, 0.8), UDim2.fromScale(0.98, 0.26))
 	pressable(open, function()
 		ctx.TogglePanel("Emotes")
 	end)
@@ -165,8 +162,6 @@ function EmoteWheel.Init(ctx: any)
 		local last = 0
 		while true do
 			task.wait(0.5)
-			local hum = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
-			open.Visible = not (hum and hum.SeatPart)
 			local n = partners()
 			if n > last then
 				ctx.Toast(("🕺 IN SYNC! %d of you doing the same dance"):format(n + 1), Theme.Colors.Green)

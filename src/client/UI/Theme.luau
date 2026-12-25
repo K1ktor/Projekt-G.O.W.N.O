@@ -262,6 +262,29 @@ function Theme.HudBaseScale(): number
 	return math.clamp(math.min(vp.X / 1366, vp.Y / 800), 0.72, 1.0)
 end
 
+-- Bottom centre, from the edge up: Roblox's own weapon hotbar (always 70 px, drawn over our GUI and it takes the
+-- taps), then the LOCK / CAR / BASE row (UI/HUD), then toasts. Nothing of ours may sit below Theme.HOTBAR.
+Theme.HOTBAR = 70
+Theme.ACTION_H = 98
+function Theme.ActionScale(): number
+	local vp = viewport()
+	return math.min(Theme.HudBaseScale(), vp.Y * (if vp.Y < 600 then 0.155 else 0.2) / Theme.ACTION_H)
+end
+-- px between the bottom of the screen and the top of the LOCK / CAR / BASE row
+function Theme.ActionTop(): number
+	return math.ceil(Theme.HOTBAR + 4 + Theme.ACTION_H * Theme.ActionScale())
+end
+-- Touch: distance from the bottom right corner to the bottom right corner of the thumb buttons left of Roblox's
+-- jump button (70 px on small screens, 120 px on large ones), and their scale. FIRE/ALT and the car buttons sit there.
+function Theme.ThumbPad(): (number, number, number)
+	local vp = viewport()
+	if math.min(vp.X, vp.Y) <= 500 then
+		return 110, 20, 0.85
+	end
+	return 190, 90, 1.1
+end
+Theme.THUMB_H = 176
+
 local function applyScale(entry)
 	if entry.fn then
 		entry.fn(entry.scale, viewport())

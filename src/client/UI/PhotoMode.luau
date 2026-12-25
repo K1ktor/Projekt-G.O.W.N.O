@@ -18,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 
 local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Remotes"))
 local PhotoCamera = require(script.Parent.PhotoCamera)
+local Keys = require(script.Parent.Keys)
 local Theme = require(script.Parent.Theme)
 
 local PhotoMode = {}
@@ -788,10 +789,8 @@ function PhotoMode.Init(c: any)
 			mouse = nil
 		end
 	end)
-	UserInputService.InputBegan:Connect(function(input, processed)
-		if not processed and not session and input.KeyCode == Enum.KeyCode.P and not UserInputService:GetFocusedTextBox() then
-			ctx.OpenPanel("Photo")
-		end
+	Keys.OnPress("Photo", function() -- closing: onKey, which owns the keyboard while the mode is on
+		ctx.OpenPanel("Photo")
 	end)
 	player.CharacterRemoving:Connect(function()
 		panel:Close()

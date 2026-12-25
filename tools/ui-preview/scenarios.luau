@@ -564,6 +564,59 @@ for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate",
 		api.ctx.ShowOffer(key)
 	end }
 end
+-- Roblox's own controls drawn as grey boxes: weapon hotbar (n slots) and the jump button on touch
+local function robloxControls(api, slots: number)
+	local cam = api.Workspace.CurrentCamera.ViewportSize
+	local touch = api.Touch
+	local g = api.New("ScreenGui", "RobloxControls", api.Player.PlayerGui)
+	local function box(name, pos, size)
+		local f = api.New("TextLabel", name, g)
+		f.Position, f.Size, f.Text, f.TextSize = api.Roblox.UDim2.new(1, pos[1], 1, pos[2]), api.Roblox.UDim2.fromOffset(size, size), name, 14
+		f.BackgroundColor3, f.BackgroundTransparency = api.Roblox.Color3.fromRGB(40, 40, 40), 0.4
+		f.TextColor3 = api.Roblox.Color3.new(1, 1, 1)
+	end
+	if touch and cam.X < 1024 then
+		slots = math.min(slots, 3)
+	end
+	for i = 1, slots do
+		box("slot" .. i, { -cam.X / 2 + (i - 1 - slots / 2) * 65 + 2, -65 }, 60)
+	end
+	if touch then
+		local small = math.min(cam.X, cam.Y) <= 500
+		box("JUMP", if small then { -95, -90 } else { -170, -210 }, if small then 70 else 120)
+	end
+end
+-- everything that shares the screen: DANCE, DOMAIN, FIRE/ALT, hotbar, toasts / the buttons of a car
+M.Scenarios.controls = { Profile = "mid", Scripts = { "DomainClash" }, Run = function(api)
+	robloxControls(api, 6)
+	local pad = api.ctx.Gui:FindFirstChild("WeaponButtons")
+	if pad then
+		pad.Visible = api.Touch
+	end
+	api.Player.PlayerGui:FindFirstChild("ChallengeButton", true).Visible = true
+	api.ctx.Toast("🎯 Mission done: Open 5 crates")
+end }
+M.Scenarios.controls_menu = { Profile = "mid", Scripts = { "DomainClash" }, Run = function(api)
+	robloxControls(api, 6)
+	api.ctx.MenuButtons.Rewards.Parent.Menu.Activated:Fire()
+end }
+M.Scenarios.controls_car = { Profile = "mid", Scripts = { "DomainClash", "Speedometer" }, Run = function(api)
+	robloxControls(api, 6)
+	local char = api.New("Model", "Kid123", api.Workspace)
+	local hum, car = api.New("Humanoid", "Humanoid", char), api.New("Model", "Car", api.Workspace)
+	local seat = api.New("VehicleSeat", "Seat", car)
+	for k, v in { VehicleId = "cart", OwnerUserId = api.Player.UserId, CrateTrunkCount = 2, CrateTrunkMax = 4 } do
+		car:SetAttribute(k, v)
+	end
+	seat.AssemblyLinearVelocity = api.Roblox.Vector3.new(60, 0, 0)
+	hum.SeatPart, hum.Health = seat, 100
+	api.Player.Character = char
+end }
+M.Scenarios.settings_controls = { Profile = "mid", Run = function(api)
+	api.ctx.OpenPanel("Settings")
+	api.ctx.Panels.Settings.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, 520)
+end }
+
 -- the ads on the screen of somebody who stepped on a Clickbait Trap
 M.Scenarios.clickbait_ads = { Profile = "mid", Run = function(api)
 	api.Remotes.WeaponFx.OnClientEvent:Fire("clickbait_trap", "Ads", 0, { Count = 4, Seconds = 60 })
