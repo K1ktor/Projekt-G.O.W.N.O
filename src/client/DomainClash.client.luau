@@ -1097,7 +1097,8 @@ local function findChallengeTarget(): Player?
 	return best
 end
 
-local scanAt = 0
+local scanAt, buttonAt = 0, 0
+local gradColor: Color3? = nil
 RunService.RenderStepped:Connect(function(dt)
 	-- domes
 	for _, p in DomainBots.Fighters() do
@@ -1129,15 +1130,22 @@ RunService.RenderStepped:Connect(function(dt)
 	elseif cfx then
 		destroyClashFx()
 	end
-	-- DOMAIN button
+	-- DOMAIN button. 20x a second: every change here makes the engine draw the whole HUD layer again.
 	local t = os.clock()
+	if t < buttonAt then
+		return
+	end
+	buttonAt = t + 0.05
 	local open = localPlayer:GetAttribute("DomainOpen") == true
 	local inClash = localPlayer:GetAttribute("InDomainClash") == true
 	local readyAt = tonumber(localPlayer:GetAttribute("DomainReadyAt")) or 0
 	local left = readyAt - serverNow()
 	local myColor = colorOf(localPlayer)
 	domainGrad.Rotation = (t * 120) % 360
-	domainGrad.Color = ColorSequence.new(myColor, WHITE)
+	if gradColor ~= myColor then
+		gradColor = myColor
+		domainGrad.Color = ColorSequence.new(myColor, WHITE)
+	end
 	if inClash then
 		domainTitle.Text = "CLASH!"
 		domainBtn.BackgroundColor3 = RED

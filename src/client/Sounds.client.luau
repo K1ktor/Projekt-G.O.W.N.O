@@ -145,7 +145,9 @@ local function onData(snap: any)
 end
 
 task.spawn(function()
-	Remotes.Event("DataUpdate").OnClientEvent:Connect(onData)
+	local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+	onData(PlayerData.Current)
+	PlayerData.Changed:Connect(onData)
 	Remotes.Event("Knocked").OnClientEvent:Connect(function()
 		Sounds.Play("Oof")
 	end)

@@ -107,7 +107,7 @@ end
 
 function BufferRay.OnAction(who: any, action: string, payload: any)
 	if action == "Zap" then
-		if kit.IsVector(payload) and (payload - who.Root.Position).Magnitude > 1 and kit.Cooldown(who.Player, "zap", who.Weapon.Cooldown) then
+		if kit.IsVector(payload) and (payload - who.Root.Position).Magnitude > 1 and not kit.InSpecialArea(who.Char) and kit.Cooldown(who.Player, "zap", who.Weapon.Cooldown) then
 			zap(who, payload)
 		end
 	elseif action == "Rewind" then

@@ -271,7 +271,10 @@ function Index.Init(c: any)
 	gridFrame = Theme.new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 4, Parent = scroller })
 
 	table.insert(panel.OnOpen, refresh)
-	ctx.SnapshotChanged:Connect(function(s)
+	ctx.SnapshotChanged:Connect(function(s, changed)
+		if changed and not (changed.Discovered or changed.DiscoveredMutations or changed.Influencers or changed.IndexBonus) then
+			return
+		end
 		-- only redraw when the discovered set changes
 		local d = discovered(s)
 		local keys = {}

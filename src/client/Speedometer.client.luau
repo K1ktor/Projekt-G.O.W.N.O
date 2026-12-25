@@ -462,7 +462,13 @@ end)
 UserInputService.WindowFocusReleased:Connect(clearHandbrake)
 UserInputService.TextBoxFocused:Connect(clearHandbrake)
 
+local drawAt = 0
 RunService.RenderStepped:Connect(function()
+	-- 15x a second is enough for numbers, and each redraw of the panel costs a tablet
+	if os.clock() < drawAt then
+		return
+	end
+	drawAt = os.clock() + 1 / 15
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local seat = hum and hum.SeatPart

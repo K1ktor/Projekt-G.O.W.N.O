@@ -22,6 +22,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local SnapshotPatch = require(ReplicatedStorage.Shared.SnapshotPatch)
 local VehiclePaint = require(ReplicatedStorage.Shared.VehiclePaint)
 
 local DataService = {}
@@ -77,6 +78,7 @@ type Session = {
 	OfflineGranted: boolean,
 	PushQueued: boolean,
 	Leaderstats: Folder?,
+	Sent: { [string]: any }?,
 }
 
 local sessions: { [Player]: Session } = {}
@@ -226,6 +228,7 @@ local function defaultData(): any
 		VehiclePaint = {}, -- [vehicleId] = { Body, Accent, Rims, Glow = colorId, GlowOwned } (Shared/VehiclePaint)
 		Horn = "stock", -- klakson wszystkich aut gracza (Shared/Horns)
 		Weapons = { selfie_stick = true },
+		Closet = { Owned = {}, Worn = {} }, -- outfits of influencers: Owned[itemId] = true, Worn[uid] = { [slot] = itemId } (Shared/Closet)
 		GoldenPhones = {}, -- [phoneId] = true: hidden golden phones already found (GoldenPhoneService)
 		Stats = {
 			CratesOpened = 0,
@@ -901,6 +904,7 @@ local function loadPlayer(player: Player)
 		OfflineSeconds = offlineSeconds,
 		OfflineGranted = isNew,
 		PushQueued = false,
+		Sent = nil, -- the snapshot the client has (SnapshotPatch)
 		Leaderstats = nil,
 	}
 	sessions[player] = session
@@ -1157,7 +1161,15 @@ function DataService.Push(player: Player)
 		return
 	end
 	if snap and player.Parent == Players then
-		Remotes.Event("DataUpdate"):FireClient(player, snap)
+		-- whole once, then only what changed (client/PlayerData puts it together)
+		local first = session.Sent == nil
+		session.Sent = session.Sent or {}
+		local patch, gone = SnapshotPatch.Diff(session.Sent, snap)
+		if first then
+			Remotes.Event("DataUpdate"):FireClient(player, snap)
+		else
+			Remotes.Event("DataUpdate"):FireClient(player, patch, gone)
+		end
 	end
 end
 

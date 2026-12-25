@@ -16,6 +16,7 @@ local InfluencerStudio = require(script.Parent.InfluencerStudio)
 local InfluencerLooks = require(script.Parent.InfluencerLooks)
 local InfluencerStyles = script.Parent.InfluencerStyles
 local BrainrotMemes = require(script.Parent.BrainrotMemes)
+local Accessories = require(script.Parent.Accessories)
 local CrateLootChest = require(script.Parent.CrateLootChest)
 local CrateMysteryPod = require(script.Parent.CrateMysteryPod)
 local CratePRPackage = require(script.Parent.CratePRPackage)
@@ -146,7 +147,7 @@ local function fusionSpec(inf)
 	local base = InfluencerStudio.build({
 		id = inf.Id, name = inf.Name, rarity = inf.Rarity, color = hex(inf.Color), quote = inf.Quote, tags = {},
 	})
-	local spec = { id = inf.Id, title = inf.Name, parts = {}, floor = base.floor, flat = to.flat }
+	local spec = { id = inf.Id, title = inf.Name, parts = {}, floor = base.floor, flat = to.flat, duo = fromDuo and not whole }
 	for _, ps in ipairs(base.parts) do
 		if ps.g == "set" then
 			table.insert(spec.parts, ps)
@@ -183,9 +184,15 @@ local function fusionSpec(inf)
 	return spec
 end
 
--- spec.floor = height of the podium top (0 for the person's feet), spec.shoulder = pivot of the armR group
+-- spec.floor = height of the podium top (0 for the person's feet), spec.shoulder = pivot of the armR group,
+-- spec.duo = two people (left one at x < 0). wear = outfit from the closet (Closet.WearOf), nil = none
+local influencerSpec
 function ModelLibrary.InfluencerSpec(...)
-	local id = args(...)
+	local id, wear = args(...)
+	return Accessories.Dress(influencerSpec(id), wear)
+end
+
+function influencerSpec(id)
 	local inf = Config.Influencers[id] or Config.InfluencerList[1]
 	if inf.Fusion then
 		return fusionSpec(inf)
@@ -213,6 +220,7 @@ function ModelLibrary.InfluencerSpec(...)
 		end
 	end
 	if look.duo then
+		spec.duo = true
 		addFigure(spec, inf, look, 0.74, 1.4)
 		addFigure(spec, inf, look.duo, 0.74, -1.4)
 	else
@@ -223,7 +231,7 @@ end
 
 function ModelLibrary.Influencer(...)
 	local id, opts = args(...)
-	local spec = ModelLibrary.InfluencerSpec(id)
+	local spec = ModelLibrary.InfluencerSpec(id, opts and opts.wear)
 	local model, groups = ModelSpec.Build(spec, opts)
 	model:SetAttribute("FloorY", spec.floor)
 	if spec.shoulder then

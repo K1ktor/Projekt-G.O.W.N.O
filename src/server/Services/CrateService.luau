@@ -1796,23 +1796,11 @@ local function addBeacon(ring: Part, color: Color3, height: number, width: numbe
 	beam.Parent = ring
 end
 
-local function startIdleAnimation(info: CrateInfo, root: Part, motor: Motor6D)
-	local base = root.CFrame
-	local bob = TweenService:Create(
-		root,
-		TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ CFrame = base + Vector3.new(0, 0.8, 0) }
-	)
-	motor.C0 = CFrame.new()
-	local spin = TweenService:Create(
-		motor,
-		TweenInfo.new(1.6, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, false),
-		{ C0 = CFrame.Angles(0, math.pi / 2, 0) }
-	)
-	bob:Play()
-	spin:Play()
-	table.insert(info.Tweens, bob)
-	table.insert(info.Tweens, spin)
+-- Bobbing and spinning is done by every client for the crates near it (client/IdleAnims). As server tweens it was
+-- sent to everybody all the time, for up to 44 crates.
+local function startIdleAnimation(model: Model)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	model:AddTag("AnimCrate")
 end
 
 local function stopTweens(info: CrateInfo)
@@ -2230,7 +2218,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 	local ground = groundAt(position)
 	local restCF = CFrame.new(ground + Vector3.new(0, HOVER_HEIGHT, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
 	local startCF = if fromSky then restCF + Vector3.new(0, 180, 0) else restCF - Vector3.new(0, 4, 0)
-	local model, root, _box, motor, ring = buildCrateModel(crate, isEvent, startCF)
+	local model, root, _box, _motor, ring = buildCrateModel(crate, isEvent, startCF)
 	ring.CFrame = CFrame.new(ground + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 
 	local trimColor = lighten(crate.Color, 0.35)
@@ -2303,7 +2291,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 			idleStarted = true
 			table.clear(info.Tweens)
 			root.CFrame = restCF
-			startIdleAnimation(info, root, motor)
+			startIdleAnimation(model)
 			checkOverlap(info)
 		end
 	end

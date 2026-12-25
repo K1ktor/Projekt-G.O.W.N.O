@@ -78,7 +78,7 @@ function ModelSpec.Build(...)
 		local collide = ps.col == true or (opts.collide == true and part.Transparency < 0.5)
 		part.CanCollide = collide
 		part.CanTouch = collide
-		part.CastShadow = ps.m ~= "Neon"
+		part.CastShadow = ps.m ~= "Neon" and sz.X * sz.Y * sz.Z > 0.25 -- nobody sees the shadow of a button or an eye
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
 		part.Anchored = anchored

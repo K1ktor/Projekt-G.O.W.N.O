@@ -2,11 +2,15 @@
 
 Rojo project (root = repo root, `default.project.json` sets `Workspace.FallenPartsDestroyHeight = -260`, `Workspace.StreamingEnabled = true`, `Lighting.ClockTime = 14.5`, `Lighting.Brightness = 2.5`).
 
-Instance streaming is ON (the map has ~45k parts, a tablet gets only what is within ~1000 studs). Rules for new code:
+Instance streaming is ON (the map has ~43k parts, a tablet gets only what is within ~1000 studs). Rules for new code:
 - Client: a map part or model can be missing or come back later. Look it up when you use it and handle nil; positions of far things come from the server (attributes, remotes).
 - A model that clients move or cache by its parts gets `ModelStreamingMode.Atomic` (RexHead, Mudrick, BombPath). `Persistent` only for the few things seen from everywhere (airships, `Island_*/Body`).
 - Server: call `player:RequestStreamAroundAsync(position)` before a long teleport.
 - Flat, tiny and neon map parts cast no shadow (MapService.newPart, BiomeKit).
+- Never run an endless tween or loop on the server for looks: every step is sent to every player. Tag the instance and animate it in `client/IdleAnims.client` (influencers, map crates, buy circle rings, mutation colours, REC labels), which only plays what is near the camera.
+- `client/DetailCuller.client` hides parts of `workspace.Map` and `workspace.Plots` smaller than 8 studs once they are a few pixels big, and far lights (rules `Shared/DetailPlan`, test `lune run tests/detail_culler_test`). It owns their `LocalTransparencyModifier`: don't set it there from other scripts, use `Transparency`.
+- `DataUpdate` is whole only the first time, later only changed fields (`Shared/SnapshotPatch`). On the client never connect to it: use `client/PlayerData` (`Current`, `Changed(snapshot, changed)`) or `ctx.SnapshotChanged`, both always give a complete snapshot. Treat it as read-only.
+- Straight edges in MapService go through `joinStraights`, bridge sides through `pieces`: a few long parts instead of dozens of short ones.
 - `src/shared` -> `ReplicatedStorage.Shared` (`Config`, `BasePlan`, `Remotes`, `Signal`, `Sounds`, `MusicConfig`, `FighterStats`, `CrateModels`, `Models`) — DO NOT edit Config/Remotes/Signal except to ADD things; if you add, add only, never rename/remove.
 
 - `src/server` -> `ServerScriptService.Server`. `Main.server.luau` requires every ModuleScript in `src/server/Services/` named in its `ORDER` list (`DataService`, `MonetizationService`, `PaidPolicyService`, `MapService`, `PlotService`, `CoopService`, `InfluencerService`, `CrateService`, `StealService`, `DummyService`, `CombatService`, `VehicleService`, `EventService`, `LuckService`, `CrownService`, `LevelService`, `RewardService`, `AudioService`, `TowerService`, `LeaderboardService`, `MonumentService`, `CodeService`, `SponsorService`, `WorldCountService`, `LiveEventService`, `CommunityService`, `InviteService`, `AchievementService`, `MissionService`, `BattlePassService`, `TradeService`, `TradeUpService`, `DevService`; `EmoteService` right after `HomeService`; `VipFerryService`, `VipHotelService`, `VipResortService` right after `ViralRunService`), stores them in `Registry` (`src/server/Registry.luau`), calls `:Init()` on all (in order), then `:Start()` on all (each in `task.spawn`).
@@ -48,6 +52,7 @@ data = {
   CrateStash = { { Uid = "def", CrateId = "gold" } },    -- overflow queue (max Config.Game.MaxCrateStash)
   Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
   VehiclePaint = { [vehicleId] = { Body = "red", Accent = "gold", Rims = "white", Glow = "lime", GlowOwned = true } }, -- colour ids of Shared/VehiclePaint, missing = stock
+  Closet = { Owned = { cone = true }, Worn = { [uid] = { Hat = "cone" } } }, -- outfits, see ClosetService
   Horn = "stock",                                          -- horn id of Shared/Horns, one for all cars
   Stats = { CratesOpened = 0, CratesDelivered = 0, Steals = 0, TimesRobbed = 0, TowerBest = 0, TowerWins = 0 },
   Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
@@ -106,6 +111,12 @@ data = {
   - Void rescue (`Y < -110` on foot -> back to plaza); server-authoritative zone enforcement (`ZoneLockedName`, `ZoneLockedLevel`, `ZoneLocked` attributes on reject; `Zone = z.Id` attribute on valid island entry for `ZoneEnter` SFX).
   - Publishes `workspace.Map.Zones` Configuration folder.
 - Public API: `GetPlotModels() -> {Model}`, `GetCrateSpawnPoints() -> {Vector3}`, `GetRandomRoadPoint() -> Vector3`, `GetPlazaCFrame() -> CFrame`, `GetPlotCFrame(index) -> CFrame?`, `GetZones() -> {Zone}`, `GetZoneAt(pos) -> Zone?`, `CanEnter(player, zoneId) -> boolean`.
+
+### ClosetService (outfits of influencers, 2026-12-25)
+- 33 hats, face items and flying buddies: list, prices, box numbers and rules in `Shared/Closet`, models in `Models/Accessories`, panel `UI/Closet` (`ctx.OpenCloset(uid?)`; Inventory rows, Menu). Looks only: no income, no Robux.
+- THE RULE: an item is unlocked once and any number of influencers can wear it. It never leaves its owner's closet: outfits sit in `data.Closet = { Owned = {[itemId]=true}, Worn = {[uid]={Hat?,Face?,Buddy?}} }`, NOT in the influencer record, so steal, trade, sale, fusion and trade-up don't know about them and the new owner gets the influencer bare. Outfits of uids that are gone are cleaned when the save loads. Don't add outfits to records.
+- `Closet.WearOf(data, uid)` = what to draw. `ModelLibrary.InfluencerSpec(id, wear?)`, `ModelLibrary.Influencer(id, { wear })` and `BuildInfluencerModel(id, mutation, { Wear })` dress any spec: `Accessories.Dress` finds the top of the head, eyes and mouth by rays and part names (`Head`/`Skull`, `Eye*`, `Mouth*`...), so a new look needs nothing extra; own hats come off. The `Retinue` attribute carries the outfit as a 4th field.
+- Lost Hat Box: one at a time on a random island, first to touch it gets a found-only item (no `Price`) or cash. `ForceBox(player?)`, dev console "Lost Hat Box". Remote `ClosetAction`. Test: `lune run tests/closet_test`.
 
 ### HubToyService (toy corner, 2026-12-25)
 - Free props on the south edge of the hub (X 50..147, Z -298..-327), no score or rewards: 3 trampolines, a giant beach ball, golden toilet ("DO NOT SIT"), dizzy chair, whoopee couch. Numbers + positions `Shared/HubToysPlan`, models `IslandDecor/HubToys` (placed by `HubDecor`), own character `client/HubToys.client`.
@@ -369,7 +380,7 @@ data = {
 
 ### DomainClashService (Domain Clash: aura domains + tap tug-of-war)
 - Opt-in: `DomainAction("Toggle")` opens/closes the player's domain (radius `Config.DomainRadius(level)`, `OpenSeconds`, `Cooldown`). Two open domains that touch start a clash automatically; `DomainAction("Challenge", targetUserId)` invites a player inside your domain, who answers `DomainAction("Respond", fromUserId, accept)` (server sends `DomainChallenge(fromUserId, fromName, expiresIn)`).
-- Clash: both frozen (root anchored, hidden ForceField, character attribute `InDomainClash`; `CombatService.Knock` skips them), `IntroSeconds` + `ClashSeconds` of `DomainAction("Tap")` (server caps `TapsPerSecondCap`), bar -1..1 moved by `PushPerTap * (1 + PowerPerLevel * level)`. Winner: Fame (`LevelService.AddXP`) + cash; loser only consolation Fame, loses nothing; same pair paid once per `PairRewardCooldown`. Leave/death = draw.
+- Clash: both frozen (root anchored, hidden ForceField, character attribute `InDomainClash`; `CombatService.Knock` skips them), `IntroSeconds` + `ClashSeconds` of `DomainAction("Tap")` (server caps `TapsPerSecondCap`), bar -1..1 moved by `PushPerTap * (1 + PowerPerLevel * level)`. Winner: Fame (`LevelService.AddXP`) + cash; loser only consolation Fame, loses nothing; same pair paid once per `PairRewardCooldown`. Leave/death = draw. No clash (and an open domain closes) in a mini-game or with carried loot: a new mini-game adds its player attribute to `MINI_GAMES` in the service.
 - Broadcast `DomainClashState({ Id, Phase, A, B, Bar, StartsAt, EndsAt, Winner?, Rewards? })` to all clients. Player attributes: `DomainOpen`, `DomainRadius`, `DomainUntil`, `DomainReadyAt`, `InDomainClash`.
 - API: `IsInClash(player) -> boolean`, `IsDomainOpen(player) -> boolean`. Tuning: `Config.DomainClash`. Client: `DomainClash.client.luau` (domes, clash wall/lightning/shake/flash, DOMAIN button + `Q`, CHALLENGE button, ACCEPT card, tap bar).
 - Test bots: `Shared/DomainBots.luau` — Models tagged `DomainClashBot` (attrs `BotUserId` < 0, `Level`, `BotTps`, `BotMode` passive/aggressive) act as fighters through a Player-like proxy on server and client (`DomainBots.ById`, `DomainBots.Fighters`). `Showroom.server` spawns two bots on a test pad in front of the car platform. Clashes vs a bot pay rewards only in Studio.
