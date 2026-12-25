@@ -14,6 +14,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
 local Theme = require(script.Parent.Theme)
 local Feel = require(script.Parent.WeaponFeel)
+local Status = require(script.Parent.WeaponStatus)
 
 local Weapons = {}
 
@@ -292,7 +293,7 @@ local function canUse(tool: Tool): boolean
 	if not char or not hum or hum.Health <= 0 or tool.Parent ~= char then
 		return false
 	end
-	if char:GetAttribute("Knocked") or char:GetAttribute("Pinned") or char:GetAttribute("InDomainClash") then
+	if char:GetAttribute("Knocked") or char:GetAttribute("Pinned") or char:GetAttribute("StatusBusy") or char:GetAttribute("InDomainClash") then
 		return false
 	end
 	if ctx.IsOpeningCrate and ctx.IsOpeningCrate() then
@@ -439,6 +440,8 @@ local function loadModules()
 			local ok, err = pcall(function()
 				if weaponId == "Core" then
 					Feel.OnCore(kind, attacker, data)
+				elseif weaponId == "Status" then
+					Status.OnFx(kind, attacker, data)
 				else
 					local def = Config.Weapons[weaponId]
 					local mod = def and modules[def.Module]
@@ -837,6 +840,7 @@ function Weapons.Init(c: any)
 	buildBars()
 	buildTouchButtons()
 	Feel.Init(ctx)
+	Status.Init(ctx)
 	loadModules()
 	task.spawn(initTools)
 end
