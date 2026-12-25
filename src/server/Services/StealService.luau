@@ -584,6 +584,7 @@ local function deliverItem(thief: Player, item: Item): boolean
 		tdata.Stats.Steals = (tdata.Stats.Steals or 0) + 1
 	end
 	finalizeLoss(item, thief, "steal")
+	svcCall("NewsService", "Steal", thief, item.Record.Id) -- joke headline on the hub screens
 
 	local _, rarity = getInfo(item.Record)
 	if rarity and rarity.Order >= Config.Game.AnnounceRarityOrder then
