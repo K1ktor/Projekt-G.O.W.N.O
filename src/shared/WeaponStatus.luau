@@ -10,6 +10,8 @@ return {
 		Chicken = { Seconds = 5, ThiefSeconds = 2.5, Busy = true, Hide = true },
 		Cone = { Seconds = 10, ThiefSeconds = 0, BreakOnUse = true, Hide = true },
 		Slip = { Seconds = 1.2, ThiefSeconds = 0.7, Busy = true, Speed = 46 },
+		Lag = { Seconds = 3.5, ThiefSeconds = 1.8, Every = 0.7, Back = 0.5 }, -- every 0.7 s back to where they were 0.5 s ago
+		Cancelled = { Seconds = 5, ThiefSeconds = 2.5, Busy = true, Hide = true },
 		Flat = { Seconds = 2, ThiefSeconds = 1, Busy = true, Hide = true },
 	},
 }

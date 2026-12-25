@@ -1,8 +1,9 @@
--- Draws the weapon effects of server/WeaponStatus on everybody (bubble, chicken, traffic cone, pancake, slide) and
+-- Draws the weapon effects of server/WeaponStatus on everybody (bubble, chicken, traffic cone, pancake, slide, lag...) and
 -- moves MY body while I have one. Sent as WeaponFx "Status": "On" { Char, Kind, Seconds, Dir, Self }, "Off" { Char, Why }.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -16,11 +17,13 @@ local Status = {}
 local ctx: any
 local me = Players.LocalPlayer
 local UP = Vector3.new(0, 1, 0)
+local ICE = Color3.fromRGB(120, 230, 255)
 local PINK = Color3.fromRGB(255, 120, 200)
 
 type Effect = {
 	Char: Model, Root: BasePart, Kind: string, Age: number, Seconds: number, Model: any?, Hidden: { any }, HiddenAt: number,
 	Mine: boolean, Self: boolean, Dir: Vector3, Feet: number, StartY: number, Hint: any?, EggAt: number, Rising: boolean,
+	Spinner: any?, SnapAt: number, LagAt: number, Trail: { { At: number, CFrame: CFrame } },
 }
 local effects: { [Model]: Effect } = {}
 local mine: Effect? = nil
@@ -34,6 +37,8 @@ local HINTS = {
 	Cone = "YOU ARE A TRAFFIC CONE. ACT NATURAL",
 	Slip = "WHOOPS!",
 	Flat = "PANCAKE'D!",
+	Lag = "YOUR CONNECTION IS TERRIBLE",
+	Cancelled = "CANCELLED! YOU ARE A NOBODY NOW",
 }
 
 local function setHidden(e: Effect, value: number)
@@ -56,6 +61,56 @@ local function bubble(): Part
 	local ball = Feel.Part(Enum.PartType.Ball, Vector3.one, CFrame.new(), PINK, 0.6)
 	ball.Material = Enum.Material.Glass
 	return ball
+end
+
+-- a loading wheel over the head, with a percentage that gets nowhere
+local function spinner(e: Effect): any
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "LagSpinner"
+	gui.Size = UDim2.fromScale(5, 4)
+	gui.StudsOffset = Vector3.new(0, 4.2, 0)
+	gui.LightInfluence = 0
+	gui.MaxDistance = 250
+	local ring = Instance.new("Frame")
+	ring.BackgroundTransparency = 1
+	ring.AnchorPoint = Vector2.new(0.5, 0)
+	ring.Position = UDim2.fromScale(0.5, 0)
+	ring.Size = UDim2.fromScale(0.52, 0.65)
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		local dot = Instance.new("Frame")
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		dot.Position = UDim2.fromScale(0.5 + math.cos(a) * 0.4, 0.5 + math.sin(a) * 0.4)
+		dot.Size = UDim2.fromScale(0.18, 0.18)
+		dot.BorderSizePixel = 0
+		dot.BackgroundColor3 = Color3.new(1, 1, 1)
+		dot.BackgroundTransparency = 0.85 - i * 0.12
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(1, 0)
+		corner.Parent = dot
+		dot.Parent = ring
+	end
+	ring.Parent = gui
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Position = UDim2.fromScale(0.5, 1)
+	label.Size = UDim2.fromScale(1, 0.32)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextColor3 = ICE
+	label.TextStrokeTransparency = 0
+	label.Parent = gui
+	gui.Adornee = e.Root
+	gui.Parent = workspace.CurrentCamera
+	return { Gui = gui, Ring = ring, Label = label }
+end
+
+-- a see-through copy that stays where somebody was a moment ago
+local function afterimage(at: CFrame)
+	local ghost = Feel.Part(Enum.PartType.Block, Vector3.new(2, 5, 1), at, ICE, 0.45)
+	Feel.Tween(ghost, 0.4, { Transparency = 1, Size = Vector3.new(3, 5.4, 0.1) })
+	Debris:AddItem(ghost, 0.45)
 end
 
 -- the pancake wears the victim's colours
@@ -85,6 +140,9 @@ local function off(e: Effect, why: string?)
 	if e.Model then
 		e.Model:Destroy()
 	end
+	if e.Spinner then
+		e.Spinner.Gui:Destroy()
+	end
 	if S.Kinds[e.Kind].Hide then
 		-- in first person the camera script keeps my body hidden and wouldn't notice that I showed it
 		local head = e.Char:FindFirstChild("Head") :: BasePart?
@@ -101,6 +159,11 @@ local function off(e: Effect, why: string?)
 			if why == "Hit" and e.Kind == "Chicken" then
 				Feel.Word(pos, "CLUCK!", Color3.new(1, 1, 1))
 			end
+		elseif e.Kind == "Cancelled" then
+			Feel.Impact(pos, 0.45, Color3.new(1, 1, 1))
+			Feel.Word(pos, "I'M BACK!", Color3.new(1, 1, 1))
+		elseif e.Kind == "Lag" then
+			Feel.Word(pos, "100%", ICE)
 		elseif e.Kind == "Flat" then
 			Sounds.PlayAt("ToyBoing", pos, { Pitch = 1.2 })
 			Feel.Word(pos, "BOING!")
@@ -152,6 +215,15 @@ local function render(dt: number)
 				collect(e) -- a tool may have come into the hand
 			end
 			setHidden(e, 1) -- every frame: the camera script writes the same property on my body
+		end
+		if e.Spinner then
+			e.Spinner.Ring.Rotation = math.floor(e.Age * 8) * 45 -- it stutters, of course
+			local a = (e.Age % 1.7) / 1.7
+			e.Spinner.Label.Text = "BUFFERING " .. math.floor(math.min(99, a * 160)) .. "%"
+			if e.Age >= e.SnapAt then
+				e.SnapAt += info.Every
+				afterimage(e.Root.CFrame)
+			end
 		end
 		local model = e.Model
 		if not model then
@@ -216,6 +288,23 @@ local function move()
 		local flat = e.Dir * info.Speed * (1 - a * a)
 		root.AssemblyLinearVelocity = Vector3.new(flat.X, math.min(v.Y, 20), flat.Z)
 		root.AssemblyAngularVelocity = Vector3.new(0, 14 * (1 - a), 0)
+	elseif e.Kind == "Lag" then
+		local trail = e.Trail
+		table.insert(trail, { At = e.Age, CFrame = root.CFrame })
+		while #trail > 1 and trail[2].At <= e.Age - info.Back do
+			table.remove(trail, 1)
+		end
+		if e.Age >= e.LagAt then
+			e.LagAt += info.Every
+			local old = trail[1].CFrame
+			if (old.Position - root.Position).Magnitude < 40 then -- further = they were teleported meanwhile
+				root.CFrame = CFrame.new(old.Position) * root.CFrame.Rotation
+				root.AssemblyLinearVelocity = Vector3.new(0, math.min(v.Y, 0), 0)
+			end
+			table.clear(trail)
+			Sounds.PlayAt("Tick", root.Position, { Pitch = 0.6, Volume = 0.8 })
+			Feel.Punch(3, 0.12)
+		end
 	elseif e.Kind == "Flat" then
 		root.AssemblyLinearVelocity = Vector3.new(0, math.min(v.Y, 0), 0)
 	end
@@ -248,7 +337,7 @@ local function begin(e: Effect)
 	elseif e.Kind == "Flat" then
 		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 	end
-	if not e.Self then
+	if not e.Self and e.Kind ~= "Lag" then
 		Feel.Kick(if e.Kind == "Flat" then 1 else 0.4)
 	end
 	moveConn = moveConn or RunService.Stepped:Connect(move)
@@ -273,6 +362,7 @@ local function on(data: any)
 		Mine = char == me.Character, Self = data.Self == true, Dir = data.Dir or Vector3.zero,
 		Feet = if hum and hum.RigType == Enum.HumanoidRigType.R15 then hum.HipHeight + root.Size.Y / 2 elseif hum then 3 else 2.8,
 		StartY = root.Position.Y, Hint = nil, EggAt = 0, Rising = false,
+		Spinner = nil, SnapAt = 0, LagAt = info.Every or 0, Trail = {},
 	}
 	effects[char] = e
 	if data.Kind == "Bubble" then
@@ -294,6 +384,10 @@ local function on(data: any)
 		if data.Kind == "Flat" then
 			recolor(e)
 			Feel.Word(root.Position, "SPLAT!")
+		elseif data.Kind == "Cancelled" then
+			Feel.Impact(root.Position, 0.9, Color3.fromRGB(255, 42, 85))
+			Feel.Word(root.Position + UP * 2, "CANCELLED!", Color3.fromRGB(255, 60, 95), 3)
+			Sounds.PlayAt("Denied", root.Position, { Pitch = 0.7, Volume = 1 })
 		else
 			Feel.Impact(root.Position, 0.5, Color3.new(1, 1, 1))
 			Sounds.PlayAt("Whoosh", root.Position, { Pitch = 0.8 })
@@ -301,6 +395,9 @@ local function on(data: any)
 				Sounds.PlayAt("HornDuck", root.Position, { Pitch = 1.6 })
 			end
 		end
+	elseif data.Kind == "Lag" then
+		e.Spinner = spinner(e)
+		Sounds.PlayAt("Error", root.Position, { Volume = 0.6 })
 	elseif data.Kind == "Slip" then
 		Sounds.PlayAt("Skid", root.Position, { Pitch = 1.6, Volume = 0.6, Duration = 0.8 })
 		Sounds.PlayAt("HornClown", root.Position, { Volume = 0.4, Pitch = 1.3 })
