@@ -6,6 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local VehiclePaint = require(Shared:WaitForChild("VehiclePaint"))
+local HornPicker = require(script.Parent.HornPicker)
 local Theme = require(script.Parent.Theme)
 
 local ModelsFolder = Shared:FindFirstChild("Models")
@@ -81,6 +82,11 @@ local paintSlot = "Body"
 local slotButtons: { [string]: TextButton } = {}
 local swatches: { { btn: TextButton, stroke: UIStroke, id: string? } } = {}
 local paintNote: TextLabel
+-- Horn picker (UI/HornPicker): also replaces the stats card
+local hornCard: Frame
+local hornBtn: TextButton
+local refreshHorns: () -> ()
+local hornOpen = false
 local saveBtn: TextButton
 
 local dotButtons: { { btn: TextButton, stroke: UIStroke, v: any } } = {}
@@ -680,7 +686,12 @@ end
 -- Paint shop
 ----------------------------------------------------------------------
 local function refreshPaint()
-	statsCard.Visible = draft == nil
+	statsCard.Visible = draft == nil and not hornOpen
+	hornCard.Visible = hornOpen
+	hornBtn.Visible = draft == nil and not hornOpen
+	if hornOpen then
+		refreshHorns()
+	end
 	paintCard.Visible = draft ~= nil
 	for _, part in carouselParts do
 		part.Visible = draft == nil
@@ -1092,6 +1103,27 @@ function Garage.Init(c: any)
 
 	-- Right Stats & Action Card
 	buildPaintCard(mainRow)
+	local function openHorns(open: boolean)
+		hornOpen = open
+		refreshPaint()
+	end
+	hornCard, refreshHorns = HornPicker.Build(ctx, mainRow, function()
+		openHorns(false)
+	end)
+	hornBtn = Theme.Button({
+		Name = "HornButton",
+		Text = "📢 HORN",
+		Color = Theme.Colors.Orange,
+		TextSize = 17,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, -12),
+		Size = UDim2.fromOffset(116, 46),
+		ZIndex = 7,
+		Parent = showroom,
+		Callback = function()
+			openHorns(true)
+		end,
+	})
 	statsCard = Theme.new("Frame", {
 		Name = "StatsCard",
 		BackgroundColor3 = Theme.Colors.Card,
@@ -1413,7 +1445,7 @@ function Garage.Init(c: any)
 				end
 			end
 		end
-		draft = nil
+		draft, hornOpen = nil, false
 		refreshPaint()
 		selectIndex(currentIdx)
 		task.defer(updateCamera)

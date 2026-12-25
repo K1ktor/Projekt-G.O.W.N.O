@@ -21,7 +21,7 @@ function M.Snapshot(api, profile: string)
 		BaseCrates = {}, CrateStash = {},
 		Buildings = {}, Base = {}, BaseVersion = 2,
 		Vehicles = { scooter = true }, Weapons = { selfie_stick = true },
-		Stats = { CratesOpened = if new then 0 else 64, CratesDelivered = 20, Steals = if new then 0 else 3, TimesRobbed = 1, TowerBest = 6, TowerWins = 9 },
+		Stats = { CratesOpened = if new then 0 else 64, CratesDelivered = 20, Steals = if new then 0 else 3, TimesRobbed = 1, TowerBest = 6, TowerWins = 9, StillSeconds = if new then 0 else 5_432, WalkMeters = if new then 0 else 8_210, VoidFalls = if new then 0 else 12, KnockedDown = if new then 0 else 31 },
 		Settings = { MusicMuted = false, SfxMuted = false, MusicVolume = 0.5, SfxVolume = 1 },
 		ShieldUntil = 0, LuckPotionUntil = 0,
 		SlotCount = 8, UnboxPadCount = 4,
@@ -123,11 +123,12 @@ local function pass(tab: string?, edit: ((any, any) -> ())?, after: ((any) -> ()
 	end }
 end
 
--- Garage paint shop: slot = tab to press, then a colour
-local function paintShop(slot: string, color: string)
+-- Garage: presses buttons by name (paint shop: PaintButton, the tab, a colour)
+local function garage(...: string)
+	local names = { ... }
 	return { Profile = "mid", Run = function(api)
 		api.ctx.OpenPanel("Garage")
-		for _, name in { "PaintButton", slot, color } do
+		for _, name in names do
 			for _, d in api.ctx.Panels.Garage.Content:GetDescendants() do
 				if d:IsA("TextButton") and d.Name == name then
 					d.Activated:Fire()
@@ -139,7 +140,8 @@ local function paintShop(slot: string, color: string)
 end
 
 M.Scenarios = {
-	garage_paint = paintShop("Body", "purple"), garage_neon = paintShop("Glow", "lime"),
+	garage_paint = garage("PaintButton", "Body", "purple"), garage_neon = garage("PaintButton", "Glow", "lime"),
+	garage_main = garage(), garage_horn = garage("HornButton", "Horn_duck"),
 	pass = pass(), pass_challenges = pass("CHALLENGES"), pass_style = pass("MY STYLE"),
 	pass_new = pass(nil, function(s, st)
 		st.Points, st.Premium, st.Free, st.Paid, st.Tasks, s.Cosmetics = 0, false, {}, {}, {}, nil
@@ -251,6 +253,7 @@ M.Scenarios = {
 	end },
 	crates = panel("Crates"), inventory = panel("Inventory"), garage = panel("Garage"), weapons = panel("Weapons"),
 	store = panel("Store"), rewards = panel("Rewards"), missions = panel("Missions"), index = panel("Index"),
+	stats_new = panel("Stats", "new"),
 	achievements = panel("Achievements"), settings = panel("Settings"), invite = panel("Invite"), trade = panel("Trade"),
 	tradeup = panel("TradeUp"), tradeup_filled = { Profile = "rich", Run = function(api)
 		api.ctx.OpenPanel("TradeUp")
@@ -302,6 +305,10 @@ local function crew(fields: any, run: ((any) -> ())?)
 		api.ctx.OpenPanel("Crew")
 	end }
 end
+M.Scenarios.loading = { Loading = "only", Profile = "new", Wait = 2.6 }
+M.Scenarios.loading_slow = { Loading = "only", Profile = "new", Wait = 10 }
+M.Scenarios.loading_stuck = { Loading = "only", Profile = "new", Wait = 27 } -- has to be empty
+M.Scenarios.loading_done = { Loading = "game", Profile = "new", Wait = 6 } -- has to show only the game
 M.Scenarios.crew = crew({})
 M.Scenarios.crew_host = crew({ HostBonus = 0.1, Members = {
 	{ UserId = 2, Name = "PixelKuba", Paid = 1_250_000, Online = true }, { UserId = 3, Name = "xX_LongNickname_2015_Xx", Paid = 0, Online = false },
@@ -311,6 +318,16 @@ M.Scenarios.crew_away = crew({ HostId = 2, HostName = "PixelKuba" })
 M.Scenarios.crew_invite = crew({}, function(api)
 	api.Remotes.CoopInvite.OnClientEvent:Fire(2, "xX_LongNickname_2015_Xx", 30)
 end)
+-- stats page: the top, and the silly half further down
+for name, y in { stats = 0, stats_end = 830 } do
+	M.Scenarios[name] = { Profile = "mid", Snapshot = function(st)
+		st.Missions = st.Missions or {}
+		st.Missions.PlayMinutes, st.Missions.DriveMeters = 192, 12_430
+	end, Run = function(api)
+		api.ctx.OpenPanel("Stats")
+		api.ctx.Panels.Stats.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, y)
+	end }
+end
 local freePass = M.Scenarios.pass_free
 M.Scenarios.restricted_pass = { Profile = "mid", Snapshot = freePass.Snapshot, Run = function(api)
 	api.Player:SetAttribute("PaidRandomOff", true)
@@ -335,6 +352,109 @@ M.Scenarios.color_crunch = miniGame("ColorCrunchState", { Phase = "Show", EndsAt
 M.Scenarios.swamp_soup = miniGame("SwampSoupState", { Phase = "Collect", EndsAt = 0, Need_1 = 2, Have_1 = 1, Need_2 = 2, Have_2 = 0, Need_3 = 0, Have_3 = 0, Need_4 = 2, Have_4 = 2 }, "swamp", "SoupItems", function() return 2 end)
 M.Scenarios.bomb_run = miniGame("BombRunState", { Phase = "Sealed", EndsAt = 0, Health = 3, MaxHealth = 4 }, "underburn", "CarryingBomb", function(api) return api.Now + 14 end)
 M.Scenarios.bomb_run_open = miniGame("BombRunState", { Phase = "Open", EndsAt = 80, Health = 0, MaxHealth = 4 }, "underburn", "Nothing")
+M.Scenarios.emotes = panel("Emotes")
+-- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
+local function photo(run: ((any, any, any) -> ())?)
+	return { Profile = "mid", Run = function(api)
+		local char = api.New("Model", "Kid123", api.Workspace)
+		local root = api.New("Part", "HumanoidRootPart", char)
+		root.CFrame, root.Position = api.Roblox.CFrame.new(), api.Roblox.Vector3.new(0, 3, 0)
+		root.LocalTransparencyModifier = 0
+		local hum = api.New("Humanoid", "Humanoid", char)
+		hum.Health = 100
+		api.Player.Character = char
+		api.Workspace.Spherecast = function() end
+		api.Workspace.CurrentCamera.CameraType = api.Roblox.Enum.CameraType.Custom
+		api.ctx.OpenPanel("Photo")
+		if run then
+			run(api, root, hum)
+		end
+	end }
+end
+M.Scenarios.photo = photo()
+M.Scenarios.photo_card = photo(function(api)
+	api.Player.PlayerGui.PhotoModeUI.Photo.Visible = true
+end)
+M.Scenarios.photo_exit = photo(function(api, root, hum)
+	local ctx, cam, V = api.ctx, api.Workspace.CurrentCamera, api.Roblox.Vector3.new
+	local screen, Custom = api.Player.PlayerGui.PhotoModeUI, api.Roblox.Enum.CameraType.Custom
+	local lighting, prompts = api.Workspace.Parent.Lighting, api.Workspace.Parent.ProximityPromptService
+	local char = api.Player.Character
+	ctx.CloseAll()
+	prompts.Enabled = true
+	local causes: { { any } } = {
+		{ "closed by a cutscene", function() ctx.CloseAll() end },
+		{ "damage", function() hum.Health -= 5 end },
+		{ "death", function() hum.Health = 0 end, function() hum.Health = 100 end },
+		{ "teleport", function() root.Position = V(300, 3, 0) end },
+		{ "pushed away slowly", function(wait)
+			for _ = 1, 8 do
+				root.Position += V(2, 0, 0)
+				wait()
+			end
+		end },
+		{ "knocked", function() char:SetAttribute("Knocked", true) end, function() char:SetAttribute("Knocked", nil) end },
+		{ "vehicle", function() hum.SeatPart = root end, function() hum.SeatPart = nil end },
+		{ "mini-game", function() api.Player:SetAttribute("InViralRun", true) end, function() api.Player:SetAttribute("InViralRun", nil) end },
+		{ "server moment", function() api.New("ColorCorrectionEffect", "ServerMomentCC", lighting) end, function() lighting.ServerMomentCC:Destroy() end },
+		{ "robbery", function() api.Remotes.StealAlert.OnClientEvent:Fire("Thief", "Brody", 2) end },
+		{ "somebody takes the camera", function() cam.CameraType = api.Roblox.Enum.CameraType.Fixed end, function() cam.CameraType = Custom end },
+	}
+	for _, c in causes do
+		cam.CFrame = api.Roblox.CFrame.new(1, 9, 9)
+		local before = cam.CFrame
+		ctx.OpenPanel("Photo")
+		assert(ctx.Panels.Photo.IsOpen and screen.Enabled and not ctx.Gui.Enabled, c[1] .. ": did not open")
+		assert(lighting:FindFirstChild("PhotoFilter") and not prompts.Enabled, c[1] .. ": no filter or prompts are on")
+		api.Task.wait(0.2)
+		assert(ctx.Panels.Photo.IsOpen, c[1] .. ": closed without a reason")
+		c[2](function() api.Task.wait(0.05) end)
+		api.Task.wait(0.2)
+		assert(not ctx.Panels.Photo.IsOpen and not screen.Enabled and ctx.Gui.Enabled and prompts.Enabled, c[1] .. ": still on")
+		assert(not lighting:FindFirstChild("PhotoFilter"), c[1] .. ": the filter stayed")
+		if c[3] then
+			if hum.Health > 0 and c[1] ~= "somebody takes the camera" then
+				ctx.OpenPanel("Photo")
+				assert(not ctx.Panels.Photo.IsOpen, c[1] .. ": opens again too early")
+			end
+			c[3]()
+		end
+		assert(cam.CameraType == Custom, c[1] .. ": camera type")
+		if c[1] == "damage" then
+			assert(cam.CFrame == before, "camera is not back where it was")
+		end
+	end
+	-- the shutter: no buttons in the picture, then the card; leaving while it is taken shows nothing
+	local ready: any, buttons = nil, screen.Controls
+	api.Workspace.Parent.CaptureService.CaptureScreenshot = function(_, cb)
+		assert(not buttons.Visible, "buttons in the picture")
+		ready = cb
+	end
+	for _, leave in { false, true } do
+		ready = nil
+		ctx.OpenPanel("Photo")
+		buttons.Rail.Shutter.Activated:Fire()
+		api.Task.wait(0.2)
+		assert(ready, "no picture taken")
+		if leave then
+			ctx.CloseAll()
+		end
+		ready("rbxtemp://1")
+		api.Task.wait(0.2)
+		assert(screen.Photo.Visible == not leave and (leave or buttons.Visible), "picture card")
+		ctx.CloseAll()
+		assert(ctx.Gui.Enabled and not screen.Photo.Visible, "closed with the card")
+	end
+	-- somebody else's base
+	local plot = api.New("Model", "Plot1", api.Workspace:FindFirstChild("Plots") or api.New("Folder", "Plots", api.Workspace))
+	plot:SetAttribute("OwnerUserId", 2)
+	local base = api.New("Part", "Base", plot)
+	base.CFrame, base.Size = api.Roblox.CFrame.new(root.Position), V(144, 1, 126)
+	ctx.OpenPanel("Photo")
+	assert(not ctx.Panels.Photo.IsOpen, "opens inside a foreign base")
+	print("photo_exit: OK")
+end)
+M.Scenarios.photo_exit.Wait = 10
 -- offer_<key>: the Robux offer window (UI/OfferPromo)
 for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate", "ViralCrate", "CashLarge", "ViralHour" } do
 	M.Scenarios["offer_" .. key] = { Profile = "mid", Run = function(api)
