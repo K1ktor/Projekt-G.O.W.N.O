@@ -247,6 +247,9 @@ check(get("Phase") == "Idle" and #alive() == 0 and get("Left") == 0, "sand cover
 check(Svc:ForceStart() and get("Phase") == "Warning", "dev start")
 run(20)
 check(Svc.ForceStart() and get("Phase") == "Warning" and #alive() == 0, "restart in the middle of a storm")
+check(Svc.ForceStart(0), "dev start at once")
+run(1)
+check(get("Phase") == "Storm", "no warning")
 
 if failed > 0 then
 	print(failed .. " checks failed")

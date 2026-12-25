@@ -155,7 +155,11 @@ w.move(bob, away)
 w.run(Service, C.RestSeconds)
 run(ann)
 check(#w.crates == 2, "after the break again")
-check(Service.ForceReady(ann) and ann:GetAttribute("StarHopReadyAt") == nil, "dev: no break")
+for _ = 1, 2 do -- the second time in the middle of a run
+	check(Service.ForceStart(ann) and ann:GetAttribute("StarHopReadyAt") == nil, "dev: no break")
+	w.run(Service, 0.2)
+	check(ann:GetAttribute("InStarHop"), "dev: hopping at once")
+end
 check(w.warnings == 0, "no warnings")
 
 print(if failed == 0 then "OK" else failed .. " failed")

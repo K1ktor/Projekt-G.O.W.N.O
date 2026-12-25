@@ -280,8 +280,8 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	MaxBase = handleMaxBase,
 	BlackMarket = handleBlackMarket,
 	CrownClash = function(player: Player)
-		callService("CrownService", "ForceStart")
-		notify(player, "🛠️ [DEV] Crown Clash starting!")
+		callService("CrownService", "ForceStart", true)
+		notify(player, "🛠️ [DEV] Crown Clash is on!")
 	end,
 	SwellCrate = handleSwellCrate,
 	IceBlocks = handleIceBlocks,
@@ -295,12 +295,12 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		notify(player, "🛠️ [DEV] Cloud Climb: chest ready (needs level 50 or a rebirth)")
 	end,
 	Sandstorm = function(player: Player)
-		local ok, done = callService("SandstormService", "ForceStart")
-		notify(player, if ok and done then "🛠️ [DEV] Sandstorm in 6 seconds!" else "🛠️ [DEV] Sandstorm failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
+		local ok, done = callService("SandstormService", "ForceStart", 0)
+		notify(player, if ok and done then "🛠️ [DEV] The sandstorm is here!" else "🛠️ [DEV] Sandstorm failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
 	end,
 	Volcano = function(player: Player)
-		local ok, started = callService("VolcanoService", "ForceStart", 10)
-		notify(player, if ok and started then "🛠️ [DEV] Volcano erupts in 10 seconds!" else "🛠️ [DEV] The volcano is already active")
+		local ok, started = callService("VolcanoService", "ForceStart", 0, true)
+		notify(player, if ok and started then "🛠️ [DEV] The volcano erupts!" else "🛠️ [DEV] Volcano failed")
 	end,
 	DinoNest = function(player: Player)
 		local ok, done = callService("DinoNestService", "ForceReset")
@@ -310,11 +310,9 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		end
 	end,
 	ColorCrunch = function(player: Player)
-		local ok, started = callService("ColorCrunchService", "ForceStart", 12)
-		notify(player, if ok and started then "🛠️ [DEV] Color Crunch in 12 seconds, get on the floor!" else "🛠️ [DEV] Color Crunch is already running")
-		if ok and started then
-			handleTeleportZone(player, nil, "candy")
-		end
+		handleTeleportZone(player, nil, "candy") -- out of the car first
+		local ok, started = callService("ColorCrunchService", "ForceStart", 2, player)
+		notify(player, if ok and started then "🛠️ [DEV] Color Crunch starts!" else "🛠️ [DEV] Color Crunch failed")
 	end,
 	SwampSoup = function(player: Player)
 		local ok, done = callService("SwampSoupService", "ForceReset")
@@ -324,8 +322,9 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		end
 	end,
 	VipHotel = function(player: Player)
+		handleTeleportZone(player, nil, "vip") -- out of the car first
 		local ok, done = callService("VipHotelService", "ForceStart", player)
-		notify(player, if ok and done then "🛠️ [DEV] Free ride in the golden elevator!" else "🛠️ [DEV] Hotel elevator failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
+		notify(player, if ok and done then "🛠️ [DEV] Free ride in the golden elevator!" else "🛠️ [DEV] Hotel elevator failed (hands full or knocked?)", if ok and done then nil else Color3.fromRGB(255, 90, 90))
 	end,
 	BombRun = function(player: Player)
 		local ok, done = callService("BombRunService", "ForceReset")
@@ -339,18 +338,14 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Golden phones failed"))
 	end,
 	BooBash = function(player: Player)
-		local ok, done = callService("BooBashService", "ForceStart")
-		notify(player, if ok and done then "🛠️ [DEV] Ghost Bash is ready, step on the purple plaza!" else "🛠️ [DEV] Ghost Bash is already running")
-		if ok and done then
-			handleTeleportZone(player, nil, "boo")
-		end
+		handleTeleportZone(player, nil, "boo")
+		local ok, done = callService("BooBashService", "ForceStart", player)
+		notify(player, if ok and done then "🛠️ [DEV] Ghost Bash starts!" else "🛠️ [DEV] Ghost Bash failed (level too low?)")
 	end,
 	StarHop = function(player: Player)
-		local ok, done = callService("StarHopService", "ForceReady", player)
-		notify(player, if ok and done then "🛠️ [DEV] Star Hop is ready, step on START!" else "🛠️ [DEV] Star Hop failed")
-		if ok and done then
-			handleTeleportZone(player, nil, "moon")
-		end
+		handleTeleportZone(player, nil, "moon")
+		local ok, done = callService("StarHopService", "ForceStart", player)
+		notify(player, if ok and done then "🛠️ [DEV] Star Hop starts!" else "🛠️ [DEV] Star Hop failed (level too low?)")
 	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)
@@ -363,7 +358,7 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 	LiveEvent = function(player: Player, _data: any, arg1: any)
 		local ok, done = callService("LiveEventService", "StartGlobal", arg1)
 		local good = ok and done
-		notify(player, if not good then "🛠️ [DEV] Live event failed" elseif arg1 == "" then "🛠️ [DEV] Live event stopped" else "🛠️ [DEV] Live event is on its way!", if good then nil else Color3.fromRGB(255, 90, 90))
+		notify(player, if not good then "🛠️ [DEV] Live event was not saved: servers opened later won't have it" elseif arg1 == "" then "🛠️ [DEV] Live event stopped" else "🛠️ [DEV] Live event started!", if good then nil else Color3.fromRGB(255, 90, 90))
 	end,
 	-- arg1 = CLOUT to add, or "Premium" / "Reset"
 	BattlePass = function(player: Player, data: any, arg1: any)

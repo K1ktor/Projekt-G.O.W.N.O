@@ -8,7 +8,7 @@
 -- The multiplier is applied where money is paid out (InfluencerService income tick) and in the snapshot
 -- shown on the HUD, NOT in GetIncomePerSecond: rewards, cash packs and tower prizes are priced from that.
 --
--- API (. and :): GetIncomeMult(player) -> number, GetHolder() -> Player?, ForceStart()
+-- API (. and :): GetIncomeMult(player) -> number, GetHolder() -> Player?, ForceStart(restart?)
 -- Workspace attributes (os.time() based): CrownEndsAt (0 = not running), CrownNextAt.
 -- Player attribute: HasCrown (true / nil).
 local Players = game:GetService("Players")
@@ -261,7 +261,7 @@ local function runEvent()
 	Sounds.PlayAt("TitleUnlock", spot.Position)
 
 	local last = os.clock()
-	while os.time() < endsAt do
+	while os.time() < endsAt and not forced do
 		local now = os.clock()
 		local ok, err = pcall(step, now, now - last)
 		last = now
@@ -305,8 +305,12 @@ function CrownService.GetIncomeMult(...: any): number
 	return if live and holder ~= nil and player == holder then C.Mult else 1
 end
 
-function CrownService.ForceStart(...: any)
-	forced = true
+-- starts within half a second; a clash that is already on goes on, unless restart (dev console)
+function CrownService.ForceStart(a: any, b: any)
+	local restart = if a == CrownService then b else a
+	if not live or restart == true then
+		forced = true
+	end
 end
 
 ----------------------------------------------------------------------
@@ -362,7 +366,6 @@ function CrownService:Start()
 
 	local nextAt = os.time() + C.FirstDelay
 	while true do
-		forced = false
 		Workspace:SetAttribute("CrownNextAt", nextAt)
 		local warned = false
 		while os.time() < nextAt and not forced do
@@ -375,6 +378,7 @@ function CrownService:Start()
 			task.wait(0.5)
 		end
 		nextAt = os.time() + C.Interval
+		forced = false
 		if #Players:GetPlayers() > 0 then
 			runEvent()
 		end

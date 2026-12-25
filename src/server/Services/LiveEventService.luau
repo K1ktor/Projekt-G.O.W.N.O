@@ -1,7 +1,7 @@
 --!nonstrict
 -- LiveEventService: one live event on ALL servers at the same time. The list of events: Config.LiveEvents.
 --
--- Start(id) writes { Id, StartAt } to a DataStore and tells running servers through MessagingService. Every server
+-- StartGlobal(id) starts here at once, tells running servers through MessagingService and saves { Id, StartAt } in a DataStore. Every server
 -- runs the steps by itself against os.time, so they go off together. A server that opens later (or missed the
 -- message) finds the event in the DataStore and joins in the middle with the time that is left.
 -- Config.LiveEvents.Schedule starts events by the clock, without anybody pressing anything.
@@ -205,23 +205,23 @@ function LiveEventService.StartGlobal(...: any): boolean
 		return false
 	end
 	local record = { Id = id, StartAt = os.time() + lead, Made = math.max(stamp + 1, os.time()) }
+	-- this server first, the DataStore last: it may wait several seconds between two writes
+	apply(record)
 	if store then
-		-- first the DataStore: if that fails, servers opened later would not know about the event
 		local ok, err = pcall(function()
-			store:SetAsync(KEY, record)
-		end)
-		if not ok then
-			warn("[LiveEventService] save failed: " .. tostring(err))
-			return false
-		end
-		ok, err = pcall(function()
 			MessagingService:PublishAsync(TOPIC, record)
 		end)
 		if not ok then
 			warn("[LiveEventService] publish failed, other servers find it within a minute: " .. tostring(err))
 		end
+		ok, err = pcall(function()
+			store:SetAsync(KEY, record)
+		end)
+		if not ok then
+			warn("[LiveEventService] save failed, servers opened later won't know: " .. tostring(err))
+			return false
+		end
 	end
-	apply(record)
 	return true
 end
 

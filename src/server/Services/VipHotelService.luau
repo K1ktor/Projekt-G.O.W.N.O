@@ -443,15 +443,26 @@ end
 
 function VipHotelService.ForceStart(a: any, b: any): boolean
 	local player = if a == VipHotelService then b else a
-	if not g.zone or riders[player] or sliders[player] then
+	local char, _, root = g.parts(player)
+	if not g.zone or not char or not root or refusal(player) then
 		return false
 	end
-	g.call("VipFerryService", "DevVisit", player)
-	local char = g.parts(player)
-	if char then
-		char:PivotTo(CFrame.new(origin() + Vector3.new(0, 4, if phase == "Lobby" then -10 else -45)) * CFrame.Angles(0, math.rad(180), 0))
+	-- a ride that is on ends now: the others are paid, this player just starts again
+	if riders[player] or sliders[player] then
+		riders[player], sliders[player] = nil, nil
+		clearAttributes(player, char)
+		root.Anchored = false
 	end
-	return true
+	if phase ~= "Lobby" then
+		for other, r in table.clone(riders) do
+			leave(other, r, "Bank")
+		end
+		toLobby()
+	end
+	g.call("VipFerryService", "DevVisit", player)
+	char:PivotTo(CFrame.new(origin() + Vector3.new(0, 4, -10)) * CFrame.Angles(0, math.rad(180), 0))
+	depart({ player })
+	return riders[player] ~= nil
 end
 
 function VipHotelService:Init()

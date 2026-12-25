@@ -11,7 +11,7 @@
 --   "Idle"|"Warn"|"Play", EndsAt (Warn, Play), StartAt (Play), Seed, ReadyAt (Idle: from then on the plaza starts a game), Center.
 -- Player attributes: InBooBash (true while playing on the plaza, nobody can hit you), BooScore.
 -- Remote (client -> server): BooHit(beat, window).
--- API: ForceStart() (dev console)
+-- API: ForceStart(player?) -> boolean (dev console: puts the player on the plaza)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -167,12 +167,29 @@ local function step()
 end
 BooBashService._step = step
 
-function BooBashService.ForceStart(): boolean
-	if not g.zone or phase ~= "Idle" then
+-- no rest, and a game that is on ends without prizes; with a player the ghosts come out after a second
+function BooBashService.ForceStart(a: any, b: any): boolean
+	local player = if a == BooBashService then b else a
+	if not g.zone or (player and not g.mayPlay(player)) then
 		return false
 	end
+	for other in scores do
+		leave(other)
+	end
+	scores = {}
 	readyAt = 0
 	state:SetAttribute("ReadyAt", 0)
+	local char, _, root = nil, nil, nil
+	if player then
+		char, _, root = g.parts(player)
+	end
+	if char and root then
+		char:PivotTo(CFrame.new(g.zone.Center + Plan.Plaza + Vector3.new(0, 5, 0)) * CFrame.Angles(0, math.pi, 0)) -- facing the manor
+		root.AssemblyLinearVelocity = Vector3.zero
+		setPhase("Warn", 1)
+	else
+		setPhase("Idle", 0)
+	end
 	return true
 end
 

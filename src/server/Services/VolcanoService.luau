@@ -10,7 +10,7 @@
 --   workspace:GetServerTimeNow(): Phase "Idle"|"Warning"|"Erupting", EruptAt, EndsAt, Crater (Vector3),
 --   ZoneName, MinLevel. Things in the air: remote VolcanoThrow, drawn by each client (UI/Volcano);
 --   a crate becomes real (CrateService.SpawnMapCrate) when it lands.
--- API: ForceStart(warningSeconds?) -> boolean
+-- API: ForceStart(warningSeconds?, restart?) -> boolean
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -223,6 +223,9 @@ local function startWarning(seconds: number)
 	state:SetAttribute("EruptAt", eruptAt)
 	state:SetAttribute("EndsAt", eruptAt + V.EruptSeconds + V.CrateFlight)
 	setPhase("Warning")
+	if seconds < 1 then
+		return -- the blast says it all
+	end
 	broadcast(
 		("🌋 The volcano on %s erupts in %d seconds and throws out crates! More players there = more crates!"):format(zone.Name, math.floor(seconds + 0.5)),
 		("🌋 The volcano on %s is about to erupt! Reach level %d to join the crate hunt."):format(zone.Name, zone.MinLevel)
@@ -303,13 +306,17 @@ VolcanoService._step = step -- for tests/volcano_test
 ----------------------------------------------------------------------
 -- API + lifecycle
 ----------------------------------------------------------------------
--- dev console: warning now, blast after the given seconds
-function VolcanoService.ForceStart(a: any, b: any): boolean
-	local seconds = if a == VolcanoService then b else a
-	if phase ~= "Idle" or not findIsland() then
+-- warning now, blast after the given seconds (0 = at once); restart = also in the middle of an eruption (dev console)
+function VolcanoService.ForceStart(a: any, b: any, c: any): boolean
+	local seconds, restart = a, b
+	if a == VolcanoService then
+		seconds, restart = b, c
+	end
+	if (phase ~= "Idle" and restart ~= true) or not findIsland() then
 		return false
 	end
-	startWarning(math.clamp(tonumber(seconds) or V.WarningSeconds, 1, V.WarningSeconds))
+	schedule, flying = {}, {}
+	startWarning(math.clamp(tonumber(seconds) or V.WarningSeconds, 0, V.WarningSeconds))
 	return true
 end
 

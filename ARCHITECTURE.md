@@ -113,7 +113,7 @@ data = {
 
 ### CrownService + MonumentService (hub centre, 2026-12-22)
 - `CrownService` = Crown Clash: every `Config.CrownClash.Interval` (10 min) a crown appears for `Duration` (3 min) in the arena south of the boulevard, opposite the Crate Market (`IslandDecor/CrownArena` -> `workspace.Map.CrownClash.CrownArena`, attributes `Center`, `Radius`, part `CrownSpot`). The wearer earns x`Mult` (5); whoever touches them takes it. Leaving the arena, dying, a vehicle or a Domain Clash returns it to the middle; players carrying stolen loot can't take it. During the event the service owns `WalkSpeed` of everyone in the arena (`RunSpeed` / `HolderSpeed`) and restores it on exit.
-- `GetIncomeMult(player)` is applied only in the InfluencerService income tick and in the snapshot (`IncomePerSecond`, `IncomeMultiplier`), not in `GetIncomePerSecond`, so rewards and cash packs don't scale with the crown. API: `GetHolder()`, `ForceStart()` (dev console "Crown Clash"). Attributes: workspace `CrownEndsAt` / `CrownNextAt`, player `HasCrown`.
+- `GetIncomeMult(player)` is applied only in the InfluencerService income tick and in the snapshot (`IncomePerSecond`, `IncomeMultiplier`), not in `GetIncomePerSecond`, so rewards and cash packs don't scale with the crown. API: `GetHolder()`, `ForceStart(restart?)` (dev console "Crown Clash"). Attributes: workspace `CrownEndsAt` / `CrownNextAt`, player `HasCrown`.
 - `MonumentService` = statue on the Crate Market roof (`IslandDecor/TopMonument`): avatar of #1 of the global `Earned` leaderboard, "TOP INFLUENCER" + nick. Golden dummy when nobody is ranked or the avatar can't be loaded.
 
 ### NewsService (VIRALO NEWS, 2026-12-25)
@@ -298,7 +298,7 @@ data = {
 - Every 4-6 min (only while somebody online may enter the desert): warning 20 s -> a wall of sand crosses the island along X in 50 s -> 100 s to dig. Mounds (6 + 2 per player on the island, max 14, plus one Pharaoh's Chest) appear right behind the cloud, on bare sand found by raycast. All numbers and the storm geometry are in `Shared/SandstormPlan.luau`.
 - Digging = hold E on foot, first to finish gets it, a knock breaks it. Cash goes straight to the player, a crate pops out through `CrateService.SpawnMapCrate` and has to be carried home. The regular crate spawns are untouched.
 - The server has only the prompt parts (`workspace.SandstormTreasure`) and `ReplicatedStorage.SandstormState` (attributes + one child per uncovered mound, see file header). `UI/Sandstorm` draws the wall, haze, flying sand, mounds near the camera, the hot/cold compass over the own head and the chip (only on the island). Wind adds +-6 studs/s, only while walking. It shares the Atmosphere with `UI/ServerMoments` and keeps its hands off while `ServerMomentCC` exists.
-- API: `ForceStart() -> boolean`. Dev console: "Desert: Sandstorm". Test: `lune run tests/sandstorm_test`.
+- API: `ForceStart(warningSeconds?) -> boolean` (0 = at once). Dev console: "Desert: Sandstorm". Test: `lune run tests/sandstorm_test`.
 
 ### DinoNestService (Dino Jungle mini-game: steal eggs from a sleeping T-Rex)
 - While anybody is on the island the rex loops Sleep (3-7 s) -> Stir (1.3 s warning) -> Look (1.6-3 s). Moving more than 1.5 studs in the den during Look (0.4 s grace) = thrown out; an egg on the back returns to the nest. Standing still is always safe. Geometry in `Shared/DinoNestPlan`, numbers in `Config.DinoNest`.
@@ -310,7 +310,7 @@ data = {
 - Idle -> Warn (10 s after somebody steps on the floor; otherwise an invited game with 30 s warning every 2-3 min) -> 8 rounds of Mix -> Show -> Fall: every tile of another colour is gone for 2.2 s. Whoever stands on the 8x8 floor when Warn ends plays. After a played game the floor rests 90 s. `CrunchSign` shows STEP ON TO PLAY / STARTS IN / NEXT GAME, attributes `ReadyAt`, `Length`. The grid is rolled so that everybody can walk to the colour in time (`Shared/ColorCrunchPlan`). Numbers in `Config.ColorCrunch`.
 - Everybody plays for themselves: prize by rounds survived (2 cash, 4 diamond, 6 galaxy, 8 influencer crate + cash) + Fame per round. Player + character attribute `InColorCrunch`: nobody can hit you, no cars; thieves with loot can't join.
 - `ReplicatedStorage.ColorCrunchState` attributes `Phase`, `EndsAt`, `Round`, `Safe`, `Grid`, `Alive`, `Center`, `MinLevel`; drawn by `UI/ColorCrunch`.
-- API: `ForceStart(seconds?) -> boolean`. Dev console: "Candy: Color Crunch". Test: `lune run tests/color_crunch_test`.
+- API: `ForceStart(seconds?, player?) -> boolean` (restarts a running game, puts the player on the floor). Dev console: "Candy: Color Crunch". Test: `lune run tests/color_crunch_test`.
 - `UI/MiniGameHud` = chip + card for island mini-games; `tests/lib/island_game` = fake Roblox for testing such a service.
 
 ### SwampSoupService (Grumble Swamp mini-game: soup for Mudrick)
@@ -328,12 +328,12 @@ data = {
 - Idle -> Warn (7 s after somebody steps on the plaza) -> Play (28 beats, about 40 s) -> prizes by points -> 60 s rest. Ghost 1, gold ghost 3, pumpkin -2 points. Everybody has their own points and can hit every ghost; joining in the middle is fine.
 - What shows in which window is a pure function of `Seed` and the beat (`Shared/BooBashPlan.Pops`); the client sends `BooHit(beat, window)`, the server checks it against the same table, its own clock, once per ghost, at most 8 taps per second.
 - `ReplicatedStorage.BooBashState` attributes `Phase`, `EndsAt`, `StartAt`, `Seed`, `ReadyAt`, `Center`; player attributes `InBooBash` (nobody can hit you, no cars), `BooScore`. `UI/BooBash` draws the ghosts and picks the window nearest to the tap. Numbers: `Config.BooBash`.
-- API: `ForceStart() -> boolean`. Dev console: "Boo: Ghost Bash". Test: `lune run tests/boo_bash_test`.
+- API: `ForceStart(player?) -> boolean` (restarts a running game, puts the player on the plaza). Dev console: "Boo: Ghost Bash". Test: `lune run tests/boo_bash_test`.
 
 ### StarHopService (Cheese Moon mini-game: catch stars in low gravity)
 - The whole island has 0.3 gravity for people on foot, and 7 pads throw them up: both done by the client that owns the character (`UI/StarHop`). Step on START -> 45 s, 24 stars on the curves between the pads (`Shared/StarHopPlan`), prize by stars, 100 s personal break. A teleport, a car or loot ends the run.
 - The server follows the body every 0.1 s and counts the stars it passes. `ReplicatedStorage.StarHopState` attribute `Center`; player attributes `InStarHop` (end time; nobody can hit you, no cars), `StarHopMask`, `StarHopReadyAt`. Numbers: `Config.StarHop`.
-- API: `ForceReady(player) -> boolean`. Dev console: "Moon: Star Hop". Test: `lune run tests/star_hop_test`.
+- API: `ForceStart(player) -> boolean` (no break, a new run at once). Dev console: "Moon: Star Hop". Test: `lune run tests/star_hop_test`.
 - `src/server/IslandGame` = shared helper for such services: safe calls, notify, who is on the island, sign text, prizes.
 
 ### GoldenPhoneService (hidden golden phones on the islands)
@@ -346,7 +346,7 @@ data = {
 - Crates: 6 + 2 per player on the island (max 20), pool slightly weaker than `BiomeCrates.lava`, the last one is always the jackpot (`void`). They land on `MapService.GetCrateSpawnPoints` and become normal map crates there: `CrateService.SpawnMapCrate(id, position, true)` (third argument = already landed: exact place, no sky drop, attribute `NoDrones` keeps base drones away).
 - Lava bombs every 1.2 s, half of them near players: red circle for the whole flight, then `CombatService.Knock` for everybody inside. Standing in the crater at the blast does the same.
 - `ReplicatedStorage.VolcanoState` attributes `Phase`, `EruptAt`, `EndsAt`, `Crater`, `ZoneName`, `MinLevel`; remote `VolcanoThrow` for everything in the air, drawn by `UI/Volcano` (chip, beam, crater effects). The crater is found by its part name `Crater` in `workspace.Map`.
-- API: `ForceStart(warningSeconds?) -> boolean`. Dev console: "Lava: Volcano" (10 s warning). Test: `lune run tests/volcano_test`.
+- API: `ForceStart(warningSeconds?, restart?) -> boolean`. Dev console: "Lava: Volcano" (0 s, restarts). Test: `lune run tests/volcano_test`.
 
 ### HomeService (BASE button: back to your own plot)
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
@@ -401,7 +401,7 @@ data = {
 - `Config.WorldCount`. Legendary and up. `InfluencerService.AddInfluencer` reports new pulls; `AddRecord` (steal, trade, return) does not. Batched `OrderedDataStore:IncrementAsync` per influencer, so every pull has its exact number. `ReplicatedStorage.WorldCounts` = attribute per id + `Ready` (read by `UI/Index`); remote `WorldNumber(id, number)` -> `UI/WorldNumber`. Studio uses a separate store. Change `Store` before launch to start from zero.
 
 ### LiveEventService (one event on all servers)
-- `Config.LiveEvents`: `List` (6 presets made of `Steps`), `Schedule` (`{ Id, StartAt }` in UTC). `StartGlobal(id, lead?)` writes DataStore `LiveEvent_v1` and publishes through MessagingService; servers check the DataStore every 60 s and new ones join in the middle. id `""` = stop. In Studio it runs only locally. A new action = one function in `ACTIONS`.
+- `Config.LiveEvents`: `List` (6 presets made of `Steps`), `Schedule` (`{ Id, StartAt }` in UTC). `StartGlobal(id, lead?)` starts on this server at once (`Lead` = 0), then publishes through MessagingService and writes DataStore `LiveEvent_v1`; servers check the DataStore every 60 s and new ones join in the middle. id `""` = stop. In Studio it runs only locally. A new action = one function in `ACTIONS`.
 - Workspace attributes `LiveEventId`, `LiveEventStartAt`, `LiveEventEndAt` -> chip `UI/LiveEvent`. Dev console: section LIVE EVENTS.
 
 ### CommunityService (chest for joining the Roblox community)
@@ -450,7 +450,7 @@ data = {
 
 ### DevService (testing / creator console)
 - Authorized only in `RunService:IsStudio()` or when `game.CreatorId > 0 and player.UserId == game.CreatorId`.
-- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `Volcano`, `Sandstorm`, `IceBlocks`, `CloudClimb`, `CrownClash`, `BlackMarket`, `ServerEvent(name)` (`EventService.ForceEvent`), `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart). Every event has a button in the console section "EVENTS (START NOW)" (`events` table in `UI/DevConsole`); add new events there.
+- Listens `DevCommand(cmd, arg1, arg2)` remote (15 commands/s rate limit): `SetLevel(1..100)`, `AddCash(amount)`, `FinishTimers` (completes all `BaseCrates` timers & calls `CrateService.RefreshBasePads`), `UnlockVehicles`, `UnlockWeapons`, `AddRebirth` (number only), `Rebirth` (the full show and reset, free), `GiveCrate(crateId)`, `TeleportZone(zoneId)`, `SwellCrate`, `Volcano`, `Sandstorm`, `IceBlocks`, `CloudClimb`, `CrownClash`, `BlackMarket`, `ServerEvent(name)` (`EventService.ForceEvent`), `CrateUpgradeChance(percent|"reset")`, `CrateUpgradePity(bool)` (runtime override of the hammer upgrade chance / pity via `CrateService.DevSetUpgradeChance` / `DevSetUpgradePity`, resets on server restart). Every event has a button in the console section "EVENTS (START NOW)" (`events` table in `UI/DevConsole`); add new events there. A button starts its event at once: no countdown, no cooldown, and pressing it again restarts a running event.
 
 ### Client (`src/client/`)
 - `Main.client.luau`: creates `ScreenGui` `InfluencerCratesUI`, initializes `src/client/UI/*`, polls `GetSnapshot` initially, listens `DataUpdate`, `Notify`, `Announce`, `CrateOpened` (`crateId, result, reelIds?, padPos?`), `StealAlert`, `OfflineEarnings`, `Knocked`, and binds `C/I/G/L/F` + `` ` `` (DevConsole) hotkeys.
