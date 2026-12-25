@@ -167,6 +167,7 @@ local function board(player: Player, trip: Trip, tripState: string): boolean
 	end
 	trip.Spot = spot
 	trip.State = tripState
+	call("MountService", "Dismount", player) -- the seat height below is for somebody on foot
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.Anchored = true
 	char:PivotTo(Plan.RiderCFrame(Plan.BoatCFrame(hubDock, islandDock, elapsed(), V.Times), spot, rootHeight(hum, root)))

@@ -36,6 +36,7 @@ Keys.List = {
 	{ Id = "Firework", Key = K.X, When = "World", Does = "Shoot a firework" },
 	{ Id = "Pranks", Key = K.J, When = "World", Does = "Pranks" },
 	{ Id = "Photo", Key = K.P, When = "World", Does = "Photo mode" },
+	{ Id = "Mount", Key = K.Z, When = "Foot", Does = "Hop on / off your mount" },
 	{ Id = "Fish", Key = K.R, Pad = K.ButtonY, When = "Foot", Does = "Fish (at an edge)" },
 	{ Id = "Disguise", Key = K.H, When = "Foot", Does = "Hide as a prop" },
 	{ Id = "PetCat", Key = K.K, Pad = K.DPadUp, When = "Prompt", Does = "Pet the cat, talk to locals" },

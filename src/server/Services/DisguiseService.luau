@@ -97,6 +97,7 @@ local function put(player: Player, id: string)
 		return
 	end
 	g.call("EmoteService", "Stop", player)
+	g.call("MountService", "Dismount", player)
 	hum:UnequipTools()
 	active[player] = { Char = char, Health = hum.Health }
 	char:SetAttribute("Disguise", id)
