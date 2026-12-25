@@ -60,6 +60,11 @@ NewsLines.Kinds = {
 		"{i} plays a sold-out show. Tickets were free, but still",
 		"Our reporter danced to {i} and now needs a new knee",
 	} },
+	roast = { Tag = "ROAST PIT", Priority = 2, Lines = { -- {p} = the winner, {n} = points
+		"{p} wins a roast battle with {n} points. The ducks are speechless",
+		"{n} points for {p} at the Roast Pit. A toaster took notes",
+		"Quackers the judge gives {p} {n} points and half a sandwich",
+	} },
 	flex = { Tag = "RICH PEOPLE", Priority = 3, Lines = {
 		"{p} buys something huge for the front yard. Neighbors now need sunglasses",
 		"Shopping trip of the day: {p} asked 'do you have it bigger?'",

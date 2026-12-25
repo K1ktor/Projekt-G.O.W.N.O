@@ -209,6 +209,7 @@ local function allowed(p: Player, root: BasePart, hum: Humanoid): boolean
 		and not p:GetAttribute("InStarHop")
 		and not p:GetAttribute("InRocket")
 		and not p:GetAttribute("InDomainClash")
+		and not p:GetAttribute("InRoast") -- one of them is on the roast stage
 		and not p:GetAttribute("BandOnStage") -- some of them may be on the concert stage
 		and p:GetAttribute("CarryingInfluencer") == nil
 		and not (p.Character and p.Character:GetAttribute("Disguise")) -- a plant with three fans is no plant

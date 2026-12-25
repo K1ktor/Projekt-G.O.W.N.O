@@ -117,6 +117,8 @@ local gig = Config.Concert
 local show = gig.IntroSeconds + gig.ShowSeconds + gig.EndSeconds
 share("concert, band", gig.OwnerSeconds + gig.HypeSeconds, show + gig.OwnerRest)
 share("concert, fan", gig.FanSeconds, show + gig.RestSeconds)
+local roast = Config.Roast
+share("roast battle", roast.WinSeconds, roast.PaidRest)
 share("hater dummies", Config.Dummies.RewardSeconds, Config.Dummies.RewardCooldown)
 do
 	local alive, best = 1, 0
