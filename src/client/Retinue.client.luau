@@ -98,28 +98,7 @@ local function build(f: Figure, own: boolean)
 	local spec, height = Retinue.FigureSpec(ModelLibrary.InfluencerSpec(f.Entry.Id, f.Entry.Wear), R.Scale)
 	local model = ModelSpec.Build(spec, { name = "RetinueFigure" })
 	local root = model.PrimaryPart :: BasePart
-	local tint = mutationColor[f.Entry.Mutation]
-	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.CanCollide = false
-			d.CanTouch = false
-			d.CanQuery = false
-			d.CastShadow = false
-			if d ~= root then
-				-- a mutation is a plain tint: Highlights are limited per screen and the bases need them
-				if tint and d.Material ~= Enum.Material.Neon then
-					d.Color = d.Color:Lerp(tint, 0.55)
-				end
-				local w = Instance.new("Weld")
-				w.Part0 = root
-				w.Part1 = d
-				w.C0 = root.CFrame:ToObjectSpace(d.CFrame)
-				w.Parent = d
-				d.Massless = true
-				d.Anchored = false
-			end
-		end
-	end
+	ModelSpec.Rig(model, mutationColor[f.Entry.Mutation])
 	if not own then -- you know your own; their names would only cover your view
 		label(root, f.Entry, height)
 	end
@@ -229,6 +208,7 @@ local function allowed(p: Player, root: BasePart, hum: Humanoid): boolean
 		and not p:GetAttribute("CarryingBomb")
 		and not p:GetAttribute("InStarHop")
 		and not p:GetAttribute("InDomainClash")
+		and not p:GetAttribute("BandOnStage") -- some of them may be on the concert stage
 		and p:GetAttribute("CarryingInfluencer") == nil
 		and not inOwnBase(p, root.Position)
 end

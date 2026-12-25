@@ -113,6 +113,10 @@ end
 share("color crunch", crunch.Prizes[#crunch.Prizes].CashSeconds, crunch.StartSeconds + rounds + crunch.Cooldown)
 share("cloud climb", climb.PerfectSeconds, climb.Cooldown)
 share("ghost bash", boo.Prizes[1].CashSeconds, boo.WarnSeconds + boo.Beats * boo.BeatLast + boo.RestSeconds)
+local gig = Config.Concert
+local show = gig.IntroSeconds + gig.ShowSeconds + gig.EndSeconds
+share("concert, band", gig.OwnerSeconds + gig.HypeSeconds, show + gig.OwnerRest)
+share("concert, fan", gig.FanSeconds, show + gig.RestSeconds)
 share("hater dummies", Config.Dummies.RewardSeconds, Config.Dummies.RewardCooldown)
 do
 	local alive, best = 1, 0

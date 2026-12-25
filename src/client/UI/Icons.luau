@@ -15,6 +15,7 @@ local CREATE_IMAGE: { [string]: string } = {
 	Crates = "Crate",
 	Inventory = "Backpack",
 	Closet = "Crown",
+	Concert = "MusicOn",
 	Weapons = "Sword",
 	Store = "ShoppingBag",
 	Rebirth = "Rebirth",

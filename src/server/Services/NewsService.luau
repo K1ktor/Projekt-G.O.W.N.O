@@ -106,7 +106,9 @@ end
 ----------------------------------------------------------------------
 -- API
 ----------------------------------------------------------------------
-function NewsService.Report(kind: string, player: Player?, vars: { [string]: any }?): boolean
+function NewsService.Report(...: any): boolean
+	local first = ...
+	local kind: string, player: Player?, vars: { [string]: any }? = select(if first == NewsService then 2 else 1, ...)
 	local def = Lines.Kinds[kind]
 	if not def then
 		return false

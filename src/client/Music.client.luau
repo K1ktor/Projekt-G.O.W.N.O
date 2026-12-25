@@ -1,5 +1,5 @@
 -- Music system (owner: Beethoven / music thread). Soundtrack only – SFX live elsewhere.
--- Context-based playlists with crossfade: Chase > Drive > Base > City (see Shared.MusicConfig).
+-- Context-based playlists with crossfade: Chase > Drive > Concert > Base > City (see Shared.MusicConfig).
 -- Small 🎵 widget in the top-right: now playing, volume -/+, mute, skip.
 -- Self-contained LocalScript: no server code, no changes to other UI modules.
 -- Other scripts can read/control it through SoundService.Music (SoundGroup) attributes:
@@ -190,6 +190,21 @@ playNext = function(ctxName: string, resume: boolean)
 	warn("[Music] no playable tracks in playlist:", ctxName)
 end
 
+-- Concert: the server picks the track and everybody near the stage hears the same second of it
+local concert: Configuration? = nil
+task.spawn(function()
+	concert = ReplicatedStorage:WaitForChild("ConcertState", 60) :: Configuration?
+end)
+
+local function playConcert()
+	local list = MusicConfig.Playlists.Concert
+	local track = list[tonumber(concert and concert:GetAttribute("Track")) or 1] or list[1]
+	local from = tonumber(concert and concert:GetAttribute("StartAt")) or 0
+	if badIds[track.Id] or not startTrack("Concert", track, math.max(0, workspace:GetServerTimeNow() - from)) then
+		playNext("Concert", false)
+	end
+end
+
 local function switchContext(ctxName: string)
 	if currentCtx == ctxName then
 		return
@@ -201,7 +216,11 @@ local function switchContext(ctxName: string)
 		st.ResumeAt = currentSound.TimePosition
 	end
 	currentCtx = ctxName
-	task.spawn(playNext, ctxName, true)
+	if ctxName == "Concert" then
+		task.spawn(playConcert)
+	else
+		task.spawn(playNext, ctxName, true)
+	end
 end
 
 local function skip()
@@ -242,6 +261,9 @@ local function detectContext(): string
 	local seat = hum and hum.SeatPart
 	if seat and seat:IsA("VehicleSeat") then
 		return "Drive"
+	end
+	if player:GetAttribute("AtConcert") and concert and concert:GetAttribute("Phase") == "Show" then
+		return "Concert"
 	end
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root and isInOwnPlot(root.Position) then
@@ -521,8 +543,8 @@ RunService.Heartbeat:Connect(function(dt)
 		pendingCtx = want
 		pendingSince = os.clock()
 	end
-	-- chase kicks in immediately, everything else waits a moment
-	if want == "Chase" or os.clock() - pendingSince >= MusicConfig.ContextHold then
+	-- chase and the first note of a concert kick in immediately, everything else waits a moment
+	if want == "Chase" or want == "Concert" or os.clock() - pendingSince >= MusicConfig.ContextHold then
 		pendingCtx = nil
 		switchContext(want)
 	end
