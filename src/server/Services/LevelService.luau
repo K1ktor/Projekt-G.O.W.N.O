@@ -6,7 +6,8 @@
 --   * Level up: cash scaled to income, a free crate every Config.Levels.CrateEvery levels,
 --     sparkle burst, toast, server announce for new titles from AnnounceFrom.
 --   * Every player has attributes Level (number), Title (string) and Rebirths (number) for other systems
---     (map zones gated by level, nametags). Overhead nametag "Lv 12 · Viral" on the character.
+--     (map zones gated by level, nametags). Overhead nametag "Lv 12 · Viral" on the character,
+--     with the worn title above it (TitleService.Current; attribute WornTitle = its name).
 --     leaderstats gets an IntValue "Level".
 --
 -- Saved: data.Level (number), data.XP (number, XP inside the current level).
@@ -28,6 +29,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local Titles = require(ReplicatedStorage.Shared.Titles)
 
 local LevelService = {}
 LevelService.LevelChanged = Signal.new()
@@ -124,6 +126,10 @@ end
 ----------------------------------------------------------------------
 -- Nametag
 ----------------------------------------------------------------------
+-- One tag for everything: the level at the bottom and, if one is worn, a title right above it (Shared/Titles).
+-- Both lines are in pixels in the same gui, so they never run into each other far away.
+local TAG_W, LEVEL_H = 260, 26
+
 local function updateNametag(player: Player)
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
@@ -136,7 +142,6 @@ local function updateNametag(player: Player)
 	if not bb then
 		local nb = Instance.new("BillboardGui")
 		nb.Name = "LevelTag"
-		nb.Size = UDim2.fromOffset(220, 26)
 		nb.StudsOffset = Vector3.new(0, 2.2, 0)
 		nb.AlwaysOnTop = false
 		nb.MaxDistance = 90
@@ -145,7 +150,9 @@ local function updateNametag(player: Player)
 		local label = Instance.new("TextLabel")
 		label.Name = "Text"
 		label.BackgroundTransparency = 1
-		label.Size = UDim2.fromScale(1, 1)
+		label.AnchorPoint = Vector2.new(0.5, 1)
+		label.Position = UDim2.fromScale(0.5, 1)
+		label.Size = UDim2.new(1, -40, 0, LEVEL_H)
 		label.Font = Enum.Font.FredokaOne
 		label.TextScaled = true
 		label.TextStrokeTransparency = 0.3
@@ -159,6 +166,30 @@ local function updateNametag(player: Player)
 		label.Text = (if rebirths > 0 then string.format("♻️%d · ", rebirths) else "") .. string.format("Lv %d · %s", level, title)
 		label.TextColor3 = color
 	end
+
+	local _, look = call("TitleService", "Current", player)
+	local line = (bb :: BillboardGui):FindFirstChild("Title") :: TextLabel?
+	local height = if look then Titles.Tiers[look.Tier].Height else 0
+	if look and not line then
+		local l = Instance.new("TextLabel")
+		l.Name = "Title"
+		l.BackgroundTransparency = 1
+		l.TextScaled = true
+		l.Parent = bb
+		line = l
+	end
+	if look and line then
+		line.Size = UDim2.new(1, 0, 0, height)
+		if line:GetAttribute("Shown") ~= look.Name then
+			line:SetAttribute("Shown", look.Name)
+			Titles.Dress(line, look)
+		end
+	elseif line then
+		line:Destroy()
+	end
+	-- grows upwards, the level line stays where it was
+	bb.Size = UDim2.fromOffset(TAG_W, LEVEL_H + height)
+	bb.SizeOffset = Vector2.new(0, height / 2 / (LEVEL_H + height))
 end
 
 local function updateLeaderstat(player: Player, level: number)
@@ -181,6 +212,8 @@ local function applyAttributes(player: Player, data: any)
 	player:SetAttribute("Rebirths", tonumber(data.Rebirths) or 0) -- before Level: gates read both
 	player:SetAttribute("Level", data.Level)
 	player:SetAttribute("Title", title)
+	local _, look = call("TitleService", "Current", player)
+	player:SetAttribute("WornTitle", if look then look.Name else nil)
 	updateLeaderstat(player, data.Level)
 	updateNametag(player)
 end

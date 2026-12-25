@@ -349,6 +349,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, text = callService("HiddenTrophyService", "DevNext", player)
 		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Hidden trophies failed"))
 	end,
+	Titles = function(player: Player)
+		local ok, text = callService("TitleService", "DevAll", player)
+		notify(player, "🛠️ [DEV] " .. (if ok then tostring(text) else "Titles failed"))
+	end,
 	CloudFishing = function(player: Player)
 		local ok, done = callService("CloudFishingService", "ForceBite", player)
 		notify(player, if ok and done then "🛠️ [DEV] A legendary is on the hook, tap!" else "🛠️ [DEV] Fishing failed (hands full or knocked?)")

@@ -658,6 +658,18 @@ end, Run = function(api)
 	api.ctx.OpenPanel("Mounts")
 end }
 M.Scenarios.food = panel("FoodMenu")
+M.Scenarios.titles_first = { Profile = "mid", Run = function(api)
+	api.ctx.OpenPanel("Titles")
+end }
+M.Scenarios.titles = { Profile = "mid", Snapshot = function(st, api)
+	st.Tutorial = nil
+	st.Stats.TimesRobbed, st.Stats.Pranked, st.Stats.WeirdFood = 26, 3, 61
+	st.Flex = { rocket = 1 }
+	st.Cosmetics = { Owned = { title_meme = true } }
+	st.Titles = { Owned = { space = api.Now, victim = api.Now + 60, boxes = api.Now, buffet = api.Now, gravity = api.Now, floor = api.Now, walker = api.Now, statue = api.Now }, Worn = "space" }
+end, Run = function(api)
+	api.ctx.OpenPanel("Titles")
+end }
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)

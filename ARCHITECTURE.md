@@ -308,7 +308,7 @@ Eight things to ride on foot: `Shared/Mounts` (list, numbers, rules, models, pos
 
 ### LevelService (XP, levels, titles)
 - XP sources (`Config.Levels.XP`): online time, new influencers by rarity, buildings by price, steals, kills (1/victim/min), daily/playtime/tutorial claims. Curve `Config.XPToNext(level)`, titles `Config.TitleFor(level)`, max level 100.
-- Player attributes: `Level` (integer), `Title` (string), `Rebirths` (integer). `leaderstats` IntValue `Level`. Character Head BillboardGui `LevelTag`.
+- Player attributes: `Level` (integer), `Title` (string), `Rebirths` (integer). `leaderstats` IntValue `Level`. Character Head BillboardGui `LevelTag`: line `Text` (level) and, when one is worn, line `Title` above it (see TitleService; attribute `WornTitle`). Anything else that belongs in the name tag goes into this gui, not into another one.
 - API: `AddXP(player, amount, reason?)`, `ResetFame(player)` (rebirth), `Refresh(player)` (after changing `data.Level`/`data.Rebirths` directly), `GetLevel(player) -> number`, `GetTitle(player) -> string`, `SnapshotFields(player)`, `LevelChanged: Signal(player, newLevel, oldLevel)`.
 - Level up: scaled cash, free crate every 5 levels, sparkle burst, toast, server announce from Lv 20.
 
@@ -547,6 +547,11 @@ Every 6.5-9.5 min one random silly rule for the whole server, 50 s (`Shared/Chao
 - Checks online players every `CheckEvery` s; unlocked saved in `data.Achievements = { [id] = os.time() }` (in snapshot). Toast via `Notify` (summary when > 3 at once). Once per session re-awards Roblox badges for earlier unlocks (pcall `UserHasBadgeAsync` / `AwardBadge`).
 - API: `AchievementService.Has(player, id) -> boolean`, `AchievementService.Unlocked: Signal(player, id)`.
 
+### TitleService (silly titles over the name, 2026-12-25)
+- 54 joke titles in 4 tiers (the rarer, the bigger and brighter): `Shared/Titles`. A title = a number in the save (`Path`, same as in PlayerStats) that reaches `Min`, so old saves get theirs by themselves. New title = one line there; a number nobody counts yet = `StatsService.Add(player, key)` where it happens. Looks only, no rewards, texts are never typed by players.
+- One title at a time: `TitleService.Wear(player, id?)` takes silly and Battle Pass titles (`BattlePassService` hands its Title slot over). `Current(player)` -> look. LevelService draws it in `LevelTag`, the airship shows it instead of the level title. A disguise hides the whole tag. Legendary shine: tag `ShinyTitle` in `IdleAnims.client`.
+- Remote `TitleAction` ("Wear", id?) | ("Look"). Save `data.Titles = { Owned, Worn }`, survives a rebirth. Window `UI/Titles` (Menu -> Titles). Dev console: All Silly Titles. Test: `lune run tests/titles_test`, preview `titles`.
+
 ### HiddenTrophyService (hidden trophies: silly deeds, only a hint is shown)
 - List with hints: `Shared/HiddenTrophies` (ids are saved, so only append); rules in the service, checked every 0.25 s from the state of the player. Things that can't be seen that way are reported with `HiddenTrophyService.Note(player, "Horn"|"Fall"|"Couch"|"Race", arg?)` or the remotes `PetCat`, `TrophyPoke`. Not called "secret", because Secret is a rarity.
 - Saved: `data.HiddenTrophies = { Found = { [id] = os.time() }, Pets, Paid }`, survives a rebirth. Rewards: `Config.HiddenTrophies` (cash + Fame at once, crates for 5 / 13 / all through `MissionService.AddPending`).
@@ -558,6 +563,7 @@ Every 6.5-9.5 min one random silly rule for the whole server, 50 s (`Shared/Chao
 - Remote: client `ClaimMission(kind "Daily"|"DailyBonus"|"Story"|"Pending"|"All", index?)` ("All" = Claim All: crates via `CrateService.OpenCrateQuiet`, no cutscenes, one summary toast; LevelService level-up cash/crates also go to `Pending`). `data.Missions.Pending` = rewards claimed by hand: tutorial step rewards (`MissionService.AddPending`, called by RewardService instead of granting) and yesterday's unclaimed daily rewards. Nothing is auto-granted or auto-opened. Saved in `data.Missions` (in snapshot). UI: `UI/Missions.luau`, MORE tile "Missions" with claimable badge.
 
 ### StatsService (Stats page, no rewards)
+- `Add(player, key, n?)` counts anything else (only `Shared/Titles` reads those).
 - Silly lifetime counters in `data.Stats`: `StillSeconds`, `WalkMeters` (sampled every second), `VoidFalls` (MapService calls `CountFall(player)` on a void rescue), `KnockedDown` (character attribute `Knocked`). Missing = 0. The service never saves or pushes itself, the normal autosave and pushes carry the numbers.
 - Rows, formats and jokes: `src/shared/PlayerStats.luau` (a row reads any snapshot path; add a row there to show another number). UI: `UI/Stats.luau`, panel "Stats" behind Menu. Test: `lune run tests/player_stats_test`.
 

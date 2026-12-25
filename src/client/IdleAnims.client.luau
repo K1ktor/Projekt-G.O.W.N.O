@@ -6,6 +6,7 @@
 --   AnimCrate (model)       landed map crate bobs and spins
 --   AnimPulse (part)        ring of a buy circle grows and fades (attribute PulseTo = diameter)
 --   MutationGlow (Highlight)  outline of mutated influencers, off when far away
+--   ShinyTitle (UIGradient)  colours of a legendary title over a head go round (Shared/Titles)
 --   RainbowGlow             colour of the Rainbow mutation
 --   LiveRow (gui row)       REC blinks, views go up
 -- The server never moves these parts after tagging them; a changed influencer is a new model.
@@ -174,11 +175,22 @@ local function glow(inst: Instance): Stop?
 	end
 end
 
+local function shine(inst: Instance): Stop?
+	local gradient = inst :: UIGradient
+	local rest = gradient.Rotation
+	local t = loop(gradient, TweenInfo.new(2.4, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = rest + 360 })
+	return function()
+		t:Cancel()
+		gradient.Rotation = rest
+	end
+end
+
 local KINDS: { [string]: { Dist: number, Start: (Instance) -> Stop? } } = {
 	AnimInfluencer = { Dist = 170, Start = animInfluencer },
 	AnimCrate = { Dist = 260, Start = animCrate },
 	AnimPulse = { Dist = 200, Start = animPulse },
 	MutationGlow = { Dist = 260, Start = glow },
+	ShinyTitle = { Dist = 95, Start = shine }, -- the name tag itself ends at 90
 }
 
 ----------------------------------------------------------------------

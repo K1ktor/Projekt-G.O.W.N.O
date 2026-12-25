@@ -1053,7 +1053,7 @@ local function showBuild(state: PlayerState, model: Model, color: Color3)
 	burst(CFrame.new(cf.Position + Vector3.new(0, size.Y / 2 + 1, 0)), color)
 end
 
--- "status" on the owner's Airship: same line as the nametag (rebirths, level, level title)
+-- "status" on the owner's Airship: rebirths, level and the title over the head (a worn one instead of the level title)
 local function updateAirship(state: PlayerState)
 	local layers = state.Layers.airship
 	local model = layers and layers[1]
@@ -1064,6 +1064,10 @@ local function updateAirship(state: PlayerState)
 	local level = tonumber(player:GetAttribute("Level")) or 1
 	local rebirths = tonumber(player:GetAttribute("Rebirths")) or 0
 	local title, color = Config.TitleFor(level)
+	local _, look = call("TitleService", "Current", player)
+	if look then
+		title, color = look.Name, look.Colors[1]
+	end
 	local text = (if rebirths > 0 then string.format("♻️%d · ", rebirths) else "") .. string.format("Lv %d · %s", level, title)
 	for _, d in model:GetDescendants() do
 		if d.Name == "AirshipStatus" and d:IsA("TextLabel") then
@@ -1702,7 +1706,7 @@ local function assign(player: Player)
 	clearOwned(state)
 	buildAllOwned(state)
 
-	for _, attr in { "Level", "Rebirths" } do
+	for _, attr in { "Level", "Rebirths", "WornTitle" } do
 		table.insert(state.StatusConns, player:GetAttributeChangedSignal(attr):Connect(function()
 			updateAirship(state)
 		end))
