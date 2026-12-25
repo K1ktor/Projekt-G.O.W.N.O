@@ -140,7 +140,7 @@ local function buildSwirl(p: Player): Swirl?
 end
 
 local function wanted(p: Player): boolean
-	if p:GetAttribute("AuraFarming") ~= true or (p.Character and p.Character:GetAttribute("Disguise")) then
+	if p:GetAttribute("AuraFarming") ~= true or p:GetAttribute("InRocket") or (p.Character and p.Character:GetAttribute("Disguise")) then
 		return false -- props don't sparkle
 	end
 	local q = quality()

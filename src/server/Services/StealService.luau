@@ -907,6 +907,7 @@ local function onPromptTriggered(prompt: ProximityPrompt, thief: Player)
 		return
 	end
 
+	svcCall("MountService", "Dismount", thief) -- before the speed: a rider's client keeps setting its own
 	local c: Carry = {
 		Record = record,
 		OwnerUserId = owner.UserId,

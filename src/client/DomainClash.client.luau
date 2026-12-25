@@ -1086,7 +1086,7 @@ local function findChallengeTarget(): Player?
 			local r = rootOf(p)
 			local char = p.Character
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			if r and hum and hum.Health > 0 and not hum.SeatPart and not char:GetAttribute("Knocked") then
+			if r and hum and hum.Health > 0 and not hum.SeatPart and not char:GetAttribute("Knocked") and not char:GetAttribute("Disguise") then
 				local dist = (r.Position - me.Position).Magnitude
 				if dist <= range and dist < bestD then
 					best, bestD = p, dist
