@@ -351,6 +351,11 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, done = callService("StarHopService", "ForceStart", player)
 		notify(player, if ok and done then "🛠️ [DEV] Star Hop starts!" else "🛠️ [DEV] Star Hop failed (level too low?)")
 	end,
+	Race = function(player: Player)
+		local svc = Registry.RaceService
+		local started, why = svc.ForceStart(player)
+		notify(player, if started then "🛠️ [DEV] Race: GO!" else "🛠️ [DEV] No race: " .. tostring(why), if started then nil else Color3.fromRGB(255, 90, 90))
+	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)
 		local ok, done = callService("SponsorService", "ForceCall", player)

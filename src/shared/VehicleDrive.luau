@@ -306,7 +306,10 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	end
 	ctx.LastSpeed = speed
 
-	local throttle = if hasDriver then math.clamp(input.Throttle, -1, 1) else 0
+	-- start wyścigu: do HoldUntil auto stoi na hamulcu, u wszystkich rusza w tej samej chwili (RaceService)
+	local serverNow = workspace:GetServerTimeNow()
+	local held = hasDriver and (ctx.Model:GetAttribute("HoldUntil") or 0) > serverNow
+	local throttle = if hasDriver and not held then math.clamp(input.Throttle, -1, 1) else 0
 	local steer = 0
 	if hasDriver then
 		steer = input.Steer
@@ -317,7 +320,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 		steer = math.clamp(steer, -1, 1)
 	end
-	local handbrake = hasDriver and input.Handbrake
+	local handbrake = hasDriver and (input.Handbrake or held)
 
 	-- drift (histereza jak wcześniej na serwerze)
 	local wantDrift = false
@@ -327,7 +330,6 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 	end
 	-- kałuża (Flush): tył traci przyczepność i auto robi piruet w stronę, w którą skręcało
-	local serverNow = workspace:GetServerTimeNow()
 	local slipping = hasDriver and not h.TwoWheel and (ctx.Model:GetAttribute("SlipUntil") or 0) > serverNow
 	if slipping then
 		wantDrift = ctx.CanDrift

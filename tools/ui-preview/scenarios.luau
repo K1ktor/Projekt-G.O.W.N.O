@@ -380,6 +380,44 @@ M.Scenarios.bomb_run = miniGame("BombRunState", { Phase = "Sealed", EndsAt = 0, 
 M.Scenarios.boo_bash = miniGame("BooBashState", { Phase = "Play", EndsAt = 18, StartAt = 0, Seed = 5, ReadyAt = -5 }, "boo", "InBooBash")
 M.Scenarios.star_hop = miniGame("StarHopState", {}, "moon", "InStarHop", function(api) return api.Now + 21 end)
 M.Scenarios.bomb_run_open = miniGame("BombRunState", { Phase = "Open", EndsAt = 80, Health = 0, MaxHealth = 4 }, "underburn", "Nothing")
+-- car races: parked in the box / driving / the card after the finish
+local function race(attributes: (any) -> { [string]: any }, result: any?)
+	return { Profile = "mid", Snapshot = function(st)
+		st.Races = { Best = { block = { street = 42_310 } }, Runs = 3, Golds = 0 }
+	end, Run = function(api)
+		local V3, CF = api.Roblox.Vector3, api.Roblox.CFrame
+		local char = api.New("Model", "Kid123", api.Workspace)
+		local root = api.New("Part", "HumanoidRootPart", char)
+		root.CFrame, root.Position = CF.new(-390, 3, 100), V3.new(-390, 3, 100)
+		local hum = api.New("Humanoid", "Humanoid", char)
+		local car = api.New("Model", "Car", api.Workspace)
+		car:SetAttribute("VehicleId", "hatchback")
+		local chassis = api.New("Part", "Chassis", car)
+		chassis.CFrame, chassis.Position = root.CFrame, root.Position
+		hum.Health, hum.SeatPart = 100, api.New("VehicleSeat", "DriverSeat", car)
+		api.Player.Character = char
+		local folder = api.New("Configuration", "RaceState")
+		local track = api.New("Configuration", "block", folder)
+		track:SetAttribute("StartPos", V3.new(-390, 0, 130))
+		for i = 1, 8 do
+			track:SetAttribute("G" .. i, V3.new(-320 + i * 40, 0, 255))
+		end
+		track:SetAttribute("LobbyEndsAt", api.Now + 5)
+		track:SetAttribute("LobbyCount", 2)
+		for k, v in attributes(api) do
+			api.Player:SetAttribute(k, v)
+		end
+		folder.Parent = api.Shared.Parent
+		if result then
+			api.Remotes.RaceResult.OnClientEvent:Fire(result)
+		end
+	end }
+end
+M.Scenarios.race_box = race(function() return {} end)
+M.Scenarios.race_lobby = race(function() return { RaceLobby = "block" } end)
+M.Scenarios.race_count = race(function(api) return { InRace = "block", RaceStartAt = api.Now + 2.5, RaceGate = 1 } end)
+M.Scenarios.race_drive = race(function(api) return { InRace = "block", RaceStartAt = api.Now - 24, RaceT0 = api.Now - 23.6, RaceGate = 4, RacePlace = "2/3" } end)
+M.Scenarios.race_result = race(function() return {} end, { Track = "block", Class = "street", Time = 44.87, Old = 46.02, Medal = "Silver", Cash = 12_600, Fame = 10, Place = 1, Of = 2, Win = true, Record = true })
 -- golden elevator of the VIP island: `into` = seconds since the phase started
 local function hotel(phase: string, into: number, length: number, more: { [string]: any }, inside: boolean)
 	return { Profile = "mid", Run = function(api)

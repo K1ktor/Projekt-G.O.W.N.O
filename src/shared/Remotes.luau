@@ -28,6 +28,8 @@ Remotes.EventNames = {
 	"DinoNestCaught", -- (at: Vector3) T-Rex kogoś przyłapał (DinoNestService -> UI/DinoNest)
 	"BombBoom", -- (at: Vector3, kind: "Vault"|"Burst"|"Oops") wybuch bomby: w skarbiec / skarbiec pęka / w rękach (BombRunService -> UI/BombRun)
 	"HotelFx", -- (kind: "Hit"|"Left"|"Bank", gold: number, crates: number?, crown: boolean?) złota winda: wpadka (gold = strata), za drzwiami, zjazd z łupem (VipHotelService -> UI/VipHotel)
+	"RaceQuit", -- klient -> serwer: () przerwij wyścig (RaceService)
+	"RaceResult", -- serwer -> klient: ({ Track, Class, Time, Old?, Medal?, Cash, Fame, Place, Of, Win, Record }) koniec wyścigu (UI/Race)
 	"GoldenPhoneFound", -- (phoneId: string, cash: number) gracz znalazł ukryty złoty telefon (GoldenPhoneService -> UI/GoldenPhones)
 	"SponsorCall", -- (call: { Phase: "Ring"|"Talk"|"Deal"|"HungUp"|"End", InfluencerId, Mutation, Brand, Step, Offer, Next?, Risk?, Until }) telefon od sponsora (SponsorService -> UI/SponsorPhone)
 	"WorldNumber", -- (influencerId: string, number: number) która to sztuka na świecie (WorldCountService -> UI/WorldNumber)
