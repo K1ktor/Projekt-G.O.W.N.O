@@ -34,12 +34,11 @@ local C = {
 	RAMP_NORMAL_Y = 0.97,
 	RAMP_KICK = 0.9,
 	RAMP_KICK_TIME = 0.25,
-	NITRO_MAX_SPEED = 155,
+	-- (prędkość maks. i ciąg boosta: Config.VehicleAbilities[...].Boost)
 	-- Nitro pcha auto siłą wzdłuż osi przez środek masy (symetrycznie), a nie 1.7x momentem kół:
 	-- nierówna przyczepność lewych/prawych kół przy takim momencie skręcała auto samo z siebie.
 	NITRO_ACCEL_MULT = 1.15, -- mnożnik momentu kół (koła tylko nadążają za prędkością)
-	NITRO_THRUST = 62, -- studs/s^2 ciągu rakiety
-	NITRO_THRUST_FADE = 20, -- studs/s przed NITRO_MAX_SPEED ciąg zaczyna słabnąć
+	NITRO_THRUST_FADE = 20, -- studs/s przed Boost.MaxSpeed ciąg zaczyna słabnąć
 	NITRO_LAT_GRIP = 5, -- 1/s: gaszenie poślizgu bocznego podczas nitro (jedzie jak po szynie)
 	NITRO_YAW_HOLD = 2.2, -- mnożnik momentu stabilizatora podczas nitro
 	-- Podjazdy: moment kół dostaje dodatek = składowa grawitacji wzdłuż auta (auto na 10° jedzie
@@ -55,6 +54,15 @@ local C = {
 	DRIFT_MIN_ANGLE = 7,
 	DRIFT_STAB_TORQUE_MULT = 0.42,
 	DRIFT_YAW_MULT = 1.32,
+	-- Hop / Takeoff (Config.VehicleAbilities: Jump, Glide)
+	HOP_NO_DOWNFORCE = 0.4, -- s po skoku bez docisku, inaczej docisk zjada skok
+	HOP_MAX_AGE = 1, -- s: starszy skok (np. sprzed wsiadania) ignorujemy
+	GLIDE_FALL = 11, -- studs/s: tak wolno opada auto podczas szybowania
+	GLIDE_GAIN = 6, -- 1/s
+	GLIDE_YAW = 0.9, -- rad/s: skręt w powietrzu
+	GLIDE_LAT_GRIP = 2, -- 1/s: auto leci tam, gdzie patrzy
+	SLIP_YAW = 5.5, -- rad/s: piruet na kałuży (Flush)
+	SLIP_TORQUE = 2.5,
 	ATTITUDE_GAIN = 7, -- 1/s: jak szybko nadwozie dochodzi do docelowego przechyłu
 	PROBE_UP = 1.5, -- promienie gruntu pod kołami startują tyle nad osią
 	ATTITUDE_MAX_RATE = 2.2, -- rad/s
@@ -96,6 +104,11 @@ function VehicleDrive.GetHandling(vehicleId: string?): { [string]: any }
 	return out
 end
 
+function VehicleDrive.GetAbility(vehicleId: string?): any?
+	local v = vehicleId and Config.Vehicles[vehicleId]
+	return if v and v.Ability then Config.VehicleAbilities[v.Ability] else nil
+end
+
 ----------------------------------------------------------------------
 -- Bind: znajdź części auta zbudowanego przez VehicleService
 ----------------------------------------------------------------------
@@ -120,11 +133,16 @@ export type Ctx = {
 	StabTorque: number,
 	Mass: number,
 	CanDrift: boolean,
+	Ability: { [string]: any },
 	-- stan
 	SteerCur: number,
 	DownCur: number,
 	OnRampAt: number,
 	KickUntil: number,
+	HopSeen: number,
+	HopUntil: number,
+	GlideUntil: number,
+	SlipDir: number,
 	Drifting: boolean,
 	LastSpeed: number,
 	LongAccel: number,
@@ -201,10 +219,15 @@ function VehicleDrive.Bind(model: Model): Ctx?
 		StabTorque = model:GetAttribute("StabTorque") or 1000,
 		Mass = model:GetAttribute("Mass") or 200,
 		CanDrift = not h.TwoWheel and #rear > 0,
+		Ability = VehicleDrive.GetAbility(id) or {},
 		SteerCur = 0,
 		DownCur = 0,
 		OnRampAt = 0,
 		KickUntil = 0,
+		HopSeen = model:GetAttribute("HopAt") or 0,
+		HopUntil = 0,
+		GlideUntil = 0,
+		SlipDir = 0,
 		Drifting = false,
 		LastSpeed = 0,
 		LongAccel = 0,
@@ -235,6 +258,21 @@ local function moveToward(cur: number, target: number, maxStep: number): number
 		return target
 	end
 	return cur + math.sign(d) * maxStep
+end
+
+-- Cały pojazd (podwozie, koła, zawieszenie = osobne bryły na więzach) dostaje tę samą prędkość w górę.
+local function launch(ctx: Ctx, speedUp: number)
+	local done: { [BasePart]: boolean } = {}
+	for _, d in ctx.Model:GetDescendants() do
+		if d:IsA("BasePart") then
+			local root = d.AssemblyRootPart or d
+			if not done[root] then
+				done[root] = true
+				local v = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(v.X, math.max(v.Y, 0) + speedUp, v.Z)
+			end
+		end
+	end
 end
 
 ----------------------------------------------------------------------
@@ -288,11 +326,36 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			wantDrift = true
 		end
 	end
+	-- kałuża (Flush): tył traci przyczepność i auto robi piruet w stronę, w którą skręcało
+	local serverNow = workspace:GetServerTimeNow()
+	local slipping = hasDriver and not h.TwoWheel and (ctx.Model:GetAttribute("SlipUntil") or 0) > serverNow
+	if slipping then
+		wantDrift = ctx.CanDrift
+		if ctx.SlipDir == 0 then
+			ctx.SlipDir = if ctx.SteerCur < 0 then -1 else 1
+		end
+		steer = ctx.SlipDir
+	else
+		ctx.SlipDir = 0
+	end
 	setDrift(ctx, wantDrift)
 	local drifting = ctx.Drifting
 
-	local nitroOn = ctx.Model:GetAttribute("NitroActive") == true
-	local maxSpeed = if nitroOn then C.NITRO_MAX_SPEED else ctx.MaxSpeed
+	-- skok: serwer ustawia HopAt, prędkość dodaje ten, kto ma ownership (inaczej by nie zadziałało)
+	local hopAt = ctx.Model:GetAttribute("HopAt") or 0
+	if hopAt ~= ctx.HopSeen then
+		ctx.HopSeen = hopAt
+		if hasDriver and serverNow - hopAt < C.HOP_MAX_AGE then
+			launch(ctx, ctx.Ability.Jump or 0)
+			vel = ch.AssemblyLinearVelocity
+			ctx.HopUntil = now + C.HOP_NO_DOWNFORCE
+			ctx.GlideUntil = now + (ctx.Ability.Glide or 0)
+		end
+	end
+
+	local boost = ctx.Ability.Boost
+	local nitroOn = boost ~= nil and ctx.Model:GetAttribute("NitroActive") == true
+	local maxSpeed = if nitroOn then boost.MaxSpeed else ctx.MaxSpeed
 	local accelMult = if nitroOn then C.NITRO_ACCEL_MULT else 1
 	local torque = ctx.DriveTorque * accelMult
 	local motorMaxAccel = ctx.MotorMaxAccel * accelMult
@@ -417,13 +480,13 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		ctx.OnRampAt = now
 	end
 	local targetDown = 0
-	if grounded and not onRamp then
+	if grounded and not onRamp and now >= ctx.HopUntil then
 		local mass = ch.AssemblyMass + ctx.Mass * 0.2
 		targetDown = math.min(absSpeed, 90) * mass * 1.2
 	end
 	local a = 1 - math.exp(-dt * C.DOWNFORCE_SMOOTH)
 	ctx.DownCur += (targetDown - ctx.DownCur) * a
-	if ctx.DownCur < 1 or onRamp then
+	if ctx.DownCur < 1 or onRamp or now < ctx.HopUntil then
 		ctx.DownCur = 0
 	end
 	local lift = 0
@@ -440,12 +503,23 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	-- docisk prostopadle do auta (wcześniej w dół świata: na podjeździe ciągnął auto do tyłu)
 	local force = Vector3.new(0, lift, 0) - cf.UpVector * ctx.DownCur
 
+	-- szybowanie: opada najwyżej GLIDE_FALL, a prędkość skręca razem z nosem
+	local gliding = not grounded and hasDriver and now < ctx.GlideUntil
+	if gliding then
+		local mass = math.max(ch.AssemblyMass, ctx.Mass)
+		if vel.Y < 0 then
+			local up = math.clamp(g + (-C.GLIDE_FALL - vel.Y) * C.GLIDE_GAIN, 0, g * 2)
+			force = Vector3.new(0, mass * up, 0)
+		end
+		force -= cf.RightVector * (vel:Dot(cf.RightVector) * mass * C.GLIDE_LAT_GRIP)
+	end
+
 	-- nitro: ciąg rakiety wzdłuż osi auta przez środek masy + gaszenie poślizgu bocznego
 	if nitroOn and hasDriver and grounded then
 		local mass = math.max(ch.AssemblyMass, ctx.Mass)
-		local fade = math.clamp((C.NITRO_MAX_SPEED - speed) / C.NITRO_THRUST_FADE, 0, 1)
+		local fade = math.clamp((boost.MaxSpeed - speed) / C.NITRO_THRUST_FADE, 0, 1)
 		local fwd = cf.LookVector
-		force += fwd * (mass * C.NITRO_THRUST * fade)
+		force += fwd * (mass * boost.Thrust * fade)
 		if not drifting then
 			local latVel = vel:Dot(cf.RightVector)
 			local latF = math.clamp(latVel * mass * C.NITRO_LAT_GRIP, -mass * 120, mass * 120)
@@ -464,6 +538,11 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			local baseYaw = speed * math.tan(math.rad(wheelAngle)) / ctx.Base
 			local maxYaw = h.MaxYaw * (if drifting then 1.25 else 1)
 			yawRate = math.clamp(baseYaw * (if drifting then C.DRIFT_YAW_MULT else 1), -maxYaw, maxYaw)
+		end
+		if slipping and grounded then
+			yawRate = -ctx.SlipDir * C.SLIP_YAW
+		elseif gliding then
+			yawRate = -cur * C.GLIDE_YAW
 		end
 		local rollRate, pitchRate = 0, 0
 		if grounded then
@@ -512,7 +591,9 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			stab.AngularVelocity = target
 		end
 		local targetTorque = ctx.StabTorque * (if drifting then C.DRIFT_STAB_TORQUE_MULT else 1)
-		if nitroOn and hasDriver and not drifting and not twoWheel then
+		if slipping then
+			targetTorque = ctx.StabTorque * C.SLIP_TORQUE
+		elseif nitroOn and hasDriver and not drifting and not twoWheel then
 			targetTorque *= C.NITRO_YAW_HOLD -- nitro: trzymaj kurs, nierówności nie skręcą auta
 		end
 		if math.abs(stab.MaxTorque - targetTorque) > 1 then

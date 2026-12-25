@@ -25,6 +25,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local VehicleDrive = require(ReplicatedStorage.Shared.VehicleDrive)
 local VehiclePaint = require(ReplicatedStorage.Shared.VehiclePaint)
+local VehicleAbilities = require(script.Parent.Parent.VehicleAbilities)
 -- Modele Staszka (opcjonalne: jak moduł padnie, auto dostaje starą karoserię z klocków)
 local okLib, ModelLibrary = pcall(function()
 	return require(ReplicatedStorage.Shared.Models.ModelLibrary)
@@ -67,9 +68,6 @@ local PARK_BRAKE = 0.6 -- gdy nikt nie siedzi
 local MAX_SPEED_CAP = 120 -- twardy limit prędkości (rocket 140 był niestabilny)
 local MOTOR_ACCEL_MULT = 2.5 -- limit przyspieszenia kątowego silnika = accel * mult / r
 local DRIVER_MASS_MARGIN = 1.1 -- zapas momentu na masę kierowcy
--- Rocket Nitro Boost (stan trzyma serwer, napęd liczy VehicleDrive z atrybutu NitroActive)
-local NITRO_DURATION = 3.0
-local NITRO_COOLDOWN = 7.0
 -- Anty-cheat: kierowca ma ownership fizyki, więc serwer pilnuje tylko prędkości poziomej
 local SPEED_SLACK = 1.35
 local SPEED_SLACK_ADD = 25
@@ -91,13 +89,21 @@ local SPECS = {
 	rocket = { WheelR = 1.4, WheelW = 1.15, CW = 4.4, CH = 0.9, CL = 10.0, Base = 6.8 },
 	van = { WheelR = 1.7, WheelW = 1.3, CW = 5.2, CH = 1.2, CL = 12, Base = 8.6 },
 	monster = { WheelR = 2.8, WheelW = 2.0, CW = 5.0, CH = 1.2, CL = 11, Base = 7.8 },
+	cart = { WheelR = 1.0, WheelW = 0.5, CW = 2.4, CH = 0.5, CL = 6.2, Base = 4.6 },
+	throne = { WheelR = 1.3, WheelW = 1.0, CW = 3.8, CH = 0.9, CL = 7.6, Base = 5.2 },
+	lowrider = { WheelR = 1.4, WheelW = 1.0, CW = 4.8, CH = 0.9, CL = 13, Base = 8.6 },
+	duck = { WheelR = 1.6, WheelW = 1.2, CW = 4.8, CH = 1.1, CL = 10, Base = 7 },
+	saucer = { WheelR = 1.5, WheelW = 1.2, CW = 4.6, CH = 0.9, CL = 9, Base = 6.4 }, -- koła niewidoczne (meta.hover)
+	jet = { WheelR = 1.5, WheelW = 1.0, CW = 4.4, CH = 1.1, CL = 15, Base = 10 },
 	pickup = { WheelR = 1.6, WheelW = 1.2, CW = 5.0, CH = 1.1, CL = 16.0, Base = 10.0, TrailerLen = 11.5 },
 }
 local CARGO_MODEL_HEIGHT = 2.6 -- wysokość mini-influencera na pace
 local CARGO_PROMPT_DIST = 12
 
 local function styleFor(v: any): string
-	if v.Id == "monster" then
+	if v.Style then
+		return v.Style
+	elseif v.Id == "monster" then
 		return "monster"
 	elseif v.Id == "rocket" then
 		return "rocket"
@@ -136,9 +142,8 @@ type VState = {
 	TailLights: { BasePart },
 	SpeedViolSince: number?,
 	PenaltyUntil: number,
-	NitroActive: boolean,
+	NitroActive: boolean, -- trwa boost
 	NitroEndClock: number,
-	NitroReadyClock: number,
 	NitroOuterFlames: { BasePart },
 	NitroInnerFlames: { BasePart },
 	NitroLights: { PointLight },
@@ -170,6 +175,7 @@ type VState = {
 local vehicles: { [Player]: VState } = {}
 local lastSpawn: { [Player]: number } = {}
 local lastPaint: { [Player]: number } = {}
+local abilityReady: { [Player]: { [string]: number } } = {} -- odnowienie supermocy per auto: respawn go nie skraca
 local vehiclesFolder: Folder
 
 ----------------------------------------------------------------------
@@ -264,6 +270,7 @@ type Builder = {
 	WheelX: number?,
 	WheelDecor: { any }?, -- części kół z modelu (g="wheel"), spawane potem do fizycznych kół
 	HideSeat: boolean?,
+	Hover: boolean?, -- koła są tylko fizyką, nie widać ich
 	Paintable: Paintable,
 }
 
@@ -564,6 +571,24 @@ local function attachRocketNitroAt(b: Builder, nozzleCF: CFrame, anchorPart: Bas
 	table.insert(b.NitroEmitters, em)
 end
 
+-- Biała chmura z gaśnicy podczas boosta (bez płomieni na postoju)
+local function attachPuff(b: Builder, cf: CFrame)
+	local p = addPart(b, "BoostPuff", Vector3.new(0.4, 0.4, 0.4), cf, Color3.new(1, 1, 1), nil, { Transparency = 1 })
+	p.CanTouch = false
+	local em = Instance.new("ParticleEmitter")
+	em.EmissionDirection = Enum.NormalId.Back
+	em.Speed = NumberRange.new(16, 28)
+	em.Lifetime = NumberRange.new(0.5, 0.9)
+	em.Rate = 60
+	em.Size = NumberSequence.new(0.6, 3)
+	em.Transparency = NumberSequence.new(0.2, 1)
+	em.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	em.SpreadAngle = Vector2.new(14, 14)
+	em.Enabled = false
+	em.Parent = p
+	table.insert(b.NitroEmitters, em)
+end
+
 local function buildLegacySportsBody(b: Builder, spec: any, v: any): CFrame
 	local col: Color3 = v.Color
 	local top = spec.CH / 2
@@ -670,6 +695,10 @@ local function buildBody(b: Builder, style: string, v: any, spec: any)
 			end
 			if type(meta.hitchZ) == "number" then
 				b.HitchLocalPos = Vector3.new(0, (tonumber(meta.hitchY) or wheelR) - wheelR, meta.hitchZ)
+			end
+			b.Hover = meta.hover == true
+			for _, n in (meta.puffs or {}) do
+				attachPuff(b, CFrame.new(n[1], n[2] - wheelR, n[3]))
 			end
 			if type(meta.nozzles) == "table" then
 				for _, n in meta.nozzles do
@@ -1514,6 +1543,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			wheel.Size = Vector3.new(spec.WheelW, r * 2, r * 2)
 			wheel.Color = tireColor
 			wheel.Material = Enum.Material.Rubber
+			wheel.Transparency = if b.Hover then 1 else 0
 		end
 		wheel.CustomPhysicalProperties = rearNormalProps
 		wheel.Parent = model
@@ -1551,7 +1581,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 					end
 				end
 			end
-		else
+		elseif not b.Hover then
 			if cyberWheels then
 				local neonRim = Instance.new("Part")
 				neonRim.Name = "RimGlow"
@@ -1807,10 +1837,11 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			table.insert(driftEmitters, smoke)
 		end
 	end
-	if v.Id == "rocket" then
+	if v.Ability then
+		local left = math.max(0, ((abilityReady[owner] or {})[v.Id] or 0) - os.clock())
 		model:SetAttribute("NitroActive", false)
-		model:SetAttribute("NitroEndAt", 0)
-		model:SetAttribute("NitroReadyAt", 0)
+		model:SetAttribute("AbilityEndAt", 0)
+		model:SetAttribute("AbilityReadyAt", if left > 0 then workspace:GetServerTimeNow() + left else 0)
 	end
 
 	-- parametry dla VehicleDrive (czyta je też klient kierowcy)
@@ -1844,7 +1875,6 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		PenaltyUntil = 0,
 		NitroActive = false,
 		NitroEndClock = 0,
-		NitroReadyClock = 0,
 		NitroOuterFlames = b.NitroOuterFlames,
 		NitroInnerFlames = b.NitroInnerFlames,
 		NitroLights = b.NitroLights,
@@ -2145,6 +2175,79 @@ local function setNitroVisuals(st: VState, active: boolean)
 	end
 end
 
+-- Skok nie może służyć do przeskakiwania murów cudzej bazy (ta sama zasada co jumpGate w PlotService):
+-- sprawdzamy drogę auta na czas lotu.
+local function jumpsIntoBase(st: VState, player: Player, seconds: number): boolean
+	local pos, vel = st.Chassis.Position, st.Chassis.AssemblyLinearVelocity
+	local flat = Vector3.new(vel.X, 0, vel.Z)
+	local look = st.Chassis.CFrame.LookVector
+	local dir = if flat.Magnitude > 5 then flat.Unit else Vector3.new(look.X, 0, look.Z)
+	for d = 0, math.max(40, flat.Magnitude * seconds), 10 do
+		local _, owner = Registry.PlotService.GetPlotAt(pos + dir * d)
+		if owner and owner ~= player and callSvc("CoopService", "AreCrew", owner, player) ~= true then
+			return true
+		end
+	end
+	return false
+end
+
+-- Supermoc auta (Config.VehicleAbilities). Wołający sprawdził już, że player siedzi za kierownicą swojego auta.
+local function useAbility(st: VState, player: Player)
+	local ab = st.Def.Ability and Config.VehicleAbilities[st.Def.Ability]
+	local now = os.clock()
+	local ready = abilityReady[player] or {}
+	if not ab or now < (ready[st.Def.Id] or 0) then
+		return
+	end
+	if ab.Jump and jumpsIntoBase(st, player, 1.2 + (ab.Glide or 0) * 0.5) then
+		notify(player, "🧱 No jumping into other players' bases!", YELLOW)
+		return
+	end
+	abilityReady[player] = ready
+	ready[st.Def.Id] = now + ab.Cooldown
+	local wallNow = workspace:GetServerTimeNow()
+	st.Model:SetAttribute("AbilityEndAt", wallNow + ab.Duration)
+	st.Model:SetAttribute("AbilityReadyAt", wallNow + ab.Cooldown)
+	if ab.Boost then
+		st.NitroActive = true
+		st.NitroEndClock = now + ab.Duration
+		st.Model:SetAttribute("NitroActive", true)
+		setNitroVisuals(st, true)
+	end
+	if ab.Jump then
+		st.Model:SetAttribute("HopAt", wallNow) -- skacze VehicleDrive u właściciela fizyki
+	end
+	if ab.Kind then
+		local ok, err = pcall(VehicleAbilities[ab.Kind], {
+			Player = player,
+			Model = st.Model,
+			Chassis = st.Chassis,
+			WheelR = st.Spec.WheelR,
+			Length = st.Spec.CL,
+			Ability = ab,
+			Call = callSvc,
+			Notify = function(p: Player, text: string)
+				notify(p, text, YELLOW)
+			end,
+			Alive = function()
+				return vehicles[player] == st and occupantPlayer(st) == player
+			end,
+			CarOf = function(p: Player)
+				local other = vehicles[p]
+				return if other and occupantPlayer(other) == p then other else nil
+			end,
+		})
+		if not ok then
+			warn("[VehicleService] ability failed for " .. tostring(st.Def.Id) .. ": " .. tostring(err))
+		end
+	end
+	local tag = "SFX:" .. ab.Sound
+	if CollectionService:HasTag(st.Chassis, tag) then
+		CollectionService:RemoveTag(st.Chassis, tag)
+	end
+	CollectionService:AddTag(st.Chassis, tag)
+end
+
 local function setDriftState(st: VState, active: boolean)
 	-- tylko stan "na pokaz" (dym, atrybut dla UI/SFX). Tarcie kół zmienia VehicleDrive u właściciela fizyki.
 	if st.Drifting == active then
@@ -2182,7 +2285,7 @@ local function stepVehicle(st: VState, dt: number)
 	if driver then
 		st.EmptySince = nil
 		-- anty-cheat: klient ma ownership, więc pilnujemy prędkości poziomej
-		local limit = (if st.NitroActive then DC.NITRO_MAX_SPEED else st.MaxSpeed) * SPEED_SLACK + SPEED_SLACK_ADD
+		local limit = (if st.NitroActive then Config.VehicleAbilities[st.Def.Ability].Boost.MaxSpeed else st.MaxSpeed) * SPEED_SLACK + SPEED_SLACK_ADD
 		local horiz = Vector3.new(vel.X, 0, vel.Z).Magnitude
 		if horiz > limit then
 			st.SpeedViolSince = st.SpeedViolSince or now
@@ -2214,7 +2317,7 @@ local function stepVehicle(st: VState, dt: number)
 	if st.NitroActive and (not driver or now >= st.NitroEndClock) then
 		st.NitroActive = false
 		st.Model:SetAttribute("NitroActive", false)
-		st.Model:SetAttribute("NitroEndAt", 0)
+		st.Model:SetAttribute("AbilityEndAt", 0)
 		setNitroVisuals(st, false)
 	end
 
@@ -3008,26 +3111,10 @@ function VehicleService:Init()
 		if not hum or hum.SeatPart ~= st.Seat or occupantPlayer(st) ~= player then
 			return
 		end
-		if action == "Nitro" then
-			if not active or st.Def.Id ~= "rocket" or st.Model:GetAttribute("VehicleId") ~= "rocket" then
-				return
+		if action == "Ability" then
+			if active then
+				useAbility(st, player)
 			end
-			local now = os.clock()
-			if st.NitroActive or now < st.NitroReadyClock then
-				return
-			end
-			local wallNow = workspace:GetServerTimeNow()
-			st.NitroActive = true
-			st.NitroEndClock = now + NITRO_DURATION
-			st.NitroReadyClock = now + NITRO_COOLDOWN
-			st.Model:SetAttribute("NitroActive", true)
-			st.Model:SetAttribute("NitroEndAt", wallNow + NITRO_DURATION)
-			st.Model:SetAttribute("NitroReadyAt", wallNow + NITRO_COOLDOWN)
-			setNitroVisuals(st, true)
-			if CollectionService:HasTag(st.Chassis, "SFX:NitroBoost") then
-				CollectionService:RemoveTag(st.Chassis, "SFX:NitroBoost")
-			end
-			CollectionService:AddTag(st.Chassis, "SFX:NitroBoost")
 		elseif action == "Handbrake" then
 			if st.TwoWheel then
 				return
@@ -3066,6 +3153,7 @@ function VehicleService:Init()
 		destroyVehicle(player, "leave")
 		lastSpawn[player] = nil
 		lastPaint[player] = nil
+		abilityReady[player] = nil
 	end)
 end
 
