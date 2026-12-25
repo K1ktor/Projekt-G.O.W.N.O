@@ -934,6 +934,7 @@ function HUD.Init(c: any)
 		Index = moreTile("Index", "Index", 2, openFromMenu("Index")),
 		Achievements = moreTile("Achievements", "Trophies", 3, openFromMenu("Achievements")),
 		Settings = moreTile("Settings", "Settings", 4, openFromMenu("Settings")),
+		Photo = moreTile("Photo", "Photo", 5, openFromMenu("Photo")),
 		Rewards = rewardsBtn,
 		Missions = missionsBtn,
 		Weapons = weaponsBtn,

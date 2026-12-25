@@ -337,6 +337,23 @@ function builders.Car(root: Frame, size: number, tint: Color3?)
 	buildFrontCar(root, size, tint, true)
 end
 
+function builders.Photo(root: Frame, size: number, tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	local hump = box(root, 0.36, 0.2, 0.5, 0.26, Color3.fromRGB(60, 66, 104), 1)
+	round(hump, 0.3)
+	outline(hump, DARK, s)
+	local case = box(root, 0.9, 0.58, 0.5, 0.56, tint or Color3.fromRGB(255, 96, 150), 2)
+	round(case, 0.22)
+	outline(case, DARK, s)
+	local ring = box(root, 0.46, 0.46, 0.5, 0.56, WHITE, 3)
+	round(ring, 0.5)
+	outline(ring, DARK, s)
+	local lens = box(root, 0.3, 0.3, 0.5, 0.56, Color3.fromRGB(48, 150, 255), 4)
+	round(lens, 0.5)
+	round(box(root, 0.09, 0.09, 0.45, 0.51, WHITE, 5), 0.5)
+	round(box(root, 0.11, 0.09, 0.83, 0.38, Color3.fromRGB(255, 220, 80), 3), 0.4)
+end
+
 function builders.Weapons(root: Frame, size: number, tint: Color3?)
 	local accent = tint or Color3.fromRGB(255, 80, 225)
 	local s = sw(size, 0.055, 1)
