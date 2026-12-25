@@ -1007,7 +1007,7 @@ end
 local function entryFee(player: Player): number
 	local ok, ips = call("InfluencerService", "GetIncomePerSecond", player)
 	local income = if ok and type(ips) == "number" and ips == ips then ips else 0
-	local fee = math.max(V.FeePerLevel * levelOf(player), V.FeeIncomeSeconds * income)
+	local fee = math.min(math.max(V.FeePerLevel * levelOf(player), V.FeeIncomeSeconds * income), V.FeeMax)
 	local unit = 10 ^ math.max(0, math.floor(math.log10(math.max(1, fee))) - 1) -- two significant digits
 	return math.floor(fee / unit + 0.5) * unit
 end

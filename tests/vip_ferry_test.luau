@@ -172,7 +172,8 @@ for i, tier in V.Tiers do
 	check((Config.Crates[tier.Jackpot].RequiresRebirths or 0) <= (tier.Rebirths or 0), tier.Name .. " jackpot is gated")
 	if i > 1 then check(tier.Fare > V.Tiers[i - 1].Fare, "fares must rise") end
 end
-check(Plan.Fare({ Fare = 6000 }, 0, 120) == 6000 and Plan.Fare({ Fare = 6000 }, 1234, 120) == 150000, "fare rounding")
+check(Plan.Fare({ Fare = 6000 }, 0, 120, V.FareMaxMult) == 6000 and Plan.Fare({ Fare = 60_000 }, 1234, 120, V.FareMaxMult) == 150_000, "fare rounding")
+check(Plan.Fare({ Fare = 6000 }, 1e9, 120, V.FareMaxMult) == 6000 * V.FareMaxMult, "a rich player's fare is capped")
 
 ----------------------------------------------------------------------
 -- Whole trips
