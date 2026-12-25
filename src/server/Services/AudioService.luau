@@ -9,9 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Registry = require(script.Parent.Parent.Registry)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
+local Horns = require(ReplicatedStorage.Shared.Horns)
 
 local AudioService = {}
 
+local HORN_COOLDOWN = 1.6 -- longer than most horns, so one car never plays two at once
 local hornAt: { [Player]: number } = {}
 
 local function svc(name: string, fn: string, ...: any): (boolean, any)
@@ -64,9 +66,23 @@ local function onHorn(player: Player)
 	if not seat or not seat:IsDescendantOf(model) then
 		return
 	end
-	hornAt[player] = now + 1.3
+	hornAt[player] = now + HORN_COOLDOWN
 	local big = (tonumber(model:GetAttribute("CargoCapacity")) or 0) >= 4
-	Sounds.PlayAt(if big then "TruckHorn" else "Horn", (model :: Model).PrimaryPart or seat)
+	local _, data = svc("DataService", "Get", player)
+	local horn = Horns.Get(type(data) == "table" and data.Horn)
+	Sounds.PlayAt(big and horn.BigSound or horn.Sound, (model :: Model).PrimaryPart or seat)
+end
+
+-- Garage: pick a horn (free, Shared/Horns)
+local function onSetHorn(player: Player, hornId: any)
+	if not Horns.Has(hornId) then
+		return
+	end
+	local _, data = svc("DataService", "Get", player)
+	if type(data) == "table" and data.Horn ~= hornId then
+		data.Horn = hornId
+		svc("DataService", "QueuePush", player)
+	end
 end
 
 ----------------------------------------------------------------------
@@ -165,6 +181,7 @@ function AudioService:Init()
 	Sounds.Group()
 	Sounds.Watch(workspace) -- remaps dead legacy rbxasset sounds created by any service
 	Remotes.Event("Horn").OnServerEvent:Connect(onHorn)
+	Remotes.Event("SetHorn").OnServerEvent:Connect(onSetHorn)
 	ProximityPromptService.PromptButtonHoldBegan:Connect(onHoldBegan)
 	ProximityPromptService.PromptTriggered:Connect(onTriggered)
 	Players.PlayerRemoving:Connect(function(p)

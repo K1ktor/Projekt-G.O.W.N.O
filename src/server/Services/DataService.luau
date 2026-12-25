@@ -224,6 +224,7 @@ local function defaultData(): any
 		BaseVersion = 2, -- 2 = baza z kółeczkami; brak/1 = stara baza tierowa z PR #40
 		Vehicles = { scooter = true },
 		VehiclePaint = {}, -- [vehicleId] = { Body, Accent, Rims, Glow = colorId, GlowOwned } (Shared/VehiclePaint)
+		Horn = "stock", -- klakson wszystkich aut gracza (Shared/Horns)
 		Weapons = { selfie_stick = true },
 		GoldenPhones = {}, -- [phoneId] = true: hidden golden phones already found (GoldenPhoneService)
 		Stats = {
