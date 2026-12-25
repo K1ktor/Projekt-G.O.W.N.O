@@ -232,6 +232,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Viral Hour", Color = Theme.Colors.Pink, Cmd = "ServerEvent", Arg = "Viral Hour" },
 		{ Label = "Lucky Hour", Color = Theme.Colors.Green, Cmd = "ServerEvent", Arg = "Lucky Hour" },
 		{ Label = "Sponsor Call", Color = Theme.Colors.Cash, Cmd = "SponsorCall" },
+		{ Label = "Base: Influencer Drama", Color = Theme.Colors.Pink, Cmd = "Drama" },
 	}
 	local eventRows = math.ceil(#events / 3)
 	local eventsCard = makeSection(scroller, "EVENTS  (START NOW)", Theme.Colors.Orange, 2, 26 + eventRows * 34)

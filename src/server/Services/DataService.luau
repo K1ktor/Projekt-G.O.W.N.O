@@ -1017,6 +1017,10 @@ function DataService.BuildSnapshot(player: Player): any
 	snap.BaseIncome = snap.IncomePerSecond -- without the crown (Battle Pass cash rewards)
 	local okCrown, crownMult = safeGet("CrownService", "GetIncomeMult", player)
 	crownMult = (okCrown and isFiniteNumber(crownMult)) and crownMult or 1
+	local okDrama, dramaMult = safeGet("DramaService", "GetIncomeMult", player)
+	if okDrama and isFiniteNumber(dramaMult) then
+		crownMult *= dramaMult -- both are short and only for this player
+	end
 	snap.IncomePerSecond *= crownMult
 	ok, v = safeGet("CoopService", "GetCut", player)
 	snap.IncomePerSecond += (ok and isFiniteNumber(v)) and v or 0

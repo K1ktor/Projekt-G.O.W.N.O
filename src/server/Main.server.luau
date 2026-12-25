@@ -62,6 +62,7 @@ local ORDER = {
 	"MonumentService",
 	"CodeService",
 	"SponsorService",
+	"DramaService",
 	"WorldCountService",
 	"LiveEventService",
 	"CommunityService",
