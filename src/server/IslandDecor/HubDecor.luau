@@ -5,8 +5,10 @@
 -- with the tower leaderboard next to it.
 local Kit = require(script.Parent.DecorKit)
 local H = require(script.Parent.HubProps)
+local RacePlan = require(game:GetService("ReplicatedStorage").Shared.RacePlan)
 local CrownArena = require(script.Parent.CrownArena)
 local HubToys = require(script.Parent.HubToys)
+local FishingHut = require(script.Parent.FishingHut)
 local NewsBoards = require(script.Parent.NewsBoards)
 
 local HubDecor = {}
@@ -97,6 +99,10 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 		pl:Reserve(sx * AVE_X - 36, 319, 10)
 		pl:Reserve(sx * AVE_X + 36, 319, 10)
 	end
+	for _, t in RacePlan.Tracks do -- record boards of the car races
+		local at = RacePlan.Board(t)
+		pl:Reserve(at.X, at.Y, 18)
+	end
 	pl:Reserve(0, -40, 18)
 	pl:Reserve(0, 44, 22) -- spawn
 
@@ -155,6 +161,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	for i = 0, 5 do
 		pl:Put(v(H.ParasolTable, i), -337 + i * 15, -290, 0, 5, { Break = true })
 	end
+	pl:Put(FishingHut, -236, S, 180, 14) -- x = Shared/CloudFishing HutX; the edge behind it stays free for casting
 	pl:Put(H.RingLight, -200, S, 180, 12, { Pad = { 40, "#FFE9B8" } })
 	pl:Put(H.PopcornBox, -150, -308, 180, 7)
 	pl:Put(tinted(H.Fountain, YELLOW), 0, S, 180, 11)

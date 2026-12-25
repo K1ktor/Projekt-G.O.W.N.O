@@ -345,10 +345,24 @@ data = {
 - API: `ForceStart(player) -> boolean` (no break, a new run at once). Dev console: "Moon: Star Hop". Test: `lune run tests/star_hop_test`.
 - `src/server/IslandGame` = shared helper for such services: safe calls, notify, who is on the island, sign text, prizes.
 
+### RaceService (car races on the normal roads)
+- `Shared/RacePlan`: 5 tracks (`block`, `loop` on the hub, `drag`, `ice`, `sky` behind the island levels), car classes by `MaxSpeed`, medal times simulated from each class's slowest car. Kickers on the roads work one way only: a track must follow them. Numbers: `Config.Races`. Start arch, box and record board: `IslandDecor/RaceStart`.
+- Stop in the box -> 6 s lobby (longer when friends join) -> line-up, 3-2-1-GO -> checkpoints in order. The server times by car position and throws out impossible speeds. Out of the car, stolen loot or time-out = race over.
+- Car attribute `HoldUntil` (server time): `VehicleDrive` keeps the brakes on until then. Player attribute `InRace`: no hits, abilities, ramming, crates or BASE button. A new thing that hits, teleports or gives loot has to respect it (`Shared/SpecialArea`).
+- Cash = income for `Pay` x gold time of the class, once per `RestSeconds` and track. Best times in `data.Races.Best[track][class]` (ms); the board shows this server only; the ghost lives only in the client's memory.
+- `ForceStart(player)` (dev console "Car Race (nearest)") skips lobby and countdown. After changing tracks or cars run `lune run tests/race_test`; previews `race_box`, `race_lobby`, `race_count`, `race_drive`, `race_result`.
+
 ### GoldenPhoneService (hidden golden phones on the islands)
 - 30 phones, `src/shared/GoldenPhonePlan.luau` (`Islands`, offsets from the island centre, 6 on the hub and 3 on each gated island; ids are saved, so only append). At start the server moves each to the nearest free ground and publishes `ReplicatedStorage.GoldenPhoneSpots` (attribute id -> Vector3).
 - Found = the character stands next to it (server check every 0.25 s, level gate, no client remote). `data.GoldenPhones[id] = true`, `data.GoldenPhoneSet` = the full set was paid. Rewards: `Config.GoldenPhones`; the set prize goes to Missions (`MissionService.AddPending`).
 - `UI/GoldenPhones` draws only the phones the player misses on the current island, rings when close, shows the counter card (remote `GoldenPhoneFound`). Totals also in Trophies (`phones_10`, `phones_all`). Dev console: Next Golden Phone. Test: `lune run tests/golden_phone_test`.
+
+### CloudFishingService (fishing over the edge of the islands)
+- Anywhere within `Config.CloudFishing.EdgeReach` studs of an island edge (`Shared/CloudFishing.Spot`, islands are rounded rectangles) where no bridge or building is in the way (`Blocked`: any queryable part under `workspace.Map` except `Clouds`). Cast, wait 4-9 s, tap at the bite, then hit the green field 1-4 times; three misses or no taps = it gets away. The server rolls everything and judges taps by the time the client sends, at most `Slack` seconds old.
+- Remotes: `FishAction` ("Cast", "Tap" + server time, "Stop", "BuyRod" + level), `FishState` (phase table to the angler). Player attributes `Fishing` (Vector3 of the float while the line is out), `FishingPhase`, `FishingRod`, `FishingCatch` ("id;kg"). Local only: `FishHud` = HUD pixels the toasts keep free.
+- Catches: 5 creatures per island (`Plan.Pages`) + junk, a wallet and a crate that bite everywhere (`Plan.Shared`); each id needs a model in `Models/CloudCatchModels`. Saved in `data.Fishing = { Rod, Log = {[id]={N,Kg}}, Pages }`: append ids, never rename. Full page = one crate in Missions (`PageCrates`). Rods are paid in cash, behind `PaidPolicyService.CanSpendOnRandom`, and survive a rebirth.
+- Balance: a catch is worth about 6 s of income and takes about 14 s, so fishing adds x0.5 (best rod x0.8) of the income while you really play it. After `SpotCatches` catches in one place bites come 4x slower until you walk on. The test checks both.
+- Client: `UI/CloudFishing` (button + bar), `UI/FishingBook` (panel "Fishing": pages, odds, rod shop), `CloudFishingView.client` (rods and floats of everybody). Captain Nimbus' hut: `IslandDecor/FishingHut`, its prompt `FishingHutPrompt` opens the shop. Dev console: Fishing: Big Bite. Test: `lune run tests/cloud_fishing_test`.
 
 ### VolcanoService (Lava Rift eruption: crates rain over the island)
 - Idle -> Warning (60 s, banner for everybody who may enter, note with the needed level for the rest) -> Erupting (40 s) -> Idle for 8-12 min. Skipped while nobody online may enter `lava`. Rules in `Shared/VolcanoPlan.luau`, numbers in `Config.Volcano`; the normal island crates don't change.

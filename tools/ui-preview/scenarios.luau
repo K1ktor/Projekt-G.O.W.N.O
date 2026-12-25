@@ -416,6 +416,44 @@ M.Scenarios.boss_join = boss({ Phase = "Warn", StartAt = -5, EndsAt = 40, Health
 M.Scenarios.boss_wait = boss({ Phase = "Warn", StartAt = -5, EndsAt = 40, Health = 1 }, { -92, 4, -410 })
 M.Scenarios.boss_flash = boss({ Phase = "Fight", StartAt = -60, EndsAt = 120, Health = 0.64, Yaw = math.pi }, { -92, 4, -430 }, { Kind = "Flash", Dir = math.pi })
 M.Scenarios.boss_low = boss({ Phase = "Fight", StartAt = -60, EndsAt = 120, Health = 0.31, Yaw = math.pi, Rage = true }, { -92, 4, -430 }, { Kind = "Low" })
+-- car races: parked in the box / driving / the card after the finish
+local function race(attributes: (any) -> { [string]: any }, result: any?)
+	return { Profile = "mid", Snapshot = function(st)
+		st.Races = { Best = { block = { street = 42_310 } }, Runs = 3, Golds = 0 }
+	end, Run = function(api)
+		local V3, CF = api.Roblox.Vector3, api.Roblox.CFrame
+		local char = api.New("Model", "Kid123", api.Workspace)
+		local root = api.New("Part", "HumanoidRootPart", char)
+		root.CFrame, root.Position = CF.new(-390, 3, 100), V3.new(-390, 3, 100)
+		local hum = api.New("Humanoid", "Humanoid", char)
+		local car = api.New("Model", "Car", api.Workspace)
+		car:SetAttribute("VehicleId", "hatchback")
+		local chassis = api.New("Part", "Chassis", car)
+		chassis.CFrame, chassis.Position = root.CFrame, root.Position
+		hum.Health, hum.SeatPart = 100, api.New("VehicleSeat", "DriverSeat", car)
+		api.Player.Character = char
+		local folder = api.New("Configuration", "RaceState")
+		local track = api.New("Configuration", "block", folder)
+		track:SetAttribute("StartPos", V3.new(-390, 0, 130))
+		for i = 1, 8 do
+			track:SetAttribute("G" .. i, V3.new(-320 + i * 40, 0, 255))
+		end
+		track:SetAttribute("LobbyEndsAt", api.Now + 5)
+		track:SetAttribute("LobbyCount", 2)
+		for k, v in attributes(api) do
+			api.Player:SetAttribute(k, v)
+		end
+		folder.Parent = api.Shared.Parent
+		if result then
+			api.Remotes.RaceResult.OnClientEvent:Fire(result)
+		end
+	end }
+end
+M.Scenarios.race_box = race(function() return {} end)
+M.Scenarios.race_lobby = race(function() return { RaceLobby = "block" } end)
+M.Scenarios.race_count = race(function(api) return { InRace = "block", RaceStartAt = api.Now + 2.5, RaceGate = 1 } end)
+M.Scenarios.race_drive = race(function(api) return { InRace = "block", RaceStartAt = api.Now - 24, RaceT0 = api.Now - 23.6, RaceGate = 4, RacePlace = "2/3" } end)
+M.Scenarios.race_result = race(function() return {} end, { Track = "block", Class = "street", Time = 44.87, Old = 46.02, Medal = "Silver", Cash = 12_600, Fame = 10, Place = 1, Of = 2, Win = true, Record = true })
 -- golden elevator of the VIP island: `into` = seconds since the phase started
 local function hotel(phase: string, into: number, length: number, more: { [string]: any }, inside: boolean)
 	return { Profile = "mid", Run = function(api)
@@ -448,6 +486,49 @@ end, Run = function(api)
 	api.Player:SetAttribute("Zone", "desert")
 	c.Parent = api.Shared.Parent
 end }
+-- cloud fishing: the button at an edge, the bite, the bar, the catch; then the book (UI/FishingBook)
+local function fishLog(st: any)
+	st.Tutorial = nil
+	st.Fishing = { Rod = 2, Pages = {}, Log = {
+		fluffin = { N = 14, Kg = 1.12 }, wifish = { N = 9, Kg = 1.87 }, sidefish = { N = 2, Kg = 3.4 }, hashray = { N = 1, Kg = 11.05 },
+		boot = { N = 6, Kg = 2.2 }, pizza = { N = 3, Kg = 0.44 }, cactuna = { N = 1, Kg = 2.8 },
+	} }
+end
+local function fishing(...: any)
+	local states = { ... }
+	return { Profile = "mid", Snapshot = fishLog, Run = function(api)
+		local V3 = api.Roblox.Vector3.new
+		local char = api.New("Model", "Kid123", api.Workspace)
+		api.New("Part", "HumanoidRootPart", char).Position = V3(-236, 3, -334)
+		local hum = api.New("Humanoid", "Humanoid", char)
+		hum.Health, hum.MoveDirection = 100, V3(0, 0, 0)
+		api.Player.Character = char
+		api.Workspace.GetPartBoundsInBox = function() return {} end
+		local map = api.Workspace:FindFirstChild("Map") or api.New("Folder", "Map", api.Workspace)
+		local hub = api.New("Configuration", "hub", map:FindFirstChild("Zones") or api.New("Folder", "Zones", map))
+		for k, v in { Center = V3(0, 0, 0), HalfX = 900, HalfZ = 340 } do
+			hub:SetAttribute(k, v)
+		end
+		api.Task.wait(0.5)
+		for _, state in states do
+			api.Remotes.FishState.OnClientEvent:Fire(state)
+		end
+	end }
+end
+M.Scenarios.fish_edge = fishing()
+M.Scenarios.fish_bite = fishing({ Phase = "Bite" })
+M.Scenarios.fish_reel = fishing({ Phase = "Reel", Tier = "Legendary", Round = 2, Misses = 1, Start = -0.5, Rounds = { { Center = 0.5, Width = 0.2, Period = 2 }, { Center = 0.68, Width = 0.19, Period = 1.8 }, {}, {} } })
+M.Scenarios.fish_caught = fishing({ Phase = "Caught", Id = "cumuluswhale", Kg = 121.4, Cash = 37_400, New = true })
+M.Scenarios.fish_crate = fishing({ Phase = "Caught", Id = "crate", Kg = 41.3, Cash = 0, Crate = "Gold Crate", Record = true })
+local function book(tab: string)
+	return { Profile = "mid", Snapshot = fishLog, Run = function(api)
+		api.ctx.OpenPanel("Fishing")
+		api.ctx.Panels.Fishing.Content.Tabs[tab].Activated:Fire()
+	end }
+end
+M.Scenarios.fish_book = book("hub")
+M.Scenarios.fish_junk = book("anywhere")
+M.Scenarios.fish_rods = book("rods")
 M.Scenarios.emotes = panel("Emotes")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)

@@ -18,6 +18,7 @@ return {
 		{ Id = "crown", Text = "Crown Clash: whoever wears the crown earns 5x. Touch them to take it!" },
 		{ Id = "swell", Text = "The Swelling Crate turns into a better crate the longer it grows. Wait for it, or grab it first?" },
 		{ Id = "viral", Text = "Viral Run: the EXIT sends your loot home. If the haters catch you, the loot from that run is gone." },
+		{ Id = "fishing", Text = "Cloud fishing: stand at the edge of an island and cast your rod. Every island has 5 creatures of its own!" },
 		{ Id = "desert", Text = "Neon Desert: a sandstorm uncovers buried treasure. Follow the hot and cold compass!" },
 		{ Id = "boo", Text = "Boo Hollow: tap the ghosts before they hide. Never tap a pumpkin!" },
 		{ Id = "jungle", Text = "Dino Jungle: walk while the T-Rex sleeps. When its eyes open, freeze!" },

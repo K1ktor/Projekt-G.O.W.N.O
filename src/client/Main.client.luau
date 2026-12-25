@@ -61,7 +61,10 @@ local BombRun = require(UI:WaitForChild("BombRun"))
 local BooBash = require(UI:WaitForChild("BooBash"))
 local StarHop = require(UI:WaitForChild("StarHop"))
 local Boss = require(UI:WaitForChild("Boss"))
+local Race = require(UI:WaitForChild("Race"))
 local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
+local FishingBook = require(UI:WaitForChild("FishingBook"))
+local CloudFishing = require(UI:WaitForChild("CloudFishing"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
@@ -243,7 +246,10 @@ local modules = {
 	{ "BooBash", BooBash },
 	{ "StarHop", StarHop },
 	{ "Boss", Boss },
+	{ "Race", Race },
 	{ "GoldenPhones", GoldenPhones },
+	{ "FishingBook", FishingBook },
+	{ "CloudFishing", CloudFishing },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
