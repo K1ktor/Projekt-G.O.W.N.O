@@ -189,6 +189,11 @@ Sounds.Library = {
 	PrankPop = { Layers = { { "JumpLaunch", 0, 1.8, 0.8 }, { "HornClown", 0.1, 1, 0.8 }, { "Coins", 0.05, 1.8, 0.4 } }, Dist = 120 },
 	PrankPaper = { Layers = { { "Whoosh", 0, 1.2, 0.8 }, { "Whoosh", 0.18, 1.4, 0.8 }, { "Whoosh", 0.36, 1.1, 0.8 } }, Dist = 160 },
 
+	-- hub locals (client/HubNpcs)
+	NpcBonk = { Layers = { { "Hit", 0, 1.7, 0.45 }, { "Notify", 0.02, 0.6, 0.6 } }, Dist = 50 },
+	NpcWhistle = { Layers = { { "Notify", 0, 2.4, 0.4 }, { "Notify", 0.09, 2.6, 0.4 }, { "Notify", 0.18, 2.4, 0.4 } }, Dist = 50 },
+	NpcFeathers = { Layers = { { "StealGrab", 0, 1.3, 0.5 }, { "Whoosh", 0.03, 1.6, 0.4 } }, Dist = 50 },
+
 	-- cloud fishing (CloudFishingService, UI/CloudFishing)
 	FishCast = { Layers = { { "Whoosh", 0, 1.3, 0.6 }, { "Notify", 0.45, 0.8, 0.35 } }, Dist = 60 },
 	FishBite = { Layers = { { "Land", 0, 1.8, 0.4 }, { "Notify", 0, 1.3, 0.7 }, { "Notify", 0.14, 1.6, 0.7 } }, Dist = 60 },

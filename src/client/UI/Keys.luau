@@ -35,7 +35,7 @@ Keys.List = {
 	{ Id = "Pranks", Key = K.J, When = "World", Does = "Pranks" },
 	{ Id = "Photo", Key = K.P, When = "World", Does = "Photo mode" },
 	{ Id = "Fish", Key = K.R, Pad = K.ButtonY, When = "Foot", Does = "Fish (at an edge)" },
-	{ Id = "PetCat", Key = K.K, Pad = K.DPadUp, When = "Prompt", Does = "Pet the cat" },
+	{ Id = "PetCat", Key = K.K, Pad = K.DPadUp, When = "Prompt", Does = "Pet the cat, talk to locals" },
 	{ Id = "Kick", Key = K.V, When = "Prompt", Does = "Kick a KICK ME sign" },
 	{ Id = "Ability", Key = K.LeftShift, Pad = K.ButtonB, When = "Drive", Does = "Car power" },
 	{ Id = "Drift", Key = K.LeftControl, Pad = K.ButtonL3, When = "Drive", Does = "Drift (hold)" },
