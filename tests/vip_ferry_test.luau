@@ -153,17 +153,18 @@ local function shopPrice(id: string): number
 end
 check(value("vip") > 0.8 * value("void") and value("vip") < 1.3 * value("void"), ("VIP Crate (%.0f) should be worth about a Void (%.0f)"):format(value("vip"), value("void")))
 local ZONE_LEVEL = { hub = 0, desert = 10, jungle = 15, frost = 20, swamp = 24, candy = 28, lava = 35, underburn = 42, cloud = 50 }
+local CRATES = 3 -- what an average elevator ride brings home (vip_hotel_test)
 for i, tier in V.Tiers do
 	local best = 0
 	for zoneId, weights in Config.BiomeCrates do
 		check(ZONE_LEVEL[zoneId], "unknown zone " .. zoneId)
 		if ZONE_LEVEL[zoneId] <= tier.Level then best = math.max(best, average(weights, value)) end
 	end
-	local mine, price = average(tier.Crates, value), average(tier.Crates, shopPrice) * V.Picks
+	local mine, price = average(tier.Crates, value), average(tier.Crates, shopPrice) * CRATES
 	print(("%-19s %.2fx the best free island, fare $%s = %.0f%% of the shop price"):format(tier.Name, mine / best, tostring(tier.Fare), tier.Fare / price * 100))
 	check(mine > best * 1.15, tier.Name .. " loot is not better than the free islands")
 	check(tier.Fare > price * 0.05 and tier.Fare < price * 0.2, tier.Name .. " fare out of range")
-	check(value(tier.Jackpot) > mine, tier.Name .. " jackpot is not better than its gifts")
+	check(value(tier.Jackpot) > mine, tier.Name .. " jackpot is not better than its normal crates")
 	for id in tier.Crates do
 		local c = Config.Crates[id]
 		check(not c.RobuxProduct and (c.RequiresRebirths or 0) <= (tier.Rebirths or 0), tier.Name .. " may not contain " .. id)
@@ -176,14 +177,11 @@ check(Plan.Fare({ Fare = 6000 }, 0, 120) == 6000 and Plan.Fare({ Fare = 6000 }, 
 ----------------------------------------------------------------------
 -- Whole trips
 ----------------------------------------------------------------------
-local GIFTS = {}
-for i = 1, 20 do GIFTS[i] = V3.new(300 + i * 8, 70, 950) end
-local JACKPOTS = { V3.new(390, 97, 1094) }
 local delivered: { [any]: { string } } = {}
 local room = 30
 local busy: string? = nil
 registry.MapService = {
-	GetVipInfo = function() return { HubEdge = HUB_EDGE, IslandEdge = ISLAND_EDGE, Gifts = table.clone(GIFTS), Jackpots = JACKPOTS } end,
+	GetVipInfo = function() return { HubEdge = HUB_EDGE, IslandEdge = ISLAND_EDGE } end,
 	GetZones = function() return { { Id = "vip", Center = V3.new(390, 70, 1000), HalfX = 170, HalfZ = 150 } } end,
 }
 registry.DataService = {
@@ -230,6 +228,9 @@ end
 local function rootOf(p: any): any return p.Character.kids.HumanoidRootPart end
 local function warp(p: any, pos) rootOf(p).CFrame = CF.new(pos) end
 
+local map = inst("Folder")
+map.kids.HotelDesk = inst("Part")
+workspaceMock.kids.Map, workspaceMock.Map = map, map
 local S = luau.load(fs.readFile("src/server/Services/VipFerryService.luau"), { debugName = "VipFerryService", environment = env, injectGlobals = true })()
 S:Init()
 local start = clock
@@ -272,99 +273,95 @@ goTo("IslandDock", 2)
 check(ann:GetAttribute("VipTrip") == "Island" and not rootOf(ann).Anchored and ann:GetAttribute("OnFerry") == nil, "riders are free on the island")
 check((rootOf(ann).Position - ISLAND_PIER).Magnitude < 20, "riders arrive on the pier")
 
-for _, g in GIFTS do
-	warp(ann, g + V3.new(0, 3, 0))
-	advance(0.2)
+-- the ticket holds one elevator ride of the class it was bought for
+check(ann:GetAttribute("VipRide") and S.HasRide(ann) and S.OnTrip(ann), "the ticket covers a ride")
+local function desk(p: any)
+	for _, pr in prompts do
+		if pr.Name == "HotelRidePrompt" then pr.Triggered:Fire(p) end
+	end
 end
-local bag = string.split(ann:GetAttribute("VipBag") or "", ",")
-check(#bag == V.Picks, "ticket covers exactly " .. V.Picks .. " gifts, got " .. #bag)
-warp(ann, JACKPOTS[1] + V3.new(0, 3, 0))
-advance(0.2)
-bag = string.split(ann:GetAttribute("VipBag") or "", ",")
-check(#bag == V.Picks + 1 and bag[#bag] == V.Tiers[5].Jackpot, "jackpot comes on top")
-check(S.HomeRefusal(ann) ~= nil and S.HomeRefusal(bob) == nil, "BASE is blocked with gifts, free without")
+desk(ann)
+check(ann.Data.Cash == 8_000_000, "nobody pays for a second ride while they have one")
+check(S.UseRide(ann) == V.Tiers[5] and not ann:GetAttribute("VipRide") and not S.HasRide(ann) and S.UseRide(ann) == nil, "a ride is used once")
+desk(ann)
+check(ann.Data.Cash == 8_000_000 and not S.HasRide(ann), "too poor for another ride")
+ann.Data.Cash = 20_000_000
+desk(ann)
+check(ann.Data.Cash == 8_000_000 and S.HasRide(ann), "another ride at the front desk costs the fare")
+S.UseRide(ann)
+S.SendCrates(ann, ann.Data, { S.RollCrate(V.Tiers[5]), "vip" })
+check(#delivered[ann] == 2 and V.Tiers[5].Crates[delivered[ann][1]] ~= nil, "crates go home")
 
--- a fall costs nothing
+-- a fall costs nothing, but nobody is pulled out of the hotel
 warp(ann, V3.new(200, 40, 1000))
 advance(0.2)
-check((rootOf(ann).Position - ISLAND_PIER).Magnitude < 5 and ann:GetAttribute("VipBag"), "falling puts you back on the pier with the gifts")
+check((rootOf(ann).Position - ISLAND_PIER).Magnitude < 5, "falling puts you back on the pier")
+ann:SetAttribute("InHotel", true)
+warp(ann, V3.new(390, 157, 1080))
+advance(2)
+check(rootOf(ann).Position.Y > 150, "the ferry leaves people in the hotel alone")
+ann:SetAttribute("InHotel", nil)
+warp(ann, ISLAND_PIER)
 
--- Ann boards by hand, Bob misses the yacht
+-- Ann boards by hand, Bob misses the yacht and takes the next one
 press("Island", ann)
-check(ann:GetAttribute("VipTrip") == "Back", "free ride home")
-warp(bob, V3.new(390, 73, 1050))
+check(ann:GetAttribute("VipTrip") == "Back" and S.HomeRefusal(ann) ~= nil and S.HomeRefusal(bob) == nil, "free ride home; BASE only from the island")
+warp(bob, V3.new(390, 73, 1000))
 goTo("Back", 1)
-check(bob:GetAttribute("VipTrip") == "Island" and bob:GetAttribute("VipMissed") == true, "Bob missed the yacht")
+check(bob:GetAttribute("VipTrip") == "Island", "Bob missed the yacht")
 goTo("HubDock", 1)
-check(delivered[ann] and #delivered[ann] == V.Picks + 1 and ann:GetAttribute("VipTrip") == nil and ann:GetAttribute("VipBag") == nil, "gifts are delivered once at the hub")
-check((rootOf(ann).Position - V3.new(390, 4, 354)).Magnitude < 15 and not rootOf(ann).Anchored, "back on the hub pier")
-
--- the next stop: Bob's old ticket picks nothing up, but standing on the pier takes him home
+check(ann:GetAttribute("VipTrip") == nil and (rootOf(ann).Position - V3.new(390, 4, 354)).Magnitude < 15 and not rootOf(ann).Anchored, "back on the hub pier")
 late.Data.Cash = 1e9
 press("Hub", late)
 goTo("IslandDock", 2)
-for _, g in GIFTS do
-	warp(bob, g + V3.new(0, 3, 0))
-	advance(0.2)
-end
-check(bob:GetAttribute("VipBag") == nil, "an old ticket must not collect new gifts")
+check(S.HasRide(bob), "Bob keeps his ride")
 warp(bob, ISLAND_PIER)
--- Late picks one gift, then resets: the gift is lost
-for _, g in GIFTS do
-	if late:GetAttribute("VipBag") then break end
-	warp(late, g + V3.new(0, 3, 0))
-	advance(0.2)
-end
-check(late:GetAttribute("VipBag") ~= nil, "Late has a gift")
 late.Character.kids.Humanoid.Health = 0
 advance(0.4)
-check(late:GetAttribute("VipTrip") == nil and not delivered[late], "dying on the island ends the trip without loot")
-spawnChar(late, V3.new(0, 4, 100))
+check(late:GetAttribute("VipTrip") == nil and late:GetAttribute("VipRide"), "dying ends the trip, the unused ride stays")
+spawnChar(late, V3.new(390, 4, 360))
 goTo("Back", 1)
 check(bob:GetAttribute("VipTrip") == "Back", "whoever stands on the pier is taken along")
 goTo("HubDock", 1)
-check(bob:GetAttribute("VipTrip") == nil and not delivered[bob], "Bob is home with nothing")
-
--- trespasser without a ticket
-warp(late, V3.new(390, 74, 1000))
-advance(0.4)
-check(rootOf(late).Position.Z < 400, "no ticket, no island")
-
--- refusals never cost money
-local before = bob.Data.Cash
-warp(bob, V3.new(390, 4, 360))
-press("Hub", bob)
-check(bob.Data.Cash == before and bob:GetAttribute("VipTrip") == nil, "too poor")
-bob.Data.Cash = 1e6
-busy = "Busy!"
-press("Hub", bob)
-busy = nil
-room = 2
-press("Hub", bob)
-room = 30
-bob:SetAttribute("CarryingInfluencer", "x")
-press("Hub", bob)
-bob:SetAttribute("CarryingInfluencer", nil)
-check(bob.Data.Cash == 1e6 and bob:GetAttribute("VipTrip") == nil, "refused without paying")
-
--- leaving the game with gifts saves them; BASE without gifts ends the trip
-press("Hub", bob)
-warp(late, V3.new(390, 4, 360))
+local before = late.Data.Cash
 press("Hub", late)
+check(late:GetAttribute("VipTrip") == "Out" and late.Data.Cash == before, "an unused ride flies for free")
 goTo("IslandDock", 2)
-for _, g in GIFTS do
-	if bob:GetAttribute("VipBag") then break end
-	warp(bob, g + V3.new(0, 3, 0))
-	advance(0.2)
-end
-registry.DataService.Removing:Fire(bob, bob.Data)
-table.remove(players.list, table.find(players.list, bob))
-check(delivered[bob] and #delivered[bob] == 1, "leaving saves the gifts")
 warp(late, V3.new(0, 4, 0))
 advance(0.4)
 check(late:GetAttribute("VipTrip") == nil, "BASE from the island ends the trip")
+S.UseRide(late)
+
+-- trespasser without a ticket
+warp(ann, V3.new(390, 74, 1000))
+advance(0.4)
+check(rootOf(ann).Position.Z < 400, "no ticket, no island")
+
+-- refusals never cost money
 goTo("HubDock", 1)
-check(#delivered[ann] == V.Picks + 1 and #delivered[bob] == 1, "nothing is delivered twice")
+local cat = join("Cat", 5_000, 1)
+advance(4)
+press("Hub", cat)
+check(cat.Data.Cash == 5_000 and cat:GetAttribute("VipTrip") == nil, "too poor")
+cat.Data.Cash = 1e6
+busy = "Busy!"
+press("Hub", cat)
+busy = nil
+room = 2
+press("Hub", cat)
+room = 30
+cat:SetAttribute("CarryingInfluencer", "x")
+press("Hub", cat)
+cat:SetAttribute("CarryingInfluencer", nil)
+check(cat.Data.Cash == 1e6 and cat:GetAttribute("VipTrip") == nil, "refused without paying")
+
+-- leaving the game with an unused ride pays it back, once
+press("Hub", cat)
+check(cat.Data.Cash == 1e6 - 6_000, "Cat paid")
+registry.DataService.Removing:Fire(cat, cat.Data)
+registry.DataService.Removing:Fire(cat, cat.Data)
+table.remove(players.list, table.find(players.list, cat))
+check(cat.Data.Cash == 1e6, "an unused ride is refunded, got " .. cat.Data.Cash)
 
 print(if failed == 0 then "OK" else failed .. " FAILED")
 process.exit(if failed == 0 then 0 else 1)

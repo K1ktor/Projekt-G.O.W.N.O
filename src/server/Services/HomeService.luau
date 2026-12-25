@@ -73,7 +73,7 @@ local function refusal(player: Player, char: Model): string?
 	if player:GetAttribute("InViralRun") then
 		return "Not during a Viral Run! Leave through an EXIT portal."
 	end
-	local vip = call("VipFerryService", "HomeRefusal", player)
+	local vip = call("VipFerryService", "HomeRefusal", player) or call("VipHotelService", "Refusal", player)
 	if type(vip) == "string" then
 		return vip
 	end

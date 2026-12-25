@@ -1281,17 +1281,16 @@ Config.ViralRun = {
 ----------------------------------------------------------------------
 -- Wyspa VIP "Billionaire Bay" i latający jacht S.S. Clout (VipFerryService, Shared/VipFerryPlan).
 -- Na wyspę nie ma mostu: bilet kupuje się za kasę z gry na przystani na północy huba, powrót gratis.
--- Prezenty na wyspie są zamknięte: co jest w środku, losuje klasa VIP gracza (Tiers), więc każdy dostaje
--- łup o stopień lepszy niż na najlepszej wyspie, na którą i tak może wejść za darmo.
+-- Bilet = lot + jeden przejazd złotą windą w hotelu Meow Palace (Config.VipHotel). Co jest w skrzynkach
+-- za złoto, losuje klasa VIP gracza (Tiers), więc każdy dostaje łup o stopień lepszy niż na najlepszej
+-- wyspie, na którą i tak może wejść za darmo.
 -- Bilet = max(Fare klasy, FareIncomeSeconds * dochód/s). Fare to ok. 10% ceny sklepowej 3 skrzynek.
--- Po zmianie puli albo cen odpal `lune run tests/vip_ferry_test`.
+-- Po zmianie puli albo cen odpal `lune run tests/vip_ferry_test` i `lune run tests/vip_hotel_test`.
 ----------------------------------------------------------------------
 Config.VipFerry = {
-	Times = { HubDock = 25, Fly = 18, IslandDock = 50 }, -- s: postój w hubie, lot w jedną stronę, postój (= czas na zbieranie)
-	Picks = 3, -- ile prezentów na bilet (złoty jackpot się nie wlicza)
-	SpareGifts = 4, -- prezenty ponad to, co mogą zabrać pasażerowie
+	Times = { HubDock = 40, Fly = 18, IslandDock = 50 }, -- s: postój w hubie, lot w jedną stronę, postój na wyspie
 	FareIncomeSeconds = 120,
-	-- Level = Fame, Rebirths = minimum rebirthów, Jackpot = co jest w złotym prezencie na trudnym miejscu
+	-- Level = Fame, Rebirths = minimum rebirthów, Jackpot = co daje korona Lorda Meowswortha (ostatnie piętro)
 	Tiers = {
 		{ Name = "Bronze VIP", Level = 0, Fare = 6_000, Jackpot = "neon", Crates = { silver = 35, gold = 45, neon = 20 } },
 		{ Name = "Silver VIP", Level = 10, Fare = 100_000, Jackpot = "diamond", Crates = { neon = 25, brainrot = 35, bedrock = 25, diamond = 15 } },
@@ -1300,6 +1299,35 @@ Config.VipFerry = {
 		{ Name = "Billionaire", Level = 50, Fare = 12_000_000, Jackpot = "vip", Crates = { influencer = 25, void = 50, vip = 25 } },
 		{ Name = "Reborn Billionaire", Level = 50, Rebirths = 1, Fare = 25_000_000, Jackpot = "celebrity", Crates = { void = 45, vip = 40, celebrity = 15 } },
 	},
+}
+
+----------------------------------------------------------------------
+-- Złota winda w hotelu Meow Palace na wyspie VIP (VipHotelService, Shared/HotelPlan, UI/VipHotel).
+-- Winda jedzie w górę. Na każdym piętrze drzwi otwierają się na Open sekund: wbiegasz, zbierasz złoto, omijasz
+-- pułapki i MUSISZ wrócić, zanim się zamkną. Między piętrami tył windy otwiera się na zjeżdżalnię: zjeżdżasz =
+-- złoto zamienia się na skrzynki i leci do bazy. Kto zostanie za drzwiami, traci połowę złota.
+-- Piętra, ich kolejność i niespodzianki (Mods) są losowe w każdym przejeździe.
+-- Po zmianie liczb odpal `lune run tests/vip_hotel_test` (sprawdza, czy każde piętro da się przejść).
+----------------------------------------------------------------------
+Config.VipHotel = {
+	Danger = { 1, 1, 2, 2, 3, 0 }, -- trudność kolejnych pięter (0 = penthouse kota)
+	Multiplier = { 1, 1, 2, 2, 3, 3 }, -- ile razy więcej złota na danym piętrze
+	Gold = { Coin = 1, Bar = 2, Gem = 5 },
+	Prizes = { 10, 40, 80, 140 }, -- tyle złota = 1, 2, 3, 4 skrzynki (z Config.VipFerry.Tiers); korona = Jackpot
+	ModChance = 0.35,
+	SpeedPerFloor = 0.06, -- pułapki szybsze o tyle na każdym piętrze
+	Boarding = 9, -- s od wejścia pierwszej osoby do odjazdu
+	BoardingAll = 3, -- s, gdy w windzie są już wszyscy z biletem
+	Ride = 6.5, -- s jazdy między piętrami
+	HatchFrom = 1.2, HatchTo = 5, -- s jazdy, w których zjeżdżalnia jest otwarta
+	Open = 12, -- s otwartych drzwi
+	WalkSpeed = 24, JumpPower = 50, -- w windzie każdy ma tyle samo
+	HitGold = 2, -- strata złota za wpadkę (razy mnożnik piętra)
+	HitSafe = 1.6, -- s bez kolejnej wpadki
+	HitSlow = 0.9, -- s spowolnienia po wpadce
+	LeftKeep = 0.5, -- tyle złota zostaje komuś, kto nie zdążył wrócić
+	SlideSeconds = 6,
+	FamePerFloor = 25,
 }
 
 ----------------------------------------------------------------------
