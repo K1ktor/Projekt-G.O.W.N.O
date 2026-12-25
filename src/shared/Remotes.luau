@@ -101,6 +101,7 @@ Remotes.EventNames = {
 	"FusionAction", -- klient -> serwer: ("Put", side: "A"|"B", uid) influencer z listy do maszyny; serwer -> klient: ("Pick", side, uid z drugiej tuby?) pokaż listę (FusionService)
 	"FusionShow", -- serwer -> wszyscy: ({ UserId, Machine: Model, At: number (server time), A, B = { Id, Mutation }, Result = { Id, Mutation, Rarity, Copies, IsNew, Cash } }) scena fuzji (UI/Fusion)
 	"RedButtonFx", -- serwer -> wszyscy: (gagId: string, seed: number, moved: { userId }, presserId: number) ktoś nacisnął DO NOT PRESS na hubie (RedButtonService -> RedButton.client)
+	"ShameFx", -- serwer -> wszyscy: (kind: id gagu z ShamePlan.Gags | "excuse" | "doodle", slot: number, userId: number, text: string) Ściana Wstydu (ShameService -> WallOfShame.client)
 	"FoodAction", -- klient -> serwer: (dishId) zamówienie w food trucku na hubie (FoodService, Shared/WeirdFood)
 	"DisguiseAction", -- klient -> serwer: ("Buy", id) | ("Wear", id | nil) przebranie za przedmiot (DisguiseService, Shared/Disguises)
 	"FireworkAction", -- klient -> serwer: ("Buy"|"Launch", id) fajerwerki (FireworkService, Shared/Fireworks)

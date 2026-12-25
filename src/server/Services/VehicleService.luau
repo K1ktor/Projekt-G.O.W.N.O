@@ -2144,7 +2144,11 @@ local function checkRam(st: VState, driver: Player)
 								vroot.AssemblyLinearVelocity = dir * 0.6 + Vector3.new(0, 35, 0)
 							end)
 						end
-						task.spawn(callSvc, "CombatService", "Knock", victim, driver)
+						task.spawn(function()
+							if callSvc("CombatService", "Knock", victim, driver) == true then
+								callSvc("ShameService", "Note", victim, "RunOver") -- Ściana Wstydu na hubie
+							end
+						end)
 					end
 				end
 			end

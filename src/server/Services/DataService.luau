@@ -319,6 +319,7 @@ local function reconcile(data: any): any
 		SfxVolume = if isFiniteNumber(s.SfxVolume) then math.clamp(s.SfxVolume, 0, 1) else defaults.Settings.SfxVolume,
 		Effects = if s.Effects == "Full" or s.Effects == "Low" or s.Effects == "Off" then s.Effects else nil,
 		NoPranks = if s.NoPranks == true then true else nil, -- PrankService
+		NoShame = if type(s.NoShame) == "boolean" then s.NoShame else nil, -- ShameService; nil = like NoPranks
 		Menu = MenuList.Clean(s.Menu), -- which Menu tiles were seen / opened
 	}
 
