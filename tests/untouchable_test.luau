@@ -1,41 +1,31 @@
--- Nobody can hit a player in a mini-game (Shared/SpecialArea), so that player can't hit anybody either: old weapons
--- (WeaponFire) and the hammer smash. A Domain Clash never starts in the middle of a mini-game.
+-- Nobody can hit a player in a mini-game (Shared/SpecialArea), so that player's weapons can't hit anybody either.
+-- A Domain Clash never starts in the middle of a mini-game.
 -- Run from the repo root with Lune: `lune run tests/untouchable_test`
 local World = require("./lib/weapon_world")
 local V3, check = World.Vector3, World.Check
 
-World.Start("server", "ban_hammer")
+World.Start("server")
 local a = World.Player("A", V3.new(0, 3, 0))
 local b = World.Player("B", V3.new(0, 3, -6))
 World.Step(0.5)
-World.Box(V3.new(0, 10, -40), V3.new(40, 20, 2))
-local fire = World.Shared.Parent.Remotes.WeaponFire.OnServerEvent
+local ATTACK = { ban_hammer = "Smash", buffer_ray = "Zap", confetti_cannon = "Fire", drama_rocket = "Fire", clapback_glove = "Slap" }
 
--- both weapons once, from the same places; true = B went down
+-- one attack on B right in front; true = it did something to B
 local function hits(weaponId: string): boolean
 	World.Step(9)
-	World.Root(a).CFrame = World.CFrame.new(0, 3, 0)
-	World.Root(b).CFrame = World.CFrame.new(0, 3, if weaponId == "ban_hammer" then -6 else -36)
+	World.Root(a).CFrame, World.Root(b).CFrame = World.CFrame.new(0, 3, 0), World.CFrame.new(0, 3, -5)
 	World.Equip(a, weaponId)
-	if weaponId == "ban_hammer" then
-		World.Action(a, weaponId, "Smash", V3.new(0, 3, -10))
-	else
-		fire:Fire(a, weaponId, V3.new(0, 3, -40))
-	end
-	for _ = 1, 15 do
-		World.Step(0.1)
-		if World.Combat.IsKnocked(b) then
-			return true
-		end
-	end
-	return false
+	World.Clear()
+	World.Action(a, weaponId, ATTACK[weaponId], World.Root(b).Position)
+	World.Step(1)
+	return #World.Of("HitConfirm") > 0 or World.Combat.IsKnocked(b)
 end
 
 local PLACES = {
 	Character = { "InViralRun", "InCloudClimb", "InColorCrunch", "OnFerry", "InHotel", "InDomainClash" },
 	Player = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop" },
 }
-for _, weaponId in { "ban_hammer", "drama_rocket" } do
+for weaponId in ATTACK do
 	check(hits(weaponId), weaponId .. " hits normally")
 	for kind, names in PLACES do
 		for _, name in names do

@@ -56,13 +56,7 @@ local function land(player: Player, weapon: any, spot: Vector3)
 		kit.Status.Apply({ Player = player, Char = char, Root = root, State = "player" }, player, "Flat")
 	end
 	kit.HitProps(spot, T.Radius, player, weapon.Damage)
-	local map = workspace:FindFirstChild("Map")
-	local barrels = map and map:FindFirstChild("Barrels")
-	for _, b in if barrels then barrels:GetChildren() else {} do
-		if b.Name == "ExplosiveBarrel" and (b:GetPivot().Position - spot).Magnitude <= T.Radius + 2 then
-			task.delay(0.2, kit.ExplodeBarrel, b, player)
-		end
-	end
+	kit.HitBarrels(spot, T.Radius + 2, player)
 end
 
 function PianoDrop.OnAction(who: any, action: string, payload: any)

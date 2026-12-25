@@ -19,6 +19,20 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
 local Vector2, Vector3, UDim2, UDim, Color3, CFrame, Enum = roblox.Vector2, roblox.Vector3, roblox.UDim2, roblox.UDim, roblox.Color3, roblox.CFrame, roblox.Enum
+-- Lune's CFrame.lookAt (0.10.4) doesn't look at the target, Roblox's does
+local rawCFrame = CFrame
+CFrame = setmetatable({
+	lookAt = function(from, to, up)
+		local d = to - from
+		if d.Magnitude < 1e-6 then
+			return rawCFrame.new(from)
+		end
+		local look = d.Unit
+		local right = look:Cross(up or Vector3.new(0, 1, 0))
+		right = if right.Magnitude > 1e-4 then right.Unit else Vector3.new(1, 0, 0)
+		return rawCFrame.fromMatrix(from, right, right:Cross(look), -look)
+	end,
+}, { __index = rawCFrame }) :: any
 local W, H = 1024, 768
 local NOW = 1_800_000_000
 local World: any = { Errors = 0, Sent = {}, Carrying = {}, SkipClientLaunch = {} }
@@ -492,7 +506,7 @@ function methods.AdjustSpeed() end
 
 -- parts: Position <-> CFrame, sensible defaults
 local V0 = Vector3.zero
-local PART: any = { Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(), Anchored = false, CanCollide = true, CanQuery = true, CanTouch = true, Transparency = 0, AssemblyLinearVelocity = V0, AssemblyAngularVelocity = V0, Massless = false }
+local PART: any = { Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(), Anchored = false, CanCollide = true, CanQuery = true, CanTouch = true, Transparency = 0, AssemblyLinearVelocity = V0, AssemblyAngularVelocity = V0, Massless = false, LocalTransparencyModifier = 0 }
 for _, class in { "Part", "WedgePart", "CornerWedgePart", "MeshPart" } do
 	DEFAULTS[class] = PART
 	PARENTS[class] = { "BasePart", "PVInstance" }
@@ -729,6 +743,7 @@ end
 env.Instance = { new = function(class, parent)
 	return newInst(class, nil, parent)
 end }
+env.CFrame = CFrame
 env.game, env.workspace, env.task = game, ws, fakeTask
 env.warn = function(...)
 	local text = tostring((...))
@@ -1046,10 +1061,11 @@ local function remotes()
 end
 
 -- only the tested weapon's module stays, so a half-written neighbour can't break this test
+-- the rocket stays: other weapons catch it and send it back
 local function keepOnly(root: any, weaponId: string?)
 	local w = weaponId and env.require(shared.Config).Weapons[weaponId]
 	for _, m in root.Weapons:GetChildren() do
-		if w and m.Name ~= w.Module then
+		if w and m.Name ~= w.Module and m.Name ~= "DramaLauncher" then
 			m:Destroy()
 		end
 	end

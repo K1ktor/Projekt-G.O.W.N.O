@@ -1,5 +1,5 @@
--- Weapons: shop panel (buy / owned / locked) + client-side tool activation -> WeaponFire.
--- Weapons with Config "Module" run their own code (src/client/Weapons/<Module>.luau, contract: docs/weapons.md section 4);
+-- Weapons: shop panel (buy / owned / locked) + input for the weapon modules.
+-- Every weapon runs its own code (src/client/Weapons/<Module>.luau, contract: docs/weapons.md section 4);
 -- this file gives them input (primary = click, alt = right mouse / L2), aiming, the charge bar and cooldown rings.
 -- Touch gets FIRE / ALT thumb buttons for every weapon.
 local Players = game:GetService("Players")
@@ -12,7 +12,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
-local SpecialArea = require(Shared:WaitForChild("SpecialArea"))
 local Theme = require(script.Parent.Theme)
 local Feel = require(script.Parent.WeaponFeel)
 local Status = require(script.Parent.WeaponStatus)
@@ -243,7 +242,6 @@ end
 local player = Players.LocalPlayer
 local lastTouchPos: Vector2? = nil
 local lastInputWasTouch = false
-local lastFire: { [string]: number } = {}
 local hooked = setmetatable({}, { __mode = "k" }) :: { [Tool]: boolean }
 
 local function aimPosition(range: number?, center: boolean?): Vector3
@@ -458,36 +456,6 @@ local function loadModules()
 	end)
 end
 
-----------------------------------------------------------------------
--- Firing (weapons without a module)
-----------------------------------------------------------------------
-local FIRE_POWER = { Shotgun = 0.7, Rocket = 0.8, Beam = 0.5, Freeze = 0.3 }
-
-local function tryFire(tool: Tool, center: boolean)
-	local def = weaponDef(tool)
-	if not def or def.Module or not canUse(tool) or SpecialArea(player.Character) then
-		return
-	end
-	-- a refused trap placement costs only a moment, the server keeps the real cooldown
-	local cd = if def.Type == "Trap" then 0.5 else def.Cooldown or 0.3
-	if lastFire[def.Id] and os.clock() - lastFire[def.Id] < cd - 0.05 then
-		return
-	end
-	lastFire[def.Id] = os.clock()
-	ctx.Fire("WeaponFire", def.Id, aimPosition(def.Range, center))
-	kit.SetCooldown("Primary", cd)
-	-- at once, without waiting for the server
-	Feel.Play(player.Character, def.Style or "Recoil")
-	if FIRE_POWER[def.Type] and not def.ChargeTime then
-		Feel.Kick(FIRE_POWER[def.Type])
-		local muzzle = kit.Muzzle(tool)
-		if muzzle then
-			Feel.Impact(muzzle, 0.15, def.Color)
-		end
-	end
-	Theme.PlaySound("Swoosh", 0.35, 1 + math.random() * 0.2)
-end
-
 local function setEquipped(tool: Tool?)
 	if equipped ~= tool then
 		release("Primary", true)
@@ -587,11 +555,7 @@ local function buildTouchButtons()
 				return
 			end
 			finger = input
-			if moduleOf(equipped) then
-				press(button, true)
-			elseif button == "Primary" and equipped then
-				tryFire(equipped, true)
-			end
+			press(button, true)
 		end)
 		-- the finger may slide off the button before it lifts
 		UserInputService.InputEnded:Connect(function(input)
@@ -617,12 +581,8 @@ local function hookTool(tool: Instance)
 		end
 	end)
 	tool.Activated:Connect(function()
-		if moduleOf(tool) then
-			if not Theme.IsTouch() or not lastInputWasTouch then -- touch uses the thumb buttons (a tap also turns the camera)
-				press("Primary", false)
-			end
-		else
-			tryFire(tool, false)
+		if not Theme.IsTouch() or not lastInputWasTouch then -- touch uses the thumb buttons (a tap also turns the camera)
+			press("Primary", false)
 		end
 	end)
 	tool.Deactivated:Connect(function()
