@@ -62,6 +62,7 @@ local rules: { [string]: { any } } = {
 	crown = { "earns " .. C.CrownClash.Mult .. "x" },
 	swell = { true, C.SwellCrate.Enabled },
 	viral = { "EXIT" },
+	fishing = { #load("CloudFishing").Pages[1].Catches .. " creatures", C.CloudFishing.Enabled },
 	desert = { desert, load("SandstormPlan").Enabled },
 	boo = { (island("boo")), C.BooBash.Enabled },
 	jungle = { jungle, C.DinoNest.Enabled },

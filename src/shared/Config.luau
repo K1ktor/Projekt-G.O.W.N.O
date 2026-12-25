@@ -1545,6 +1545,8 @@ Config.Achievements = {
 		{ Id = "level_50", Name = "Superstar", Desc = "Reach level 50", Stat = "Level", Min = 50, BadgeId = 0 },
 		{ Id = "phones_10", Name = "Who Lost This?", Desc = "Find 10 golden phones", Stat = "GoldenPhones", Count = true, Min = 10, BadgeId = 0 },
 		{ Id = "phones_all", Name = "Lost & Found", Desc = "Find all 30 golden phones", Stat = "GoldenPhones", Count = true, Min = 30, BadgeId = 0 },
+		{ Id = "fish_1", Name = "Gone Cloud Fishing", Desc = "Pull something out of the clouds", Stat = "Stats.CloudCatches", Min = 1, BadgeId = 0 },
+		{ Id = "fish_100", Name = "Cloud Whisperer", Desc = "Pull 100 things out of the clouds", Stat = "Stats.CloudCatches", Min = 100, BadgeId = 0 },
 		{ Id = "tower_10", Name = "Tower Climber", Desc = "Clear floor 10 of the Fame Tower", Stat = "Stats.TowerBest", Min = 10, BadgeId = 0 },
 		{ Id = "tower_50", Name = "Top of the Feed", Desc = "Clear floor 50 of the Fame Tower", Stat = "Stats.TowerBest", Min = 50, BadgeId = 0 },
 	},
@@ -1894,6 +1896,60 @@ Config.StarHop = {
 		{ Count = 8, Crate = "influencer" },
 		{ Count = 15, Crate = "void" },
 		{ Count = 24, Crate = "void", BonusSeconds = 300, BonusMin = 250_000 },
+	} :: { any },
+}
+
+----------------------------------------------------------------------
+-- Łowienie w chmurach (CloudFishingService, UI/CloudFishing, UI/FishingBook, połowy i wzory w Shared/CloudFishing)
+-- Przy krawędzi każdej dużej wyspy gracz zarzuca wędkę w chmury. Branie: trzeba szybko tapnąć, potem kilka razy
+-- trafić znacznikiem w zielone pole. Bez gracza przy ekranie nic nie wpada.
+----------------------------------------------------------------------
+Config.CloudFishing = {
+	Enabled = true,
+	EdgeReach = 13, -- studów od krawędzi, z których da się zarzucić
+	MoveLimit = 5, -- kto odejdzie dalej, zwija wędkę
+	WaitMin = 4, -- s do brania (losowo Min..Max), wędka to skraca
+	WaitMax = 9,
+	BiteSeconds = 1.8, -- tyle czasu na pierwsze tapnięcie
+	ReelSeconds = 14, -- potem żyłka pęka
+	Misses = 3, -- przy trzecim pudle ryba ucieka
+	Slack = 0.4, -- s opóźnienia, które wybaczamy (lag)
+	SpotCatches = 12, -- po tylu połowach w jednym miejscu chmury robią się puste...
+	SpotRadius = 45, -- ...dopóki gracz nie odejdzie o tyle studów
+	SpotSlow = 4, -- tyle razy dłużej czeka się wtedy na branie
+	NewFame = 10, -- dodatkowe Fame za pierwszy taki połów
+	OwnerSeconds = 120, -- tyle wyłowiona skrzynka czeka tylko na wędkarza
+	-- Weight = szansa (przed wędką), Seconds = nagroda w sekundach dochodu, Rounds = ile trafień trzeba,
+	-- Width = szerokość zielonego pola, Period = s na przejazd znacznika tam i z powrotem,
+	-- Luck = jaka część szczęścia wędki działa na tę grupę
+	Tiers = {
+		Junk = { Weight = 27, Seconds = 1, Fame = 1, Rounds = 1, Width = 0.32, Period = 2.4, Luck = 0 },
+		Common = { Weight = 42, Seconds = 3, Fame = 3, Rounds = 2, Width = 0.3, Period = 2.3, Luck = 0 },
+		Rare = { Weight = 17, Seconds = 8, Fame = 6, Rounds = 3, Width = 0.26, Period = 2.1, Luck = 0.5 },
+		Treasure = { Weight = 5, Seconds = 15, Fame = 4, Rounds = 2, Width = 0.26, Period = 2.1, Luck = 0.5 },
+		Crate = { Weight = 2.5, Seconds = 30, Fame = 10, Rounds = 3, Width = 0.24, Period = 2, Luck = 0.5 },
+		Epic = { Weight = 5.3, Seconds = 20, Fame = 15, Rounds = 3, Width = 0.22, Period = 1.9, Luck = 1 },
+		Legendary = { Weight = 1.2, Seconds = 120, Fame = 60, Rounds = 4, Width = 0.19, Period = 1.8, Luck = 1 },
+	} :: { [string]: any },
+	-- najmniej za sekundę dochodu, żeby połowy coś znaczyły na początku gry
+	MinPerSecond = {
+		hub = 8, vip = 8, desert = 40, boo = 45, jungle = 55, frost = 80, swamp = 100, candy = 130,
+		lava = 170, underburn = 250, cloud = 330, moon = 420,
+	} :: { [string]: number },
+	-- skrzynki z chmur: jak na wyspie (Config.BiomeCrates); tu tylko wyspy, których tam nie ma
+	Crates = { vip = { gold = 60, neon = 40 } } :: { [string]: { [string]: number } },
+	-- raz za komplet stworzeń z wyspy; czeka w zakładce Missions
+	PageCrates = {
+		hub = "gold", vip = "diamond", desert = "neon", boo = "brainrot", jungle = "bedrock", frost = "diamond", swamp = "diamond",
+		candy = "galaxy", lava = "galaxy", underburn = "influencer", cloud = "void", moon = "void",
+	} :: { [string]: string },
+	-- wędki za kasę z gry, zostają po rebirthie. Wait = mnożnik czekania, Luck = szczęście, Width = szersze zielone pole
+	Rods = {
+		{ Name = "Stick & String", Price = 0, Wait = 1, Luck = 1, Width = 0, Desc = "It is a stick. It has a string.", Pole = C(150, 100, 58), Grip = C(110, 70, 40), Line = C(240, 240, 240) },
+		{ Name = "Selfie Rod", Price = 10_000, Wait = 0.92, Luck = 1.25, Width = 0.02, Desc = "Takes a photo of every fish. Fish hate it.", Pole = C(60, 62, 78), Grip = C(255, 90, 168), Line = C(255, 190, 225) },
+		{ Name = "Neon Caster", Price = 500_000, Wait = 0.84, Luck = 1.5, Width = 0.035, Desc = "Glows in the dark. Also in the day.", Pole = C(40, 230, 255), Grip = C(35, 38, 58), Line = C(120, 245, 255), Neon = true },
+		{ Name = "Cloud Whisperer", Price = 15_000_000, Wait = 0.76, Luck = 1.85, Width = 0.05, Desc = "Says nice things to the clouds.", Pole = C(170, 100, 255), Grip = C(245, 245, 255), Line = C(215, 180, 255), Neon = true },
+		{ Name = "Golden Legend", Price = 400_000_000, Wait = 0.68, Luck = 2.3, Width = 0.065, Desc = "Too heavy, too shiny, just right.", Pole = C(255, 200, 50), Grip = C(150, 30, 60), Line = C(255, 235, 140), Neon = true },
 	} :: { any },
 }
 
