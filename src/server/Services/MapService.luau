@@ -3039,6 +3039,14 @@ local function buildWorld()
 		end
 	end
 
+	-- entrances of the hidden rooms: their ground is taken before anything random is placed
+	local HiddenRoomDoors = require(script.Parent.Parent.IslandDecor.HiddenRoomDoors)
+	local function centerOf(zoneId: string): Vector3?
+		local z = zoneById[zoneId]
+		return z and z.Center
+	end
+	runSection("reserveHiddenRooms", HiddenRoomDoors.Reserve, centerOf, block)
+
 	runSection("buildHub", buildHub, zoneById.hub)
 	runSection("buildPlaza", buildPlaza)
 	runSection("buildMarket", buildMarket)
@@ -3126,6 +3134,8 @@ local function buildWorld()
 		block(table.unpack(require(decor.BossArena).Entrance))
 		require(decor.HubDecor).Build(ctx, isInsidePlot)
 	end)
+
+	runSection("buildHiddenRoomDoors", HiddenRoomDoors.Build, centerOf, block, folder("HiddenRoomDoors", map))
 
 	runSection("buildDashes", buildDashes)
 	local cloudKeep: { [Instance]: boolean } = {}

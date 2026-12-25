@@ -239,6 +239,10 @@ M.Scenarios = {
 		api.Remotes.Announce.OnClientEvent:Fire("📦 CRATE STORM IS LIVE! Great crates fall from the sky every 30 seconds!", api.Config.LiveEvents.List[2].Color)
 		api.Remotes.WorldNumber.OnClientEvent:Fire("mrfeast", 1_204)
 	end },
+	chaos = { Profile = "mid", Run = function(api)
+		api.Workspace:SetAttribute("ChaosEndsAt", api.Now + 43)
+		api.Workspace:SetAttribute("ChaosId", "heads")
+	end },
 	index_world = { Profile = "rich", Run = function(api)
 		local counts = api.New("Configuration", "WorldCounts", api.Shared.Parent)
 		counts:SetAttribute("Ready", true)
@@ -535,6 +539,13 @@ end }
 M.Scenarios.hidden_trophy_card = { Profile = "mid", Snapshot = hiddenSave, Run = function(api)
 	api.Remotes.HiddenTrophyFound.OnClientEvent:Fire("house_guest", 18_720, 4)
 end }
+-- the card after the first visit in a hidden room
+M.Scenarios.hidden_room = { Profile = "mid", Snapshot = function(st)
+	st.HiddenRooms = { luck = true, slumber = true }
+	st.Tutorial = nil
+end, Run = function(api)
+	api.Remotes.HiddenRoom.OnClientEvent:Fire("In", "staff", 37_440)
+end }
 -- entering an island that still hides golden phones
 M.Scenarios.golden_phone = { Profile = "mid", Snapshot = function(st)
 	st.GoldenPhones = { hub_1 = true, hub_4 = true, desert_1 = true }
@@ -622,6 +633,7 @@ M.Scenarios.mounts = { Profile = "mid", Snapshot = function(st)
 end, Run = function(api)
 	api.ctx.OpenPanel("Mounts")
 end }
+M.Scenarios.food = panel("FoodMenu")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)
@@ -917,6 +929,19 @@ M.Scenarios.controls = { Profile = "mid", Scripts = { "DomainClash" }, Run = fun
 	end
 	api.Player.PlayerGui:FindFirstChild("ChallengeButton", true).Visible = true
 	api.ctx.Toast("🎯 Mission done: Open 5 crates")
+end }
+-- the same with every optional button on: PRANK, RIDE, firework AGAIN, FISH
+M.Scenarios.controls_all = { Profile = "mid", Scripts = { "DomainClash" }, Run = function(api)
+	M.Scenarios.controls.Run(api)
+	for _, b in api.Player.PlayerGui:FindFirstChild("SideActions", true).Inner:GetChildren() do
+		if b:IsA("GuiObject") then
+			b.Visible = true
+		end
+	end
+	local fish = api.Player.PlayerGui:FindFirstChild("FishButton", true)
+	if fish then
+		fish.Visible, fish.Parent.Visible = true, true
+	end
 end }
 M.Scenarios.controls_menu = { Profile = "mid", Scripts = { "DomainClash" }, Run = function(api)
 	robloxControls(api, 6)

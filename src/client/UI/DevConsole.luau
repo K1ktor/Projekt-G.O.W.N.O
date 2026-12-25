@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local ChaosPlan = require(ReplicatedStorage.Shared:WaitForChild("Chaos"))
 local Theme = require(script.Parent.Theme)
 local Icons = require(script.Parent.Icons)
 
@@ -218,6 +219,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Swamp: Mudrick's Soup", Color = Color3.fromRGB(110, 140, 40), Cmd = "SwampSoup" },
 		{ Label = "Underburn: Bomb Run", Color = Color3.fromRGB(200, 40, 70), Cmd = "BombRun" },
 		{ Label = "Next Golden Phone", Color = Color3.fromRGB(190, 145, 30), Cmd = "GoldenPhone" },
+		{ Label = "Next Hidden Room", Color = Color3.fromRGB(90, 110, 200), Cmd = "HiddenRoom" },
 		{ Label = "Next Hidden Trophy", Color = Color3.fromRGB(130, 70, 200), Cmd = "HiddenTrophy" },
 		{ Label = "Fishing: Big Bite", Color = Color3.fromRGB(50, 130, 200), Cmd = "CloudFishing" },
 		{ Label = "Wild Potato", Color = Color3.fromRGB(170, 120, 55), Cmd = "WildPotato" },
@@ -238,6 +240,9 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Sponsor Call", Color = Theme.Colors.Cash, Cmd = "SponsorCall" },
 		{ Label = "Base: Influencer Drama", Color = Theme.Colors.Pink, Cmd = "Drama" },
 	}
+	for _, rule in ChaosPlan.List do
+		table.insert(events, { Label = "Chaos: " .. rule.Name, Color = Theme.Darken(rule.Color, 0.2), Cmd = "Chaos", Arg = rule.Id })
+	end
 	local eventRows = math.ceil(#events / 3)
 	local eventsCard = makeSection(scroller, "EVENTS  (START NOW)", Theme.Colors.Orange, 2, 26 + eventRows * 34)
 	local eventsGrid = Theme.new("Frame", {

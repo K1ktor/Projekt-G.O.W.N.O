@@ -328,6 +328,7 @@ local function onGrab(player: Player)
 	c.Position = groundBelow(root.Position) or c.Position
 	player:SetAttribute("CarryingSwellCrate", base.Position)
 	ejectFromSeat(hum)
+	call("MountService", "Dismount", player) -- first: a rider's client keeps setting the speed
 	hum.WalkSpeed = math.min(hum.WalkSpeed, SwellPlan.CarrySpeed(progress(c)))
 	Sounds.PlayAt("CargoLoad", root.Position)
 	publish()

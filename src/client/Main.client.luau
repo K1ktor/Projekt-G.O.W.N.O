@@ -67,10 +67,12 @@ local Boss = require(UI:WaitForChild("Boss"))
 local Concert = require(UI:WaitForChild("Concert"))
 local Race = require(UI:WaitForChild("Race"))
 local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
+local HiddenRooms = require(UI:WaitForChild("HiddenRooms"))
 local FishingBook = require(UI:WaitForChild("FishingBook"))
 local CloudFishing = require(UI:WaitForChild("CloudFishing"))
 local Fireworks = require(UI:WaitForChild("Fireworks"))
 local NewYear = require(UI:WaitForChild("NewYear"))
+local Chaos = require(UI:WaitForChild("Chaos"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
@@ -83,6 +85,7 @@ local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
 local Mounts = require(UI:WaitForChild("Mounts"))
 local Disguise = require(UI:WaitForChild("Disguise"))
 local Pranks = require(UI:WaitForChild("Pranks"))
+local FoodMenu = require(UI:WaitForChild("FoodMenu"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 local Keys = require(UI:WaitForChild("Keys"))
 
@@ -263,10 +266,12 @@ local modules = {
 	{ "Concert", Concert },
 	{ "Race", Race },
 	{ "GoldenPhones", GoldenPhones },
+	{ "HiddenRooms", HiddenRooms },
 	{ "FishingBook", FishingBook },
 	{ "CloudFishing", CloudFishing },
 	{ "Fireworks", Fireworks },
 	{ "NewYear", NewYear },
+	{ "Chaos", Chaos },
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
@@ -279,6 +284,7 @@ local modules = {
 	{ "Disguise", Disguise },
 	{ "Pranks", Pranks },
 	{ "Mounts", Mounts },
+	{ "FoodMenu", FoodMenu },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do

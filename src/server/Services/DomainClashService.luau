@@ -39,7 +39,7 @@ local DomainClashService = {}
 local D = Config.DomainClash
 local TICK = 0.1
 local DOMAIN_SCAN = 0.25
-local MINI_GAMES = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InBossFight", "InRocket" } -- player attributes
+local MINI_GAMES = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InBossFight", "InRocket", "InHiddenRoom" } -- player attributes
 
 type Clash = {
 	Id: number,
@@ -449,6 +449,7 @@ local function onToggle(player: Player)
 		notify(player, reason or "You can't expand your domain now!", Color3.fromRGB(255, 120, 120), 2)
 		return
 	end
+	call("DisguiseService", "Drop", player)
 	setOpen(player, t + D.OpenSeconds)
 end
 
@@ -459,8 +460,8 @@ local function onChallenge(player: Player, targetUserId: any)
 		return
 	end
 	local target = DomainBots.ById(targetUserId)
-	if not target or target == player then
-		return
+	if not target or target == player or (target.Character and target.Character:GetAttribute("Disguise")) then
+		return -- no word about somebody who hides
 	end
 	local s, ts = st(player), st(target)
 	if s.Clash or ts.Clash or not s.OpenUntil then
@@ -683,6 +684,14 @@ end
 function DomainClashService.IsDomainOpen(...: any): boolean
 	local p = argPlayer(...)
 	return p ~= nil and isOpen(p)
+end
+
+-- closes an open domain, does nothing during a clash
+function DomainClashService.Close(...: any)
+	local p = argPlayer(...)
+	if p and isOpen(p) and not st(p).Clash then
+		closeDomain(p, D.Cooldown)
+	end
 end
 
 function DomainClashService:Init()

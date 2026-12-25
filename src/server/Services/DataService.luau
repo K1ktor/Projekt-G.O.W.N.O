@@ -238,6 +238,7 @@ local function defaultData(): any
 		Fireworks = { Stock = { pop = 3 }, Gift = 0 }, -- Stock[id] = count (0 stays, so the free ones come once), Gift = year of the last New Year present (FireworkService)
 		Mounts = { Owned = {}, Meters = 0 }, -- Owned[mountId] = true, Last = id ridden last, Meters = distance on mounts (Shared/Mounts, MountService)
 		GoldenPhones = {}, -- [phoneId] = true: hidden golden phones already found (GoldenPhoneService)
+		HiddenRooms = {}, -- [roomId] = true: hidden rooms already visited (HiddenRoomService); HiddenRoomSet = true once the full set was paid
 		HiddenTrophies = { Found = {}, Pets = 0, Paid = {} }, -- Found[id] = os.time() (Shared/HiddenTrophies, HiddenTrophyService)
 		Races = { Best = {}, Runs = 0, Golds = 0 }, -- Best[trackId][classId] = ms (RaceService)
 		Stats = {
