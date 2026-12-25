@@ -1984,8 +1984,8 @@ local function onWeaponFire(player: Player, weaponId: any, targetPos: any)
 	if not char or not root then
 		return
 	end
-	-- a Domain Clash makes you untouchable, so no shooting out of it either
-	if CombatService.IsKnocked(player) or char:GetAttribute("InDomainClash") or isBusy(player) then
+	-- mini-games and a Domain Clash make you untouchable, so no shooting out of them either
+	if CombatService.IsKnocked(player) or SpecialArea(char) or pins[player] or isBusy(player) then
 		return
 	end
 	local tool = findEquippedTool(char, weaponId)

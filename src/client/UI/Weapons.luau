@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
+local SpecialArea = require(Shared:WaitForChild("SpecialArea"))
 local Theme = require(script.Parent.Theme)
 local Feel = require(script.Parent.WeaponFeel)
 local Status = require(script.Parent.WeaponStatus)
@@ -464,7 +465,7 @@ local FIRE_POWER = { Shotgun = 0.7, Rocket = 0.8, Beam = 0.5, Freeze = 0.3 }
 
 local function tryFire(tool: Tool, center: boolean)
 	local def = weaponDef(tool)
-	if not def or def.Module or not canUse(tool) then
+	if not def or def.Module or not canUse(tool) or SpecialArea(player.Character) then
 		return
 	end
 	-- a refused trap placement costs only a moment, the server keeps the real cooldown

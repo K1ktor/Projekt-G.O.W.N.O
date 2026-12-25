@@ -39,6 +39,7 @@ local DomainClashService = {}
 local D = Config.DomainClash
 local TICK = 0.1
 local DOMAIN_SCAN = 0.25
+local MINI_GAMES = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop" } -- player attributes
 
 type Clash = {
 	Id: number,
@@ -161,6 +162,15 @@ local function eligible(player: Player): (boolean, string?, BasePart?)
 	end
 	if player:GetAttribute("CarryingInfluencer") ~= nil then
 		return false, "Not while carrying a stolen influencer!", nil
+	end
+	if player:GetAttribute("CarryingSwellCrate") ~= nil then
+		return false, "Not while carrying the Swelling Crate!", nil
+	end
+	-- a clash would freeze them in the middle of the game (SpecialArea itself can't be used: it counts the clash too)
+	for _, name in MINI_GAMES do
+		if player:GetAttribute(name) then
+			return false, "Finish your game first!", nil
+		end
 	end
 	return true, nil, root
 end
