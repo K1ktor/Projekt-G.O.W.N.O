@@ -36,7 +36,7 @@ function M.Snapshot(api, profile: string)
 		Invite = { Friends = 1, Crates = {}, Milestones = {}, FirstInviteDone = true, DailyLeft = 4, Invited = false, RefSeconds = 0 },
 	}
 	if new then
-		s.Tutorial = { Id = "pickup_crate", Index = 1, Total = 8, Text = "Grab a free crate on the road!", Reward = "$50" }
+		s.Tutorial = { Id = "pickup_crate", Index = 1, Total = #C.Rewards.Tutorial, Text = C.Rewards.Tutorial[1].Text, Reward = "$50" }
 	else
 		local rarities = if rich then C.RarityList else { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 		local want = if rich then 40 else 14
@@ -139,6 +139,19 @@ local function garage(...: string)
 	end }
 end
 
+-- Tutorial step (nil = just finished) with this much cash and this many rewards waiting in Missions
+local function tutorial(index: number?, cash: number, rewards: number)
+	return { Profile = "new", Snapshot = function(s, api)
+		local list = api.Config.Rewards.Tutorial
+		local def = index and list[index]
+		s.Cash, s.Pending, s.Level = cash, 12, 2
+		s.Tutorial = if def then { Id = def.Id, Index = index, Total = #list, Text = def.Text, Reward = "$" .. (def.Reward.Amount or 0) } else nil
+		for i = 1, rewards do
+			s.Missions.Pending[i] = { Text = "Tutorial: " .. list[i].Text, Reward = list[i].Reward, RewardText = "$" .. list[i].Reward.Amount, Source = "Tutorial" }
+		end
+	end }
+end
+
 M.Scenarios = {
 	garage_paint = garage("PaintButton", "Body", "purple"), garage_neon = garage("PaintButton", "Glow", "lime"),
 	garage_main = garage(), garage_jet = garage("Dot_jet"), garage_throne = garage("Dot_throne"), garage_horn = garage("HornButton", "Horn_duck"),
@@ -168,6 +181,8 @@ M.Scenarios = {
 	dev = panel("DevConsole"),
 	hud = { Profile = "mid" },
 	hud_new = { Profile = "new" },
+	tut_claim = tutorial(5, 150, 4), tut_studio = tutorial(6, 400, 0), tut_gate_save = tutorial(8, 60, 0), tut_gate_claim = tutorial(8, 60, 2),
+	tut_open = tutorial(3, 150, 0), tut_done = tutorial(nil, 900, 2),
 	hud_rich = { Profile = "rich" },
 	hud_busy = { -- everything at once: event timer, boost, shield, cargo, crates, lucky hour, toasts
 		Profile = "mid",

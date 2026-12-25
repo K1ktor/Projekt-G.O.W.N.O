@@ -157,8 +157,7 @@ local function refresh()
 		end
 	end
 	-- new players have enough on their screen
-	local learning = type(s.Tutorial) == "table" and s.Tutorial.Id ~= nil
-	if next(phones) and not learning and not introduced[zoneId] then
+	if next(phones) and not ctx.IsNewcomer() and not introduced[zoneId] then
 		introduced[zoneId] = true
 		showCard("📱 HIDDEN PHONES", zoneId)
 	end
