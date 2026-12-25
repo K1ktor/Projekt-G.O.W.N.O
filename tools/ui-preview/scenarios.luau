@@ -510,4 +510,8 @@ for _, key in { "VIP", "DoubleCash", "ExtraSlots", "TurboCrate", "TurboOpCrate",
 		api.ctx.ShowOffer(key)
 	end }
 end
+-- the ads on the screen of somebody who stepped on a Clickbait Trap
+M.Scenarios.clickbait_ads = { Profile = "mid", Run = function(api)
+	api.Remotes.WeaponFx.OnClientEvent:Fire("clickbait_trap", "Ads", 0, { Count = 4, Seconds = 60 })
+end }
 return M
