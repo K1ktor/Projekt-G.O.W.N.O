@@ -966,7 +966,7 @@ local function grantOfflineIncome(player: Player)
 	if not ok or not isFiniteNumber(ips) or ips <= 0 then
 		return
 	end
-	local cap = offlineCap(data)
+	local cap = math.max(offlineCap(data), math.floor(ips * Config.Game.OfflineMinSeconds))
 	local amount = math.floor(math.min(seconds * ips * Config.Game.OfflineIncomeRate, cap))
 	if amount <= 0 then
 		return

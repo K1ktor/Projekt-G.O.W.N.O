@@ -218,12 +218,12 @@ press()
 task.wait(0.05)
 check(not root.Anchored and data.Level == 60, "not enough cash: nothing starts")
 
-reset(20_000_000)
+reset(30_000_000)
 press()
 press()
 task.wait(0.05)
 check(root.Anchored and char:GetAttribute("Ascending"), "charging: held in place")
-check(data.Cash == 20_000_000 and data.Level == 60 and data.Rebirths == 0, "charging: nothing taken yet")
+check(data.Cash == 30_000_000 and data.Level == 60 and data.Rebirths == 0, "charging: nothing taken yet")
 task.wait(0.7)
 check(data.Rebirths == 1, "exactly one rebirth after a double click")
 check(data.Level == 1 and data.XP == 0 and p:GetAttribute("Level") == 1, "Fame is zero")
@@ -237,19 +237,19 @@ check(not root.Anchored and not char:GetAttribute("Ascending") and not char:Find
 task.wait(1.6)
 check(data.Level == 1 and data.XP < 20, "the level tick adds no Fame for the rebirth (XP " .. data.XP .. ")")
 
-reset(20_000_000)
+reset(30_000_000)
 press()
 task.wait(0.05)
 data.Cash = 0
 task.wait(0.6)
 check(data.Rebirths == 0 and data.Level == 60 and not root.Anchored, "cash spent while charging: cancelled, nothing reset")
 
-reset(20_000_000)
+reset(30_000_000)
 press()
 task.wait(0.05)
 hum.Health = 0
 task.wait(0.6)
-check(data.Rebirths == 0 and data.Cash == 20_000_000, "died while charging: cancelled for free")
+check(data.Rebirths == 0 and data.Cash == 30_000_000, "died while charging: cancelled for free")
 
 local phases = {}
 for _, e in sent do
