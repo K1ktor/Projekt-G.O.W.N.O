@@ -1,4 +1,4 @@
--- IslandGame: what every island mini-game service needs (SwampSoupService, BombRunService).
+-- IslandGame: what every island mini-game service needs (SwampSoupService, BombRunService, BooBashService, StarHopService).
 -- local g = IslandGame.new("SwampSoupService", "🍲", color)
 -- g.call(service, fn, ...)      -> result or nil, never throws
 -- g.notify(player, text, color) / g.nag(...) = the same, but one message per 4 s for rules checked every tick
@@ -146,10 +146,16 @@ function IslandGame.new(name: string, icon: string, color: Color3)
 				got = Config.Crates[prize.Crate].Name
 			end
 		end
-		if not got then
-			local cash = math.max(prize.CashMin or 5_000, math.floor((tonumber(g.call("InfluencerService", "GetIncomePerSecond", player)) or 0) * (prize.CashSeconds or 120)))
+		local function pay(seconds: number, min: number): string
+			local cash = math.max(min, math.floor((tonumber(g.call("InfluencerService", "GetIncomePerSecond", player)) or 0) * seconds))
 			g.call("DataService", "AddCash", player, cash)
-			got = "$" .. Config.FormatNumber(cash)
+			return "$" .. Config.FormatNumber(cash)
+		end
+		if not got then
+			got = pay(prize.CashSeconds or 120, prize.CashMin or 5_000)
+		end
+		if prize.BonusSeconds then -- cash on top of the crate
+			got = (got :: string) .. " + " .. pay(prize.BonusSeconds, prize.BonusMin or 0)
 		end
 		g.call("LevelService", "AddXP", player, fame * count, source)
 		return got :: string

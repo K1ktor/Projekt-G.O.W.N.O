@@ -152,7 +152,7 @@ local function shopPrice(id: string): number
 	return if id == "vip" then Config.Crates.void.Price else Config.Crates[id].Price
 end
 check(value("vip") > 0.8 * value("void") and value("vip") < 1.3 * value("void"), ("VIP Crate (%.0f) should be worth about a Void (%.0f)"):format(value("vip"), value("void")))
-local ZONE_LEVEL = { hub = 0, desert = 10, jungle = 15, frost = 20, swamp = 24, candy = 28, lava = 35, underburn = 42, cloud = 50 }
+local ZONE_LEVEL = { hub = 0, desert = 10, boo = 12, jungle = 15, frost = 20, swamp = 24, candy = 28, lava = 35, underburn = 42, cloud = 50, moon = 60 }
 local CRATES = 3 -- what an average elevator ride brings home (vip_hotel_test)
 for i, tier in V.Tiers do
 	local best = 0

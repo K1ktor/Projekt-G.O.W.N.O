@@ -1,4 +1,4 @@
--- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test).
+-- Small fake Roblox for testing one island mini-game service in Lune (dino_nest_test, color_crunch_test, swamp_soup_test, bomb_run_test, boo_bash_test, star_hop_test).
 -- Clock, players with a movable root part, instances with attributes / children / Triggered, and a registry of fake services.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -133,7 +133,7 @@ function M.new(zone: any)
 		if name == "Registry" then return w.registry end
 		if name == "Remotes" then
 			return { Event = function(event)
-				return { FireClient = function(_, p, ...)
+				return { OnServerEvent = signal(), FireClient = function(_, p, ...)
 					if event == "Notify" then table.insert(w.messages, { p, (...) }) else table.insert(w.fired, { event, p, ... }) end
 				end }
 			end }

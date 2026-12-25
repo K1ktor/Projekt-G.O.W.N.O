@@ -351,6 +351,8 @@ M.Scenarios.color_crunch_ready = miniGame("ColorCrunchState", { Phase = "Idle", 
 M.Scenarios.color_crunch = miniGame("ColorCrunchState", { Phase = "Show", EndsAt = 3, Round = 3, Safe = 5, Alive = 4, MinLevel = 28, Grid = string.rep("1", 64) }, "candy", "InColorCrunch")
 M.Scenarios.swamp_soup = miniGame("SwampSoupState", { Phase = "Collect", EndsAt = 0, Need_1 = 2, Have_1 = 1, Need_2 = 2, Have_2 = 0, Need_3 = 0, Have_3 = 0, Need_4 = 2, Have_4 = 2 }, "swamp", "SoupItems", function() return 2 end)
 M.Scenarios.bomb_run = miniGame("BombRunState", { Phase = "Sealed", EndsAt = 0, Health = 3, MaxHealth = 4 }, "underburn", "CarryingBomb", function(api) return api.Now + 14 end)
+M.Scenarios.boo_bash = miniGame("BooBashState", { Phase = "Play", EndsAt = 18, StartAt = 0, Seed = 5, ReadyAt = -5 }, "boo", "InBooBash")
+M.Scenarios.star_hop = miniGame("StarHopState", {}, "moon", "InStarHop", function(api) return api.Now + 21 end)
 M.Scenarios.bomb_run_open = miniGame("BombRunState", { Phase = "Open", EndsAt = 80, Health = 0, MaxHealth = 4 }, "underburn", "Nothing")
 -- golden elevator of the VIP island: `into` = seconds since the phase started
 local function hotel(phase: string, into: number, length: number, more: { [string]: any }, inside: boolean)

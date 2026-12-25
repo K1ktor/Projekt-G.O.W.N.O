@@ -19,6 +19,7 @@ return {
 		{ Id = "swell", Text = "The Swelling Crate turns into a better crate the longer it grows. Wait for it, or grab it first?" },
 		{ Id = "viral", Text = "Viral Run: the EXIT sends your loot home. If the haters catch you, the loot from that run is gone." },
 		{ Id = "desert", Text = "Neon Desert: a sandstorm uncovers buried treasure. Follow the hot and cold compass!" },
+		{ Id = "boo", Text = "Boo Hollow: tap the ghosts before they hide. Never tap a pumpkin!" },
 		{ Id = "jungle", Text = "Dino Jungle: walk while the T-Rex sleeps. When its eyes open, freeze!" },
 		{ Id = "frost", Text = "Frost Peaks: smash the ice blocks. Whoever hits a block the most gets the crate inside." },
 		{ Id = "swamp", Text = "Grumble Swamp: bring Mudrick ingredients for his soup. Bring 6 for the best prize!" },
@@ -26,6 +27,7 @@ return {
 		{ Id = "lava", Text = "Lava Rift: the volcano throws crates when it erupts. Stay out of the red circles!" },
 		{ Id = "underburn", Text = "The Underburn: throw your bomb at the vault within 22 seconds, or it goes off in your hands." },
 		{ Id = "cloud", Text = "Cloud Kingdom: climb the vanishing clouds. A Void Crate waits at the top!" },
+		{ Id = "moon", Text = "Cheese Moon: you weigh almost nothing there. Hop from pad to pad and grab the stars!" },
 	},
 	Jokes = {
 		"Loading 200 influencers. 199 of them are taking a selfie.",

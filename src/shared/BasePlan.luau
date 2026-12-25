@@ -548,10 +548,10 @@ end
 -- Upgraded drones go for the most valuable crate (highest Crate Order) they can reach.
 BasePlan.DroneLevels = {
 	{ Count = 1, Zones = { "hub" }, Speed = 70, Label = "Creator Island" },
-	{ Count = 2, Zones = { "hub", "desert" }, Speed = 85, Label = "Neon Desert" },
-	{ Count = 3, Zones = { "hub", "desert", "jungle", "frost" }, Speed = 100, Label = "Jungle + Frost Peaks" },
-	{ Count = 4, Zones = { "hub", "desert", "jungle", "frost", "swamp", "candy", "lava" }, Speed = 115, Label = "Swamp + Candy + Lava Rift" },
-	{ Count = 5, Zones = { "hub", "desert", "jungle", "frost", "swamp", "candy", "lava", "underburn", "cloud" }, Speed = 135, Label = "Underburn + Cloud Kingdom" },
+	{ Count = 2, Zones = { "hub", "desert", "boo" }, Speed = 85, Label = "Neon Desert + Boo Hollow" },
+	{ Count = 3, Zones = { "hub", "desert", "boo", "jungle", "frost" }, Speed = 100, Label = "Jungle + Frost Peaks" },
+	{ Count = 4, Zones = { "hub", "desert", "boo", "jungle", "frost", "swamp", "candy", "lava" }, Speed = 115, Label = "Swamp + Candy + Lava Rift" },
+	{ Count = 5, Zones = { "hub", "desert", "boo", "jungle", "frost", "swamp", "candy", "lava", "underburn", "cloud", "moon" }, Speed = 135, Label = "Underburn + Cloud + Moon" },
 }
 
 function BasePlan.DroneInfo(data: any): any?

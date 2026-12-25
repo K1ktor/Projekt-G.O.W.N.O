@@ -214,6 +214,8 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Swamp: Mudrick's Soup", Color = Color3.fromRGB(110, 140, 40), Cmd = "SwampSoup" },
 		{ Label = "Underburn: Bomb Run", Color = Color3.fromRGB(200, 40, 70), Cmd = "BombRun" },
 		{ Label = "Next Golden Phone", Color = Color3.fromRGB(190, 145, 30), Cmd = "GoldenPhone" },
+		{ Label = "Boo: Ghost Bash", Color = Color3.fromRGB(130, 80, 200), Cmd = "BooBash" },
+		{ Label = "Moon: Star Hop", Color = Color3.fromRGB(180, 140, 30), Cmd = "StarHop" },
 		{ Label = "VIP: Golden Elevator", Color = Color3.fromRGB(190, 145, 30), Cmd = "VipHotel" },
 		{ Label = "Swelling Crate", Color = Theme.Colors.Orange, Cmd = "SwellCrate" },
 		{ Label = "Crown Clash", Color = Theme.Colors.Yellow, Cmd = "CrownClash" },
@@ -338,11 +340,11 @@ function DevConsole.Init(ctx: any)
 	end
 
 	-- 3. Teleport Island Section
-	local tpCard = makeSection(scroller, "TELEPORT ISLAND", Color3.fromRGB(190, 125, 255), 5, 92)
+	local tpCard = makeSection(scroller, "TELEPORT ISLAND", Color3.fromRGB(190, 125, 255), 5, 126)
 	local tpRow = Theme.new("Frame", {
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(0, 16),
-		Size = UDim2.new(1, 0, 0, 64),
+		Size = UDim2.new(1, 0, 0, 98),
 		Parent = tpCard,
 	})
 	Theme.new("UIGridLayout", {
@@ -354,6 +356,7 @@ function DevConsole.Init(ctx: any)
 	local zones = {
 		{ Label = "Hub", Id = "hub", Color = Color3.fromRGB(48, 145, 78) },
 		{ Label = "Desert", Id = "desert", Color = Color3.fromRGB(195, 118, 32) },
+		{ Label = "Boo", Id = "boo", Color = Color3.fromRGB(130, 80, 200) },
 		{ Label = "Jungle", Id = "jungle", Color = Color3.fromRGB(70, 150, 50) },
 		{ Label = "Frost", Id = "frost", Color = Color3.fromRGB(52, 145, 195) },
 		{ Label = "Swamp", Id = "swamp", Color = Color3.fromRGB(110, 140, 40) },
@@ -361,6 +364,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Lava", Id = "lava", Color = Color3.fromRGB(195, 65, 28) },
 		{ Label = "Underburn", Id = "underburn", Color = Color3.fromRGB(200, 40, 70) },
 		{ Label = "Cloud", Id = "cloud", Color = Color3.fromRGB(185, 150, 38) },
+		{ Label = "Moon", Id = "moon", Color = Color3.fromRGB(180, 140, 30) },
 		{ Label = "Viral", Id = "viral", Color = Color3.fromRGB(200, 60, 160) },
 		{ Label = "VIP", Id = "vip", Color = Color3.fromRGB(190, 145, 30) },
 	}

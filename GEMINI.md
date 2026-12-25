@@ -56,7 +56,7 @@ Read it fully, then read `ARCHITECTURE.md` before any code work.
 - **Fame Tower**: influencer auto-battler in the player's base (replaced the PvP Arena, removed 2026-12-24).
 - **Tycoon base**: buttons build studios / boost buildings; rebirth (keeps collection), Index set bonuses.
 - **Map**: sky islands connected by bridges, level-gated biomes: hub, shop (lvl 1),
-  Neon Desert (10), Dino Jungle (15), Frost Peaks (20), Grumble Swamp (24), Candy Land (28), Lava Rift (35), The Underburn (42), Cloud Kingdom (50).
+  Neon Desert (10), Boo Hollow (12), Dino Jungle (15), Frost Peaks (20), Grumble Swamp (24), Candy Land (28), Lava Rift (35), The Underburn (42), Cloud Kingdom (50), Cheese Moon (60).
 - **Retention**: XP / levels 1-100 / titles, daily streak (soft reset), playtime gifts, 8-step tutorial,
   offline earnings, friend bonus (+10% per friend, max +30%).
 - **Money goal**: >= 3000 PLN/month via Robux (gamepasses, developer products, Roblox Plus income). Not guaranteed.

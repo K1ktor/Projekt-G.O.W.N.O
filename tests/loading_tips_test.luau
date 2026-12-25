@@ -63,6 +63,7 @@ local rules: { [string]: { any } } = {
 	swell = { true, C.SwellCrate.Enabled },
 	viral = { "EXIT" },
 	desert = { desert, load("SandstormPlan").Enabled },
+	boo = { (island("boo")), C.BooBash.Enabled },
 	jungle = { jungle, C.DinoNest.Enabled },
 	frost = { (island("frost")), C.IceBlocks.Enabled },
 	swamp = { "Bring " .. soup.Prizes[#soup.Prizes].Count, soup.Enabled and soup.Base >= soup.Prizes[#soup.Prizes].Count },
@@ -70,6 +71,7 @@ local rules: { [string]: { any } } = {
 	lava = { (island("lava")), C.Volcano.Enabled },
 	underburn = { "within " .. C.BombRun.Fuse .. " seconds", C.BombRun.Enabled },
 	cloud = { C.Crates[C.CloudClimb.Reward].Name, C.CloudClimb.Enabled },
+	moon = { (island("moon")), C.StarHop.Enabled },
 }
 
 for _, tip in Lines.Tips do
