@@ -410,6 +410,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local started, why = svc.ForceStart(player)
 		notify(player, if started then "🛠️ [DEV] Race: GO!" else "🛠️ [DEV] No race: " .. tostring(why), if started then nil else Color3.fromRGB(255, 90, 90))
 	end,
+	Police = function(player: Player)
+		local ok, why = Registry.PoliceService.ForceStart(player)
+		notify(player, if ok then "🛠️ [DEV] Wee-woo! Drive!" else "🛠️ [DEV] No chase: " .. tostring(why), if ok then nil else Color3.fromRGB(255, 90, 90))
+	end,
 	ServerMoment = handleServerMoment,
 	SponsorCall = function(player: Player)
 		local ok, done = callService("SponsorService", "ForceCall", player)

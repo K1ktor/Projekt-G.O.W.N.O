@@ -749,6 +749,11 @@ function PrankService:Init()
 	end)
 end
 
+-- a scene (crate opening, photo mode), the tutorial or the minute after it
+function PrankService.InScene(a: any, b: any): boolean
+	return inScene[if a == PrankService then b else a] == true
+end
+
 function PrankService:Start()
 	while true do
 		local ok, err = pcall(step)

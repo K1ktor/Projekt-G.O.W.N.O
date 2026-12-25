@@ -506,6 +506,30 @@ M.Scenarios.race_lobby = race(function() return { RaceLobby = "block" } end)
 M.Scenarios.race_count = race(function(api) return { InRace = "block", RaceStartAt = api.Now + 2.5, RaceGate = 1 } end)
 M.Scenarios.race_drive = race(function(api) return { InRace = "block", RaceStartAt = api.Now - 24, RaceT0 = api.Now - 23.6, RaceGate = 4, RacePlace = "2/3" } end)
 M.Scenarios.race_result = race(function() return {} end, { Track = "block", Class = "street", Time = 44.87, Old = 46.02, Medal = "Silver", Cash = 12_600, Fame = 10, Place = 1, Of = 2, Win = true, Record = true })
+-- police: the wanted meter / a chase / the ticket / got away
+local function police(attributes: { [string]: any }, chase: number?, result: any?)
+	return { Profile = "mid", Run = function(api)
+		local folder = api.New("Configuration", "PoliceState")
+		for k, v in attributes do
+			api.Player:SetAttribute(k, v)
+		end
+		if chase then
+			local c = api.New("Configuration", tostring(api.Player.UserId))
+			for k, v in { At = api.Roblox.Vector3.new(0, 0, 20), Level = chase, StartAt = api.Now - 10, EndsAt = api.Now + 22, Phase = "Chase" } do
+				c:SetAttribute(k, v)
+			end
+			c.Parent = folder
+		end
+		folder.Parent = api.Shared.Parent
+		if result then
+			api.Remotes.PoliceResult.OnClientEvent:Fire(result)
+		end
+	end }
+end
+M.Scenarios.police_wanted = police({ PoliceHeat = 63, PoliceDeed = "Horn" })
+M.Scenarios.police_chase = police({}, 2)
+M.Scenarios.police_ticket = police({}, nil, { Kind = "Caught", Level = 1, Seconds = 9, Cash = 1_240 })
+M.Scenarios.police_escaped = police({}, nil, { Kind = "Escaped", Level = 2, Seconds = 32, Cash = 48_200, Fame = 8 })
 -- golden elevator of the VIP island: `into` = seconds since the phase started
 local function hotel(phase: string, into: number, length: number, more: { [string]: any }, inside: boolean)
 	return { Profile = "mid", Run = function(api)

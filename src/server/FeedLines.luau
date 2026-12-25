@@ -138,6 +138,14 @@ FeedLines.Kinds = {
 		"my scooter is crying",
 		"the speed limit has left the chat",
 	} },
+	police = { Emoji = "🚓", Colors = { rgb(66, 112, 210), rgb(255, 130, 190) }, Posts = {
+		{ By = "gossip", Text = "{p} ran from the police for {n} seconds. The police ran out of donuts first." },
+		{ By = "duck", Text = "I was the backup. {p} was faster. I was also asleep." },
+	}, Comments = {
+		"my lamp saw everything",
+		"the siren is just him shouting",
+		"he gave me a ticket for quacking",
+	} },
 	join = { Emoji = "👋", Colors = { rgb(80, 210, 160), rgb(80, 150, 255) }, Posts = {
 		{ By = "duck", Text = "{p} is here! Everybody act normal. I will act like a duck." },
 		{ By = "grandma", Text = "Welcome {p} dear. Have you eaten? There are noodles by the road." },
