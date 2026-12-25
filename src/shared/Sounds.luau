@@ -184,6 +184,11 @@ Sounds.Library = {
 	BeatDrop = { Layers = { { "Boom", 0, 1.2, 0.8 }, { "Announce", 0, 1.3, 0.6 }, { "Boom", 0.4, 1.2, 0.7 }, { "Boom", 0.8, 1.2, 0.7 }, { "Zap", 0.8, 1.6, 0.3 }, { "Boom", 1.2, 1.5, 0.7 } }, Dist = 150 },
 	ToyFlush = { Layers = { { "SoupSplash", 0, 1.2, 1 }, { "Boom", 0, 1.4, 0.6 }, { "JumpLaunch", 0.05, 1, 0.8 } }, Dist = 130 },
 
+	-- pranks (PrankService)
+	PieSplat = { Layers = { { "Land", 0, 1.4, 0.7 }, { "SoupSplash", 0.02, 1.3, 0.6 } }, Dist = 90 },
+	PrankPop = { Layers = { { "JumpLaunch", 0, 1.8, 0.8 }, { "HornClown", 0.1, 1, 0.8 }, { "Coins", 0.05, 1.8, 0.4 } }, Dist = 120 },
+	PrankPaper = { Layers = { { "Whoosh", 0, 1.2, 0.8 }, { "Whoosh", 0.18, 1.4, 0.8 }, { "Whoosh", 0.36, 1.1, 0.8 } }, Dist = 160 },
+
 	-- cloud fishing (CloudFishingService, UI/CloudFishing)
 	FishCast = { Layers = { { "Whoosh", 0, 1.3, 0.6 }, { "Notify", 0.45, 0.8, 0.35 } }, Dist = 60 },
 	FishBite = { Layers = { { "Land", 0, 1.8, 0.4 }, { "Notify", 0, 1.3, 0.7 }, { "Notify", 0.14, 1.6, 0.7 } }, Dist = 60 },

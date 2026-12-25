@@ -530,6 +530,7 @@ M.Scenarios.fish_book = book("hub")
 M.Scenarios.fish_junk = book("anywhere")
 M.Scenarios.fish_rods = book("rods")
 M.Scenarios.emotes = panel("Emotes")
+M.Scenarios.pranks = panel("Pranks")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)

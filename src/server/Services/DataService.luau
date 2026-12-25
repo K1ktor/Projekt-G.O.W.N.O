@@ -308,6 +308,8 @@ local function reconcile(data: any): any
 		SfxMuted = s.SfxMuted == true,
 		MusicVolume = if isFiniteNumber(s.MusicVolume) then math.clamp(s.MusicVolume, 0, 1) else defaults.Settings.MusicVolume,
 		SfxVolume = if isFiniteNumber(s.SfxVolume) then math.clamp(s.SfxVolume, 0, 1) else defaults.Settings.SfxVolume,
+		Effects = if s.Effects == "Full" or s.Effects == "Low" or s.Effects == "Off" then s.Effects else nil,
+		NoPranks = if s.NoPranks == true then true else nil, -- PrankService
 	}
 
 	-- Receipts must remain a clean bounded map of [purchaseId] = timestamp.

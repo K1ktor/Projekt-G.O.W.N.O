@@ -94,6 +94,12 @@ PlayerStats.Groups = {
 				{ 20, "Your base is basically a free buffet." },
 				{ 100, "Thieves leave you thank-you notes." },
 			} },
+			{ Id = "pranks", Emoji = "🤡", Name = "Pranks pulled", Path = "Stats.Pranks", Jokes = {
+				{ 0, "Suspiciously well behaved." },
+				{ 1, "Your friends check their backs now." },
+				{ 25, "The pie shop knows your order." },
+				{ 200, "Toilet paper is sold out. Thanks to you." },
+			} },
 			{ Id = "driven", Emoji = "🚗", Name = "Distance driven", Path = "Missions.DriveMeters", Format = "Meters", Jokes = {
 				{ 0, "The car is just a decoration." },
 				{ 1, "Turn signals used: 0." },
