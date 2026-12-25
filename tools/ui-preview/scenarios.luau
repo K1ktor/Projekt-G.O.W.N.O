@@ -580,6 +580,12 @@ M.Scenarios.newyear_call = newYear(40)
 M.Scenarios.newyear_ten = newYear(8)
 M.Scenarios.newyear_now = newYear(1)
 M.Scenarios.pranks = panel("Pranks")
+M.Scenarios.mounts = { Profile = "mid", Snapshot = function(st)
+	st.Tutorial = nil
+	st.Mounts = { Owned = { stick = true, chicken = true }, Last = "chicken", Meters = 2_345 }
+end, Run = function(api)
+	api.ctx.OpenPanel("Mounts")
+end }
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)

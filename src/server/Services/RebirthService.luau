@@ -131,6 +131,7 @@ function RebirthService.Begin(...: any): boolean
 		return false
 	end
 	busy[player] = true
+	call("MountService", "Dismount", player, true)
 	freeze(char, root)
 	task.spawn(function()
 		local ok, err = pcall(show, player, free, char, root)
