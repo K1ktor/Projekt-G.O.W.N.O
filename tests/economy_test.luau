@@ -21,7 +21,7 @@ local function load(name: string): any
 	end
 	return cache[name]
 end
-local Config, TradeUp, Sponsors = load("Config"), load("TradeUp"), load("Sponsors")
+local Config, TradeUp, Sponsors, Dramas = load("Config"), load("TradeUp"), load("Sponsors"), load("Dramas")
 
 local failed = false
 local function check(ok: boolean, msg: string)
@@ -122,6 +122,7 @@ do
 	end
 	share("sponsor calls", best * Sponsors.IncomeSeconds * Sponsors.Rarity.Secret, Sponsors.IntervalMin)
 end
+share("dramas", math.max(Dramas.TipSeconds, (Dramas.BuzzMult - 1) * Dramas.BuzzSeconds), Dramas.IntervalMin)
 
 check(Config.Game.RebirthBaseCost > Config.Game.OfflineCashCap, "one night offline must not buy the first rebirth")
 

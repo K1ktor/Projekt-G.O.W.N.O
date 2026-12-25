@@ -111,7 +111,7 @@ local services: any = {
 	DataStoreService = { GetDataStore = function() return store end, GetRequestBudgetForRequestType = function() return 100 end },
 	HttpService = { GenerateGUID = function() return tostring(math.random(1e9)) .. "-aaaa-bbbb" end, JSONEncode = function() return "{}" end },
 	RunService = { IsStudio = function() return true end, IsServer = function() return true end },
-	ReplicatedStorage = { Shared = { Config = "Config", Remotes = "Remotes", Signal = "Signal", Sounds = "Sounds", SnapshotPatch = "SnapshotPatch", VehiclePaint = "VehiclePaint" } },
+	ReplicatedStorage = { Shared = { Config = "Config", MenuList = "MenuList", Remotes = "Remotes", Signal = "Signal", Sounds = "Sounds", SnapshotPatch = "SnapshotPatch", VehiclePaint = "VehiclePaint" } },
 }
 local fakeGame: any = { JobId = "test", PlaceId = 0, PrivateServerId = "" }
 function fakeGame:GetService(n)

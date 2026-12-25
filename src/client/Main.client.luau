@@ -14,6 +14,7 @@ local Theme = require(UI:WaitForChild("Theme"))
 local Effects = require(UI:WaitForChild("Effects"))
 local Notifications = require(UI:WaitForChild("Notifications"))
 local HUD = require(UI:WaitForChild("HUD"))
+local Menu = require(UI:WaitForChild("Menu"))
 local HomeButton = require(UI:WaitForChild("HomeButton"))
 local CrateShop = require(UI:WaitForChild("CrateShop"))
 local CrateMarket = require(UI:WaitForChild("CrateMarket"))
@@ -72,6 +73,7 @@ local NewYear = require(UI:WaitForChild("NewYear"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
+local Drama = require(UI:WaitForChild("Drama"))
 local Feed = require(UI:WaitForChild("Feed"))
 local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
@@ -207,6 +209,7 @@ local modules = {
 	{ "Effects", Effects },
 	{ "Notifications", Notifications },
 	{ "HUD", HUD },
+	{ "Menu", Menu }, -- right after HUD: the others put badges on its tiles (ctx.MenuButtons)
 	{ "HomeButton", HomeButton },
 	{ "CrateShop", CrateShop },
 	{ "CrateMarket", CrateMarket },
@@ -265,6 +268,7 @@ local modules = {
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
+	{ "Drama", Drama }, -- after OfferPromo: uses ctx.IsCalm
 	{ "Feed", Feed },
 	{ "WorldNumber", WorldNumber },
 	{ "LiveEvent", LiveEvent },

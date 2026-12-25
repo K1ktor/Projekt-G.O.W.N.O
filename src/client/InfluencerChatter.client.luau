@@ -50,19 +50,16 @@ local function closeAll()
 end
 
 local function say(model: Model, text: string, seconds: number, slot: number): boolean
-	local plate = model:FindFirstChild("InfluencerBillboard")
-	local head = if plate and plate:IsA("BillboardGui") then plate.Adornee else nil
-	if not plate or not plate:IsA("BillboardGui") or not head or not head:IsA("BasePart") then
-		return false -- not streamed in yet, or already gone
-	end
 	for _, other in bubbles do
 		if other.Model == model then
 			close(other)
 		end
 	end
 	local b = bubbles[slot]
-	-- the name plate is centred on its point: sit right on top of it, whatever its height
-	SpeechBubble.Show(b.View, text, head, plate.StudsOffsetWorldSpace, plate.Size.Y.Offset / 2)
+	local head = SpeechBubble.ShowOver(b.View, text, model)
+	if not head then
+		return false
+	end
 	b.Model, b.Anchor, b.Until = model, head, os.clock() + seconds
 	return true
 end
@@ -154,7 +151,8 @@ end
 local function step()
 	local now = os.clock()
 	local quality = localPlayer:GetAttribute("FxQuality")
-	local pos = if quality == "Off" then nil else listener()
+	-- DramaOn: two of them are fighting, the others listen (UI/Drama)
+	local pos = if quality == "Off" or localPlayer:GetAttribute("DramaOn") then nil else listener()
 	if not pos then
 		table.clear(queue)
 		closeAll()
