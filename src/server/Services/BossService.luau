@@ -412,6 +412,9 @@ local function finish(now: number, won: boolean)
 	local best, winners = payAll(won)
 	state:SetAttribute("Winners", winners)
 	if won then
+		if best then
+			g.call("NewsService", "Report", "boss", best)
+		end
 		Sounds.PlayAt("VaultBurst", Plan.FloorCenter + Vector3.new(0, 10, 0))
 		announce(("🦀 %s is beaten! MVP: %s 👑"):format(B.Name, if best then best.DisplayName else "the server"))
 	elseif winners > 0 then

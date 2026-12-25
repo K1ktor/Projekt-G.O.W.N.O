@@ -230,6 +230,9 @@ local function finish(heat: Heat, racer: Racer, seconds: number)
 	local top = addRecord(player, track.Id, classId, ms)
 	local record = top ~= nil and ms < top.Ms
 	drawBoard(track.Id)
+	if record then
+		g.call("NewsService", "Report", "race", player, { t = track.Name, n = Plan.Clock(ms / 1000) })
+	end
 	if record and top and top.UserId ~= player.UserId then
 		for _, p in Players:GetPlayers() do
 			g.notify(p, ("%s beat %s on %s (%s): %s!"):format(player.DisplayName, top.Name, track.Name, racer.Class.Name, Plan.Clock(ms / 1000)))

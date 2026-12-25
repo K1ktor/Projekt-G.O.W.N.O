@@ -34,10 +34,12 @@ Remotes.EventNames = {
 	"GoldenPhoneFound", -- (phoneId: string, cash: number) gracz znalazł ukryty złoty telefon (GoldenPhoneService -> UI/GoldenPhones)
 	"FishState", -- serwer -> klient: (state: { Phase: "Wait"|"Bite"|"Reel"|"Caught"|"Lost"|"Idle", ... }) łowienie w chmurach (CloudFishingService -> UI/CloudFishing)
 	"FishAction", -- klient -> serwer: (action: "Cast"|"Tap"|"Stop"|"BuyRod", arg: number?) Tap(czas serwera), BuyRod(poziom) (CloudFishingService)
+	"FeedState", -- (state: { Kind: "All", Posts, Liked, Said } | { Kind: "Post", Post } | { Kind: "Update", Id, Likes, LikedBy?, Comment? }) apka HONKLE w telefonie, tylko do graczy z otwartym telefonem (FeedService -> UI/Feed)
 	"SponsorCall", -- (call: { Phase: "Ring"|"Talk"|"Deal"|"HungUp"|"End", InfluencerId, Mutation, Brand, Step, Offer, Next?, Risk?, Until }) telefon od sponsora (SponsorService -> UI/SponsorPhone)
 	"WorldNumber", -- (influencerId: string, number: number) która to sztuka na świecie (WorldCountService -> UI/WorldNumber)
 	"CommunityPrompt", -- (groupId: number) pokaż okno dołączania do społeczności (CommunityService -> UI/Community)
 	-- klient -> serwer
+	"FeedAction", -- (action: "Open"|"Close"|"Like"|"Comment", postId: number?) telefon z HONKLE; komentarz to gotowy tekst losowany na serwerze (UI/Feed -> FeedService)
 	"SponsorAction", -- (action: "Ready"|"Answer"|"Decline"|"Take"|"More", step: number?) rozmowa ze sponsorem; oferty i losowanie są na serwerze (SponsorService)
 	"CommunityClaim", -- () gracz zamknął okno dołączania; serwer sam sprawdza członkostwo (CommunityService)
 	"BuyCrate", -- (crateId: string)

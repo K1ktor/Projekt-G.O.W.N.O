@@ -370,6 +370,23 @@ function builders.Fishing(root: Frame, size: number, tint: Color3?)
 	round(box(root, 0.08, 0.08, 0.29, 0.35, DARK, 5), 0.5)
 end
 
+-- Phone tile (HONKLE): a phone with a small post and a heart on the screen
+function builders.Feed(root: Frame, size: number, tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	local case = box(root, 0.58, 0.94, 0.5, 0.5, Color3.fromRGB(52, 48, 92), 1, 8)
+	round(case, 0.2)
+	outline(case, DARK, s)
+	local screen = box(case, 0.8, 0.8, 0.5, 0.5, tint or Color3.fromRGB(80, 225, 190), 2)
+	round(screen, 0.12)
+	round(box(screen, 0.76, 0.34, 0.5, 0.3, WHITE, 3), 0.2)
+	round(box(screen, 0.76, 0.1, 0.5, 0.6, WHITE, 3), 0.5)
+	local red = Color3.fromRGB(255, 70, 100)
+	for _, x in { 0.41, 0.59 } do
+		round(box(screen, 0.24, 0.17, x, 0.79, red, 4), 0.5)
+	end
+	box(screen, 0.21, 0.15, 0.5, 0.83, red, 4, 45)
+end
+
 function builders.Photo(root: Frame, size: number, tint: Color3?)
 	local s = sw(size, 0.06, 1)
 	local hump = box(root, 0.36, 0.2, 0.5, 0.26, Color3.fromRGB(60, 66, 104), 1)

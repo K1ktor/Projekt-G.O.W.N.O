@@ -132,6 +132,12 @@ data = {
 - Watches attributes `Rebirths`, `HasCrown`, `CrownEndsAt`, `BlackMarketEndsAt` and `TowerService.FloorCleared`; `CrateService.announcePull` and `StealService.deliverItem` call `Drop` / `Steal`. New source: `NewsService.Report(kind, player?, vars?)` + a kind in `NewsLines`. Queue, min gap and per-player cooldown are inside.
 - Workspace attributes `NewsText`, `NewsTag`, `NewsTicker`, `NewsSeq` (set last). Dev console: "Hub: News Headline". Test: `lune run tests/news_test`.
 
+### FeedService (HONKLE on the phone, 2026-12-25)
+- Parody social app (Menu -> Phone, key N, client `UI/Feed`). Posts about everything reported to `NewsService` (`NewsService.Listen`, also what the hub screens skip) 12 s after the event, and posts of influencers standing in the bases (one every 75 s, plus new own ones when a player opens the phone). Nothing is saved.
+- Texts: `src/server/FeedLines.luau` (rules at its top: no victims, no free text). A new `NewsService.Report` kind works without changes (it borrows its headline from `NewsLines`); add it to `FeedLines.Kinds` for own posts and a picture.
+- Likes give nothing; a comment is one ready-made line per player and post. Remotes `FeedAction` / `FeedState`; posts go only to players with the phone open. Workspace attribute `FeedSeq` = newest news post, shown as a still dot on the Phone tile (on purpose not the red badge: no toasts, sounds or wobbling).
+- Dev console: "Phone: New Posts". Tests: `lune run tests/feed_test`, UI: scenarios `feed*` in `tools/ui-preview` (`feed_check` has the assertions).
+
 ### PlotService (agent C — tycoon)
 - Assigns a free plot on join (after `DataService.Loaded`), sets `plot:SetAttribute("OwnerUserId", id)`, `OwnerName`, `player:SetAttribute("PlotIndex", index)`, teleports/sets respawn at `Spawn`. Frees on leave (clears `Owned`, `Influencers`, `UnboxCrates`).
 - Builds `CrateDropZone` on the front driveway apron (`Z = 37.5`) and `UnboxPads` (`UnboxPad_1..6`: 1–4 unlocked at start, 5 via `studio2`, 6 via `studio4`).
