@@ -219,6 +219,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Swamp: Mudrick's Soup", Color = Color3.fromRGB(110, 140, 40), Cmd = "SwampSoup" },
 		{ Label = "Underburn: Bomb Run", Color = Color3.fromRGB(200, 40, 70), Cmd = "BombRun" },
 		{ Label = "Next Golden Phone", Color = Color3.fromRGB(190, 145, 30), Cmd = "GoldenPhone" },
+		{ Label = "Next Hidden Room", Color = Color3.fromRGB(90, 110, 200), Cmd = "HiddenRoom" },
 		{ Label = "Next Hidden Trophy", Color = Color3.fromRGB(130, 70, 200), Cmd = "HiddenTrophy" },
 		{ Label = "Fishing: Big Bite", Color = Color3.fromRGB(50, 130, 200), Cmd = "CloudFishing" },
 		{ Label = "Wild Potato", Color = Color3.fromRGB(170, 120, 55), Cmd = "WildPotato" },
