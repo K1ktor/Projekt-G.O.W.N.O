@@ -76,6 +76,7 @@ local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
 local Community = require(UI:WaitForChild("Community"))
 local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
+local Mounts = require(UI:WaitForChild("Mounts"))
 local Disguise = require(UI:WaitForChild("Disguise"))
 local Pranks = require(UI:WaitForChild("Pranks"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
@@ -269,6 +270,7 @@ local modules = {
 	{ "EmoteWheel", EmoteWheel },
 	{ "Disguise", Disguise },
 	{ "Pranks", Pranks },
+	{ "Mounts", Mounts },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do
