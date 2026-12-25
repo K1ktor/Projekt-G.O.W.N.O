@@ -84,7 +84,7 @@ local function notify(player: Player, text: string, color: Color3?)
 end
 
 local function notifyAll(text: string, color: Color3?)
-	Remotes.Event("Notify"):FireAllClients(text, color or PINK, 5)
+	Remotes.Event("Notify"):FireAllClients(text, color or PINK, 5, true)
 end
 
 local function parts(player: Player): (Humanoid?, BasePart?)

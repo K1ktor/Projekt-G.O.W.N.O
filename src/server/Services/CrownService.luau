@@ -372,7 +372,7 @@ function CrownService:Start()
 			local left = nextAt - os.time()
 			if left <= C.Warning and not warned then
 				warned = true
-				Remotes.Event("Notify"):FireAllClients(string.format("👑 Crown Clash starts in %d seconds, opposite the Crate Market!", left), GOLD, 5)
+				Remotes.Event("Notify"):FireAllClients(string.format("👑 Crown Clash starts in %d seconds, opposite the Crate Market!", left), GOLD, 5, true)
 			end
 			setStatus("👑 NEXT CROWN CLASH\n" .. clock(left))
 			task.wait(0.5)
