@@ -31,6 +31,7 @@ Remotes.EventNames = {
 	"HotelFx", -- (kind: "Hit"|"Left"|"Bank", gold: number, crates: number?, crown: boolean?) złota winda: wpadka (gold = strata), za drzwiami, zjazd z łupem (VipHotelService -> UI/VipHotel)
 	"RaceQuit", -- klient -> serwer: () przerwij wyścig (RaceService)
 	"RaceResult", -- serwer -> klient: ({ Track, Class, Time, Old?, Medal?, Cash, Fame, Place, Of, Win, Record }) koniec wyścigu (UI/Race)
+	"HiddenRoom", -- (kind: "Go"|"Stay"|"In"|"Out", roomId: string, cash: number?) ukryte pokoje: ściemnienie ekranu i karta (HiddenRoomService -> UI/HiddenRooms)
 	"GoldenPhoneFound", -- (phoneId: string, cash: number) gracz znalazł ukryty złoty telefon (GoldenPhoneService -> UI/GoldenPhones)
 	"MountAction", -- klient -> serwer: ("Buy", mountId) | ("Ride", mountId) | ("Off") wierzchowce (MountService, Shared/Mounts)
 	"PrankFx", -- serwer -> wszyscy: (kind: "Throw"|"Fart"|"Kick"|"Pie"|"Pop"|"Paper", at: Vector3, victimUserId: number, fromUserId: number) psikus zadziałał (PrankService -> UI/Pranks)

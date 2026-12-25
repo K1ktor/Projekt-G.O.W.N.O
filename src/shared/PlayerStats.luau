@@ -107,6 +107,12 @@ PlayerStats.Groups = {
 				{ 50, "The button dreams about your finger." },
 				{ 250, "Signs are more of a suggestion to you." },
 			} },
+			{ Id = "rooms", Emoji = "🚪", Name = "Hidden rooms found", Path = "HiddenRooms", Count = true, Jokes = {
+				{ 0, "There are hidden rooms? Nobody told you?" },
+				{ 1, "Now you knock on every wall." },
+				{ 4, "Dinosaurs, fridges, coffins. You check them all." },
+				{ 7, "You found them all. The duck is not happy." },
+			} },
 			{ Id = "weirdfood", Emoji = "🌶️", Name = "Weird dishes eaten", Path = "Stats.WeirdFood", Jokes = {
 				{ 0, "You bring your own sandwich everywhere." },
 				{ 1, "Your stomach asked for a lawyer." },

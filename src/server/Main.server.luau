@@ -42,6 +42,7 @@ local ORDER = {
 	"BossService",
 	"ConcertService",
 	"GoldenPhoneService",
+	"HiddenRoomService",
 	"CloudFishingService",
 	"RaceService",
 	"FireworkService",

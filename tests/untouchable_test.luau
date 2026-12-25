@@ -23,7 +23,7 @@ end
 
 local PLACES = {
 	Character = { "InViralRun", "InCloudClimb", "InColorCrunch", "OnFerry", "InHotel", "InDomainClash" },
-	Player = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InRace" },
+	Player = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InRace", "InHiddenRoom" },
 }
 for weaponId in ATTACK do
 	check(hits(weaponId), weaponId .. " hits normally")
