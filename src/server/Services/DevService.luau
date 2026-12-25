@@ -381,6 +381,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, zone = callService("MountService", "ForceWild", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Wild potato on " .. tostring(zone) else "🛠️ [DEV] No place for a potato")
 	end,
+	Vacation = function(player: Player)
+		local ok, n = callService("VacationService", "ReturnAll", player)
+		notify(player, if ok and (tonumber(n) or 0) > 0 then "🛠️ [DEV] Back from vacation: " .. tostring(n) else "🛠️ [DEV] Nobody is on vacation, send somebody first (Menu, Travel)")
+	end,
 	HatBox = function(player: Player)
 		local ok, zone = callService("ClosetService", "ForceBox", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Lost Hat Box on " .. tostring(zone) else "🛠️ [DEV] No place for a hat box")

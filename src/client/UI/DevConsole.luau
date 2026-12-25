@@ -226,6 +226,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Aquarium: Giants", Color = Color3.fromRGB(35, 140, 190), Cmd = "Aquarium" },
 		{ Label = "Wild Potato", Color = Color3.fromRGB(170, 120, 55), Cmd = "WildPotato" },
 		{ Label = "Flex Lawn: All Free", Color = Color3.fromRGB(190, 145, 30), Cmd = "Flex" },
+		{ Label = "Vacation: All Back", Color = Color3.fromRGB(40, 140, 200), Cmd = "Vacation" },
 		{ Label = "Lost Hat Box", Color = Color3.fromRGB(215, 80, 160), Cmd = "HatBox" },
 		{ Label = "Boo: Ghost Bash", Color = Color3.fromRGB(130, 80, 200), Cmd = "BooBash" },
 		{ Label = "Moon: Star Hop", Color = Color3.fromRGB(180, 140, 30), Cmd = "StarHop" },

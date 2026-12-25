@@ -29,6 +29,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Vacations = require(ReplicatedStorage.Shared.Vacations)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TowerStats = require(ReplicatedStorage.Shared.TowerStats)
 
@@ -440,6 +441,11 @@ local function startRun(player: Player, uid: any, fromOne: any)
 	local rec = type(uid) == "string" and data.Influencers[uid]
 	if not rec or not Config.Influencers[rec.Id] then
 		notify(player, "Pick an influencer you own!", RED)
+		sendIdle(player, { Open = true })
+		return
+	end
+	if Vacations.IsAway(data, uid, os.time()) then
+		notify(player, "They are on vacation! Pick somebody else.", RED)
 		sendIdle(player, { Open = true })
 		return
 	end

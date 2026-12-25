@@ -13,6 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local FusionScene = require(Shared:WaitForChild("FusionScene"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
+local Vacations = require(Shared:WaitForChild("Vacations"))
 local Theme = require(script.Parent.Theme)
 local TradeUpResult = require(script.Parent.TradeUpResult)
 
@@ -50,7 +51,7 @@ local function rebuild()
 			ch:Destroy()
 		end
 	end
-	local all = ctx.Snapshot and ctx.Snapshot.Influencers or {}
+	local all = Vacations.Home(ctx.Snapshot, Theme.Now())
 	local other = inTube and all[inTube]
 	local list = {}
 	for uid, rec in all do
