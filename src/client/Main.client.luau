@@ -71,6 +71,7 @@ local NewYear = require(UI:WaitForChild("NewYear"))
 local Tower = require(UI:WaitForChild("Tower"))
 local ServerMoments = require(UI:WaitForChild("ServerMoments"))
 local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
+local Feed = require(UI:WaitForChild("Feed"))
 local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
 local Community = require(UI:WaitForChild("Community"))
@@ -260,6 +261,7 @@ local modules = {
 	{ "Tower", Tower },
 	{ "ServerMoments", ServerMoments },
 	{ "SponsorPhone", SponsorPhone }, -- after OfferPromo: uses ctx.IsCalm
+	{ "Feed", Feed },
 	{ "WorldNumber", WorldNumber },
 	{ "LiveEvent", LiveEvent },
 	{ "Community", Community },
@@ -353,7 +355,7 @@ end)
 -- Keybinds
 ----------------------------------------------------------------------
 -- the list of keys lives in UI/Keys; M, T, P, Q and the car keys are bound by their own features
-for _, name in { "Crates", "Inventory", "Garage" } do
+for _, name in { "Crates", "Inventory", "Garage", "Feed" } do
 	Keys.OnPress(name, function()
 		ctx.TogglePanel(name)
 	end)

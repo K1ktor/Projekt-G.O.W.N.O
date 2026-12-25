@@ -3,7 +3,7 @@
 --   * the joke is on the reporter, the crates or the town, never on the player who is named,
 --   * a player who lost something is never named,
 --   * short: with a 20-letter nick it still has to fit on the screen (tests/news_test checks 120 letters).
--- {p} = player, {i} = influencer, {r} = rarity, {c} = crate, {n} = number.
+-- {p} = player, {i} = influencer, {r} = rarity, {c} = crate, {n} = number / time, {t} = race track.
 export type Kind = { Tag: string, Priority: number, Lines: { string } }
 
 local NewsLines = {}
@@ -53,6 +53,18 @@ NewsLines.Kinds = {
 		"{p} pulls {i} out of a cloud. Rain is now 40% scales",
 		"{i} caught by {p}! It asks for a towel and an agent",
 		"Scientists said {i} was made up. {p} brought it to the office",
+	} },
+	fusion = { Tag = "SCIENCE", Priority = 2, Lines = {
+		"{p} puts two influencers in a machine, gets {i}. The machine wants a raise",
+		"{i} is one person now. The other shoe size is still being discussed",
+	} },
+	boss = { Tag = "CRAB ALERT", Priority = 3, Lines = {
+		"King Crabarazzi is beaten! MVP {p} signs autographs, the crab signs too",
+		"{p} leads the town to victory. Giant crab walks home, sideways",
+	} },
+	race = { Tag = "TRAFFIC", Priority = 2, Lines = {
+		"New record on {t}: {p} in {n}. Our speed camera asks for a slow replay",
+		"{p} flies through {t} in {n}. Traffic cones are standing up and clapping",
 	} },
 	firework = { Tag = "BREAKING NOISE", Priority = 1, Lines = {
 		"{p} launches a {i}. Dogs, cats and the mayor are under the bed",

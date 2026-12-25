@@ -104,7 +104,7 @@ local function reset()
 end
 
 -- texts: length with the longest nick, no leftover placeholders
-local known = { p = string.rep("W", 20), i = "Professor Long Name", r = "Legendary", c = "the Influencer Crate", n = "999" }
+local known = { p = string.rep("W", 20), i = "Professor Long Name", r = "Legendary", c = "the Influencer Crate", n = "999", t = "Long Track Name" }
 for kind, def in Lines.Kinds do
 	for _, line in def.Lines do
 		local text = string.gsub(line, "{(%a)}", known)

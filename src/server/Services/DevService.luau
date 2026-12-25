@@ -289,6 +289,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		callService("NewsService", "Force")
 		notify(player, "🛠️ [DEV] New headline on the hub screens!")
 	end,
+	Feed = function(player: Player)
+		callService("FeedService", "Force", player)
+		notify(player, "🛠️ [DEV] New posts on the phone!")
+	end,
 	ServerEvent = handleServerEvent,
 	CloudClimb = function(player: Player)
 		callService("CloudClimbService", "DevVisit", player)
