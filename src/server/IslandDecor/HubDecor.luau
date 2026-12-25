@@ -5,6 +5,7 @@
 -- with the tower leaderboard next to it.
 local Kit = require(script.Parent.DecorKit)
 local H = require(script.Parent.HubProps)
+local RacePlan = require(game:GetService("ReplicatedStorage").Shared.RacePlan)
 local CrownArena = require(script.Parent.CrownArena)
 local HubToys = require(script.Parent.HubToys)
 local NewsBoards = require(script.Parent.NewsBoards)
@@ -96,6 +97,10 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 		end
 		pl:Reserve(sx * AVE_X - 36, 319, 10)
 		pl:Reserve(sx * AVE_X + 36, 319, 10)
+	end
+	for _, t in RacePlan.Tracks do -- record boards of the car races
+		local at = RacePlan.Board(t)
+		pl:Reserve(at.X, at.Y, 18)
 	end
 	pl:Reserve(0, -40, 18)
 	pl:Reserve(0, 44, 22) -- spawn
