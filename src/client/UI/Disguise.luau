@@ -185,7 +185,7 @@ function Disguise.Init(ctx: any)
 		local def = if id then Disguises.ById[id] else nil
 		if def then
 			last = def.Id
-			pill.Text = "YOU ARE: " .. def.Name:upper() .. " · " .. (if Theme.IsTouch() then "TAP TO GET OUT" else "[" .. Keys.Label("Disguise") .. "] GET OUT")
+			pill.Text = if Theme.IsTouch() then def.Name:upper() .. " · TAP TO GET OUT" else `YOU ARE: {def.Name:upper()} · [{Keys.Label("Disguise")}]`
 		end
 		pill.Visible = def ~= nil
 		me:SetAttribute("DisguiseHud", if def then true else nil)

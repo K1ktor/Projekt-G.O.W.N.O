@@ -22,7 +22,7 @@ local RED = Color3.fromRGB(232, 50, 60)
 local COLLECT = 0.3 -- s between looks for new parts (accessories load late, a character can stream in again)
 local LIFT = 0.55 -- how high the prop stands on its legs
 local NEAR_CAMERA = 2.5 -- first person: the inside of a box would fill the screen
-local EFFECTS = { "BillboardGui", "ParticleEmitter", "Trail", "Beam", "Light", "Highlight", "Fire", "Smoke", "Sparkles" }
+local EFFECTS = { "BillboardGui", "SurfaceGui", "ParticleEmitter", "Trail", "Beam", "Light", "Highlight", "Fire", "Smoke", "Sparkles" }
 
 type Prop = {
 	Char: Model, Id: string, Model: Model, Root: BasePart, Feet: { BasePart }, Eyes: { BasePart },

@@ -385,6 +385,24 @@ function builders.Fishing(root: Frame, size: number, tint: Color3?)
 	round(box(root, 0.08, 0.08, 0.29, 0.35, DARK, 5), 0.5)
 end
 
+-- Fireworks tile: a red rocket with a gold tip and three sparks
+function builders.Fireworks(root: Frame, size: number, tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	round(box(root, 0.07, 0.42, 0.33, 0.77, Color3.fromRGB(150, 100, 60), 1, 45), 0.5)
+	local tip = box(root, 0.26, 0.26, 0.7, 0.3, Color3.fromRGB(255, 205, 60), 2)
+	round(tip, 0.3)
+	outline(tip, DARK, s)
+	local body = box(root, 0.3, 0.56, 0.54, 0.46, tint or Color3.fromRGB(255, 70, 90), 3, 45)
+	round(body, 0.25)
+	outline(body, DARK, s)
+	round(box(root, 0.3, 0.1, 0.54, 0.46, WHITE, 4, 45), 0.2)
+	for _, p in { { 0.22, 0.24, Color3.fromRGB(80, 225, 255) }, { 0.4, 0.1, Color3.fromRGB(255, 220, 80) }, { 0.86, 0.72, Color3.fromRGB(190, 110, 255) } } do
+		local spark = box(root, 0.13, 0.13, p[1], p[2], p[3], 2, 45)
+		round(spark, 0.2)
+		outline(spark, DARK, math.max(1, s * 0.7))
+	end
+end
+
 function builders.Photo(root: Frame, size: number, tint: Color3?)
 	local s = sw(size, 0.06, 1)
 	local hump = box(root, 0.36, 0.2, 0.5, 0.26, Color3.fromRGB(60, 66, 104), 1)

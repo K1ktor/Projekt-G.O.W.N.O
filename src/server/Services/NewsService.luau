@@ -106,7 +106,11 @@ end
 ----------------------------------------------------------------------
 -- API
 ----------------------------------------------------------------------
-function NewsService.Report(kind: string, player: Player?, vars: { [string]: any }?): boolean
+function NewsService.Report(a: any, b: any, c: any, d: any): boolean
+	if a == NewsService then -- called with a colon (IslandGame.call)
+		a, b, c = b, c, d
+	end
+	local kind: string, player: Player?, vars: { [string]: any }? = a, b, c
 	local def = Lines.Kinds[kind]
 	if not def then
 		return false

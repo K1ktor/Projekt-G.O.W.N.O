@@ -231,6 +231,7 @@ local function defaultData(): any
 		Fishing = { Rod = 1, Log = {}, Pages = {} }, -- cloud fishing: rod level, [catchId] = { N, Kg }, paid book pages (CloudFishingService)
 		Closet = { Owned = {}, Worn = {} }, -- outfits of influencers: Owned[itemId] = true, Worn[uid] = { [slot] = itemId } (Shared/Closet)
 		Disguises = { Owned = {} }, -- props the player can turn into: Owned[id] = true (Shared/Disguises)
+		Fireworks = { Stock = { pop = 3 }, Gift = 0 }, -- Stock[id] = count (0 stays, so the free ones come once), Gift = year of the last New Year present (FireworkService)
 		GoldenPhones = {}, -- [phoneId] = true: hidden golden phones already found (GoldenPhoneService)
 		HiddenTrophies = { Found = {}, Pets = 0, Paid = {} }, -- Found[id] = os.time() (Shared/HiddenTrophies, HiddenTrophyService)
 		Races = { Best = {}, Runs = 0, Golds = 0 }, -- Best[trackId][classId] = ms (RaceService)
@@ -310,6 +311,8 @@ local function reconcile(data: any): any
 		SfxMuted = s.SfxMuted == true,
 		MusicVolume = if isFiniteNumber(s.MusicVolume) then math.clamp(s.MusicVolume, 0, 1) else defaults.Settings.MusicVolume,
 		SfxVolume = if isFiniteNumber(s.SfxVolume) then math.clamp(s.SfxVolume, 0, 1) else defaults.Settings.SfxVolume,
+		Effects = if s.Effects == "Full" or s.Effects == "Low" or s.Effects == "Off" then s.Effects else nil,
+		NoPranks = if s.NoPranks == true then true else nil, -- PrankService
 	}
 
 	-- Receipts must remain a clean bounded map of [purchaseId] = timestamp.

@@ -6,11 +6,10 @@
 --     Off = nobody talks.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TextService = game:GetService("TextService")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Chatter = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("InfluencerChatter"))
+local SpeechBubble = require(script.Parent:WaitForChild("UI"):WaitForChild("SpeechBubble"))
 
 local SCAN = 0.5
 local HEAR = 38 -- studs from the player's character to a talking influencer
@@ -22,105 +21,26 @@ local BREAK = { Full = { 2.5, 6 }, Low = { 6, 11 } } -- s of silence between tal
 local ANSWER_GAP = 0.35 -- s between a bubble closing on one side and the answer
 local BUBBLES = 3
 
-local WIDTH = 210
-local TEXT_SIZE = 18
-local FONT = Enum.Font.FredokaOne
-local PAD_X, PAD_Y, TAIL = 12, 7, 9
-
 local localPlayer = Players.LocalPlayer
 local rng = Random.new()
 
 ----------------------------------------------------------------------
 -- Bubbles
 ----------------------------------------------------------------------
-type Bubble = { Gui: BillboardGui, Box: Frame, Text: TextLabel, Scale: UIScale, Model: Model?, Anchor: BasePart?, Until: number }
+type Bubble = { View: SpeechBubble.Bubble, Model: Model?, Anchor: BasePart?, Until: number }
 
 local holder = Instance.new("Folder")
 holder.Name = "ChatterFX"
 holder.Parent = Workspace
 
 local bubbles: { Bubble } = {}
-
-local function newBubble(): Bubble
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "ChatterBubble"
-	gui.LightInfluence = 0
-	gui.MaxDistance = 90
-	gui.AlwaysOnTop = true -- like the name above the head: studio ceilings would cut it off
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.Enabled = false
-
-	local INK = Color3.fromRGB(30, 25, 50)
-	local body = Instance.new("Frame") -- grows out of the tail's tip
-	body.Name = "Body"
-	body.AnchorPoint = Vector2.new(0.5, 1)
-	body.Position = UDim2.fromScale(0.5, 1)
-	body.Size = UDim2.fromScale(1, 1)
-	body.BackgroundTransparency = 1
-	body.Parent = gui
-
-	local box = Instance.new("Frame")
-	box.Name = "Box"
-	box.AnchorPoint = Vector2.new(0.5, 1)
-	box.Position = UDim2.new(0.5, 0, 1, -TAIL)
-	box.BackgroundColor3 = Color3.new(1, 1, 1)
-	box.BorderSizePixel = 0
-	box.ZIndex = 2
-	box.Parent = body
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = box
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2
-	stroke.Color = INK
-	stroke.Parent = box
-
-	local tail = Instance.new("Frame")
-	tail.Name = "Tail"
-	tail.AnchorPoint = Vector2.new(0.5, 0.5)
-	tail.Position = UDim2.new(0.5, 0, 1, -TAIL - 1)
-	tail.Size = UDim2.fromOffset(11, 11)
-	tail.Rotation = 45
-	tail.BackgroundColor3 = Color3.new(1, 1, 1)
-	tail.BorderSizePixel = 0
-	tail.ZIndex = 1
-	tail.Parent = body
-	stroke:Clone().Parent = tail
-	local seam = Instance.new("Frame") -- hides the box outline where the tail starts
-	seam.Name = "Seam"
-	seam.AnchorPoint = Vector2.new(0.5, 0.5)
-	seam.Position = UDim2.new(0.5, 0, 1, -TAIL + 1)
-	seam.Size = UDim2.fromOffset(10, 3)
-	seam.BackgroundColor3 = Color3.new(1, 1, 1)
-	seam.BorderSizePixel = 0
-	seam.ZIndex = 3
-	seam.Parent = body
-
-	local text = Instance.new("TextLabel")
-	text.Name = "Text"
-	text.BackgroundTransparency = 1
-	text.AnchorPoint = Vector2.new(0.5, 0.5)
-	text.Position = UDim2.fromScale(0.5, 0.5)
-	text.Font = FONT
-	text.TextSize = TEXT_SIZE
-	text.TextWrapped = true
-	text.TextColor3 = INK
-	text.Parent = box
-
-	local scale = Instance.new("UIScale")
-	scale.Parent = body
-	gui.Parent = holder
-	return { Gui = gui, Box = box, Text = text, Scale = scale, Model = nil, Anchor = nil, Until = 0 }
-end
-
 for i = 1, BUBBLES do
-	bubbles[i] = newBubble()
+	bubbles[i] = { View = SpeechBubble.new(holder), Model = nil, Anchor = nil, Until = 0 }
 end
 
 local function close(b: Bubble)
 	b.Model, b.Anchor = nil, nil
-	b.Gui.Enabled = false
-	b.Gui.Adornee = nil :: any
+	SpeechBubble.Hide(b.View)
 end
 
 local function closeAll()
@@ -141,22 +61,9 @@ local function say(model: Model, text: string, seconds: number, slot: number): b
 		end
 	end
 	local b = bubbles[slot]
-	local size = TextService:GetTextSize(text, TEXT_SIZE, FONT, Vector2.new(WIDTH - 2 * PAD_X, 200))
-	local w, h = math.ceil(size.X) + 2, math.ceil(size.Y) + 2
-	local boxW, boxH = math.max(w + 2 * PAD_X, 48), h + 2 * PAD_Y
-	b.Text.Size = UDim2.fromOffset(w, h)
-	b.Text.Text = text
-	b.Box.Size = UDim2.fromOffset(boxW, boxH)
 	-- the name plate is centred on its point: sit right on top of it, whatever its height
-	local guiH = boxH + TAIL + 6
-	b.Gui.Size = UDim2.fromOffset(boxW + 12, guiH)
-	b.Gui.StudsOffsetWorldSpace = plate.StudsOffsetWorldSpace
-	b.Gui.SizeOffset = Vector2.new(0, (plate.Size.Y.Offset / 2) / guiH + 0.5)
-	b.Gui.Adornee = head
-	b.Gui.Enabled = true
+	SpeechBubble.Show(b.View, text, head, plate.StudsOffsetWorldSpace, plate.Size.Y.Offset / 2)
 	b.Model, b.Anchor, b.Until = model, head, os.clock() + seconds
-	b.Scale.Scale = 0.2
-	TweenService:Create(b.Scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	return true
 end
 

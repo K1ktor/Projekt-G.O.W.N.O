@@ -32,6 +32,8 @@ Remotes.EventNames = {
 	"RaceQuit", -- klient -> serwer: () przerwij wyścig (RaceService)
 	"RaceResult", -- serwer -> klient: ({ Track, Class, Time, Old?, Medal?, Cash, Fame, Place, Of, Win, Record }) koniec wyścigu (UI/Race)
 	"GoldenPhoneFound", -- (phoneId: string, cash: number) gracz znalazł ukryty złoty telefon (GoldenPhoneService -> UI/GoldenPhones)
+	"PrankFx", -- serwer -> wszyscy: (kind: "Throw"|"Fart"|"Kick"|"Pie"|"Pop"|"Paper", at: Vector3, victimUserId: number, fromUserId: number) psikus zadziałał (PrankService -> UI/Pranks)
+	"PrankAction", -- klient -> serwer: ("Use", prankId) | ("Busy", on) trwa scena albo samouczek | ("Opt", off) wyłącz psikusy (PrankService, Shared/Pranks)
 	"HiddenTrophyFound", -- (id: string, cash: number, count: number) ukryte trofeum z Shared/HiddenTrophies (HiddenTrophyService -> UI/HiddenTrophies)
 	"FishState", -- serwer -> klient: (state: { Phase: "Wait"|"Bite"|"Reel"|"Caught"|"Lost"|"Idle", ... }) łowienie w chmurach (CloudFishingService -> UI/CloudFishing)
 	"FishAction", -- klient -> serwer: (action: "Cast"|"Tap"|"Stop"|"BuyRod", arg: number?) Tap(czas serwera), BuyRod(poziom) (CloudFishingService)
@@ -92,6 +94,8 @@ Remotes.EventNames = {
 	"FusionAction", -- klient -> serwer: ("Put", side: "A"|"B", uid) influencer z listy do maszyny; serwer -> klient: ("Pick", side, uid z drugiej tuby?) pokaż listę (FusionService)
 	"FusionShow", -- serwer -> wszyscy: ({ UserId, Machine: Model, At: number (server time), A, B = { Id, Mutation }, Result = { Id, Mutation, Rarity, Copies, IsNew, Cash } }) scena fuzji (UI/Fusion)
 	"DisguiseAction", -- klient -> serwer: ("Buy", id) | ("Wear", id | nil) przebranie za przedmiot (DisguiseService, Shared/Disguises)
+	"FireworkAction", -- klient -> serwer: ("Buy"|"Launch", id) fajerwerki (FireworkService, Shared/Fireworks)
+	"FireworkLaunch", -- serwer -> wszyscy: ({ Id, Feet: Vector3, Look: Vector3, At: number (server time), UserId }) ktoś odpalił fajerwerk (UI/Fireworks)
 	"ClosetAction", -- klient -> serwer: ("Buy", itemId, uid?) | ("Wear", uid, slot: "Hat"|"Face"|"Buddy", itemId | nil) stroje influencerów (ClosetService, Shared/Closet)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
