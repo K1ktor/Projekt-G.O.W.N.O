@@ -77,6 +77,7 @@ local ORDER = {
 	"HiddenTrophyService",
 	"MissionService",
 	"StatsService",
+	"TitleService",
 	"BattlePassService",
 	"TradeService",
 	"TradeUpService",

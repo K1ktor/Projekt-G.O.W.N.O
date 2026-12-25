@@ -159,6 +159,7 @@ local function finish(now: number)
 		end
 	end
 	if owner and owner.Parent == Players then
+		g.call("StatsService", "Add", owner, "Concerts")
 		local got = cash(owner, C.OwnerSeconds + C.HypeSeconds * final, C.OwnerCashMin)
 		g.call("LevelService", "AddXP", owner, math.floor(C.OwnerFame + C.HypeFame * final), "Concert")
 		g.notify(owner, `Tickets sold! {name} earned you {got}`, GREEN)

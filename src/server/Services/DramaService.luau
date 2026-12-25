@@ -178,6 +178,7 @@ local function pick(player: Player, d: Live, choice: any)
 		return
 	end
 	ignored[player] = nil
+	call("StatsService", "Add", player, "DramasSettled")
 	local good = rng:NextNumber() < Dramas.GoodChance
 	local reward, tip = "Cloud", nil
 	if good and rng:NextNumber() < Dramas.TipChance then

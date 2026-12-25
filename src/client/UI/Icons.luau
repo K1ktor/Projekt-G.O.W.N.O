@@ -201,6 +201,25 @@ function builders.Stats(root: Frame, size: number, _tint: Color3?)
 	end
 end
 
+-- a head with a shiny name plate over it
+function builders.Titles(root: Frame, size: number, _tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	local head = box(root, 0.5, 0.5, 0.5, 0.7, Color3.fromRGB(255, 205, 150), 1)
+	round(head, 0.3)
+	outline(head, DARK, s)
+	for _, x in { 0.4, 0.6 } do
+		round(box(root, 0.07, 0.13, x, 0.68, DARK, 2), 0.5)
+	end
+	round(box(root, 0.2, 0.06, 0.5, 0.83, DARK, 2), 0.5)
+	local plate = box(root, 0.94, 0.3, 0.5, 0.24, Color3.fromRGB(255, 255, 255), 3, -6)
+	round(plate, 0.35)
+	outline(plate, DARK, s)
+	Theme.Gradient(plate, Color3.fromRGB(255, 226, 80), Color3.fromRGB(255, 130, 50), 90)
+	for i, w in { 0.24, 0.3, 0.14 } do
+		round(box(plate, w, 0.26, ({ 0.21, 0.54, 0.82 })[i], 0.5, DARK, 4), 0.5)
+	end
+end
+
 function builders.Crates(root: Frame, size: number, tint: Color3?)
 	local accent = tint or Color3.fromRGB(56, 245, 255)
 	local s = sw(size, 0.06, 1)
