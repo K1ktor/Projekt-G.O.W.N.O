@@ -230,6 +230,7 @@ local function defaultData(): any
 		Horn = "stock", -- klakson wszystkich aut gracza (Shared/Horns)
 		Weapons = { selfie_stick = true },
 		Fishing = { Rod = 1, Log = {}, Pages = {} }, -- cloud fishing: rod level, [catchId] = { N, Kg }, paid book pages (CloudFishingService)
+		Aquarium = { Fish = {} }, -- catches that swim in the base: { { Id, Name } }, Set = filled once (Shared/Aquarium, AquariumService)
 		Closet = { Owned = {}, Worn = {} }, -- outfits of influencers: Owned[itemId] = true, Worn[uid] = { [slot] = itemId } (Shared/Closet)
 		Flex = {}, -- [itemId] = level: luxury on the Flex Lawn, kept through a rebirth (Shared/FlexPlan)
 		Disguises = { Owned = {} }, -- props the player can turn into: Owned[id] = true (Shared/Disguises)

@@ -557,6 +557,16 @@ end
 M.Scenarios.fish_book = book("hub")
 M.Scenarios.fish_junk = book("anywhere")
 M.Scenarios.fish_rods = book("rods")
+-- aquarium: a full tank with a giant, and a player who never caught anything
+M.Scenarios.aquarium = { Profile = "mid", Snapshot = function(st)
+	fishLog(st)
+	local log = st.Fishing.Log
+	log.goldengold, log.underboss, log.duck, log.phantomjelly = { N = 1, Kg = 118.2 }, { N = 1, Kg = 51 }, { N = 3, Kg = 0.3 }, { N = 1, Kg = 4 }
+	st.Aquarium = { Set = true, Fish = { { Id = "goldengold", Name = 1 }, { Id = "duck", Name = 8 }, { Id = "sidefish", Name = 4 } } }
+end, Run = function(api)
+	api.ctx.OpenPanel("Aquarium")
+end }
+M.Scenarios.aquarium_empty = panel("Aquarium")
 M.Scenarios.emotes = panel("Emotes")
 -- fireworks: the shop, the AGAIN button after a shot, the New Year countdown
 local function stocked(st: any)

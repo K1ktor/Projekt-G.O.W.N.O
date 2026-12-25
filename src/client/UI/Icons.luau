@@ -386,6 +386,26 @@ function builders.Fishing(root: Frame, size: number, tint: Color3?)
 	round(box(root, 0.08, 0.08, 0.29, 0.35, DARK, 5), 0.5)
 end
 
+-- Aquarium tile: an orange fish in a tank
+function builders.Aquarium(root: Frame, size: number, tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	local tank = box(root, 0.94, 0.74, 0.5, 0.52, tint or Color3.fromRGB(95, 215, 255), 1)
+	round(tank, 0.12)
+	outline(tank, DARK, s)
+	round(box(root, 0.84, 0.12, 0.5, 0.8, Color3.fromRGB(245, 215, 150), 2), 0.4)
+	local lid = box(root, 1, 0.14, 0.5, 0.15, Color3.fromRGB(60, 52, 100), 3)
+	round(lid, 0.4)
+	outline(lid, DARK, s)
+	local orange = Color3.fromRGB(255, 140, 50)
+	round(box(root, 0.18, 0.18, 0.72, 0.5, Theme.Darken(orange, 0.15), 3, 45), 0.2)
+	local body = box(root, 0.46, 0.3, 0.47, 0.5, orange, 4)
+	round(body, 0.5)
+	outline(body, DARK, s)
+	round(box(root, 0.11, 0.11, 0.36, 0.47, WHITE, 5), 0.5)
+	round(box(root, 0.06, 0.06, 0.35, 0.47, DARK, 6), 0.5)
+	round(box(root, 0.08, 0.08, 0.17, 0.34, WHITE, 3), 0.5)
+end
+
 -- Phone tile (HONKLE): a phone with a small post and a heart on the screen
 function builders.Feed(root: Frame, size: number, tint: Color3?)
 	local s = sw(size, 0.06, 1)
