@@ -107,4 +107,30 @@ function ModelSpec.Build(...)
 	return model, groups
 end
 
+-- For figures that clients move every frame: everything welded to the anchored root, so moving is one CFrame write.
+-- No collisions, no shadows. tint = plain colour mix for mutations (Highlights are limited per screen, bases need them).
+function ModelSpec.Rig(model: Model, tint: Color3?)
+	local root = model.PrimaryPart :: BasePart
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CanCollide = false
+			d.CanTouch = false
+			d.CanQuery = false
+			d.CastShadow = false
+			if d ~= root then
+				if tint and d.Material ~= Enum.Material.Neon then
+					d.Color = d.Color:Lerp(tint, 0.55)
+				end
+				local w = Instance.new("Weld")
+				w.Part0 = root
+				w.Part1 = d
+				w.C0 = root.CFrame:ToObjectSpace(d.CFrame)
+				w.Parent = d
+				d.Massless = true
+				d.Anchored = false
+			end
+		end
+	end
+end
+
 return ModelSpec

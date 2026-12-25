@@ -6,9 +6,10 @@
 -- w każdej grze). NIE wrzucamy tu cudzych uploadów z memami/coverami – ryzyko DMCA.
 -- Jak utwór zniknie albo nie załaduje się, system go po prostu pominie.
 --
--- Konteksty (od najwyższego priorytetu): Chase > Drive > Base > City.
+-- Konteksty (od najwyższego priorytetu): Chase > Drive > Concert > Base > City.
 --   Chase – niesiesz ukradzionego influencera albo ktoś właśnie okrada twoją bazę
 --   Drive – siedzisz w aucie z gry
+--   Concert – stoisz pod sceną w czasie koncertu; utwór wybiera serwer, wszyscy słyszą to samo miejsce
 --   Base  – jesteś na swojej działce
 --   City  – cała reszta (plac, miasto, lobby)
 
@@ -24,7 +25,7 @@ MusicConfig.CrateDuckTime = 7 -- s
 MusicConfig.ChaseAlertTime = 20 -- s muzyki pościgowej po alercie kradzieży
 MusicConfig.ContextHold = 2.5 -- s, ile kontekst musi trwać zanim zmienimy muzykę (bez migania)
 
-MusicConfig.Priority = { "Chase", "Drive", "Base", "City" }
+MusicConfig.Priority = { "Chase", "Drive", "Concert", "Base", "City" }
 
 local function t(id: number, title: string, artist: string?, volume: number?): Track
 	return { Id = id, Title = title, Artist = artist, Volume = volume }
@@ -57,6 +58,14 @@ MusicConfig.Playlists = {
 		t(118959016267248, "BASS BOOSTED DRIVE"),
 		t(76283967091256, "Electronic Drift Phonk (Mix)"),
 		t(139904111224548, "Urban Mirage (Night Drive)"),
+	},
+	-- koncerty influencerów (ConcertService losuje numer z listy): wesołe i taneczne, te same utwory co wyżej
+	Concert = {
+		t(139959590610806, "FUNK FESTA", "Killing Spree Beatz"),
+		t(9038367768, "Funky Disco Beats", "Invasion From Mars (APM)"),
+		t(127741614429245, "TIKI TIKI FUNK", "PHONK G1RL"),
+		t(118659968747915, "MONTAGEM MIAU"),
+		t(140158652733698, "Bouncy Trap House"),
 	},
 	-- kradzież / pościg: najcięższy phonk
 	Chase = {

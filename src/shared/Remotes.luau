@@ -103,6 +103,7 @@ Remotes.EventNames = {
 	"FireworkAction", -- klient -> serwer: ("Buy"|"Launch", id) fajerwerki (FireworkService, Shared/Fireworks)
 	"FireworkLaunch", -- serwer -> wszyscy: ({ Id, Feet: Vector3, Look: Vector3, At: number (server time), UserId }) ktoś odpalił fajerwerk (UI/Fireworks)
 	"ClosetAction", -- klient -> serwer: ("Buy", itemId, uid?) | ("Wear", uid, slot: "Hat"|"Face"|"Buddy", itemId | nil) stroje influencerów (ClosetService, Shared/Closet)
+	"Concert", -- klient -> serwer: ("Book", uids: { string }, seed: number) | ("Join") | ("Throw", kind: "Rose"|"Tomato"); serwer -> klient: ("Open") pokaż okno | ("Throw", userId, kind, target: number) lot do członka zespołu (ConcertService)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 
