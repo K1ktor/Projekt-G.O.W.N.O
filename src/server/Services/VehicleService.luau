@@ -2199,6 +2199,10 @@ local function useAbility(st: VState, player: Player)
 	if not ab or now < (ready[st.Def.Id] or 0) then
 		return
 	end
+	if player:GetAttribute("InRace") then
+		notify(player, "🏁 No car abilities in a race!", YELLOW)
+		return
+	end
 	if ab.Jump and jumpsIntoBase(st, player, 1.2 + (ab.Glide or 0) * 0.5) then
 		notify(player, "🧱 No jumping into other players' bases!", YELLOW)
 		return
@@ -2234,7 +2238,8 @@ local function useAbility(st: VState, player: Player)
 			end,
 			CarOf = function(p: Player)
 				local other = vehicles[p]
-				return if other and occupantPlayer(other) == p then other else nil
+				-- racers can't be touched (RaceService)
+				return if other and occupantPlayer(other) == p and not p:GetAttribute("InRace") then other else nil
 			end,
 		})
 		if not ok then
@@ -2387,7 +2392,7 @@ local function stepVehicle(st: VState, dt: number)
 	end
 
 	-- taranowanie
-	if driver and absSpeed > RAM_SPEED then
+	if driver and absSpeed > RAM_SPEED and not driver:GetAttribute("InRace") then
 		checkRam(st, driver)
 	end
 end

@@ -101,6 +101,12 @@ PlayerStats.Groups = {
 				{ 42_195, "A whole marathon, sitting down." },
 				{ 500_000, "Are we there yet?" },
 			} },
+			{ Id = "races", Emoji = "🏁", Name = "Races finished", Path = "Races.Runs", Jokes = {
+				{ 0, "You wave at the finish line from far away." },
+				{ 1, "Technically a racing driver." },
+				{ 20, "The checkpoints know your name." },
+				{ 100, "Sponsors would call, but you never slow down." },
+			} },
 			{ Id = "walked", Emoji = "👟", Name = "Distance on foot", Path = "Stats.WalkMeters", Format = "Meters", Jokes = {
 				{ 0, "Legs still in the original packaging." },
 				{ 1, "Your step counter is so proud." },

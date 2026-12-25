@@ -218,6 +218,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Lost Hat Box", Color = Color3.fromRGB(215, 80, 160), Cmd = "HatBox" },
 		{ Label = "Boo: Ghost Bash", Color = Color3.fromRGB(130, 80, 200), Cmd = "BooBash" },
 		{ Label = "Moon: Star Hop", Color = Color3.fromRGB(180, 140, 30), Cmd = "StarHop" },
+		{ Label = "Car Race (nearest)", Color = Color3.fromRGB(50, 150, 90), Cmd = "Race" },
 		{ Label = "VIP: Golden Elevator", Color = Color3.fromRGB(190, 145, 30), Cmd = "VipHotel" },
 		{ Label = "Swelling Crate", Color = Theme.Colors.Orange, Cmd = "SwellCrate" },
 		{ Label = "Crown Clash", Color = Theme.Colors.Yellow, Cmd = "CrownClash" },

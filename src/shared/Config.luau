@@ -1920,6 +1920,38 @@ Config.StarHop = {
 }
 
 ----------------------------------------------------------------------
+-- Wyścigi aut (RaceService, UI/Race, trasy i czasy medali w Shared/RacePlan)
+-- Stajesz autem w polu przed bramą, odliczanie, checkpointy na czas. Auta są podzielone na klasy po MaxSpeed:
+-- rekordy, medale i miejsca liczą się tylko w swojej klasie. Supermoce aut w wyścigu nie działają.
+----------------------------------------------------------------------
+Config.Races = {
+	Enabled = true,
+	LobbySeconds = 6, -- od pierwszego auta w polu do ustawienia na linii
+	FriendSeconds = 6, -- tyle co najmniej zostaje po dołączeniu kolejnej osoby
+	LobbyMax = 20, -- ale lobby nigdy nie trwa dłużej
+	CountSeconds = 3, -- 3, 2, 1, GO
+	MaxRacers = 8,
+	RestSeconds = 180, -- tyle po nagrodzie ta sama trasa nie płaci (rekordy liczą się zawsze)
+	OutOfCarSeconds = 1.5, -- tyle można nie siedzieć w aucie
+	TimeOut = 3, -- wyścig kończy się po tylu czasach na brąz
+	WinBonus = 0.5, -- +50% kasy za 1. miejsce w klasie, gdy jechał ktoś jeszcze z tej klasy
+	Classes = { -- do MaxSpeed włącznie
+		{ Id = "rookie", Name = "Rookie", MaxSpeed = 60, Color = C(120, 230, 120) },
+		{ Id = "street", Name = "Street", MaxSpeed = 75, Color = C(90, 190, 255) },
+		{ Id = "sport", Name = "Sport", MaxSpeed = 95, Color = C(255, 190, 60) },
+		{ Id = "hyper", Name = "Hyper", MaxSpeed = math.huge, Color = C(255, 100, 200) },
+	},
+	-- Time = mnożnik czasu czystego przejazdu najwolniejszym autem klasy; Pay = dochód gracza za taką część czasu
+	-- na złoto (z WinBonus i lobby zostaje poniżej 75% spędzonego czasu); Share = część MinCash trasy (dla biednych)
+	Medals = {
+		{ Id = "Gold", Emoji = "🥇", Time = 1.06, Pay = 0.6, Share = 1, Fame = 15, Color = C(255, 210, 70) },
+		{ Id = "Silver", Emoji = "🥈", Time = 1.22, Pay = 0.42, Share = 0.7, Fame = 10, Color = C(215, 225, 240) },
+		{ Id = "Bronze", Emoji = "🥉", Time = 1.5, Pay = 0.3, Share = 0.5, Fame = 7, Color = C(235, 150, 90) },
+	},
+	Finish = { Pay = 0.15, Share = 0.25, Fame = 4 }, -- dojechał bez medalu
+}
+
+----------------------------------------------------------------------
 -- Łowienie w chmurach (CloudFishingService, UI/CloudFishing, UI/FishingBook, połowy i wzory w Shared/CloudFishing)
 -- Przy krawędzi każdej dużej wyspy gracz zarzuca wędkę w chmury. Branie: trzeba szybko tapnąć, potem kilka razy
 -- trafić znacznikiem w zielone pole. Bez gracza przy ekranie nic nie wpada.

@@ -60,6 +60,7 @@ local SwampSoup = require(UI:WaitForChild("SwampSoup"))
 local BombRun = require(UI:WaitForChild("BombRun"))
 local BooBash = require(UI:WaitForChild("BooBash"))
 local StarHop = require(UI:WaitForChild("StarHop"))
+local Race = require(UI:WaitForChild("Race"))
 local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
 local FishingBook = require(UI:WaitForChild("FishingBook"))
 local CloudFishing = require(UI:WaitForChild("CloudFishing"))
@@ -243,6 +244,7 @@ local modules = {
 	{ "BombRun", BombRun },
 	{ "BooBash", BooBash },
 	{ "StarHop", StarHop },
+	{ "Race", Race },
 	{ "GoldenPhones", GoldenPhones },
 	{ "FishingBook", FishingBook },
 	{ "CloudFishing", CloudFishing },
