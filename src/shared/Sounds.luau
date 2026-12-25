@@ -188,6 +188,14 @@ Sounds.Library = {
 	BeatDrop = { Layers = { { "Boom", 0, 1.2, 0.8 }, { "Announce", 0, 1.3, 0.6 }, { "Boom", 0.4, 1.2, 0.7 }, { "Boom", 0.8, 1.2, 0.7 }, { "Zap", 0.8, 1.6, 0.3 }, { "Boom", 1.2, 1.5, 0.7 } }, Dist = 150 },
 	ToyFlush = { Layers = { { "SoupSplash", 0, 1.2, 1 }, { "Boom", 0, 1.4, 0.6 }, { "JumpLaunch", 0.05, 1, 0.8 } }, Dist = 130 },
 
+	-- DO NOT PRESS button (RedButtonService, client/RedButton)
+	ButtonPress = { Layers = { { "HeavyHit", 0, 0.8, 0.5 }, { "Click", 0, 0.6, 0.9 }, { "Boom", 0.03, 1.5, 0.5 } }, Dist = 110 },
+	ButtonQuack = { Layers = { { "Notify", 0, 2.4, 0.5 }, { "Horn", 0, 2.7, 0.2, 0.06 } }, Dist = 80 },
+	ButtonBigQuack = { Layers = { { "Land", 0, 0.7, 1 }, { "Horn", 0.1, 1.1, 0.6, 0.25 }, { "Horn", 0.45, 0.9, 0.6, 0.35 } }, Dist = 130 },
+	ButtonCricket = { Layers = { { "Tick", 0, 3, 0.4 }, { "Tick", 0.07, 3.1, 0.4 }, { "Tick", 0.14, 3, 0.4 }, { "Tick", 0.7, 3, 0.4 }, { "Tick", 0.77, 3.1, 0.4 }, { "Tick", 0.84, 3, 0.4 } }, Dist = 60 },
+	ButtonStomp = { Layers = { { "Explosion", 0, 0.6, 0.6 }, { "Boom", 0, 0.7, 1 }, { "Crash", 0.05, 0.6, 0.4 } }, Dist = 180 },
+	ButtonSqueak = { Layers = { { "WheelTick", 0, 2.2, 0.8 }, { "Notify", 0.05, 2.2, 0.6 } }, Dist = 80 },
+
 	-- pranks (PrankService)
 	PieSplat = { Layers = { { "Land", 0, 1.4, 0.7 }, { "SoupSplash", 0.02, 1.3, 0.6 } }, Dist = 90 },
 	PrankPop = { Layers = { { "JumpLaunch", 0, 1.8, 0.8 }, { "HornClown", 0.1, 1, 0.8 }, { "Coins", 0.05, 1.8, 0.4 } }, Dist = 120 },

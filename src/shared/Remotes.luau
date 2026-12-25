@@ -99,6 +99,7 @@ Remotes.EventNames = {
 	"TradeUp", -- klient -> serwer: (crateId: string, rarity: string, picks: { [uid]: number }) TradeUp.Cost influencerów -> 1 rzadszy z tej samej skrzynki; serwer -> klient: (result: { Id, Mutation, Rarity, IsNew, Stars, StarUp, Cash }?) nil = odmowa (TradeUpService)
 	"FusionAction", -- klient -> serwer: ("Put", side: "A"|"B", uid) influencer z listy do maszyny; serwer -> klient: ("Pick", side, uid z drugiej tuby?) pokaż listę (FusionService)
 	"FusionShow", -- serwer -> wszyscy: ({ UserId, Machine: Model, At: number (server time), A, B = { Id, Mutation }, Result = { Id, Mutation, Rarity, Copies, IsNew, Cash } }) scena fuzji (UI/Fusion)
+	"RedButtonFx", -- serwer -> wszyscy: (gagId: string, seed: number, moved: { userId }, presserId: number) ktoś nacisnął DO NOT PRESS na hubie (RedButtonService -> RedButton.client)
 	"DisguiseAction", -- klient -> serwer: ("Buy", id) | ("Wear", id | nil) przebranie za przedmiot (DisguiseService, Shared/Disguises)
 	"FireworkAction", -- klient -> serwer: ("Buy"|"Launch", id) fajerwerki (FireworkService, Shared/Fireworks)
 	"FireworkLaunch", -- serwer -> wszyscy: ({ Id, Feet: Vector3, Look: Vector3, At: number (server time), UserId }) ktoś odpalił fajerwerk (UI/Fireworks)

@@ -100,6 +100,13 @@ PlayerStats.Groups = {
 				{ 25, "The pie shop knows your order." },
 				{ 200, "Toilet paper is sold out. Thanks to you." },
 			} },
+			{ Id = "redbutton", Emoji = "🔴", Name = "Presses of DO NOT PRESS", Path = "Stats.RedButton", Jokes = {
+				{ 0, "You can read. Congratulations." },
+				{ 1, "It clearly said no." },
+				{ 10, "The guard has a photo of you in his bin." },
+				{ 50, "The button dreams about your finger." },
+				{ 250, "Signs are more of a suggestion to you." },
+			} },
 			{ Id = "driven", Emoji = "🚗", Name = "Distance driven", Path = "Missions.DriveMeters", Format = "Meters", Jokes = {
 				{ 0, "The car is just a decoration." },
 				{ 1, "Turn signals used: 0." },

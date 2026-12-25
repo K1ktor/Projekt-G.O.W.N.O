@@ -357,6 +357,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, done = callService("NewYearService", "ForceStart")
 		notify(player, if ok and done then "🛠️ [DEV] Happy New Year! Look up over the hub" else "🛠️ [DEV] New Year show failed")
 	end,
+	RedButton = function(player: Player)
+		local ok, gag = callService("RedButtonService", "Force", player)
+		notify(player, "🛠️ [DEV] " .. (if ok and gag then "DO NOT PRESS: " .. tostring(gag) .. " (press again for the next gag)" else "Red button failed"))
+	end,
 	WildPotato = function(player: Player)
 		local ok, zone = callService("MountService", "ForceWild", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Wild potato on " .. tostring(zone) else "🛠️ [DEV] No place for a potato")

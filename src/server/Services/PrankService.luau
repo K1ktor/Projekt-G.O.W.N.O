@@ -704,6 +704,16 @@ local function opt(player: Player, off: boolean)
 	Registry.DataService.QueuePush(player)
 end
 
+-- For other jokes that move people (RedButtonService): on their feet, not in a game, scene, fight or the tutorial
+function PrankService.IsFree(player: Player): boolean
+	return not busy(player) and free(player)
+end
+
+-- "PRANKS OFF": others must not move this player
+function PrankService.OptedOut(player: Player): boolean
+	return optedOut(player)
+end
+
 function PrankService:Init()
 	folder = Instance.new("Folder")
 	folder.Name = "Pranks"
