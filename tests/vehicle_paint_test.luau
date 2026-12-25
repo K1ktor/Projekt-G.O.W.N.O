@@ -341,7 +341,7 @@ do
 	clock += 100
 	local model = Service.SpawnVehicle(player, "lowrider")
 	local seat = model:FindFirstChild("DriverSeat")
-	model:FindFirstChild("Chassis").AssemblyLinearVelocity = V3.new(0, 0, 0)
+	model:FindFirstChild("Chassis").AssemblyLinearVelocity = V3.new(0, 0, -30)
 	hum.SeatPart, seat.Occupant, baseAhead = seat, hum, new("Player")
 	handlers.VehicleAction(player, "Ability", true)
 	check(model:GetAttribute("HopAt") == nil and string.find(messages[#messages], "bases"), "no hop into another player's base")
