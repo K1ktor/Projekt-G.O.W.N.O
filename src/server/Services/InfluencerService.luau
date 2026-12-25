@@ -29,17 +29,13 @@ for _, m in Config.Mutations do
 end
 
 -- stan
-local plotModels: { [Player]: { [string]: { Model: Model, Slot: number, Key: string, Tweens: { Tween } } } } = {}
+local plotModels: { [Player]: { [string]: { Model: Model, Slot: number, Key: string } } } = {}
 local lastPush: { [Player]: number } = {}
 local pushQueued: { [Player]: boolean } = {}
 local lastSell: { [Player]: number } = {}
 local sellBusy: { [Player]: boolean } = {}
 local lastFav: { [Player]: number } = {}
 
--- animowane elementy (słabe klucze – zniszczone instancje znikają same)
-local rainbowItems: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-local liveLabels: { [Instance]: { Views: number, Rate: number, Rec: TextLabel?, ViewsLabel: TextLabel } } =
-	setmetatable({}, { __mode = "k" }) :: any
 -- maszyna do fuzji (FusionService): kto chwilowo zszedł ze stojaka i czy właściciel ma maszynę
 local fusion: { [Player]: { Enabled: boolean, Away: { [string]: boolean } } } = {}
 local animParts: { [Model]: { Bob: { BasePart }, Arm: BasePart? } } = setmetatable({}, { __mode = "k" }) :: any
@@ -762,12 +758,15 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 		pad.Parent = l
 		return l
 	end
-	local rec = pill("RecLabel", 1, 50, "● REC", Color3.fromRGB(220, 30, 40))
+	pill("RecLabel", 1, 50, "● REC", Color3.fromRGB(220, 30, 40))
 	local rng = Random.new(hashString(inf.Id) + math.floor(os.clock() * 1000))
 	local order = rarity.Order or 1
 	local views = math.floor(rng:NextNumber(0.3, 1) * (10 ^ (order + 1)))
 	local viewsLabel = pill("ViewsLabel", 2, 90, "👁 " .. Config.FormatNumber(views) .. " views", Color3.fromRGB(25, 25, 35))
-	liveLabels[viewsLabel] = { Views = views, Rate = (order * order) * 2 + 1, Rec = rec, ViewsLabel = viewsLabel }
+	-- mruganie REC i licznik wyświetleń robi klient (client/IdleAnims)
+	viewsLabel:SetAttribute("Views", views)
+	viewsLabel:SetAttribute("Rate", (order * order) * 2 + 1)
+	row:AddTag("LiveRow")
 end
 
 local function addMutationVisuals(model: Model, root: BasePart, torso: BasePart, mutation: any)
@@ -783,6 +782,7 @@ local function addMutationVisuals(model: Model, root: BasePart, torso: BasePart,
 	hl.OutlineTransparency = 0.1
 	hl.DepthMode = Enum.HighlightDepthMode.Occluded
 	hl.Adornee = model
+	hl:AddTag("MutationGlow") -- klient gasi z daleka (client/IdleAnims)
 	hl.Parent = model
 
 	if mutation.Name == "Gold" then
@@ -816,9 +816,9 @@ local function addMutationVisuals(model: Model, root: BasePart, torso: BasePart,
 		light.Brightness = 0.7
 		light.Parent = root
 		if mutation.Name == "Rainbow" then
-			rainbowItems[hl] = true
-			rainbowItems[pe] = true
-			rainbowItems[light] = true
+			for _, item in { hl, pe, light } :: { Instance } do
+				item:AddTag("RainbowGlow") -- kolor zmienia klient (client/IdleAnims)
+			end
 		end
 	end
 end
@@ -937,10 +937,9 @@ function InfluencerService.BuildInfluencerModel(...: any): Model
 end
 
 ----------------------------------------------------------------------
--- Animacje (TweenService na zakotwiczonych częściach – tylko głowa+czapka i prawa ręka)
+-- Animacje (tylko głowa+czapka i prawa ręka)
 ----------------------------------------------------------------------
--- Spina grupę części: rusza się tylko pierwsza, reszta jedzie z nią na spawach. Serwer tweenuje
--- (i wysyła graczom) jedną część zamiast kilkunastu na postać.
+-- Spina grupę części: rusza się tylko pierwsza, reszta jedzie z nią na spawach.
 local function weldGroup(parts: { BasePart }): BasePart?
 	local driver: BasePart? = nil
 	for _, p in parts do
@@ -962,45 +961,23 @@ local function weldGroup(parts: { BasePart }): BasePart?
 	return driver
 end
 
-local function startAnimation(model: Model, seed: number): { Tween }
-	local tweens = {}
+-- Serwer tylko spina części i oznacza model; ruch liczy każdy klient sam, dla postaci w pobliżu
+-- (client/IdleAnims). Tweeny na serwerze szły siecią do wszystkich graczy bez przerwy.
+local function prepareAnimation(model: Model)
 	local info = animParts[model]
 	if not info then
-		return tweens
+		return
 	end
-	local rng = Random.new(seed)
-	local period = rng:NextNumber(0.45, 0.65)
-	local ti = TweenInfo.new(period, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, rng:NextNumber(0, 0.4))
-	local up = model:GetPivot().UpVector * 0.25
-	local headDriver = weldGroup(info.Bob)
-	if headDriver then
-		local t = TweenService:Create(headDriver, ti, { CFrame = headDriver.CFrame + up })
-		t:Play()
-		table.insert(tweens, t)
+	local head = weldGroup(info.Bob)
+	if head then
+		head:SetAttribute("Anim", "Head")
 	end
-	local arm = info.Arm
+	local arm = info.Arm and weldGroup(info.ArmParts or { info.Arm })
 	if arm then
-		-- cała ręka (ramię, dłoń, telefon) obraca się wokół barku
-		local pivot = model:GetAttribute("Shoulder")
-		local shoulder = if typeof(pivot) == "CFrame" then model:GetPivot() * pivot else arm.CFrame * CFrame.new(0, arm.Size.Y / 2, 0)
-		local swing = if typeof(pivot) == "CFrame" then rng:NextNumber(12, 22) else rng:NextNumber(20, 35)
-		local rot = shoulder * CFrame.Angles(math.rad(swing), 0, 0) * shoulder:Inverse()
-		local armTi = TweenInfo.new(period * 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-		local armDriver = weldGroup(info.ArmParts or { arm })
-		if armDriver then
-			local t = TweenService:Create(armDriver, armTi, { CFrame = rot * armDriver.CFrame })
-			t:Play()
-			table.insert(tweens, t)
-		end
+		arm:SetAttribute("Anim", "Arm")
 	end
-	return tweens
-end
-
-local function cancelTweens(entry: any)
-	for _, t in entry.Tweens do
-		t:Cancel()
-	end
-	table.clear(entry.Tweens)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- klient rusza częściami, więc model musi przyjść cały
+	model:AddTag("AnimInfluencer")
 end
 
 ----------------------------------------------------------------------
@@ -1012,7 +989,6 @@ local function clearPlayerModels(player: Player)
 		return
 	end
 	for _, entry in map do
-		cancelTweens(entry)
 		if entry.Model then
 			entry.Model:Destroy()
 		end
@@ -1098,7 +1074,6 @@ function InfluencerService.RefreshPlot(...: any)
 		local key = `{rec.Id}|{rec.Mutation}|{Config.SanitizeCopies(rec.Copies)}|{i}|{tostring(cf)}|{parent:GetFullName()}|{rec.Favorite and "F" or ""}{canTake and "T" or ""}`
 		local entry = map[rec.Uid]
 		if entry and (entry.Key ~= key or not entry.Model.Parent) then
-			cancelTweens(entry)
 			entry.Model:Destroy()
 			map[rec.Uid] = nil
 			entry = nil
@@ -1143,17 +1118,15 @@ function InfluencerService.RefreshPlot(...: any)
 				end
 			end
 
+			prepareAnimation(model)
 			model.Parent = parent
-			local newEntry = { Model = model, Slot = i, Key = key, Tweens = {} :: { Tween } }
-			newEntry.Tweens = startAnimation(model, hashString(rec.Uid))
-			map[rec.Uid] = newEntry
+			map[rec.Uid] = { Model = model, Slot = i, Key = key }
 		end
 		keep[rec.Uid] = true
 	end
 
 	for uid, entry in map do
 		if not keep[uid] then
-			cancelTweens(entry)
 			entry.Model:Destroy()
 			map[uid] = nil
 		end
@@ -1340,7 +1313,6 @@ function InfluencerService.RemoveInfluencer(...: any): Record?
 	-- natychmiast usuń model (żeby prompt nie zadziałał drugi raz)
 	local map = plotModels[player]
 	if map and map[uid] then
-		cancelTweens(map[uid])
 		map[uid].Model:Destroy()
 		map[uid] = nil
 	end
@@ -1372,7 +1344,6 @@ function InfluencerService.TakeCopies(...: any): boolean
 			data.Influencers[uid] = nil
 			-- natychmiast usuń model (żeby prompt kradzieży nie zadziałał)
 			if map and map[uid] then
-				cancelTweens(map[uid])
 				map[uid].Model:Destroy()
 				map[uid] = nil
 			end
@@ -1590,38 +1561,6 @@ local function incomeTick(dt: number)
 	end
 end
 
-local function liveLabelTick(blink: boolean, updateViews: boolean)
-	for key, st in liveLabels do
-		if not key.Parent then
-			liveLabels[key] = nil
-			continue
-		end
-		if st.Rec then
-			st.Rec.TextTransparency = blink and 0.6 or 0
-		end
-		if updateViews then
-			st.Views += math.random(1, 5) * st.Rate
-			st.ViewsLabel.Text = "👁 " .. Config.FormatNumber(st.Views) .. " views"
-		end
-	end
-end
-
-local function rainbowTick(t: number)
-	local c = Color3.fromHSV((t * 0.15) % 1, 0.85, 1)
-	for item in rainbowItems do
-		if not item.Parent then
-			rainbowItems[item] = nil
-		elseif item:IsA("Highlight") then
-			item.FillColor = c
-			item.OutlineColor = c
-		elseif item:IsA("ParticleEmitter") then
-			item.Color = ColorSequence.new(c, Color3.new(1, 1, 1))
-		elseif item:IsA("PointLight") then
-			item.Color = c
-		end
-	end
-end
-
 ----------------------------------------------------------------------
 -- Init / Start
 ----------------------------------------------------------------------
@@ -1683,25 +1622,6 @@ function InfluencerService:Start()
 			if not plotModels[player] then
 				InfluencerService.RefreshPlot(player)
 			end
-		end
-	end)
-
-	-- animacje billboardów / tęczy
-	task.spawn(function()
-		local blink = false
-		local n = 0
-		while true do
-			task.wait(0.5)
-			blink = not blink
-			n += 1
-			liveLabelTick(blink, n % 4 == 0)
-		end
-	end)
-	task.spawn(function()
-		local t0 = os.clock()
-		while true do
-			task.wait(0.15)
-			rainbowTick(os.clock() - t0)
 		end
 	end)
 

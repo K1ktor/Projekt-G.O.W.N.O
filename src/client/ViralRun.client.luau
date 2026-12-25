@@ -965,7 +965,8 @@ function handlers.Boost(st)
 	end
 end
 
-Remotes.Event("DataUpdate").OnClientEvent:Connect(function(snap)
+local PlayerData = require(script.Parent:WaitForChild("PlayerData"))
+local function onData(snap: any)
 	if type(snap) == "table" then
 		livePrices = snap.LivePrices or livePrices
 		cash = tonumber(snap.Cash) or cash
@@ -976,7 +977,9 @@ Remotes.Event("DataUpdate").OnClientEvent:Connect(function(snap)
 			refreshGate()
 		end
 	end
-end)
+end
+onData(PlayerData.Current)
+PlayerData.Changed:Connect(onData)
 
 -- summary ----------------------------------------------------------
 local pendingOffer: any = nil

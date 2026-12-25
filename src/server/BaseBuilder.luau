@@ -85,7 +85,7 @@ local function part(c: Ctx, name: string, size: Vector3, cf: CFrame, color: Colo
 	p.Material = mat or SMOOTH
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
-	if mat == NEON then
+	if mat == NEON or p.Size.X * p.Size.Y * p.Size.Z <= 4 then
 		p.CastShadow = false
 	end
 	p.Parent = c.Model
