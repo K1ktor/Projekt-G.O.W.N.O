@@ -58,6 +58,10 @@ local function crowd(presser: Player): { number }
 			end
 			movedAt[p] = now
 		end
+		local mounts = Registry.MountService
+		if mounts then
+			mounts.Dismount(p) -- nobody flies off together with a chicken
+		end
 		table.insert(ids, p.UserId)
 	end
 	return ids

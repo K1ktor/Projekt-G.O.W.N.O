@@ -63,6 +63,7 @@ local BombRun = require(UI:WaitForChild("BombRun"))
 local BooBash = require(UI:WaitForChild("BooBash"))
 local StarHop = require(UI:WaitForChild("StarHop"))
 local Boss = require(UI:WaitForChild("Boss"))
+local Concert = require(UI:WaitForChild("Concert"))
 local Race = require(UI:WaitForChild("Race"))
 local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
 local FishingBook = require(UI:WaitForChild("FishingBook"))
@@ -81,6 +82,7 @@ local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
 local Mounts = require(UI:WaitForChild("Mounts"))
 local Disguise = require(UI:WaitForChild("Disguise"))
 local Pranks = require(UI:WaitForChild("Pranks"))
+local FoodMenu = require(UI:WaitForChild("FoodMenu"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 local Keys = require(UI:WaitForChild("Keys"))
 
@@ -257,6 +259,7 @@ local modules = {
 	{ "BooBash", BooBash },
 	{ "StarHop", StarHop },
 	{ "Boss", Boss },
+	{ "Concert", Concert },
 	{ "Race", Race },
 	{ "GoldenPhones", GoldenPhones },
 	{ "FishingBook", FishingBook },
@@ -275,6 +278,7 @@ local modules = {
 	{ "Disguise", Disguise },
 	{ "Pranks", Pranks },
 	{ "Mounts", Mounts },
+	{ "FoodMenu", FoodMenu },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do

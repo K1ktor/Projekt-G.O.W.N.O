@@ -12,6 +12,8 @@ local FishingHut = require(script.Parent.FishingHut)
 local NewsBoards = require(script.Parent.NewsBoards)
 local RedButton = require(script.Parent.RedButton)
 local RedButtonPlan = require(game:GetService("ReplicatedStorage").Shared.RedButtonPlan)
+local ConcertStage = require(script.Parent.ConcertStage)
+local ConcertPlan = require(game:GetService("ReplicatedStorage").Shared.ConcertPlan)
 
 local HubDecor = {}
 
@@ -115,7 +117,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(tinted(H.Glamping, ORANGE), -704, 300, 20, 11)
 	pl:Put(tinted(H.Glamping, CYAN), -678, 314, -25, 11)
 	pl:Put(tinted(H.Glamping, PINK), -650, 298, 10, 11)
-	pl:Put(H.PodcastStage, -610, N, 0, 18)
+	pl:Put(ConcertStage, ConcertPlan.Stage.X, ConcertPlan.Stage.Z, 0, 18)
 	pl:Put(H.CoffeeHouse, -508, N, 0, 17)
 	pl:Put(v(H.ParasolTable, 2), -482, 292, 0, 5, { Break = true })
 	pl:Put(v(H.ParasolTable, 5), -484, 308, 0, 5, { Break = true })

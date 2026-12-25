@@ -154,7 +154,17 @@ function H.FoodTruck(cf: CFrame, name: string, c1: string, c2: string)
 	b:B(10.4, 3.7, 0, 4, 4.8, 7.6, c1)
 	b:B(10.9, 5, 0, 3.4, 2, 7.8, "#9FE3FF", "Glass")
 	b:B(-1.5, 5.6, -4.05, 10, 3.4, 0.2, "#FFF1C4", "Neon")
-	b:B(-1.5, 3.7, -4.7, 10.6, 0.4, 1.6, WHITE)
+	b:B(-1.5, 3.7, -4.7, 10.6, 0.4, 1.6, WHITE).Name = "FoodCounter" -- FoodService sells weird food here (Shared/WeirdFood)
+	-- the chef in the window
+	b:B(-3.6, 4.7, -4.45, 1.7, 1.7, 0.7, WHITE)
+	b:S(-3.6, 6.1, -4.5, 1.4, "#F2C49B")
+	b:C(-3.6, 7, -4.5, 0.7, 1.3, WHITE)
+	for _, x in { -3.85, -3.35 } do
+		b:S(x, 6.25, -5.12, 0.26, DARK)
+	end
+	b:B(-3.6, 5.85, -5.15, 0.8, 0.16, 0.2, "#5B3A29") -- moustache
+	b:T(6.6, 2.4, -5.4, 4.4, 3.2, "WEIRD FOOD INSIDE!", "#FFD23F", DARK) -- chalkboard on the ground next to the counter
+	b:B(6.6, 0.4, -5.2, 4.8, 0.8, 0.5, "#A9713F")
 	for i = 0, 4 do -- striped awning
 		b:B(-5.7 + i * 2.1, 7.7, -5.4, 2.1, 0.3, 3.2, if i % 2 == 0 then c2 else WHITE, nil, { -18, 0, 0 })
 	end
@@ -314,30 +324,6 @@ function H.Glamping(cf: CFrame, c: string)
 	b:S(9, 2.6, 0, 1, YELLOW, "Neon")
 	b:C(9, 0.8, 4.4, 5, 1.6, WOOD, "Wood", { 0, 0, 90 })
 	b:C(9, 0.8, -4.4, 5, 1.6, WOOD, "Wood", { 0, 0, 90 })
-	return b
-end
-
-function H.PodcastStage(cf: CFrame)
-	local b = Kit.new("PodcastStage", cf, true)
-	b:B(0, 0.9, 0, 30, 1.8, 18, DARK)
-	b:B(0, 1.7, -9.1, 30, 0.4, 0.3, PINK, "Neon")
-	b:B(0, 9, 8, 30, 15, 1, "#2C2F4C")
-	for i = 0, 8 do -- equaliser wall
-		local h = ({ 4, 8, 6, 11, 9, 12, 7, 9, 5 })[i + 1]
-		b:B(-12 + i * 3, 2.6 + h / 2, 7.3, 1.7, h, 0.4, CANDY[i % #CANDY + 1], "Neon")
-	end
-	for _, sx in { -1, 1 } do
-		b:B(sx * 13.4, 5.6, 2, 3.4, 7.6, 3.4, "#15172A")
-		b:D(sx * 13.4, 7.4, 0.25, 0.3, 2.4, STEEL)
-		b:D(sx * 13.4, 4.4, 0.25, 0.3, 2.8, STEEL)
-		b:B(sx * 5, 3.2, 1.5, 4, 2, 4, if sx < 0 then PINK else CYAN, "Fabric")
-		b:B(sx * 5, 5.2, 3.2, 4, 3.4, 1, if sx < 0 then PINK else CYAN, "Fabric")
-		b:C(sx * 2, 4.8, -1.4, 2.4, 0.25, STEEL, "Metal")
-		b:S(sx * 2, 6.2, -1.4, 0.9, DARK)
-	end
-	b:C(0, 3.4, -1, 0.4, 6, WOOD, "Wood")
-	b:C(0, 2.5, -1, 1.6, 1.2, DARK)
-	b:T(0, 18, 8, 20, 3.4, "COLLAB STAGE", YELLOW, "#3A1C78")
 	return b
 end
 

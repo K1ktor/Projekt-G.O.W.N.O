@@ -261,7 +261,9 @@ check(center.X + Plan.Reach + hopTime * SPEED < PLOT + 4, "the foot throws into 
 ----------------------------------------------------------------------
 local busyPeople, optedOut = {}, {}
 local dataOf: any = {}
+local dismounted: any = {}
 modules["Srv/Registry"] = {
+	MountService = { Dismount = function(p) dismounted[p] = true; return true end },
 	PrankService = { IsFree = function(p) return not busyPeople[p] end, OptedOut = function(p) return optedOut[p] == true end },
 	DataService = { Get = function(p) dataOf[p] = dataOf[p] or { Stats = {} }; return dataOf[p] end },
 }
@@ -325,6 +327,7 @@ for _ = 1, 60 do
 	end
 	advance(9 + Plan.Rest)
 end
+check(dismounted[a] and dismounted[b] and not dismounted[far], "riders stay on their mounts")
 check(bobs > 3 and anns > bobs, "bystanders: " .. bobs)
 check(labels.Counter.Text == "TIMES PRESSED: 61", "counter")
 local function thrown(p: any): boolean

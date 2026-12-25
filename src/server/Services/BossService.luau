@@ -21,7 +21,6 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Plan = require(ReplicatedStorage.Shared.BossPlan)
-local SpecialArea = require(ReplicatedStorage.Shared.SpecialArea)
 local IslandGame = require(script.Parent.Parent.IslandGame)
 
 local BossService = {}
@@ -500,29 +499,8 @@ BossService._step = step -- for tests/boss_test
 ----------------------------------------------------------------------
 -- Getting there
 ----------------------------------------------------------------------
-local function refusal(player: Player): string?
-	local char, hum = g.parts(player)
-	if not char or not hum then
-		return "You need to be alive!"
-	elseif hum.SeatPart then
-		return "Get out first! Or follow the beam."
-	elseif g.handsFull(player) then
-		return "Bring your loot home first!"
-	elseif SpecialArea(char) then
-		return "Finish what you are doing first!"
-	end
-	return g.call("HomeService", "BusyReason", player)
-end
-
 local function join(player: Player)
-	local char, _, root = g.parts(player)
-	if not char or not root then
-		return
-	end
-	local spot = Plan.JoinSpot(math.random()) + Vector3.new(0, STAND + 1, 0)
-	task.spawn(pcall, player.RequestStreamAroundAsync, player, spot, 5)
-	char:PivotTo(CFrame.lookAt(spot, Vector3.new(Plan.Center.X, spot.Y, Plan.Center.Z)))
-	root.AssemblyLinearVelocity = Vector3.zero
+	g.travel(player, Plan.JoinSpot(math.random()), Plan.Center)
 end
 
 local function onJoin(player: Player)
@@ -535,7 +513,7 @@ local function onJoin(player: Player)
 	if root and Plan.Inside(root.Position) then
 		return
 	end
-	local why = refusal(player)
+	local why = g.travelRefusal(player)
 	if why then
 		g.notify(player, why)
 	else
@@ -546,7 +524,7 @@ end
 function BossService.ForceStart(a: any, b: any): boolean
 	local player = if a == BossService then b else a
 	startFight(g.now())
-	if typeof(player) == "Instance" and player:IsA("Player") and not refusal(player) then
+	if typeof(player) == "Instance" and player:IsA("Player") and not g.travelRefusal(player) then
 		join(player)
 	end
 	return true

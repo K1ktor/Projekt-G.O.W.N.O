@@ -586,6 +586,7 @@ M.Scenarios.mounts = { Profile = "mid", Snapshot = function(st)
 end, Run = function(api)
 	api.ctx.OpenPanel("Mounts")
 end }
+M.Scenarios.food = panel("FoodMenu")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)
@@ -882,6 +883,19 @@ M.Scenarios.controls = { Profile = "mid", Scripts = { "DomainClash" }, Run = fun
 	api.Player.PlayerGui:FindFirstChild("ChallengeButton", true).Visible = true
 	api.ctx.Toast("🎯 Mission done: Open 5 crates")
 end }
+-- the same with every optional button on: PRANK, RIDE, firework AGAIN, FISH
+M.Scenarios.controls_all = { Profile = "mid", Scripts = { "DomainClash" }, Run = function(api)
+	M.Scenarios.controls.Run(api)
+	for _, b in api.Player.PlayerGui:FindFirstChild("SideActions", true).Inner:GetChildren() do
+		if b:IsA("GuiObject") then
+			b.Visible = true
+		end
+	end
+	local fish = api.Player.PlayerGui:FindFirstChild("FishButton", true)
+	if fish then
+		fish.Visible, fish.Parent.Visible = true, true
+	end
+end }
 M.Scenarios.controls_menu = { Profile = "mid", Scripts = { "DomainClash" }, Run = function(api)
 	robloxControls(api, 6)
 	api.ctx.MenuButtons.Rewards.Parent.Menu.Activated:Fire()
@@ -908,6 +922,35 @@ M.Scenarios.clickbait_ads = { Profile = "mid", Run = function(api)
 	api.Remotes.WeaponFx.OnClientEvent:Fire("clickbait_trap", "Ads", 0, { Count = 4, Seconds = 60 })
 end }
 
+-- influencer concerts (UI/Concert): the panel with a band picked, at the stage during a show, JOIN button elsewhere
+local function concertState(api, phase: string, here: boolean)
+	local st = api.New("Configuration", "ConcertState")
+	local now = api.Now
+	for k, v in { Phase = phase, StartAt = now - 3, EndsAt = now + 42, ReadyAt = 0, BandName = "Mr Feast & the Raccoons", Seed = 5, Hype = 0.62, Roses = 9, Tomatoes = 4, OwnerId = 2, OwnerName = "Zoe" } do
+		st:SetAttribute(k, v)
+	end
+	st.Parent = api.Shared.Parent
+	api.Player:SetAttribute("AtConcert", if here then true else nil)
+	api.Task.wait(0.5)
+end
+M.Scenarios.concert = { Profile = "mid", Run = function(api)
+	concertState(api, "Idle", false)
+	api.ctx.OpenPanel("Concert")
+	local content = api.ctx.Panels.Concert.Content
+	for i, card in content.People.ScrollingFrame.Grid:GetChildren() do
+		if card:IsA("TextButton") and i % 3 == 0 and i < 12 then
+			card.Activated:Fire()
+		end
+	end
+end }
+M.Scenarios.concert_show = { Profile = "mid", Run = function(api)
+	concertState(api, "Show", true)
+	robloxControls(api, 6)
+	api.ctx.Toast("🎯 Mission done: Open 5 crates")
+end }
+M.Scenarios.concert_join = { Profile = "mid", Run = function(api)
+	concertState(api, "Show", false)
+end }
 -- the Menu window: first minute, first levels, everything seen, search
 local function menu(profile: string, edit: ((any, any) -> ())?, search: string?)
 	return { Profile = profile, Snapshot = edit, Run = function(api)

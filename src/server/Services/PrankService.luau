@@ -409,6 +409,12 @@ local function dropSign(victim: Player)
 	end
 end
 
+-- a sign or cream would give a prop away
+local function hiding(victim: Player): boolean
+	local char = victim.Character
+	return char ~= nil and char:GetAttribute("Disguise") ~= nil
+end
+
 local function kick(by: Player, victim: Player)
 	local s = signs[victim]
 	local now = os.clock()
@@ -417,7 +423,7 @@ local function kick(by: Player, victim: Player)
 	if not s or by == victim or now - s.KickAt < Plan.KickGap or not a or not b then
 		return
 	end
-	if (a.Position - b.Position).Magnitude > Plan.KickReach + 3 or busy(by) or not free(by) or busy(victim) or not free(victim) then
+	if (a.Position - b.Position).Magnitude > Plan.KickReach + 3 or busy(by) or not free(by) or busy(victim) or not free(victim) or hiding(victim) then
 		return
 	end
 	s.KickAt = now
@@ -672,12 +678,12 @@ local function step()
 		end
 	end
 	for victim, s in table.clone(signs) do
-		if now >= s.EndsAt or victim.Character ~= s.Char or not s.Part.Parent or busy(victim) then
+		if now >= s.EndsAt or victim.Character ~= s.Char or not s.Part.Parent or busy(victim) or hiding(victim) then
 			dropSign(victim)
 		end
 	end
 	for victim, p in table.clone(pies) do
-		if now >= p.EndsAt or victim.Character ~= p.Char or busy(victim) then
+		if now >= p.EndsAt or victim.Character ~= p.Char or busy(victim) or hiding(victim) then
 			pies[victim] = nil
 			p.Model:Destroy()
 		end

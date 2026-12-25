@@ -34,7 +34,7 @@ local state: Configuration
 local chip: any
 local card: any
 local waypoint: any
-local joinButton: TextButton
+local joinButton: any
 local folder: Folder
 
 local rig: any = nil
@@ -395,10 +395,7 @@ local function refresh()
 
 	local open = (phase == "Warn" or phase == "Fight") and not here and not ctx.IsNewcomer()
 	local big = open and now - phaseSeen < BIG_BUTTON
-	joinButton.Parent.Visible = big
-	if big then
-		joinButton.Text = if phase == "Warn" then "🦀 BOSS IN " .. Theme.Time(math.ceil(left)) .. ": JOIN!" else "🦀 BOSS FIGHT: JOIN!"
-	end
+	joinButton.Set(if not big then nil elseif phase == "Warn" then "🦀 BOSS IN " .. Theme.Time(math.ceil(left)) .. ": JOIN!" else "🦀 BOSS FIGHT: JOIN!")
 	chip.Set(if not open or big then nil elseif phase == "Warn" then "🦀 Boss in " .. Theme.Time(math.ceil(left)) .. ", tap to join" else ("🦀 Boss fight, %d%% left, tap to join"):format(math.ceil(health * 100)))
 	waypoint:SetTarget(if open and beam then Vector3.new(Plan.Center.X, 4, Plan.HubEdgeZ) else nil, "🦀 BOSS")
 end
@@ -407,28 +404,6 @@ local function join()
 	Theme.PlaySound("Click", 0.4)
 	beam = true -- if the teleport is refused (loot, car) the beam shows the way
 	Remotes.Event("BossJoin"):FireServer()
-end
-
-local function buildJoin()
-	local holder = Theme.new("Frame", {
-		Name = "BossJoin",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 50),
-		LayoutOrder = 1990,
-		Visible = false,
-		Parent = ctx.HudTop:WaitForChild("StatusRow"),
-	})
-	joinButton = Theme.Button({
-		Name = "Join",
-		Text = "",
-		Color = CORAL,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 4),
-		Size = UDim2.fromOffset(270, 42),
-		TextSize = 20,
-		Parent = holder,
-		Callback = join,
-	} :: any)
 end
 
 local lastFrame = 0
@@ -459,7 +434,7 @@ function Boss.Init(c: any)
 	waypoint = Waypoint.new(CORAL)
 	card = MiniGameHud.Card(ctx, "BossCard")
 	chip = MiniGameHud.Chip(ctx, "BossChip", CORAL, 3, join)
-	buildJoin()
+	joinButton = MiniGameHud.Join(ctx, "BossJoin", CORAL, 1990, join)
 	task.spawn(function()
 		state = ReplicatedStorage:WaitForChild("BossState") :: Configuration
 		state:GetAttributeChangedSignal("Phase"):Connect(refresh)

@@ -52,6 +52,37 @@ function MiniGameHud.Chip(ctx: any, name: string, color: Color3, order: number, 
 	return chip
 end
 
+-- Join(ctx, name, color, order, onTap) -> join.Set(text | nil): big button in a row of its own, for events that just began
+function MiniGameHud.Join(ctx: any, name: string, color: Color3, order: number, onTap: () -> ())
+	local holder = Theme.new("Frame", {
+		Name = name,
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 50),
+		LayoutOrder = order,
+		Visible = false,
+		Parent = ctx.HudTop:WaitForChild("StatusRow"),
+	})
+	local button = Theme.Button({
+		Name = "Join",
+		Text = "",
+		Color = color,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 4),
+		Size = UDim2.fromOffset(270, 42),
+		TextSize = 20,
+		Parent = holder,
+		Callback = onTap,
+	} :: any)
+	local join = {}
+	function join.Set(text: string?)
+		holder.Visible = text ~= nil
+		if text and button.Text ~= text then
+			button.Text = text
+		end
+	end
+	return join
+end
+
 function MiniGameHud.Card(ctx: any, name: string)
 	-- as wide as the StatusRow, so it always wraps into a row of its own under the pills and the objective
 	local holder = Theme.new("Frame", {
