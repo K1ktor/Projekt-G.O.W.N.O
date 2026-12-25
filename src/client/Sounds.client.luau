@@ -1,11 +1,10 @@
 -- Client sound effects (owner: Bindziarz / sound thread). Library: ReplicatedStorage.Shared.Sounds.
 -- Everything here only plays on this client: vehicle engines/crashes (all cars, computed locally),
--- reactions to my own data changes (purchases, builds, unlocks, rebirth, steals), knock "oof", horn input.
+-- reactions to my own data changes (purchases, builds, unlocks, rebirth, steals), knock "oof".
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ContentProvider = game:GetService("ContentProvider")
-local ContextActionService = game:GetService("ContextActionService")
 local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -317,50 +316,6 @@ RunService.Heartbeat:Connect(function(dt)
 		car.LastSpeed = speed
 	end
 end)
-
-----------------------------------------------------------------------
--- Horn: H on keyboard / gamepad Y / touch button, only while driving
-----------------------------------------------------------------------
-local HORN_ACTION = "IC_Horn"
-local hornBound = false
-local function hornAction(_name: string, state: Enum.UserInputState)
-	if state == Enum.UserInputState.Begin then
-		task.spawn(function()
-			pcall(function()
-				Remotes.Event("Horn"):FireServer()
-			end)
-		end)
-	end
-	return Enum.ContextActionResult.Sink
-end
-
-local function refreshHorn()
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local seat = hum and hum.SeatPart
-	local driving = seat ~= nil and seat:IsA("VehicleSeat")
-	if driving and not hornBound then
-		hornBound = true
-		ContextActionService:BindAction(HORN_ACTION, hornAction, true, Enum.KeyCode.H, Enum.KeyCode.ButtonY)
-		ContextActionService:SetTitle(HORN_ACTION, "📢")
-		ContextActionService:SetPosition(HORN_ACTION, UDim2.new(1, -170, 1, -150))
-	elseif not driving and hornBound then
-		hornBound = false
-		ContextActionService:UnbindAction(HORN_ACTION)
-	end
-end
-
-local function watchSeat(char: Model)
-	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
-	if hum then
-		hum:GetPropertyChangedSignal("SeatPart"):Connect(refreshHorn)
-	end
-	refreshHorn()
-end
-if player.Character then
-	task.spawn(watchSeat, player.Character)
-end
-player.CharacterAdded:Connect(watchSeat)
 
 ----------------------------------------------------------------------
 -- Local tag contract: AddTag(inst, "LSFX:<Key>") on a client-side instance -> only this client hears it.

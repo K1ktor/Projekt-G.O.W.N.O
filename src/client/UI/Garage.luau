@@ -1,12 +1,12 @@
 -- Garage: Cyber 3D Showroom Carousel with live ViewportFrame turntable, stats card, and mobile-friendly controls.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local VehiclePaint = require(Shared:WaitForChild("VehiclePaint"))
 local HornPicker = require(script.Parent.HornPicker)
+local Keys = require(script.Parent.Keys)
 local Theme = require(script.Parent.Theme)
 
 local ModelsFolder = Shared:FindFirstChild("Models")
@@ -1431,15 +1431,23 @@ function Garage.Init(c: any)
 		currentPreview.model:PivotTo(CFrame.Angles(0, spinAngle, 0))
 	end)
 
-	-- Keyboard Left / Right / A / D carousel navigation while Garage is open
-	UserInputService.InputBegan:Connect(function(input, processed)
-		if not panel.IsOpen or processed or UserInputService:GetFocusedTextBox() then
+	-- Keyboard Left / Right / A / D carousel navigation, bound only while the Garage is open
+	local keysOn = false
+	RunService.Heartbeat:Connect(function()
+		if panel.IsOpen == keysOn then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.Left or input.KeyCode == Enum.KeyCode.A then
-			stepIndex(-1)
-		elseif input.KeyCode == Enum.KeyCode.Right or input.KeyCode == Enum.KeyCode.D then
-			stepIndex(1)
+		keysOn = panel.IsOpen
+		if keysOn then
+			Keys.OnPress("PrevCar", function()
+				stepIndex(-1)
+			end)
+			Keys.OnPress("NextCar", function()
+				stepIndex(1)
+			end)
+		else
+			Keys.Unbind("PrevCar")
+			Keys.Unbind("NextCar")
 		end
 	end)
 

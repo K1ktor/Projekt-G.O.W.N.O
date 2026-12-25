@@ -1365,7 +1365,6 @@ Config.VipHotel = {
 -- na tapanie; siła tapnięcia rośnie lekko z levelem. Przegrany nic nie traci (dzieci).
 ----------------------------------------------------------------------
 Config.DomainClash = {
-	Key = "Q", -- Enum.KeyCode name (klient)
 	RadiusBase = 12, -- promień domeny (studs) = RadiusBase + RadiusPerLevel * level
 	RadiusPerLevel = 0.23, -- Lv 1 ~12, Lv 50 ~24, Lv 100 ~35
 	OpenSeconds = 25, -- jak długo domena jest otwarta bez clasha

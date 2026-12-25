@@ -2,7 +2,6 @@
 -- All game logic lives on the server; the client is UI + input only.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -70,6 +69,7 @@ local LiveEvent = require(UI:WaitForChild("LiveEvent"))
 local Community = require(UI:WaitForChild("Community"))
 local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
+local Keys = require(UI:WaitForChild("Keys"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -336,28 +336,19 @@ end)
 ----------------------------------------------------------------------
 -- Keybinds
 ----------------------------------------------------------------------
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or UserInputService:GetFocusedTextBox() then
-		return
-	end
-	local key = input.KeyCode
-	if key == Enum.KeyCode.C then
-		ctx.TogglePanel("Crates")
-	elseif key == Enum.KeyCode.I then
-		ctx.TogglePanel("Inventory")
-	elseif key == Enum.KeyCode.G then
-		ctx.TogglePanel("Garage")
-	elseif key == Enum.KeyCode.L then
-		HUD.ToggleLock()
-	elseif key == Enum.KeyCode.B then
-		HomeButton.Press()
-	elseif key == Enum.KeyCode.F then
-		ctx.SpawnLastVehicle()
-	elseif key == Enum.KeyCode.T then
-		ctx.TogglePanel("Emotes")
-	elseif key == Enum.KeyCode.Backquote then
-		if ctx.Panels.DevConsole then
-			ctx.TogglePanel("DevConsole")
-		end
+-- the list of keys lives in UI/Keys; M, T, P, Q and the car keys are bound by their own features
+for _, name in { "Crates", "Inventory", "Garage" } do
+	Keys.OnPress(name, function()
+		ctx.TogglePanel(name)
+	end)
+end
+Keys.OnPress("Lock", HUD.ToggleLock)
+Keys.OnPress("Home", HomeButton.Press)
+Keys.OnPress("Car", function()
+	ctx.SpawnLastVehicle()
+end)
+Keys.OnPress("DevConsole", function()
+	if ctx.Panels.DevConsole then
+		ctx.TogglePanel("DevConsole")
 	end
 end)

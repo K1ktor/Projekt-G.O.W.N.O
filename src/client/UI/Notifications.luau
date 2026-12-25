@@ -3,6 +3,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 
 local Theme = require(script.Parent.Theme)
+local player = game:GetService("Players").LocalPlayer
 local Waypoint = require(script.Parent.Waypoint)
 
 local Notifications = {}
@@ -354,11 +355,12 @@ function Notifications.Init(c: any)
 	-- Anchored bottom-center above the hotbar without creeping into screen center.
 	Theme.CustomScale(toastHolder, function(sc, vp)
 		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.92 / 380)
-		-- just above the action buttons (HUD ActionBar: 98 px high at min(HUD scale, 20% of the screen), 6 px off the edge)
-		local buttons = 98 * math.min(Theme.HudBaseScale(), vp.Y * 0.2 / 98) + 6
-		toastHolder.Position = UDim2.new(0.5, 0, 1, -math.ceil(buttons + 10))
+		local aura = if player:GetAttribute("AuraFarming") then 42 else 0 -- its pill sits right above the buttons
+		toastHolder.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura))
 		toastHolder.Size = UDim2.fromOffset(380, if vp.Y < 600 then 160 else 240)
 	end)
+
+	player:GetAttributeChangedSignal("AuraFarming"):Connect(Theme.RefreshScales)
 
 	bannerHolder = Theme.new("Frame", {
 		Name = "Announcements",
