@@ -487,6 +487,17 @@ local function tryFire(tool: Tool, center: boolean)
 	Theme.PlaySound("Swoosh", 0.35, 1 + math.random() * 0.2)
 end
 
+local function showTouchButtons()
+	if not (touchButtons and altButton) then
+		return
+	end
+	local def = weaponDef(equipped)
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local driving = hum ~= nil and hum.SeatPart ~= nil and hum.SeatPart:IsA("VehicleSeat")
+	touchButtons.Visible = Theme.IsTouch() and def ~= nil and not driving
+	altButton.Visible = def ~= nil and def.Alt ~= nil
+end
+
 local function setEquipped(tool: Tool?)
 	if equipped ~= tool then
 		release("Primary", true)
@@ -500,10 +511,7 @@ local function setEquipped(tool: Tool?)
 	local changed = equipped ~= tool
 	equipped = tool
 	local def = weaponDef(tool)
-	if touchButtons then
-		touchButtons.Visible = Theme.IsTouch() and def ~= nil
-		altButton.Visible = def ~= nil and def.Alt ~= nil
-	end
+	showTouchButtons()
 	if changed and tool then
 		guarded(moduleOf(tool), "Equip", tool, def)
 	end
@@ -543,18 +551,29 @@ local function buildTouchButtons()
 		Name = "WeaponButtons",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 1),
-		Size = UDim2.fromOffset(84, 176),
+		Size = UDim2.fromOffset(84, Theme.THUMB_H),
 		Visible = false,
 		ZIndex = 6,
 		Parent = ctx.Gui,
 	})
 	touchButtons = holder
-	Theme.CustomScale(holder, function(sc, vp)
-		-- same geometry as Roblox's TouchJump: 70px button on small screens, 120px on large ones
-		local small = math.min(vp.X, vp.Y) <= 500
-		holder.Position = if small then UDim2.new(1, -110, 1, -20) else UDim2.new(1, -190, 1, -90)
-		sc.Scale = if small then 0.85 else 1.1
+	Theme.CustomScale(holder, function(sc)
+		local right, bottom, scale = Theme.ThumbPad()
+		holder.Position = UDim2.new(1, -right, 1, -bottom)
+		sc.Scale = scale
 	end)
+	-- in a car this spot belongs to its buttons (Speedometer.client)
+	local function follow(char: Model)
+		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+		if hum then
+			hum:GetPropertyChangedSignal("SeatPart"):Connect(showTouchButtons)
+			showTouchButtons()
+		end
+	end
+	if player.Character then
+		task.spawn(follow, player.Character)
+	end
+	player.CharacterAdded:Connect(follow)
 	altButton = Theme.Button({
 		Name = "AltButton",
 		Text = "ALT",

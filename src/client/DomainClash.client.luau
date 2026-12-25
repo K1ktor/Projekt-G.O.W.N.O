@@ -20,6 +20,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Keys = require(script.Parent:WaitForChild("UI"):WaitForChild("Keys"))
 local okSounds, Sounds = pcall(require, Shared:WaitForChild("Sounds"))
 local DomainBots = require(Shared:WaitForChild("DomainBots")) -- showroom test bots act like players here
 
@@ -607,14 +608,18 @@ end
 -- DOMAIN button
 local domainBtn = new("TextButton", {
 	Name = "DomainButton",
-	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -112, 0.52, 0), -- just left of the HUD's RightButtons column
-	Size = UDim2.fromOffset(92, 92),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.fromScale(0.5, 1),
+	Size = UDim2.fromOffset(80, 80),
 	BackgroundColor3 = DARK,
 	BackgroundTransparency = 0.15,
 	Text = "",
 	AutoButtonColor = true,
-}, gui)
+}, nil)
+task.spawn(function() -- in the HUD under DANCE: scaled, hidden in scenes and on seats together with it
+	local hud = localPlayer:WaitForChild("PlayerGui"):WaitForChild("InfluencerCratesUI")
+	domainBtn.Parent = hud:WaitForChild("SideActions"):WaitForChild("Inner")
+end)
 corner(domainBtn, UDim.new(1, 0))
 local domainStroke = stroke(domainBtn, GOLD, 3)
 local domainGrad = new("UIGradient", { Rotation = 0 }, domainStroke)
@@ -626,20 +631,20 @@ local domainTitle = label(domainBtn, {
 local domainSub = label(domainBtn, {
 	Size = UDim2.new(0.7, 0, 0.2, 0),
 	Position = UDim2.new(0.15, 0, 0.6, 0),
-	Text = if isTouch then "" else "[" .. D.Key .. "]",
+	Text = if isTouch then "" else "[" .. Keys.Label("Domain") .. "]",
 	TextColor3 = Color3.fromRGB(200, 190, 235),
 })
 
 local challengeBtn = new("TextButton", {
 	Name = "ChallengeButton",
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -112, 0.52, 56),
-	Size = UDim2.fromOffset(150, 52),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(0, -12, 0.5, 0), -- left of DOMAIN: below it is the thumb zone of FIRE / ALT
+	Size = UDim2.fromOffset(160, 62),
 	BackgroundColor3 = RED,
 	Text = "",
 	Visible = false,
 	AutoButtonColor = true,
-}, gui)
+}, domainBtn)
 corner(challengeBtn)
 stroke(challengeBtn, WHITE, 2)
 label(challengeBtn, { Size = UDim2.new(0.9, 0, 0.5, 0), Position = UDim2.new(0.05, 0, 0.06, 0), Text = "CHALLENGE" })
@@ -668,15 +673,7 @@ challengeBtn.Activated:Connect(function()
 	end
 end)
 
-local keyCode = (Enum.KeyCode :: any)[D.Key] or Enum.KeyCode.Q
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or UserInputService:GetFocusedTextBox() then
-		return
-	end
-	if input.KeyCode == keyCode then
-		toggleDomain()
-	end
-end)
+Keys.OnPress("Domain", toggleDomain)
 
 -- Challenge received card
 local inviteCard = new("Frame", {
@@ -1155,7 +1152,7 @@ RunService.RenderStepped:Connect(function(dt)
 		domainBtn.BackgroundColor3 = DARK
 	else
 		domainTitle.Text = "DOMAIN"
-		domainSub.Text = if isTouch then "" else "[" .. D.Key .. "]"
+		domainSub.Text = if isTouch then "" else "[" .. Keys.Label("Domain") .. "]"
 		domainBtn.BackgroundColor3 = DARK
 	end
 	-- challenge target (4x a second is enough)

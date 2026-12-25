@@ -3,13 +3,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local ContextActionService = game:GetService("ContextActionService")
 
 local player = Players.LocalPlayer
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Config = require(Shared:WaitForChild("Config"))
+local Keys = require(script.Parent:WaitForChild("UI"):WaitForChild("Keys"))
 local Theme = require(script.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local gui = Instance.new("ScreenGui")
@@ -18,9 +18,6 @@ gui.ResetOnSpawn = false
 gui.Enabled = false
 gui.IgnoreGuiInset = true
 gui.Parent = player:WaitForChild("PlayerGui")
-
-local NITRO_ACTION = "IC_VehicleNitro"
-local HANDBRAKE_ACTION = "IC_VehicleHandbrake"
 
 local vehicleActionEvent: RemoteEvent? = nil
 task.spawn(function()
@@ -121,6 +118,30 @@ Theme.new("UIListLayout", {
 	Parent = row,
 })
 
+-- Touch: the buttons are big and round, under the right thumb (the spot of FIRE / ALT, which hide in a car).
+-- Mouse: small ones around the speed.
+local TOUCH = Theme.IsTouch()
+local pad: Frame? = nil
+if TOUCH then
+	pad = Theme.new("Frame", {
+		Name = "ThumbButtons",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 1),
+		Size = UDim2.fromOffset(176, Theme.THUMB_H),
+		Parent = gui,
+	})
+	Theme.CustomScale(pad, function(sc)
+		local right, bottom, scale = Theme.ThumbPad()
+		pad.Position = UDim2.new(1, -right, 1, -bottom)
+		sc.Scale = scale
+	end)
+end
+local PAD_SPOT = { -- centre in the pad, size
+	NitroButton = { 134, 134, 84 },
+	DriftButton = { 42, 134, 84 },
+	HornButton = { 134, 42, 68 },
+}
+
 local function makeActionBtn(name: string, order: number, width: number, color: Color3)
 	local btn: TextButton = Theme.new("TextButton", {
 		Name = name,
@@ -133,29 +154,36 @@ local function makeActionBtn(name: string, order: number, width: number, color: 
 		Visible = false,
 		Parent = row,
 	})
-	Theme.Corner(btn, 10)
+	local spot = PAD_SPOT[name]
+	if pad and spot then
+		btn.AnchorPoint = Vector2.new(0.5, 0.5)
+		btn.Position = UDim2.fromOffset(spot[1], spot[2])
+		btn.Size = UDim2.fromOffset(spot[3], spot[3])
+		btn.Parent = pad
+	end
+	Theme.Corner(btn, if TOUCH then 42 else 10)
 	local stroke = Theme.Stroke(btn, Theme.Colors.Dark, 2, 0.15)
 	local grad = Theme.Gradient(btn, Theme.Lighten(color, 0.16), Theme.Darken(color, 0.25), 90)
 	local pressScale = Theme.new("UIScale", { Name = "PressScale", Parent = btn })
 	local mainLbl = Theme.Label({
 		Name = "Main",
 		Text = "",
-		TextSize = 11,
+		TextSize = if TOUCH then 14 else 11,
 		TextStrokeTransparency = 0.2,
 		TextWrapped = false,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(3, 2),
+		Position = if TOUCH then UDim2.new(0, 3, 0.5, -17) else UDim2.fromOffset(3, 2),
 		Size = UDim2.new(1, -6, 0, 17),
 		Parent = btn,
 	})
 	local subLbl = Theme.Label({
 		Name = "Sub",
 		Text = "",
-		TextSize = 9,
+		TextSize = if TOUCH then 11 else 9,
 		Font = Theme.FontBold,
 		TextStrokeTransparency = 0.3,
 		TextWrapped = false,
-		Position = UDim2.new(0, 3, 1, -14),
+		Position = if TOUCH then UDim2.new(0, 3, 0.5, 4) else UDim2.new(0, 3, 1, -14),
 		Size = UDim2.new(1, -6, 0, 12),
 		Parent = btn,
 	})
@@ -219,14 +247,22 @@ Theme.Label({
 })
 
 local nitroBtn, nitroStroke, nitroGrad, nitroScale, nitroMain, nitroSub = makeActionBtn("NitroButton", 3, 76, Theme.Colors.Pink)
+local hornBtn, _, _, hornScale, hornMain, hornSub = makeActionBtn("HornButton", 4, 58, Theme.Colors.Blue)
+hornMain.Text = "📢 HORN"
+hornSub.Text = if TOUCH then "" else Keys.Label("Horn")
+hornBtn.Visible = true
+if TOUCH then
+	hornMain.Text = "📢"
+	hornMain.TextSize = 30
+	hornMain.Position, hornMain.Size = UDim2.new(), UDim2.fromScale(1, 1)
+end
 
 -- Driving & input state
 local currentModel: Model? = nil
 local currentVehicleId: string? = nil
 local ability: any = nil -- Config.VehicleAbilities entry of the current car
 local canDrift = false
-local nitroBound = false
-local driftBound = false
+local bound: { [string]: boolean } = {}
 local keyDrift = false
 local btnDrift = false
 local activeDriftInput: InputObject? = nil
@@ -341,58 +377,41 @@ local function triggerNitro()
 	fireVehicleAction("Ability", true)
 end
 
-local function onNitroKey(_name: string, state: Enum.UserInputState)
-	if UserInputService:GetFocusedTextBox() then
-		return Enum.ContextActionResult.Pass
+local lastHorn = 0
+local function honk()
+	if currentModel and os.clock() - lastHorn > 0.2 then
+		lastHorn = os.clock()
+		Remotes.Event("Horn"):FireServer() -- AudioService keeps the real cooldown
 	end
-	if state == Enum.UserInputState.Begin then
-		triggerNitro()
-	end
-	return Enum.ContextActionResult.Sink
 end
 
-local function onHandbrakeKey(_name: string, state: Enum.UserInputState)
-	if state == Enum.UserInputState.Begin then
-		if UserInputService:GetFocusedTextBox() then
-			return Enum.ContextActionResult.Pass
-		end
-		keyDrift = true
-		syncHandbrake()
-	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
-		keyDrift = false
-		syncHandbrake()
+local function onDriftKey(down: boolean)
+	keyDrift = down
+	syncHandbrake()
+end
+
+local function syncKey(id: string, want: boolean, fn: (boolean) -> ())
+	if want and not bound[id] then
+		bound[id] = true
+		Keys.Bind(id, fn)
+	elseif not want and bound[id] then
+		bound[id] = nil
+		Keys.Unbind(id)
 	end
-	return Enum.ContextActionResult.Sink
 end
 
 local function syncBindings()
-	if ability and not nitroBound then
-		nitroBound = true
-		ContextActionService:BindActionAtPriority(
-			NITRO_ACTION,
-			onNitroKey,
-			false,
-			Enum.ContextActionPriority.High.Value,
-			Enum.KeyCode.LeftShift
-		)
-	elseif not ability and nitroBound then
-		nitroBound = false
-		ContextActionService:UnbindAction(NITRO_ACTION)
-	end
-
-	if canDrift and not driftBound then
-		driftBound = true
-		ContextActionService:BindActionAtPriority(
-			HANDBRAKE_ACTION,
-			onHandbrakeKey,
-			false,
-			Enum.ContextActionPriority.High.Value,
-			Enum.KeyCode.LeftControl
-		)
-	elseif not canDrift and driftBound then
-		driftBound = false
-		ContextActionService:UnbindAction(HANDBRAKE_ACTION)
-	end
+	syncKey("Ability", ability ~= nil, function(down: boolean)
+		if down then
+			triggerNitro()
+		end
+	end)
+	syncKey("Drift", canDrift, onDriftKey)
+	syncKey("Horn", currentModel ~= nil, function(down: boolean)
+		if down then
+			honk()
+		end
+	end)
 end
 
 -- Clickable / touchable button handlers
@@ -407,6 +426,11 @@ nitroBtn.MouseLeave:Connect(function()
 end)
 nitroBtn.Activated:Connect(function()
 	triggerNitro()
+end)
+hornBtn.Activated:Connect(function()
+	hornScale.Scale = 0.88
+	Theme.Tween(hornScale, 0.16, { Scale = 1 }, Enum.EasingStyle.Back)
+	honk()
 end)
 
 driftBtn.InputBegan:Connect(function(input: InputObject)
@@ -496,7 +520,7 @@ RunService.RenderStepped:Connect(function()
 			else
 				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Pink, Theme.Colors.White, 2)
 				nitroMain.Text = ability.Emoji .. " " .. ability.Text
-				nitroSub.Text = if Theme.IsTouch() then "TAP" else "L-SHIFT"
+				nitroSub.Text = if TOUCH then "TAP" else Keys.Label("Ability")
 			end
 		end
 
@@ -510,11 +534,11 @@ RunService.RenderStepped:Connect(function()
 			elseif held then
 				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Red, Theme.Colors.White, 2)
 				driftMain.Text = "🛑 BRAKE"
-				driftSub.Text = if Theme.IsTouch() then "HOLDING" else "L-CTRL"
+				driftSub.Text = if TOUCH then "HOLDING" else Keys.Label("Drift")
 			else
 				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Orange, Theme.Colors.Dark, 2)
 				driftMain.Text = "💨 DRIFT"
-				driftSub.Text = if Theme.IsTouch() then "HOLD" else "L-CTRL"
+				driftSub.Text = if TOUCH then "HOLD" else Keys.Label("Drift")
 			end
 		end
 	else

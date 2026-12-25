@@ -6,6 +6,8 @@ local Theme = require(script.Parent.Theme)
 
 local MiniGameHud = {}
 
+local playing = 0 -- cards on screen now
+
 local GLASS_BG = Color3.fromRGB(11, 14, 24)
 
 export type CardInfo = { Title: string, Text: string, Color: Color3, Left: number?, Swatch: Color3? }
@@ -96,6 +98,16 @@ function MiniGameHud.Card(ctx: any, name: string)
 	Theme.Corner(fill, 2)
 
 	local card = {}
+	local showing = false
+	-- while you play, the goals bar steps aside: one big sign under the pills is enough
+	local function setShowing(on: boolean)
+		if on ~= showing then
+			showing = on
+			playing += if on then 1 else -1
+			ctx.ObjectiveSlot.Visible = playing == 0
+		end
+		holder.Visible = on
+	end
 	function card.Show(info: CardInfo)
 		local x = if info.Swatch then 60 else 10
 		title.Position, title.Size = UDim2.fromOffset(x, 5), UDim2.new(1, -x - 10, 0, 30)
@@ -112,10 +124,10 @@ function MiniGameHud.Card(ctx: any, name: string)
 			fill.Size = UDim2.fromScale(math.clamp(info.Left, 0, 1), 1)
 			fill.BackgroundColor3 = info.Color
 		end
-		holder.Visible = true
+		setShowing(true)
 	end
 	function card.Hide()
-		holder.Visible = false
+		setShowing(false)
 	end
 	return card
 end

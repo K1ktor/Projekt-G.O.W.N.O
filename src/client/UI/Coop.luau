@@ -246,7 +246,7 @@ local function buildPopup()
 		Name = "CrewInvite",
 		BackgroundColor3 = Theme.Colors.Bg,
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -130),
+		Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10)),
 		Size = UDim2.fromOffset(460, 150),
 		Visible = false,
 		ZIndex = 20,

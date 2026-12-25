@@ -18,7 +18,7 @@ local Tower = {}
 
 local T = Config.Tower
 local C = Theme.Colors
-local HUD_FRAMES = { "TopBar", "Menu", "RightButtons", "ActionBar", "EmoteSlot" }
+local HUD_FRAMES = { "TopBar", "Menu", "RightButtons", "ActionBar", "SideActions" }
 
 local ctx: any
 local shownSpeed = 1 -- speed in the selector (may be a locked one)

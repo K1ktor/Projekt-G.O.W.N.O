@@ -8,8 +8,10 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Keys = require(script.Parent.Keys)
 local Theme = require(script.Parent.Theme)
 local Icons = require(script.Parent.Icons)
 
@@ -57,7 +59,7 @@ local GRID_COLS = 3
 local ROW_H = 50 -- currency row
 local ROW_GAP = 6
 local ACT_W = 96 -- bottom action buttons
-local ACT_H = 98
+local ACT_H = Theme.ACTION_H
 local ACT_ICON = 66
 
 local ctx: any
@@ -98,6 +100,7 @@ local levelLabel: TextLabel
 local titleLabel: TextLabel
 local xpText: TextLabel
 local actionInner: Frame
+local sideInner: Frame
 local lastLevel: number? = nil
 
 local function snapshot(): any
@@ -479,7 +482,7 @@ local function buildLuckRow(stack: Frame, statusRow: Frame)
 	sub.Text = "LUCK"
 	sub.TextColor3 = ACCENT_LUCK
 	local pop = Theme.new("UIScale", { Name = "Pop", Parent = row })
-	greenButton(row, "+", 46, 40, function()
+	greenButton(row, "+", 52, 48, function()
 		ctx.OpenPanel("Store")
 	end)
 	luckChip, luckChipLabel = statusPill(statusRow, ACCENT_LUCK, 6, "Luck")
@@ -734,7 +737,7 @@ function HUD.Init(c: any)
 	cashPill, cashValue, cashSub = currencyRow(stack, "CashRow", "Cash", 1)
 	cashLabel = cashValue
 	incomeLabel = cashSub
-	greenButton(cashPill, "+", 46, 40, function()
+	greenButton(cashPill, "+", 52, 48, function()
 		ctx.OpenPanel("Store")
 	end)
 
@@ -748,7 +751,7 @@ function HUD.Init(c: any)
 	pendingSub.Size = UDim2.new(1, -144, 0, 15)
 	local collectGrad: UIGradient
 	local collectStroke: UIStroke
-	collectBtn, collectGrad, collectStroke = greenButton(pendingRow, "COLLECT", 86, 40, HUD.Collect)
+	collectBtn, collectGrad, collectStroke = greenButton(pendingRow, "COLLECT", 86, 48, HUD.Collect)
 	local collectText = collectBtn:FindFirstChild("Label") :: TextLabel
 
 	local function applyCollectStyle(state: string)
@@ -813,6 +816,7 @@ function HUD.Init(c: any)
 		Position = UDim2.new(1, 12, 1, 0),
 		Size = UDim2.fromOffset(MORE_COLS * BTN_W + (MORE_COLS - 1) * GRID_GAP + MORE_PAD * 2, BTN_H + MORE_PAD * 2),
 		Visible = false,
+		Active = true, -- a tap between the tiles must not reach what is behind
 		ZIndex = 4,
 		Parent = menu,
 	})
@@ -821,6 +825,11 @@ function HUD.Init(c: any)
 	Theme.Stroke(morePanel, WHITE, 3, 0)
 	Theme.Padding(morePanel, MORE_PAD)
 	local morePop = Theme.new("UIScale", { Name = "Pop", Parent = morePanel })
+	-- phones: up a bit, its corner would be under the weapon hotbar
+	local function placeMore()
+		morePanel.Position = UDim2.new(1, 12, 1, if Theme.IsCompact() then -44 else 0)
+	end
+	placeMore()
 	Theme.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(BTN_W, BTN_H),
 		CellPadding = UDim2.fromOffset(GRID_GAP, GRID_GAP),
@@ -841,7 +850,9 @@ function HUD.Init(c: any)
 		end
 		moreOpen = open
 		morePanel.Visible = open
+		menu.ZIndex = if open then 15 else 1 -- on phones the card reaches over the action buttons
 		if open then
+			placeMore()
 			ctx.CloseAll()
 			morePop.Scale = 0.86
 			Theme.Tween(morePop, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -885,12 +896,12 @@ function HUD.Init(c: any)
 	end
 
 	-- left grid (always visible)
-	iconButton(dock, "Crates", "Crates", "C", 0, openFromMenu("Crates"))
-	iconButton(dock, "Inventory", "Inventory", "I", 1, openFromMenu("Inventory"))
-	iconButton(dock, "Garage", "Garage", "G", 2, openFromMenu("Garage"))
+	iconButton(dock, "Crates", "Crates", Keys.Label("Crates"), 0, openFromMenu("Crates"))
+	iconButton(dock, "Inventory", "Inventory", Keys.Label("Inventory"), 1, openFromMenu("Inventory"))
+	iconButton(dock, "Garage", "Garage", Keys.Label("Garage"), 2, openFromMenu("Garage"))
 	local missionsBtn = iconButton(dock, "Missions", "Missions", nil, 3, openFromMenu("Missions"))
 	local rewardsBtn = iconButton(dock, "Rewards", "Rewards", nil, 4, openFromMenu("Rewards"))
-	moreBtn = iconButton(dock, "More", "Menu", "M", 5, HUD.ToggleMore)
+	moreBtn = iconButton(dock, "More", "Menu", Keys.Label("Menu"), 5, HUD.ToggleMore)
 
 	------------------------------------------------------------------ right icon column (Store, Rebirth, Trade, Weapons)
 	-- Touch: sits right above Roblox's jump button (thumb zone), never on top of it. Mouse: right-middle.
@@ -918,6 +929,30 @@ function HUD.Init(c: any)
 			right.Position = UDim2.new(1, -10, 0.52, 0)
 		end
 		sc.Scale = s
+	end)
+
+	------------------------------------------------------------------ DANCE + DOMAIN, left of the right column
+	-- Filled by UI/EmoteWheel and DomainClash.client. Hidden while driving and, like the rest of the HUD, by scenes.
+	-- Touch: ends above the thumb buttons (FIRE / ALT), which are there whenever a weapon is out.
+	local SIDE_W, SIDE_H = 80, 156
+	local side = Theme.new("Frame", {
+		Name = "SideActions",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(SIDE_W, SIDE_H),
+		Parent = gui,
+	})
+	sideInner = Theme.new("Frame", { Name = "Inner", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = side })
+	Theme.CustomScale(side, function(sc, vp)
+		local rail = (BTN_W + 8) * math.min(Theme.HudBaseScale(), vp.Y * 0.72 / RAIL_H) + 20
+		sc.Scale = Theme.HudBaseScale()
+		if UserInputService.TouchEnabled then
+			local _, bottom, thumb = Theme.ThumbPad()
+			side.AnchorPoint = Vector2.new(1, 1)
+			side.Position = UDim2.new(1, -rail, 1, -(bottom + Theme.THUMB_H * thumb + 10))
+		else
+			side.AnchorPoint = Vector2.new(1, 0.5)
+			side.Position = UDim2.new(1, -rail, 0.52, 0)
+		end
 	end)
 	local rightList = Theme.List(right, 6, false, Enum.HorizontalAlignment.Center)
 	rightList.VerticalAlignment = Enum.VerticalAlignment.Bottom
@@ -965,12 +1000,13 @@ function HUD.Init(c: any)
 	end
 	HUD.RefreshMoreHints = refreshMoreHints
 
-	UserInputService.InputBegan:Connect(function(input, processed)
-		if processed or UserInputService:GetFocusedTextBox() then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.M then
-			HUD.ToggleMore()
+	Keys.HudHidden = function()
+		return not menu.Visible or not gui.Enabled
+	end
+	Keys.OnPress("Menu", function()
+		HUD.ToggleMore()
+		if moreOpen and UserInputService:GetLastInputType().Name:find("Gamepad") then
+			GuiService.SelectedObject = ctx.MenuButtons.Invite
 		end
 	end)
 
@@ -981,12 +1017,12 @@ function HUD.Init(c: any)
 		Name = "ActionBar",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -6),
+		Position = UDim2.new(0.5, 0, 1, -(Theme.HOTBAR + 4)), -- right above Roblox's weapon hotbar
 		Size = UDim2.fromOffset(ACT_BAR_W, ACT_H),
 		Parent = gui,
 	})
-	Theme.CustomScale(actionBar, function(sc, vp)
-		sc.Scale = math.min(Theme.HudBaseScale(), vp.Y * 0.2 / ACT_H)
+	Theme.CustomScale(actionBar, function(sc)
+		sc.Scale = Theme.ActionScale()
 	end)
 	-- Inner frame hides while driving (the speedometer takes the bottom centre); the outer one is hidden by crate cutscenes.
 	actionInner = Theme.new("Frame", {
@@ -998,7 +1034,7 @@ function HUD.Init(c: any)
 	local actList = Theme.List(actionInner, ACT_GAP, true, Enum.HorizontalAlignment.Center)
 	actList.VerticalAlignment = Enum.VerticalAlignment.Bottom
 
-	lockBtn = iconButton(actionInner, "Unlock", "Lock", "L", 1, HUD.ToggleLock, ACT_W, ACT_H, ACT_ICON)
+	lockBtn = iconButton(actionInner, "Unlock", "Lock", Keys.Label("Lock"), 1, HUD.ToggleLock, ACT_W, ACT_H, ACT_ICON)
 	lockBtn.Name = "Lock"
 	lockIconOpen = lockBtn:FindFirstChild("IconHolder") :: Frame
 	lockIconClosed = chunkyIcon(lockBtn, "Lock", ACT_ICON)
@@ -1017,12 +1053,12 @@ function HUD.Init(c: any)
 		lockSub.TextColor3 = accent
 	end
 
-	carBtn = iconButton(actionInner, "Car", "Car", "F", 2, function()
+	carBtn = iconButton(actionInner, "Car", "Car", Keys.Label("Car"), 2, function()
 		ctx.SpawnLastVehicle()
 	end, ACT_W, ACT_H, ACT_ICON)
 
 	-- caption and behaviour live in UI/HomeButton
-	ctx.HomeButton = iconButton(actionInner, "Home", "Base", "B", 3, function()
+	ctx.HomeButton = iconButton(actionInner, "Home", "Base", Keys.Label("Home"), 3, function()
 		ctx.GoHome()
 	end, ACT_W, ACT_H, ACT_ICON)
 
@@ -1325,6 +1361,7 @@ function HUD.Init(c: any)
 				local char = Players.LocalPlayer.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				actionInner.Visible = not (hum and hum.SeatPart and hum.SeatPart:IsA("VehicleSeat"))
+				sideInner.Visible = not (hum and hum.SeatPart) -- no dancing and no domain on a seat
 				-- lock
 				if not ctx.HasBuildingKind("Lock") then
 					setLockVisual("need", ACCENT_MUTED)
