@@ -239,6 +239,7 @@ local function finish(heat: Heat, racer: Racer, seconds: number)
 		end
 	end
 	local cash, fame = pay(player, track, classId, medal, win)
+	g.call("HiddenTrophyService", "Note", player, "Race", medal and medal.Id)
 	g.call("DataService", "QueuePush", player)
 	Remotes.Event("RaceResult"):FireClient(player, {
 		Track = track.Id, Class = classId, Time = ms / 1000, Old = old and old / 1000, Medal = medal and medal.Id,
