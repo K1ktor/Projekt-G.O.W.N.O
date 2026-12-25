@@ -21,6 +21,7 @@ local CrateMarket = require(UI:WaitForChild("CrateMarket"))
 local CrateOpening = require(UI:WaitForChild("CrateOpening"))
 local Inventory = require(UI:WaitForChild("Inventory"))
 local Closet = require(UI:WaitForChild("Closet"))
+local Vacations = require(UI:WaitForChild("Vacations"))
 local Garage = require(UI:WaitForChild("Garage"))
 local Weapons = require(UI:WaitForChild("Weapons"))
 local Store = require(UI:WaitForChild("Store"))
@@ -30,6 +31,7 @@ local Index = require(UI:WaitForChild("Index"))
 local Achievements = require(UI:WaitForChild("Achievements"))
 local HiddenTrophies = require(UI:WaitForChild("HiddenTrophies"))
 local Stats = require(UI:WaitForChild("Stats"))
+local Titles = require(UI:WaitForChild("Titles"))
 local Missions = require(UI:WaitForChild("Missions"))
 local BattlePass = require(UI:WaitForChild("BattlePass"))
 local PassPromo = require(UI:WaitForChild("PassPromo"))
@@ -70,6 +72,7 @@ local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
 local HiddenRooms = require(UI:WaitForChild("HiddenRooms"))
 local FishingBook = require(UI:WaitForChild("FishingBook"))
 local CloudFishing = require(UI:WaitForChild("CloudFishing"))
+local Aquarium = require(UI:WaitForChild("Aquarium"))
 local Fireworks = require(UI:WaitForChild("Fireworks"))
 local NewYear = require(UI:WaitForChild("NewYear"))
 local Chaos = require(UI:WaitForChild("Chaos"))
@@ -86,6 +89,7 @@ local Mounts = require(UI:WaitForChild("Mounts"))
 local Disguise = require(UI:WaitForChild("Disguise"))
 local Pranks = require(UI:WaitForChild("Pranks"))
 local FoodMenu = require(UI:WaitForChild("FoodMenu"))
+local Police = require(UI:WaitForChild("Police"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
 local Keys = require(UI:WaitForChild("Keys"))
 
@@ -220,6 +224,7 @@ local modules = {
 	{ "CrateOpening", CrateOpening },
 	{ "Inventory", Inventory },
 	{ "Closet", Closet },
+	{ "Vacations", Vacations },
 	{ "Garage", Garage },
 	{ "Weapons", Weapons },
 	{ "Store", Store },
@@ -229,6 +234,7 @@ local modules = {
 	{ "HiddenTrophies", HiddenTrophies }, -- before Achievements: its list is a tab there
 	{ "Achievements", Achievements },
 	{ "Stats", Stats },
+	{ "Titles", Titles },
 	{ "Missions", Missions },
 	{ "BattlePass", BattlePass },
 	{ "PassPromo", PassPromo },
@@ -269,6 +275,7 @@ local modules = {
 	{ "HiddenRooms", HiddenRooms },
 	{ "FishingBook", FishingBook },
 	{ "CloudFishing", CloudFishing },
+	{ "Aquarium", Aquarium },
 	{ "Fireworks", Fireworks },
 	{ "NewYear", NewYear },
 	{ "Chaos", Chaos },
@@ -285,6 +292,7 @@ local modules = {
 	{ "Pranks", Pranks },
 	{ "Mounts", Mounts },
 	{ "FoodMenu", FoodMenu },
+	{ "Police", Police },
 	{ "PhotoMode", PhotoMode },
 }
 for _, m in modules do

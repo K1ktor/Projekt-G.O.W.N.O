@@ -24,6 +24,7 @@ local MenuList = require(ReplicatedStorage.Shared.MenuList)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local SnapshotPatch = require(ReplicatedStorage.Shared.SnapshotPatch)
+local Vacations = require(ReplicatedStorage.Shared.Vacations)
 local VehiclePaint = require(ReplicatedStorage.Shared.VehiclePaint)
 
 local DataService = {}
@@ -230,7 +231,9 @@ local function defaultData(): any
 		Horn = "stock", -- klakson wszystkich aut gracza (Shared/Horns)
 		Weapons = { selfie_stick = true },
 		Fishing = { Rod = 1, Log = {}, Pages = {} }, -- cloud fishing: rod level, [catchId] = { N, Kg }, paid book pages (CloudFishingService)
+		Aquarium = { Fish = {} }, -- catches that swim in the base: { { Id, Name } }, Set = filled once (Shared/Aquarium, AquariumService)
 		Closet = { Owned = {}, Worn = {} }, -- outfits of influencers: Owned[itemId] = true, Worn[uid] = { [slot] = itemId } (Shared/Closet)
+		Vacation = { Trips = {}, Souvenirs = {}, Count = 0, Sets = {} }, -- trips of influencers and souvenirs (Shared/Vacations)
 		Flex = {}, -- [itemId] = level: luxury on the Flex Lawn, kept through a rebirth (Shared/FlexPlan)
 		Disguises = { Owned = {} }, -- props the player can turn into: Owned[id] = true (Shared/Disguises)
 		Fireworks = { Stock = { pop = 3 }, Gift = 0 }, -- Stock[id] = count (0 stays, so the free ones come once), Gift = year of the last New Year present (FireworkService)
@@ -238,6 +241,7 @@ local function defaultData(): any
 		GoldenPhones = {}, -- [phoneId] = true: hidden golden phones already found (GoldenPhoneService)
 		HiddenRooms = {}, -- [roomId] = true: hidden rooms already visited (HiddenRoomService); HiddenRoomSet = true once the full set was paid
 		HiddenTrophies = { Found = {}, Pets = 0, Paid = {} }, -- Found[id] = os.time() (Shared/HiddenTrophies, HiddenTrophyService)
+		Titles = { Owned = {} }, -- Owned[id] = os.time(), Worn = id of the silly title over the head (Shared/Titles, TitleService)
 		Races = { Best = {}, Runs = 0, Golds = 0 }, -- Best[trackId][classId] = ms (RaceService)
 		Stats = {
 			CratesOpened = 0,
@@ -504,6 +508,7 @@ local function reconcile(data: any): any
 			data.Vehicles[id] = nil
 		end
 	end
+	data.Vacation = Vacations.Clean(data.Vacation, os.time())
 	data.VehiclePaint = VehiclePaint.CleanSave(data.VehiclePaint, Config.Vehicles)
 	for id in data.Weapons do
 		if not Config.Weapons[id] then
@@ -980,7 +985,17 @@ local function grantOfflineIncome(player: Player)
 		return
 	end
 	local cap = math.max(offlineCap(data), math.floor(ips * Config.Game.OfflineMinSeconds))
-	local amount = math.floor(math.min(seconds * ips * Config.Game.OfflineIncomeRate, cap))
+	-- influencers on vacation earned nothing until they came home
+	local now = os.time()
+	local earned, from = 0, now - seconds
+	local returns = Vacations.Returns(data, from, now)
+	table.insert(returns, now)
+	for _, to in returns do
+		local okThen, ipsThen = safeGet("InfluencerService", "GetIncomePerSecond", player, from)
+		earned += (to - from) * (if okThen and isFiniteNumber(ipsThen) then ipsThen else 0)
+		from = to
+	end
+	local amount = math.floor(math.min(earned * Config.Game.OfflineIncomeRate, cap))
 	if amount <= 0 then
 		return
 	end

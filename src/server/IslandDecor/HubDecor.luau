@@ -10,6 +10,8 @@ local CrownArena = require(script.Parent.CrownArena)
 local HubToys = require(script.Parent.HubToys)
 local FishingHut = require(script.Parent.FishingHut)
 local NewsBoards = require(script.Parent.NewsBoards)
+local RedButton = require(script.Parent.RedButton)
+local RedButtonPlan = require(game:GetService("ReplicatedStorage").Shared.RedButtonPlan)
 local ConcertStage = require(script.Parent.ConcertStage)
 local RoastStage = require(script.Parent.RoastStage)
 local RoastPlan = require(game:GetService("ReplicatedStorage").Shared.RoastPlan)
@@ -223,6 +225,8 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	for _, sx in { -1, 1 } do
 		NewsBoards.TV(CFrame.new(sx * 64, 27, -48) * CFrame.Angles(0, math.rad(180 - sx * 25), 0)):Done(ctx.Parent)
 	end
+	-- DO NOT PRESS machine on the plaza, turned to the spawn
+	pl:Put(RedButton, RedButtonPlan.X, RedButtonPlan.Z, RedButtonPlan.Yaw, RedButtonPlan.Radius, { Force = true, Y = RedButtonPlan.Y })
 	pl:Put(H.DuckPond, 0, -199, 180, 20.5, { Force = true })
 	for _, sx in { -1, 1 } do
 		pl:Put(truck(if sx < 0 then "PRETZEL POST" else "LEMONADE LIVE", if sx < 0 then ORANGE else YELLOW, PURPLE), sx * 52, -206, 180, 11, { Force = true })

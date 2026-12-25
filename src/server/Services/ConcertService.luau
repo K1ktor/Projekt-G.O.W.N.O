@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Vacations = require(ReplicatedStorage.Shared.Vacations)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local MusicConfig = require(ReplicatedStorage.Shared.MusicConfig)
 local Closet = require(ReplicatedStorage.Shared.Closet)
@@ -159,6 +160,7 @@ local function finish(now: number)
 		end
 	end
 	if owner and owner.Parent == Players then
+		g.call("StatsService", "Add", owner, "Concerts")
 		local got = cash(owner, C.OwnerSeconds + C.HypeSeconds * final, C.OwnerCashMin)
 		g.call("LevelService", "AddXP", owner, math.floor(C.OwnerFame + C.HypeFame * final), "Concert")
 		g.notify(owner, `Tickets sold! {name} earned you {got}`, GREEN)
@@ -240,7 +242,7 @@ local function recordsOf(player: Player, uids: any): { any }?
 	for i = 1, #uids do
 		local uid = uids[i]
 		local rec = type(uid) == "string" and all[uid]
-		if type(rec) ~= "table" or seen[uid] or not Config.Influencers[rec.Id] then
+		if type(rec) ~= "table" or seen[uid] or Vacations.IsAway(data, uid, os.time()) or not Config.Influencers[rec.Id] then
 			return nil
 		end
 		seen[uid] = true

@@ -87,6 +87,10 @@ NewsLines.Kinds = {
 		"New record on {t}: {p} in {n}. Our speed camera asks for a slow replay",
 		"{p} flies through {t} in {n}. Traffic cones are standing up and clapping",
 	} },
+	police = { Tag = "WEE-WOO", Priority = 2, Lines = {
+		"{p} loses the police for {n} seconds. The police would like its hat back",
+		"Deputy Doze on {p}: 'I almost had a nap, then I almost had them'",
+	} },
 	firework = { Tag = "BREAKING NOISE", Priority = 1, Lines = {
 		"{p} launches a {i}. Dogs, cats and the mayor are under the bed",
 		"Night shift at the clouds complains: {p} and that {i} again",

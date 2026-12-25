@@ -100,6 +100,13 @@ PlayerStats.Groups = {
 				{ 25, "The pie shop knows your order." },
 				{ 200, "Toilet paper is sold out. Thanks to you." },
 			} },
+			{ Id = "redbutton", Emoji = "🔴", Name = "Presses of DO NOT PRESS", Path = "Stats.RedButton", Jokes = {
+				{ 0, "You can read. Congratulations." },
+				{ 1, "It clearly said no." },
+				{ 10, "The guard has a photo of you in his bin." },
+				{ 50, "The button dreams about your finger." },
+				{ 250, "Signs are more of a suggestion to you." },
+			} },
 			{ Id = "rooms", Emoji = "🚪", Name = "Hidden rooms found", Path = "HiddenRooms", Count = true, Jokes = {
 				{ 0, "There are hidden rooms? Nobody told you?" },
 				{ 1, "Now you knock on every wall." },
@@ -117,6 +124,18 @@ PlayerStats.Groups = {
 				{ 1, "A duck in a wig knows your name." },
 				{ 10, "Kitchen appliances whisper about you." },
 				{ 50, "Even the fire alarm asks for autographs." },
+			} },
+			{ Id = "escapes", Emoji = "🚓", Name = "Police chases escaped", Path = "Stats.PoliceEscapes", Jokes = {
+				{ 0, "You stop at every crossing. And wave." },
+				{ 1, "The police wrote a song about you." },
+				{ 20, "Deputy Doze has your poster at home." },
+				{ 100, "They gave up and named a donut after you." },
+			} },
+			{ Id = "tickets", Emoji = "🧾", Name = "Joke tickets received", Path = "Stats.PoliceTickets", Jokes = {
+				{ 0, "A clean record. Or very good brakes." },
+				{ 1, "It looks nice on the fridge." },
+				{ 20, "You collect them like stickers." },
+				{ 100, "You paid for the new donut machine." },
 			} },
 			{ Id = "driven", Emoji = "🚗", Name = "Distance driven", Path = "Missions.DriveMeters", Format = "Meters", Jokes = {
 				{ 0, "The car is just a decoration." },

@@ -134,7 +134,7 @@ function refresh()
 	end
 	local list, uids, byUid = {}, {}, {}
 	for _, e in Inventory.GetSorted(ctx.Snapshot) do
-		if Config.Influencers[e.record.Id] then
+		if not e.away and Config.Influencers[e.record.Id] then
 			table.insert(list, e.record)
 			table.insert(uids, e.record.Uid)
 			byUid[e.record.Uid] = e.record
@@ -145,7 +145,7 @@ function refresh()
 		listKey = key
 		buildCards(list)
 	end
-	if not chosen or not byUid[chosen] then -- nobody yet, or sold / stolen meanwhile
+	if not chosen or not byUid[chosen] then -- nobody yet, or sold, stolen or on vacation meanwhile
 		chosen = uids[1]
 	end
 	local rec = if chosen then byUid[chosen] else nil

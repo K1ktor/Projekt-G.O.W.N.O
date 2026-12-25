@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Vacations = require(ReplicatedStorage.Shared.Vacations)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local Closet = require(ReplicatedStorage.Shared.Closet)
 local Retinue = require(ReplicatedStorage.Shared.Retinue)
@@ -266,11 +267,9 @@ local function finish(quitter: string?)
 		local player = f.Player
 		if player and player.Parent == Players and side ~= quitter then
 			local won = winner == side
-			local data = g.call("DataService", "Get", player)
 			-- a rival who runs away at once is not a win to brag about
-			if won and f.Picks >= C.MinPicks and type(data) == "table" and type(data.Stats) == "table" then
-				data.Stats.RoastWins = (tonumber(data.Stats.RoastWins) or 0) + 1
-				g.call("DataService", "QueuePush", player)
+			if won and f.Picks >= C.MinPicks then
+				g.call("StatsService", "Add", player, "RoastWins")
 			end
 			if f.Picks < C.MinPicks then
 				g.notify(player, "Pick your own lines to earn something!")
@@ -385,12 +384,12 @@ RoastService._step = step -- for tests/roast_test
 ----------------------------------------------------------------------
 -- What clients ask for
 ----------------------------------------------------------------------
--- the picture of an own influencer, nil = not theirs
+-- the picture of an own influencer, nil = not theirs or on vacation
 local function pictureOf(player: Player, uid: any): string?
 	local data = g.call("DataService", "Get", player)
 	local all = type(data) == "table" and data.Influencers
 	local rec = type(all) == "table" and type(uid) == "string" and all[uid]
-	if type(rec) ~= "table" or not Config.Influencers[rec.Id] then
+	if type(rec) ~= "table" or Vacations.IsAway(data, uid, os.time()) or not Config.Influencers[rec.Id] then
 		return nil
 	end
 	return Retinue.Encode({ { Uid = uid, Id = rec.Id, Mutation = rec.Mutation, Copies = rec.Copies } }, function(id)

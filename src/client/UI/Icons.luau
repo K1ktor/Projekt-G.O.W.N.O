@@ -201,6 +201,25 @@ function builders.Stats(root: Frame, size: number, _tint: Color3?)
 	end
 end
 
+-- a head with a shiny name plate over it
+function builders.Titles(root: Frame, size: number, _tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	local head = box(root, 0.5, 0.5, 0.5, 0.7, Color3.fromRGB(255, 205, 150), 1)
+	round(head, 0.3)
+	outline(head, DARK, s)
+	for _, x in { 0.4, 0.6 } do
+		round(box(root, 0.07, 0.13, x, 0.68, DARK, 2), 0.5)
+	end
+	round(box(root, 0.2, 0.06, 0.5, 0.83, DARK, 2), 0.5)
+	local plate = box(root, 0.94, 0.3, 0.5, 0.24, Color3.fromRGB(255, 255, 255), 3, -6)
+	round(plate, 0.35)
+	outline(plate, DARK, s)
+	Theme.Gradient(plate, Color3.fromRGB(255, 226, 80), Color3.fromRGB(255, 130, 50), 90)
+	for i, w in { 0.24, 0.3, 0.14 } do
+		round(box(plate, w, 0.26, ({ 0.21, 0.54, 0.82 })[i], 0.5, DARK, 4), 0.5)
+	end
+end
+
 function builders.Crates(root: Frame, size: number, tint: Color3?)
 	local accent = tint or Color3.fromRGB(56, 245, 255)
 	local s = sw(size, 0.06, 1)
@@ -386,6 +405,26 @@ function builders.Fishing(root: Frame, size: number, tint: Color3?)
 	round(box(root, 0.08, 0.08, 0.29, 0.35, DARK, 5), 0.5)
 end
 
+-- Aquarium tile: an orange fish in a tank
+function builders.Aquarium(root: Frame, size: number, tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	local tank = box(root, 0.94, 0.74, 0.5, 0.52, tint or Color3.fromRGB(95, 215, 255), 1)
+	round(tank, 0.12)
+	outline(tank, DARK, s)
+	round(box(root, 0.84, 0.12, 0.5, 0.8, Color3.fromRGB(245, 215, 150), 2), 0.4)
+	local lid = box(root, 1, 0.14, 0.5, 0.15, Color3.fromRGB(60, 52, 100), 3)
+	round(lid, 0.4)
+	outline(lid, DARK, s)
+	local orange = Color3.fromRGB(255, 140, 50)
+	round(box(root, 0.18, 0.18, 0.72, 0.5, Theme.Darken(orange, 0.15), 3, 45), 0.2)
+	local body = box(root, 0.46, 0.3, 0.47, 0.5, orange, 4)
+	round(body, 0.5)
+	outline(body, DARK, s)
+	round(box(root, 0.11, 0.11, 0.36, 0.47, WHITE, 5), 0.5)
+	round(box(root, 0.06, 0.06, 0.35, 0.47, DARK, 6), 0.5)
+	round(box(root, 0.08, 0.08, 0.17, 0.34, WHITE, 3), 0.5)
+end
+
 -- Phone tile (HONKLE): a phone with a small post and a heart on the screen
 function builders.Feed(root: Frame, size: number, tint: Color3?)
 	local s = sw(size, 0.06, 1)
@@ -401,6 +440,22 @@ function builders.Feed(root: Frame, size: number, tint: Color3?)
 		round(box(screen, 0.24, 0.17, x, 0.79, red, 4), 0.5)
 	end
 	box(screen, 0.21, 0.15, 0.5, 0.83, red, 4, 45)
+end
+
+-- Travel tile: a suitcase with two stickers
+function builders.Travel(root: Frame, size: number, tint: Color3?)
+	local s = sw(size, 0.06, 1)
+	local handle = box(root, 0.36, 0.3, 0.5, 0.22, Color3.fromRGB(120, 72, 48), 1)
+	round(handle, 0.3)
+	outline(handle, DARK, s)
+	local case = box(root, 0.9, 0.62, 0.5, 0.58, tint or Color3.fromRGB(255, 150, 60), 2)
+	round(case, 0.16)
+	outline(case, DARK, s)
+	for _, x in { 0.2, 0.8 } do
+		box(root, 0.07, 0.6, x, 0.58, Color3.fromRGB(150, 84, 44), 3)
+	end
+	round(box(root, 0.24, 0.24, 0.42, 0.52, Color3.fromRGB(90, 215, 255), 4), 0.5)
+	round(box(root, 0.24, 0.16, 0.6, 0.7, Color3.fromRGB(255, 90, 140), 4, -12), 0.2)
 end
 
 -- Mounts tile: a chicken with a big eye

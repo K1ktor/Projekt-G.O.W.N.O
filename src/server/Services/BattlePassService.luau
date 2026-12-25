@@ -3,7 +3,7 @@
 --   * Nagrody odbiera się ręcznie. Pojedyncza skrzynka otwiera się od razu; CLAIM ALL odsyła skrzynki do bazy,
 --     a te, które się nie zmieszczą, dalej czekają w passie.
 --   * Zmiana sezonu: nieodebrane nagrody trafiają do Old i dalej można je odebrać.
---   * Kosmetyki: smuga i napis nad głową powstają tutaj, kolor aury to atrybut gracza "AuraSkin" (TitleAuras.client).
+--   * Kosmetyki: smuga powstaje tutaj, napis nad głową zakłada TitleService (rysuje LevelService), kolor aury to atrybut gracza "AuraSkin" (TitleAuras.client).
 --
 -- Zapis: data.BattlePass = { Season = key, Points, Premium, Free = {[lvl]=true}, Paid = {[lvl]=true}, Bonus = ile
 --          dodatkowych skrzynek odebrano, Last = {[stat]=n}, Tasks = {[id]={T=cel,P=postęp,D=zrobione}},
@@ -181,46 +181,6 @@ local function applyTrail(char: Model, def: any)
 	end
 end
 
-local function applyTitle(char: Model, def: any)
-	local head = char:FindFirstChild("Head")
-	if not head then
-		return
-	end
-	local old = head:FindFirstChild("PassTitleTag")
-	if old then
-		old:Destroy()
-	end
-	if not def then
-		return
-	end
-	-- sits right above LevelTag (LevelService)
-	local bb = Instance.new("BillboardGui")
-	bb.Name = "PassTitleTag"
-	bb.Size = UDim2.fromOffset(200, 24)
-	bb.StudsOffset = Vector3.new(0, 3.1, 0)
-	bb.MaxDistance = 90
-	bb.LightInfluence = 0
-	bb.Adornee = head
-	local label = Instance.new("TextLabel")
-	label.Name = "Text"
-	label.BackgroundTransparency = 1
-	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.LuckiestGuy
-	label.TextScaled = true
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.Text = "★ " .. def.Name .. " ★"
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2
-	stroke.Color = Color3.fromRGB(22, 18, 38)
-	stroke.Parent = label
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = BattlePass.Gradient(def)
-	gradient.Rotation = 90
-	gradient.Parent = label
-	label.Parent = bb
-	bb.Parent = head
-end
-
 local function applyCosmetics(player: Player)
 	local data = getData(player)
 	if not data then
@@ -231,7 +191,6 @@ local function applyCosmetics(player: Player)
 	local char = player.Character
 	if char then
 		applyTrail(char, equipped(data, "Trail"))
-		applyTitle(char, equipped(data, "Title"))
 	end
 end
 
@@ -241,6 +200,10 @@ local function equip(player: Player, slot: any, id: any)
 	end
 	local data = getData(player)
 	if not data then
+		return
+	end
+	if slot == "Title" then -- one title at a time, silly ones included
+		call("TitleService", "Wear", player, id)
 		return
 	end
 	local c = cosmetics(data)
@@ -330,6 +293,9 @@ local function grant(player: Player, data: any, r: any, toBase: boolean): boolea
 		local c = cosmetics(data)
 		c.Owned[def.Id] = true
 		c[def.Slot] = def.Id -- od razu założone, żeby było widać nagrodę
+		if def.Slot == "Title" then
+			call("TitleService", "Wear", player, def.Id)
+		end
 		applyCosmetics(player)
 		return true
 	elseif r.Kind == "Influencer" then

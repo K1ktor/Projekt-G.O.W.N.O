@@ -19,6 +19,7 @@ local reports = {}
 w.registry.HomeService = { BusyReason = function(_, p) return p.busy end }
 w.registry.NewsService = { Report = function(_, kind, p, vars) table.insert(reports, { kind, p, vars }) end }
 w.registry.DataService.Get = function(_, p) return p.data end
+w.registry.StatsService = { Add = function(_, p, key) p.data.Stats[key] = (p.data.Stats[key] or 0) + 1 end }
 w.registry.InfluencerService.GetPlaced = function() return { { Uid = "a" } } end
 local service, Config, Plan = w.load("RoastService"), w.load("Config"), w.load("RoastPlan")
 local C = Config.Roast

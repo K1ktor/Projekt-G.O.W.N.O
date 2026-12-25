@@ -188,11 +188,24 @@ Sounds.Library = {
 	BeatDrop = { Layers = { { "Boom", 0, 1.2, 0.8 }, { "Announce", 0, 1.3, 0.6 }, { "Boom", 0.4, 1.2, 0.7 }, { "Boom", 0.8, 1.2, 0.7 }, { "Zap", 0.8, 1.6, 0.3 }, { "Boom", 1.2, 1.5, 0.7 } }, Dist = 150 },
 	ToyFlush = { Layers = { { "SoupSplash", 0, 1.2, 1 }, { "Boom", 0, 1.4, 0.6 }, { "JumpLaunch", 0.05, 1, 0.8 } }, Dist = 130 },
 
+	-- DO NOT PRESS button (RedButtonService, client/RedButton)
+	ButtonPress = { Layers = { { "HeavyHit", 0, 0.8, 0.5 }, { "Click", 0, 0.6, 0.9 }, { "Boom", 0.03, 1.5, 0.5 } }, Dist = 110 },
+	ButtonQuack = { Layers = { { "Notify", 0, 2.4, 0.5 }, { "Horn", 0, 2.7, 0.2, 0.06 } }, Dist = 80 },
+	ButtonBigQuack = { Layers = { { "Land", 0, 0.7, 1 }, { "Horn", 0.1, 1.1, 0.6, 0.25 }, { "Horn", 0.45, 0.9, 0.6, 0.35 } }, Dist = 130 },
+	ButtonCricket = { Layers = { { "Tick", 0, 3, 0.4 }, { "Tick", 0.07, 3.1, 0.4 }, { "Tick", 0.14, 3, 0.4 }, { "Tick", 0.7, 3, 0.4 }, { "Tick", 0.77, 3.1, 0.4 }, { "Tick", 0.84, 3, 0.4 } }, Dist = 60 },
+	ButtonStomp = { Layers = { { "Explosion", 0, 0.6, 0.6 }, { "Boom", 0, 0.7, 1 }, { "Crash", 0.05, 0.6, 0.4 } }, Dist = 180 },
+	ButtonSqueak = { Layers = { { "WheelTick", 0, 2.2, 0.8 }, { "Notify", 0.05, 2.2, 0.6 } }, Dist = 80 },
+
 	-- weird food (WeirdFood.client)
 	FoodEat = { Layers = { { "Click", 0, 0.6, 0.8 }, { "Click", 0.16, 0.7, 0.8 }, { "Click", 0.32, 0.55, 0.9 }, { "Notify", 0.5, 0.7, 0.6 } }, Dist = 60 },
 	FoodBurp = { Layers = { { "TruckHorn", 0, 0.3, 0.45, 0.5 } }, Dist = 70 },
 	FoodFire = { Layers = { { "Whoosh", 0, 0.5, 1 }, { "SandWind", 0, 1.4, 0.5, 1.1 } }, Dist = 90 },
 	FoodBawk = { Layers = { { "Horn", 0, 2.5, 0.25, 0.06 }, { "Horn", 0.12, 2.5, 0.25, 0.06 }, { "Horn", 0.26, 3, 0.35, 0.16 } }, Dist = 70 },
+
+	-- police chase (UI/Police): two toy horns that take turns
+	PoliceWee = { Layers = { { "Horn", 0, 1.9, 0.3, 0.3 } }, Dist = 170, NoJitter = true },
+	PoliceWoo = { Layers = { { "Horn", 0, 1.4, 0.3, 0.3 } }, Dist = 170, NoJitter = true },
+	PoliceOops = { Layers = { { "Skid", 0, 1.3, 0.7 }, { "HornClown", 0.2, 1, 0.6 } }, Dist = 150 },
 
 	-- pranks (PrankService)
 	PieSplat = { Layers = { { "Land", 0, 1.4, 0.7 }, { "SoupSplash", 0.02, 1.3, 0.6 } }, Dist = 90 },
@@ -222,6 +235,8 @@ Sounds.Library = {
 	FishBite = { Layers = { { "Land", 0, 1.8, 0.4 }, { "Notify", 0, 1.3, 0.7 }, { "Notify", 0.14, 1.6, 0.7 } }, Dist = 60 },
 	FishSplash = { Layers = { { "Land", 0, 1.5, 0.5 }, { "JumpLaunch", 0.03, 1.5, 0.5 } }, Dist = 80 },
 	FishTug = { Layers = { { "WheelTick", 0, 1.2, 0.6 }, { "WheelTick", 0.06, 1.35, 0.6 }, { "WheelTick", 0.12, 1.5, 0.6 } } }, -- a hit on the green field
+
+	GlassTap = { Layers = { { "WheelTick", 0, 0.8, 0.8 }, { "WheelTick", 0.16, 0.8, 0.8 }, { "Notify", 0.02, 2.2, 0.15 } }, Dist = 40 }, -- aquarium in the base
 
 	-- base cat (client/BaseCats)
 	CatPurr = { Id = rbx(80317022777602), Volume = 0.45, Pitch = 0.42, Loop = true, NoJitter = true, Dur = 2.8, Dist = 35 }, -- the engine loop slowed down = a purr

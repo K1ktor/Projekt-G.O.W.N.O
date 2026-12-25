@@ -72,6 +72,7 @@ local function onHorn(player: Player)
 	local horn = Horns.Get(type(data) == "table" and data.Horn)
 	Sounds.PlayAt(big and horn.BigSound or horn.Sound, (model :: Model).PrimaryPart or seat)
 	svc("HiddenTrophyService", "Note", player, "Horn")
+	svc("PoliceService", "Note", player, "Horn")
 end
 
 -- Garage: pick a horn (free, Shared/Horns)
