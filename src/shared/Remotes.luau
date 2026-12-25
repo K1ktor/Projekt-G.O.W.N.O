@@ -54,6 +54,7 @@ Remotes.EventNames = {
 	"ClaimPlaytime", -- (index: number) odbiera nagrodę za czas gry
 	"TutorialSkip", -- () pomija samouczek
 	"RewardsUIReady", -- () klient ma UI nagród; serwer nie odbiera ich automatycznie
+	"Emote", -- (id: string?) zacznij emotkę z Shared/Emotes, nil = koniec (EmoteService)
 	"Horn", -- () klakson auta, którym gracz kieruje (AudioService)
 	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)
 	"VehicleAction", -- (action: "Nitro"|"Handbrake", active: boolean) car nitro boost (Rocket) and drift handbrake (VehicleService)

@@ -62,6 +62,7 @@ local SponsorPhone = require(UI:WaitForChild("SponsorPhone"))
 local WorldNumber = require(UI:WaitForChild("WorldNumber"))
 local LiveEvent = require(UI:WaitForChild("LiveEvent"))
 local Community = require(UI:WaitForChild("Community"))
+local EmoteWheel = require(UI:WaitForChild("EmoteWheel"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -222,6 +223,7 @@ local modules = {
 	{ "WorldNumber", WorldNumber },
 	{ "LiveEvent", LiveEvent },
 	{ "Community", Community },
+	{ "EmoteWheel", EmoteWheel },
 }
 for _, m in modules do
 	local ok, err = pcall(m[2].Init, ctx)
@@ -330,6 +332,8 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		HomeButton.Press()
 	elseif key == Enum.KeyCode.F then
 		ctx.SpawnLastVehicle()
+	elseif key == Enum.KeyCode.T then
+		ctx.TogglePanel("Emotes")
 	elseif key == Enum.KeyCode.Backquote then
 		if ctx.Panels.DevConsole then
 			ctx.TogglePanel("DevConsole")
