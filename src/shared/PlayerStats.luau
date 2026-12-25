@@ -106,6 +106,12 @@ PlayerStats.Groups = {
 				{ 4, "Dinosaurs, fridges, coffins. You check them all." },
 				{ 7, "You found them all. The duck is not happy." },
 			} },
+			{ Id = "weirdfood", Emoji = "🌶️", Name = "Weird dishes eaten", Path = "Stats.WeirdFood", Jokes = {
+				{ 0, "You bring your own sandwich everywhere." },
+				{ 1, "Your stomach asked for a lawyer." },
+				{ 25, "The chef named a table after you." },
+				{ 200, "Doctors want to take a photo with you." },
+			} },
 			{ Id = "driven", Emoji = "🚗", Name = "Distance driven", Path = "Missions.DriveMeters", Format = "Meters", Jokes = {
 				{ 0, "The car is just a decoration." },
 				{ 1, "Turn signals used: 0." },

@@ -593,6 +593,7 @@ M.Scenarios.mounts = { Profile = "mid", Snapshot = function(st)
 end, Run = function(api)
 	api.ctx.OpenPanel("Mounts")
 end }
+M.Scenarios.food = panel("FoodMenu")
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)
