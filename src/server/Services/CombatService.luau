@@ -2258,6 +2258,8 @@ kit.BuildModel = function(modelId: string, anchored: boolean, origin: CFrame): M
 end
 
 local function loadModules()
+	kit.Status = require(script.Parent.Parent.WeaponStatus) -- effects that last a moment (bubble, chicken...)
+	kit.Status.Init(kit)
 	local folder = script.Parent.Parent:FindFirstChild("Weapons")
 	if not folder then
 		return
