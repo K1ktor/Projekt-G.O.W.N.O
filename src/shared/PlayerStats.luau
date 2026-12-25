@@ -113,6 +113,12 @@ PlayerStats.Groups = {
 				{ 42_195, "A whole marathon, sitting down." },
 				{ 500_000, "Are we there yet?" },
 			} },
+			{ Id = "ridden", Emoji = "🐴", Name = "Distance ridden on mounts", Path = "Mounts.Meters", Format = "Meters", Jokes = {
+				{ 0, "The chicken is still waiting for you." },
+				{ 1, "Your legs filed a complaint." },
+				{ 5_000, "Even the llama is impressed." },
+				{ 42_195, "A marathon. On an office chair." },
+			} },
 			{ Id = "races", Emoji = "🏁", Name = "Races finished", Path = "Races.Runs", Jokes = {
 				{ 0, "You wave at the finish line from far away." },
 				{ 1, "Technically a racing driver." },

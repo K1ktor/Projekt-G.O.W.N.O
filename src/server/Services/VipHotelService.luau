@@ -239,6 +239,7 @@ local function depart(list: { Player })
 		local tier = if char and hum and root and not refusal(player) then g.call("VipFerryService", "UseRide", player) else nil
 		if char and hum and root and tier then
 			riders[player] = { Char = char, Tier = tier, Gold = 0, Crown = false, Grabbed = {}, SafeUntil = 0 }
+			g.call("MountService", "Dismount", player) -- before their speed is written down
 			player:SetAttribute("HotelWalk", hum.WalkSpeed)
 			player:SetAttribute("HotelJump", hum.JumpPower)
 			char:SetAttribute("InHotel", true)

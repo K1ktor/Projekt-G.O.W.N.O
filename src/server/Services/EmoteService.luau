@@ -31,6 +31,9 @@ local function refusal(player: Player, char: Model): string?
 	if hum.SeatPart or hum.Sit then
 		return "Get out of your seat first!"
 	end
+	if char:GetAttribute("Mount") then
+		return "Hop off first!"
+	end
 	for _, name in BUSY_CHARACTER do
 		if char:GetAttribute(name) then
 			return "Not right now!"

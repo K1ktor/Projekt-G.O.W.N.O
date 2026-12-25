@@ -33,6 +33,7 @@ Remotes.EventNames = {
 	"RaceResult", -- serwer -> klient: ({ Track, Class, Time, Old?, Medal?, Cash, Fame, Place, Of, Win, Record }) koniec wyścigu (UI/Race)
 	"HiddenRoom", -- (kind: "Go"|"Stay"|"In"|"Out", roomId: string, cash: number?) ukryte pokoje: ściemnienie ekranu i karta (HiddenRoomService -> UI/HiddenRooms)
 	"GoldenPhoneFound", -- (phoneId: string, cash: number) gracz znalazł ukryty złoty telefon (GoldenPhoneService -> UI/GoldenPhones)
+	"MountAction", -- klient -> serwer: ("Buy", mountId) | ("Ride", mountId) | ("Off") wierzchowce (MountService, Shared/Mounts)
 	"PrankFx", -- serwer -> wszyscy: (kind: "Throw"|"Fart"|"Kick"|"Pie"|"Pop"|"Paper", at: Vector3, victimUserId: number, fromUserId: number) psikus zadziałał (PrankService -> UI/Pranks)
 	"PrankAction", -- klient -> serwer: ("Use", prankId) | ("Busy", on) trwa scena albo samouczek | ("Opt", off) wyłącz psikusy (PrankService, Shared/Pranks)
 	"HiddenTrophyFound", -- (id: string, cash: number, count: number) ukryte trofeum z Shared/HiddenTrophies (HiddenTrophyService -> UI/HiddenTrophies)

@@ -147,6 +147,7 @@ local function tryStart(player: Player, char: Model, hum: Humanoid)
 		end
 		return
 	end
+	call("MountService", "Dismount", player) -- before their speed is written down
 	local run: Run = { Stage = 1, StageAt = 0, Falls = 0, Char = char }
 	runs[player] = run
 	player:SetAttribute("CloudClimbWalk", hum.WalkSpeed)

@@ -59,7 +59,7 @@ local function step(player: Player, dt: number)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not (char and hum and root) or hum.Health <= 0 or hum.SeatPart or char:GetAttribute("Knocked") then
+	if not (char and hum and root) or hum.Health <= 0 or hum.SeatPart or char:GetAttribute("Knocked") or char:GetAttribute("Mount") then
 		lastPos[player] = nil
 		return
 	end
