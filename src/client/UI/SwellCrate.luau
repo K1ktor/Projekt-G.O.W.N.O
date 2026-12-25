@@ -29,7 +29,7 @@ local state: Configuration
 local chip: TextButton
 local chipLabel: TextLabel
 local waypoint: any
-local beamChoice: boolean? = nil -- set by tapping the chip; nil = on unless the island is locked for you
+local beamChoice: boolean? = nil -- set by tapping the chip; nil = on unless the island is locked for you or you are new
 local wasActive = false
 
 local model: Model? = nil
@@ -236,7 +236,7 @@ local function beamOn(): boolean
 	if beamChoice ~= nil then
 		return beamChoice
 	end
-	return not player:GetAttribute("SwellCrateLocked")
+	return not player:GetAttribute("SwellCrateLocked") and not ctx.IsNewcomer() -- one beam at a time in the tutorial
 end
 
 local function updateBeam()

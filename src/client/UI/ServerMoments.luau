@@ -428,9 +428,8 @@ local function buildBar()
 		local canBuy = Players.LocalPlayer:GetAttribute("PaidRandomOff") ~= true
 		btn.Visible = canBuy
 		holder.Size = UDim2.fromOffset(if canBuy then BAR_W + 4 + BTN_W else BAR_W, BAR_H)
-		-- nothing to explain or sell in the first minutes: the bar shows up when the tutorial is over
-		local s = ctx.Snapshot
-		holder.Visible = mega or not (s and type(s.Tutorial) == "table" and s.Tutorial.Id and s.ObjectiveHidden ~= true)
+		-- nothing to explain or sell in the first minutes: the bar shows up a minute after the tutorial
+		holder.Visible = mega or not ctx.IsNewcomer()
 		if mega ~= goldFill then
 			goldFill = mega
 			grad.Color = if mega

@@ -21,7 +21,7 @@ local LIGHTS = #Plan.CLASSES + 1 -- the last group of a cell
 
 type Group = { Items: { Instance }, Hidden: boolean }
 type Cell = { X: number, Z: number, Groups: { [number]: Group } }
-local cells: { [Vector3]: Cell } = {}
+local cells: { [number]: Cell } = {}
 local groupOf: { [Instance]: Group } = {}
 local indexOf: { [Instance]: number } = {}
 
@@ -79,7 +79,7 @@ local function add(inst: Instance)
 		return
 	end
 	local cx, cz = pos.X // Plan.CELL, pos.Z // Plan.CELL
-	local key = Vector3.new(cx, 0, cz)
+	local key = cx * 65536 + cz
 	local cell = cells[key]
 	if not cell then
 		cell = { X = (cx + 0.5) * Plan.CELL, Z = (cz + 0.5) * Plan.CELL, Groups = {} }
