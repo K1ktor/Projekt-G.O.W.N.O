@@ -29,6 +29,7 @@ local ORDER = {
 	"SwellCrateService",
 	"IceBlockService",
 	"HubToyService",
+	"RedButtonService",
 	"CloudClimbService",
 	"SandstormService",
 	"VolcanoService",

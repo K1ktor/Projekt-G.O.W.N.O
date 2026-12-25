@@ -84,6 +84,7 @@ local posts = { -- x, z, radius of what stands there
 	{ -84, 34, 0.6 }, { -58, 34, 0.6 }, { -32, 34, 0.6 }, { 32, 34, 0.6 }, { 58, 34, 0.6 }, { 84, 34, 0.6 }, -- signposts
 	{ 20, 60, 2.5 }, { -20, 60, 2.5 }, -- market arch
 	{ 17, 48, 5 }, -- community chest
+	{ 67, 50, 9 }, -- DO NOT PRESS machine
 	{ -48, -42.5, 3.5 }, { 48, -42.5, 3.5 }, -- benches
 	{ 74, -60, 4 }, { -74, -60, 4 }, { 76, -150, 4 }, { -76, -150, 4 }, -- trees
 	{ 0, -199, 20 }, { 52, -206, 10 }, { -52, -206, 10 }, -- pond, food trucks
@@ -243,6 +244,7 @@ local world = new("Workspace")
 new("Folder", "Map", world)
 local cam = new("Camera")
 cam.CameraType, cam.CFrame = roblox.Enum.CameraType.Custom, CFrame.new(0, 10, 40)
+cam.FieldOfView, cam.ViewportSize = 70, { X = 1024, Y = 768 }
 local watched = true
 function M:WorldToViewportPoint() return Vector3.zero, watched end
 world.CurrentCamera = cam
@@ -385,6 +387,28 @@ live(1)
 moved = 0
 live(1)
 check(moved == 0 and not folder:FindFirstChild("gary"), "they move while nobody is near")
+-- parts moved per frame on the plaza: only who is in the picture moves every frame, the rest every 4th
+local function load(at: Vector3, turn: number): number
+	go(at.X, at.Z)
+	cam.CFrame = CFrame.new(at) * CFrame.Angles(0, turn, 0) * CFrame.Angles(-0.15, 0, 0)
+	live(1)
+	local sum = 0
+	for _ = 1, 40 do
+		moved = 0
+		clock += 1 / 60
+		heartbeat.Fire(1 / 60)
+		sum += moved
+	end
+	return sum / 40
+end
+for name, at in { market = Vector3.new(0, 10, 60), south = Vector3.new(0, 10, -60) } do
+	local sum = 0
+	for i = 0, 7 do
+		sum += load(at, i * math.pi / 4)
+	end
+	print(`{name}: {math.floor(sum / 8)} parts moved per frame on average`)
+	check(sum / 8 < total * 0.6, name .. ": locals outside the picture move every frame")
+end
 print(`{count} lines, {#N.List} locals, {total} parts`)
 if failed > 0 then
 	print(failed .. " checks failed")
