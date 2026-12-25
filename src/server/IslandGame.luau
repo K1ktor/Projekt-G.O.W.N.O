@@ -4,6 +4,7 @@
 -- g.notify(player, text, color) / g.nag(...) = the same, but one message per 4 s for rules checked every tick
 -- g.parts(player)               -> char, humanoid, root (nil when dead)
 -- g.find(zoneId)                -> bool; then g.zone, g.onIsland(at), g.visitors(), g.mayPlay(player)
+-- g.travelRefusal(player) / g.travel(player, ground, lookAt) for JOIN buttons
 -- g.board(partName)             -> set(text) for a sign part built by the island's decor module
 -- g.prize(player, prize, count, at, fame, source, ownerSeconds) -> text of what they got
 local Players = game:GetService("Players")
@@ -12,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Registry = require(script.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local SpecialArea = require(ReplicatedStorage.Shared.SpecialArea)
 
 local IslandGame = {}
 
@@ -97,6 +99,33 @@ function IslandGame.new(name: string, icon: string, color: Color3)
 		return player:GetAttribute("CarryingInfluencer") ~= nil
 			or player:GetAttribute("CarryingSwellCrate") ~= nil
 			or g.call("CrateService", "IsCarryingOnFoot", player) == true
+	end
+
+	-- why a JOIN button may not move this player now (nil = it may)
+	function g.travelRefusal(player: Player): string?
+		local char, hum = g.parts(player)
+		if not char or not hum then
+			return "You need to be alive!"
+		elseif hum.SeatPart then
+			return "Get out first! Or follow the beam."
+		elseif g.handsFull(player) then
+			return "Bring your loot home first!"
+		elseif SpecialArea(char) then
+			return "Finish what you are doing first!"
+		end
+		return g.call("HomeService", "BusyReason", player)
+	end
+
+	-- puts a player on a ground point, looking at another one
+	function g.travel(player: Player, ground: Vector3, lookAt: Vector3)
+		local char, _, root = g.parts(player)
+		if not char or not root then
+			return
+		end
+		local spot = ground + Vector3.new(0, 4, 0)
+		task.spawn(pcall, player.RequestStreamAroundAsync, player, spot, 5)
+		char:PivotTo(CFrame.lookAt(spot, Vector3.new(lookAt.X, spot.Y, lookAt.Z)))
+		root.AssemblyLinearVelocity = Vector3.zero
 	end
 
 	function g.board(partName: string): (string) -> ()
