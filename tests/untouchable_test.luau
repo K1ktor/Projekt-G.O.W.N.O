@@ -23,7 +23,7 @@ end
 
 local PLACES = {
 	Character = { "InViralRun", "InCloudClimb", "InColorCrunch", "OnFerry", "InHotel", "InDomainClash" },
-	Player = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InRace", "InHiddenRoom" },
+	Player = { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InRace", "InHiddenRoom", "InRoast" },
 }
 for weaponId in ATTACK do
 	check(hits(weaponId), weaponId .. " hits normally")
@@ -62,7 +62,7 @@ local function clash(attribute: string?): boolean
 	return started
 end
 check(clash(), "touching domains clash")
-for _, name in { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "CarryingSwellCrate" } do
+for _, name in { "InDinoNest", "CarryingDinoEgg", "CarryingBomb", "InBooBash", "InStarHop", "InRoast", "CarryingSwellCrate" } do
 	check(not clash(name), "no clash with " .. name)
 end
 World.Finish("untouchable")

@@ -2523,7 +2523,7 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 		notify(player, "No cars on the Cloud Climb!", RED)
 		return nil
 	end
-	if player:GetAttribute("InColorCrunch") or player:GetAttribute("CarryingDinoEgg") or player:GetAttribute("CarryingBomb") or player:GetAttribute("InBooBash") or player:GetAttribute("InStarHop") or player:GetAttribute("InBossFight") then
+	if player:GetAttribute("InColorCrunch") or player:GetAttribute("CarryingDinoEgg") or player:GetAttribute("CarryingBomb") or player:GetAttribute("InBooBash") or player:GetAttribute("InStarHop") or player:GetAttribute("InBossFight") or player:GetAttribute("InRoast") then
 		notify(player, "Not now, finish your game first!", RED)
 		return nil
 	end

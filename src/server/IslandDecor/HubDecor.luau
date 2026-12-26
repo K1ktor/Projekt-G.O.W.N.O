@@ -15,6 +15,8 @@ local RedButtonPlan = require(game:GetService("ReplicatedStorage").Shared.RedBut
 local WallOfShame = require(script.Parent.WallOfShame)
 local ShamePlan = require(game:GetService("ReplicatedStorage").Shared.ShamePlan)
 local ConcertStage = require(script.Parent.ConcertStage)
+local RoastStage = require(script.Parent.RoastStage)
+local RoastPlan = require(game:GetService("ReplicatedStorage").Shared.RoastPlan)
 local ConcertPlan = require(game:GetService("ReplicatedStorage").Shared.ConcertPlan)
 
 local HubDecor = {}
@@ -170,6 +172,8 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(FishingHut, -236, S, 180, 14) -- x = Shared/CloudFishing HutX; the edge behind it stays free for casting
 	pl:Put(H.RingLight, -200, S, 180, 12, { Pad = { 40, "#FFE9B8" } })
 	pl:Put(H.PopcornBox, -150, -308, 180, 7)
+	pl:Put(RoastStage, RoastPlan.Stage.X, RoastPlan.Stage.Z, 180, RoastPlan.Radius)
+	pl:Reserve(RoastPlan.Stage.X, RoastPlan.Stage.Z + 12, 12) -- desk, managers and the crowd
 	pl:Put(tinted(H.Fountain, YELLOW), 0, S, 180, 11)
 	for _, sx in { -1, 1 } do -- formal garden around the fountain
 		for i = 0, 2 do
