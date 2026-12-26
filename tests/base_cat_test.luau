@@ -80,6 +80,7 @@ box(solid, "BaseStage", 0, 6 * S, 21, 7)
 box(solid, "CrewStage", 38, -21.7, 14, 9.4)
 box(solid, "Collector", 0, 24, 7.2, 7.2)
 box(solid, "Spawn", 0, 36.75, 6, 4)
+box(solid, "Aquarium", 34, 40.1, 17.2, 5.2) -- Shared/Aquarium
 for _, p in { { -9, 22.5 }, { -15, 22.5 }, { 9, 22.5 }, { 15, 22.5 }, { -9, 15.5 }, { 9, 15.5 } } do
 	box(solid, "UnboxPad", p[1] * S, p[2] * S, 5, 5)
 end

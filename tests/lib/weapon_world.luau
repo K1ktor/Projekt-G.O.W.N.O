@@ -701,6 +701,9 @@ service("Debris").AddItem = function(_, i, t)
 		i:Destroy()
 	end)
 end
+service("TextService").GetTextSize = function(_, text, size)
+	return Vector2.new(#text * size * 0.5, size)
+end
 service("TweenService").Create = function(_, inst, info, goal)
 	local t = newInst("Tween", "Tween")
 	local alive = true

@@ -624,6 +624,16 @@ end
 M.Scenarios.fish_book = book("hub")
 M.Scenarios.fish_junk = book("anywhere")
 M.Scenarios.fish_rods = book("rods")
+-- aquarium: a full tank with a giant, and a player who never caught anything
+M.Scenarios.aquarium = { Profile = "mid", Snapshot = function(st)
+	fishLog(st)
+	local log = st.Fishing.Log
+	log.goldengold, log.underboss, log.duck, log.phantomjelly = { N = 1, Kg = 118.2 }, { N = 1, Kg = 51 }, { N = 3, Kg = 0.3 }, { N = 1, Kg = 4 }
+	st.Aquarium = { Set = true, Fish = { { Id = "goldengold", Name = 1 }, { Id = "duck", Name = 8 }, { Id = "sidefish", Name = 4 } } }
+end, Run = function(api)
+	api.ctx.OpenPanel("Aquarium")
+end }
+M.Scenarios.aquarium_empty = panel("Aquarium")
 M.Scenarios.emotes = panel("Emotes")
 -- fireworks: the shop, the AGAIN button after a shot, the New Year countdown
 local function stocked(st: any)
@@ -658,6 +668,18 @@ end, Run = function(api)
 	api.ctx.OpenPanel("Mounts")
 end }
 M.Scenarios.food = panel("FoodMenu")
+M.Scenarios.titles_first = { Profile = "mid", Run = function(api)
+	api.ctx.OpenPanel("Titles")
+end }
+M.Scenarios.titles = { Profile = "mid", Snapshot = function(st, api)
+	st.Tutorial = nil
+	st.Stats.TimesRobbed, st.Stats.Pranked, st.Stats.WeirdFood = 26, 3, 61
+	st.Flex = { rocket = 1 }
+	st.Cosmetics = { Owned = { title_meme = true } }
+	st.Titles = { Owned = { space = api.Now, victim = api.Now + 60, boxes = api.Now, buffet = api.Now, gravity = api.Now, floor = api.Now, walker = api.Now, statue = api.Now }, Worn = "space" }
+end, Run = function(api)
+	api.ctx.OpenPanel("Titles")
+end }
 -- photo mode: its buttons, the picture card, and photo_exit = no picture, checks that everything is given back
 local function photo(run: ((any, any, any) -> ())?)
 	return { Profile = "mid", Run = function(api)

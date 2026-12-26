@@ -41,7 +41,7 @@ Keys.List = {
 	{ Id = "ThrowRose", Key = K.U, Pad = K.ButtonB, When = "Foot", Does = "Throw a rose (concert)" },
 	{ Id = "ThrowTomato", Key = K.Y, Pad = K.ButtonL3, When = "Foot", Does = "Throw a tomato (concert)" },
 	{ Id = "Disguise", Key = K.H, When = "Foot", Does = "Hide as a prop" },
-	{ Id = "PetCat", Key = K.K, Pad = K.DPadUp, When = "Prompt", Does = "Pet the cat, talk to locals" },
+	{ Id = "PetCat", Key = K.K, Pad = K.DPadUp, When = "Prompt", Does = "Pet the cat, feed fish, talk to locals" },
 	{ Id = "Kick", Key = K.V, When = "Prompt", Does = "Kick a KICK ME sign" },
 	{ Id = "Ability", Key = K.LeftShift, Pad = K.ButtonB, When = "Drive", Does = "Car power" },
 	{ Id = "Drift", Key = K.LeftControl, Pad = K.ButtonL3, When = "Drive", Does = "Drift (hold)" },

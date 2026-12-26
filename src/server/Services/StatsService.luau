@@ -7,7 +7,10 @@
 -- reach the client with the next push, so this service never writes to the DataStore or pushes itself.
 -- Missing in old saves = 0. Play time and driven distance come from MissionService (data.Missions).
 --
--- Public API (both "." and ":" calls work): StatsService.CountFall(player)
+-- Add is for the counters nobody shows on that page, only Shared/Titles reads them: Pranked, BossFights, BossMvps,
+-- CrownGrabs, ClashWins, ClashLosses, Concerts, DramasSettled, DisguiseBusts.
+--
+-- Public API (both "." and ":" calls work): StatsService.CountFall(player), StatsService.Add(player, key, amount?)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -38,6 +41,14 @@ local function add(player: Player, key: string, amount: number)
 		v = 0
 	end
 	data.Stats[key] = v + amount
+end
+
+function StatsService.Add(...: any)
+	local args = { ... }
+	if args[1] == StatsService then
+		table.remove(args, 1)
+	end
+	add(args[1], args[2], args[3] or 1)
 end
 
 function StatsService.CountFall(...: any)

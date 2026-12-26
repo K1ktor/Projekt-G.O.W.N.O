@@ -383,6 +383,7 @@ local function payAll(won: boolean)
 			continue
 		end
 		winners += 1
+		g.call("StatsService", "Add", player, "BossFights")
 		local prize = Plan.PrizeFor(index, function(level)
 			return Config.PlayerFameUnlocked(player, level)
 		end)
@@ -394,6 +395,7 @@ local function payAll(won: boolean)
 		g.notify(player, (if won then "You beat him! " else "He got away, but you hit him well! ") .. got, GREEN)
 		if won and player == best then
 			g.call("LevelService", "AddXP", player, B.MvpFame, "Boss")
+			g.call("StatsService", "Add", player, "BossMvps")
 		end
 	end
 	return best, winners
