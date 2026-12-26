@@ -85,6 +85,7 @@ local posts = { -- x, z, radius of what stands there
 	{ 20, 60, 2.5 }, { -20, 60, 2.5 }, -- market arch
 	{ 17, 48, 5 }, -- community chest
 	{ 67, 50, 9 }, -- DO NOT PRESS machine
+	{ -80, 52, 3 }, { -75, 54.5, 3 }, { -71, 56.5, 3 }, { -66, 59, 3 }, { -61, 61, 3 }, -- Wall of Shame
 	{ -48, -42.5, 3.5 }, { 48, -42.5, 3.5 }, -- benches
 	{ 74, -60, 4 }, { -74, -60, 4 }, { 76, -150, 4 }, { -76, -150, 4 }, -- trees
 	{ 0, -199, 20 }, { 52, -206, 10 }, { -52, -206, 10 }, -- pond, food trucks

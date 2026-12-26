@@ -102,6 +102,14 @@ local function canPrank(victim: Player, from: Player): boolean
 	return victim ~= from and not optedOut(victim) and not busy(victim) and free(victim) and rested(victim, from)
 end
 
+-- session records of the victims (ShameService)
+local function shame(victim: Player, kind: string)
+	local wall = Registry.ShameService
+	if wall then
+		wall.Note(victim, kind)
+	end
+end
+
 local function count(from: Player)
 	local data = Registry.DataService.Get(from)
 	if data and type(data.Stats) == "table" then
@@ -435,6 +443,7 @@ local function kick(by: Player, victim: Player)
 	end
 	s.KickAt = now
 	s.Kicks += 1
+	shame(victim, "Kick")
 	Sounds.PlayAt("Hit", b)
 	Sounds.PlayAt("Oof", b)
 	fx("Kick", b.Position, victim, by)
@@ -492,6 +501,7 @@ local function usePie(from: Player): (Act, string?)
 			old.Model:Destroy()
 		end
 		pies[victim] = { Char = char, Model = pie, EndsAt = os.clock() + Plan.PieSeconds }
+		shame(victim, "Pie")
 		Sounds.PlayAt("PieSplat", hit)
 		fx("Pie", hit.Position + Vector3.new(0, 1.5, 0), victim, from)
 		notify(victim, "🥧 " .. from.DisplayName .. " served you a pie!")
@@ -554,6 +564,7 @@ local function spring(prop: Prop, victim: Player, root: BasePart)
 		notify(victim, "🤡 GOTCHA! That crate was a joke from " .. prop.Owner.DisplayName .. ".")
 		notify(prop.Owner, "🤡 " .. name .. " fell for your Fake Crate!")
 	else
+		shame(victim, "Fart")
 		Sounds.PlayAt("ToyFart", root, { Pitch = rng:NextNumber(0.8, 1.2), Volume = 1.5 })
 		fx("Fart", prop.At, victim, prop.Owner)
 		notify(victim, "💨 PFFFT! Whoopee cushion from " .. prop.Owner.DisplayName .. ".")

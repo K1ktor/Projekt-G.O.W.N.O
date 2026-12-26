@@ -12,6 +12,8 @@ local FishingHut = require(script.Parent.FishingHut)
 local NewsBoards = require(script.Parent.NewsBoards)
 local RedButton = require(script.Parent.RedButton)
 local RedButtonPlan = require(game:GetService("ReplicatedStorage").Shared.RedButtonPlan)
+local WallOfShame = require(script.Parent.WallOfShame)
+local ShamePlan = require(game:GetService("ReplicatedStorage").Shared.ShamePlan)
 local ConcertStage = require(script.Parent.ConcertStage)
 local RoastStage = require(script.Parent.RoastStage)
 local RoastPlan = require(game:GetService("ReplicatedStorage").Shared.RoastPlan)
@@ -227,6 +229,8 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	end
 	-- DO NOT PRESS machine on the plaza, turned to the spawn
 	pl:Put(RedButton, RedButtonPlan.X, RedButtonPlan.Z, RedButtonPlan.Yaw, RedButtonPlan.Radius, { Force = true, Y = RedButtonPlan.Y })
+	-- Wall of Shame in the corner behind the Viral Run portal, turned to the boulevard and the spawn
+	pl:Put(WallOfShame, ShamePlan.X, ShamePlan.Z, ShamePlan.Yaw, ShamePlan.Radius, { Force = true, Y = ShamePlan.Y })
 	pl:Put(H.DuckPond, 0, -199, 180, 20.5, { Force = true })
 	for _, sx in { -1, 1 } do
 		pl:Put(truck(if sx < 0 then "PRETZEL POST" else "LEMONADE LIVE", if sx < 0 then ORANGE else YELLOW, PURPLE), sx * 52, -206, 180, 11, { Force = true })

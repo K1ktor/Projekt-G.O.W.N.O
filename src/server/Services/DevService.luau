@@ -373,6 +373,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, gag = callService("RedButtonService", "Force", player)
 		notify(player, "🛠️ [DEV] " .. (if ok and gag then "DO NOT PRESS: " .. tostring(gag) .. " (press again for the next gag)" else "Red button failed"))
 	end,
+	Shame = function(player: Player)
+		local ok, gag = callService("ShameService", "Force", player)
+		notify(player, "🛠️ [DEV] " .. (if ok and gag then "Wall of Shame: it's all you. Gag: " .. tostring(gag) else "Wall of Shame failed"))
+	end,
 	Chaos = function(player: Player, _data: any, arg1: any)
 		local ok, done = callService("ChaosService", "ForceStart", arg1)
 		if not (ok and done) then
