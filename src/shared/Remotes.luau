@@ -112,6 +112,7 @@ Remotes.EventNames = {
 	"Vacation", -- klient -> serwer: ("Send", uid, destId) | ("Unpack", uid) | ("Recall", uid); serwer -> klient: ("Unpacked", { Id, Mutation, Dest, Souvenir, New, Cash, Crate? }) wakacje influencerów (VacationService, Shared/Vacations)
 	"ClosetAction", -- klient -> serwer: ("Buy", itemId, uid?) | ("Wear", uid, slot: "Hat"|"Face"|"Buddy", itemId | nil) stroje influencerów (ClosetService, Shared/Closet)
 	"Concert", -- klient -> serwer: ("Book", uids: { string }, seed: number) | ("Join") | ("Throw", kind: "Rose"|"Tomato"); serwer -> klient: ("Open") pokaż okno | ("Throw", userId, kind, target: number) lot do członka zespołu (ConcertService)
+	"Roast", -- klient -> serwer: ("Open"|"Npc"|"Answer", uid) wejście do bitwy na roasty | ("Pick", 1..3) | ("Cheer", "A"|"B") | ("Leave"); serwer -> klient: ("Open") pokaż okno (RoastService)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 

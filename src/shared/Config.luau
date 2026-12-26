@@ -2008,6 +2008,46 @@ Config.Concert = {
 }
 
 ----------------------------------------------------------------------
+-- Bitwy na roasty (RoastService, UI/Roast, teksty i miejsca w Shared/RoastPlan)
+-- Dwóch graczy (albo gracz i kuchenny NPC) wystawia po jednym influencerze, ci dogryzają sobie gotowymi tekstami.
+-- Nikt nic nie stawia i nikt nic nie traci. Na scenie stoją kopie do oglądania, prawdziwi zostają w bazie.
+----------------------------------------------------------------------
+Config.Roast = {
+	Enabled = true,
+	Scale = 0.85, -- wielkość względem influencera na scenie w bazie
+	WaitSeconds = 20, -- tyle czeka się na żywego rywala, potem wchodzi NPC
+	IntroSeconds = 4,
+	PickSeconds = 11,
+	SaySeconds = 3.6, -- jeden tekst i reakcja
+	ScoreSeconds = 2.2,
+	EndSeconds = 7,
+	RestSeconds = 4, -- przerwa sceny
+	Rounds = 3,
+	Choices = 3,
+
+	-- punkty za tekst
+	SorePoints = 3, -- czuły punkt rywala
+	NormalPoints = 2,
+	BoringPoints = 1,
+	WishPoints = 1, -- temat, o który prosi publika
+	OldPenalty = 1, -- ten sam temat drugi raz
+	LastRoundMult = 2,
+	CrowdPoints = 1, -- za rundę dla strony, której kibicuje więcej osób
+
+	-- nagrody: sekundy własnego dochodu. Płatna najwyżej jedna bitwa na PaidRest, z tym samym graczem na PairRest
+	WinSeconds = 30,
+	WinCashMin = 600,
+	WinFame = 25,
+	LoseSeconds = 12, -- także remis
+	LoseCashMin = 250,
+	LoseFame = 12,
+	MinPicks = 2, -- tyle rund trzeba wybrać samemu, żeby dostać nagrodę
+	PaidRest = 180,
+	PairRest = 600,
+	FanFame = 6, -- kibic, najwyżej raz na PaidRest
+}
+
+----------------------------------------------------------------------
 -- Gwiezdne skoki na Cheese Moon (StarHopService, UI/StarHop, wzory w Shared/StarHopPlan)
 -- Na całej wyspie jest słaba grawitacja. Z trampoliny na trampolinę, po drodze zbierasz gwiazdy w powietrzu.
 -- Każdy ma własne gwiazdy, własny czas i własną przerwę.

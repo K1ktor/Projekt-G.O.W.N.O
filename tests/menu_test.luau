@@ -94,6 +94,9 @@ end
 check(count(L.Fresh(who(100, { Memory = memory }))) == 0, "all opened, no tags")
 memory.Stats = L.SEEN
 check(L.Fresh(who(100, { Memory = memory })).Stats, "seen in the window but never opened keeps the tag")
+for _, e in L.List do
+	e.New = nil -- whatever is fresh right now
+end
 L.ById.Stats.New = true
 check(L.Fresh(who(100)).Stats, "New goes first")
 L.ById.Stats.New = nil
