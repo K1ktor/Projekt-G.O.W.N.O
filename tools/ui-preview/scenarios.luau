@@ -1044,6 +1044,41 @@ end }
 M.Scenarios.concert_join = { Profile = "mid", Run = function(api)
 	concertState(api, "Show", false)
 end }
+-- roast battles (UI/Roast): the panel, three lines to choose from, cheering, somebody waits for a rival, the end
+local function roastState(api, phase: string, mine: boolean, attrs: { [string]: any }?)
+	local st = api.New("Configuration", "RoastState")
+	local now = api.Now
+	for k, v in { Phase = phase, StartAt = now - 4, EndsAt = now + 7, ReadyAt = 0, Seed = 5, Round = 3, Wish = "dancing", A = "mrfeast|Gold|1|", B = "npc:sarge", AName = "Zoe", BName = "Grill Sergeant", AId = if mine then api.Player.UserId else 99, BId = 0, AScore = 6, BScore = 5, AHint = "wifi,jokes", BHint = "singing,dancing" } do
+		st:SetAttribute(k, v)
+	end
+	for k, v in attrs or {} do
+		st:SetAttribute(k, v)
+	end
+	st.Parent = api.Shared.Parent
+	api.Player:SetAttribute("AtRoast", if phase ~= "Wait" then true else nil)
+	api.Task.wait(0.5)
+end
+M.Scenarios.roast = { Profile = "mid", Run = function(api)
+	roastState(api, "Idle", false)
+	api.ctx.OpenPanel("Roast")
+end }
+M.Scenarios.roast_pick = { Profile = "mid", Run = function(api)
+	api.Player:SetAttribute("InRoast", "A")
+	api.Player:SetAttribute("RoastHand", "8,12,37")
+	roastState(api, "Pick", true)
+	robloxControls(api, 6)
+	api.ctx.Toast("🎯 Mission done: Open 5 crates")
+end }
+M.Scenarios.roast_cheer = { Profile = "mid", Run = function(api)
+	roastState(api, "Pick", false)
+	robloxControls(api, 6)
+end }
+M.Scenarios.roast_wait = { Profile = "mid", Run = function(api)
+	roastState(api, "Wait", false)
+end }
+M.Scenarios.roast_end = { Profile = "mid", Run = function(api)
+	roastState(api, "End", true, { Winner = "A", BSore = "singing" })
+end }
 -- the Menu window: first minute, first levels, everything seen, search
 local function menu(profile: string, edit: ((any, any) -> ())?, search: string?)
 	return { Profile = profile, Snapshot = edit, Run = function(api)

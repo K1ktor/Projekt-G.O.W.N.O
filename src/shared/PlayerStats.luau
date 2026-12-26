@@ -119,6 +119,12 @@ PlayerStats.Groups = {
 				{ 25, "The chef named a table after you." },
 				{ 200, "Doctors want to take a photo with you." },
 			} },
+			{ Id = "roasts", Emoji = "🔥", Name = "Roast battles won", Path = "Stats.RoastWins", Jokes = {
+				{ 0, "You are too polite. The toaster likes that." },
+				{ 1, "A duck in a wig knows your name." },
+				{ 10, "Kitchen appliances whisper about you." },
+				{ 50, "Even the fire alarm asks for autographs." },
+			} },
 			{ Id = "escapes", Emoji = "🚓", Name = "Police chases escaped", Path = "Stats.PoliceEscapes", Jokes = {
 				{ 0, "You stop at every crossing. And wave." },
 				{ 1, "The police wrote a song about you." },

@@ -358,7 +358,8 @@ function Notifications.Init(c: any)
 		local aura = Theme.PillHeight() -- its pill sits right above the buttons
 		local fishing = math.ceil((tonumber(player:GetAttribute("FishHud")) or 0) * Theme.HudBaseScale()) -- UI/CloudFishing stands there
 		local concert = if player:GetAttribute("ConcertHud") then math.ceil(64 * sc.Scale) else 0 -- rose and tomato buttons (UI/Concert)
-		toastHolder.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura + fishing + concert))
+		local roast = math.ceil((tonumber(player:GetAttribute("RoastHud")) or 0) * sc.Scale) -- lines to pick (UI/Roast)
+		toastHolder.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura + fishing + concert + roast))
 		toastHolder.Size = UDim2.fromOffset(380, if vp.Y < 600 then 160 else 240)
 	end)
 
@@ -366,6 +367,7 @@ function Notifications.Init(c: any)
 	player:GetAttributeChangedSignal("DisguiseHud"):Connect(Theme.RefreshScales)
 	player:GetAttributeChangedSignal("FishHud"):Connect(Theme.RefreshScales)
 	player:GetAttributeChangedSignal("ConcertHud"):Connect(Theme.RefreshScales)
+	player:GetAttributeChangedSignal("RoastHud"):Connect(Theme.RefreshScales)
 
 	bannerHolder = Theme.new("Frame", {
 		Name = "Announcements",
