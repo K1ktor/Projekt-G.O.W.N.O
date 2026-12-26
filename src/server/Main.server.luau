@@ -30,6 +30,7 @@ local ORDER = {
 	"IceBlockService",
 	"HubToyService",
 	"RedButtonService",
+	"ShameService",
 	"CloudClimbService",
 	"SandstormService",
 	"VolcanoService",
