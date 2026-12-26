@@ -4,6 +4,9 @@
 -- Self-contained LocalScript: no server code, no changes to other UI modules.
 -- Other scripts can read/control it through SoundService.Music (SoundGroup) attributes:
 --   Muted (bool), UserVolume (0..1). Setting them from another LocalScript works too.
+-- Car radio: in a car with the attribute `Radio` the Drive context plays that station (Shared/Radio + MusicConfig.Radio),
+--   the same second of the same track for everybody. OnAir (string | nil, set here) = station that can be heard now,
+--   RadioTalk (bool, set by UI/Radio) = a DJ is talking, the music goes down.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -13,6 +16,7 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MusicConfig = require(Shared:WaitForChild("MusicConfig"))
+local Radio = require(Shared:WaitForChild("Radio"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 ----------------------------------------------------------------------
@@ -46,6 +50,9 @@ local function applyVolume()
 	local muted = musicGroup:GetAttribute("Muted") == true
 	local vol = tonumber(musicGroup:GetAttribute("UserVolume")) or MusicConfig.MasterVolume
 	vol = math.clamp(vol, 0, 1)
+	if musicGroup:GetAttribute("RadioTalk") == true then
+		vol *= MusicConfig.RadioTalkDuck
+	end
 	TweenService:Create(musicGroup, TweenInfo.new(0.4), { Volume = if muted then 0 else vol * duckMult }):Play()
 end
 
@@ -112,7 +119,8 @@ end
 
 local playNext: (ctxName: string, resume: boolean) -> ()
 
-local function startTrack(ctxName: string, track: Track, startAt: number): boolean
+-- radio = a station: loops, at its own speed, and jumps to the second that is on the air once it has loaded
+local function startTrack(ctxName: string, track: Track, startAt: number, radio: { Speed: number, Elapsed: () -> number }?): boolean
 	playToken += 1
 	local token = playToken
 	local s = Instance.new("Sound")
@@ -120,7 +128,8 @@ local function startTrack(ctxName: string, track: Track, startAt: number): boole
 	s.SoundId = "rbxassetid://" .. tostring(track.Id)
 	s.SoundGroup = musicGroup
 	s.Volume = 0
-	s.Looped = false
+	s.Looped = radio ~= nil
+	s.PlaybackSpeed = if radio then radio.Speed else 1
 	s.Parent = SoundService
 	if not waitLoaded(s) then
 		warn("[Music] track failed to load, skipping:", track.Id, track.Title)
@@ -132,7 +141,11 @@ local function startTrack(ctxName: string, track: Track, startAt: number): boole
 		s:Destroy() -- something else started meanwhile
 		return true
 	end
-	if startAt > 0 and startAt < s.TimeLength - 3 then
+	if radio then
+		if s.TimeLength > 0 then
+			s.TimePosition = radio.Elapsed() * radio.Speed % s.TimeLength
+		end
+	elseif startAt > 0 and startAt < s.TimeLength - 3 then
 		s.TimePosition = startAt
 	end
 	local old = currentSound
@@ -205,18 +218,60 @@ local function playConcert()
 	end
 end
 
+-- Car radio: context "Radio:<station id>"
+local RADIO, RADIO_OFF = "Radio:", "RadioOff"
+local radioSlot = 0
+
+local function stationOf(ctxName: string?): string?
+	return if ctxName and string.sub(ctxName, 1, #RADIO) == RADIO then string.sub(ctxName, #RADIO + 1) else nil
+end
+
+local function playRadio(ctxName: string)
+	local id = stationOf(ctxName) :: string
+	local def = MusicConfig.Radio[id]
+	local n = #def.Tracks
+	radioSlot = Radio.SlotOf(id, workspace:GetServerTimeNow())
+	local index = Radio.TrackAt(id, workspace:GetServerTimeNow(), n)
+	for i = 0, n - 1 do
+		if currentCtx ~= ctxName then
+			return -- somebody turned the knob while we were loading
+		end
+		local track = def.Tracks[(index - 1 + i) % n + 1]
+		if not badIds[track.Id] and startTrack(ctxName, track, 0, { Speed = def.Speed, Elapsed = function()
+			local _, elapsed = Radio.TrackAt(id, workspace:GetServerTimeNow(), n)
+			return elapsed
+		end }) then
+			return
+		end
+	end
+	warn("[Music] no playable tracks on the radio:", id)
+end
+
+local function stopMusic()
+	playToken += 1
+	if currentSound then
+		fadeOutAndDestroy(currentSound)
+	end
+	currentSound, currentTrack = nil, nil
+end
+
 local function switchContext(ctxName: string)
 	if currentCtx == ctxName then
 		return
 	end
-	-- remember where we were
-	if currentCtx and currentSound and currentTrack then
+	-- remember where we were (a station goes on without us)
+	if currentCtx and currentSound and currentTrack and not stationOf(currentCtx) then
 		local st = stateFor(currentCtx)
 		st.ResumeId = currentTrack.Id
 		st.ResumeAt = currentSound.TimePosition
 	end
 	currentCtx = ctxName
-	if ctxName == "Concert" then
+	musicGroup:SetAttribute("OnAir", stationOf(ctxName))
+	if ctxName == RADIO_OFF then
+		stopMusic()
+	elseif stationOf(ctxName) then
+		task.spawn(playRadio, ctxName)
+	elseif ctxName == "Concert" then
 		task.spawn(playConcert)
 	else
 		task.spawn(playNext, ctxName, true)
@@ -224,7 +279,9 @@ local function switchContext(ctxName: string)
 end
 
 local function skip()
-	if currentCtx then
+	if stationOf(currentCtx) or currentCtx == RADIO_OFF then
+		Remotes.Event("RadioTune"):FireServer(Radio.Next(stationOf(currentCtx) or Radio.Off)) -- can't skip a broadcast
+	elseif currentCtx then
 		stateFor(currentCtx).ResumeId = nil
 		task.spawn(playNext, currentCtx, false)
 	end
@@ -259,6 +316,13 @@ local function detectContext(): string
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local seat = hum and hum.SeatPart
+	local car = seat and seat:FindFirstAncestorOfClass("Model")
+	local station = car and car:GetAttribute("Radio")
+	if station == Radio.Off then
+		return RADIO_OFF
+	elseif Radio.Get(station) and MusicConfig.Radio[station] then
+		return RADIO .. station
+	end
 	if seat and seat:IsA("VehicleSeat") then
 		return "Drive"
 	end
@@ -455,7 +519,12 @@ local function refreshUI()
 	muteBtn.Text = if muted then "UNMUTE" else "MUTE"
 	muteBtn.BackgroundColor3 = if muted then ACCENT else Color3.fromRGB(45, 45, 70)
 	volBar.Size = UDim2.fromScale(vol, 1)
-	if currentTrack then
+	local station = Radio.Get(stationOf(currentCtx))
+	title.Text = if station then station.Name .. " " .. station.Freq else "NOW PLAYING"
+	skipBtn.Text = if station or currentCtx == RADIO_OFF then "NEXT 📻" else "SKIP ⏭"
+	if currentCtx == RADIO_OFF then
+		nowLabel.Text = "The car radio is off"
+	elseif currentTrack then
 		nowLabel.Text = currentTrack.Title .. (if currentTrack.Artist then " — " .. currentTrack.Artist else "")
 	end
 end
@@ -510,6 +579,8 @@ musicGroup:GetAttributeChangedSignal("Muted"):Connect(function()
 	applyVolume()
 	refreshUI()
 end)
+musicGroup:GetAttributeChangedSignal("RadioTalk"):Connect(applyVolume)
+musicGroup:GetAttributeChangedSignal("OnAir"):Connect(refreshUI)
 musicGroup:GetAttributeChangedSignal("UserVolume"):Connect(function()
 	applyVolume()
 	refreshUI()
@@ -537,14 +608,19 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	if want == currentCtx then
 		pendingCtx = nil
+		local id = stationOf(want)
+		if id and Radio.SlotOf(id, workspace:GetServerTimeNow()) ~= radioSlot then
+			task.spawn(playRadio, want) -- the next track of the station
+		end
 		return
 	end
 	if pendingCtx ~= want then
 		pendingCtx = want
 		pendingSince = os.clock()
 	end
-	-- chase and the first note of a concert kick in immediately, everything else waits a moment
-	if want == "Chase" or want == "Concert" or os.clock() - pendingSince >= MusicConfig.ContextHold then
+	-- chase, the first note of a concert and the knob of the radio kick in immediately, everything else waits a moment
+	local knob = (stationOf(want) or want == RADIO_OFF) and (stationOf(currentCtx) or currentCtx == RADIO_OFF)
+	if want == "Chase" or want == "Concert" or knob or os.clock() - pendingSince >= MusicConfig.ContextHold then
 		pendingCtx = nil
 		switchContext(want)
 	end

@@ -46,6 +46,7 @@ Keys.List = {
 	{ Id = "Ability", Key = K.LeftShift, Pad = K.ButtonB, When = "Drive", Does = "Car power" },
 	{ Id = "Drift", Key = K.LeftControl, Pad = K.ButtonL3, When = "Drive", Does = "Drift (hold)" },
 	{ Id = "Horn", Key = K.H, Pad = K.ButtonY, When = "Drive", Does = "Horn" },
+	{ Id = "Radio", Key = K.R, When = "Drive", Does = "Next radio station" },
 	{ Id = "PrevCar", Key = K.Left, Alt = K.A, When = "Garage" },
 	{ Id = "NextCar", Key = K.Right, Alt = K.D, When = "Garage" },
 	{ Id = "DevConsole", Key = K.Backquote, When = "Always" },

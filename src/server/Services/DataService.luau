@@ -229,6 +229,7 @@ local function defaultData(): any
 		Vehicles = { scooter = true },
 		VehiclePaint = {}, -- [vehicleId] = { Body, Accent, Rims, Glow = colorId, GlowOwned } (Shared/VehiclePaint)
 		Horn = "stock", -- klakson wszystkich aut gracza (Shared/Horns)
+		Radio = "tire", -- stacja radia we wszystkich autach gracza, "off" = wyłączone (Shared/Radio, RadioService)
 		Weapons = { selfie_stick = true },
 		Fishing = { Rod = 1, Log = {}, Pages = {} }, -- cloud fishing: rod level, [catchId] = { N, Kg }, paid book pages (CloudFishingService)
 		Aquarium = { Fish = {} }, -- catches that swim in the base: { { Id, Name } }, Set = filled once (Shared/Aquarium, AquariumService)

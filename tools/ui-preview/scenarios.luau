@@ -1005,6 +1005,13 @@ M.Scenarios.controls_car = { Profile = "mid", Scripts = { "DomainClash", "Speedo
 	hum.SeatPart, hum.Health = seat, 100
 	api.Player.Character = char
 end }
+-- the car radio: station and what the DJ says
+M.Scenarios.radio = { Profile = "mid", Scripts = { "DomainClash", "Speedometer" }, Run = function(api)
+	M.Scenarios.controls_car.Run(api)
+	api.Workspace:FindFirstChild("Car"):SetAttribute("Radio", "granny")
+	local group = api.ctx.Theme.SoundGroup("Music")
+	group:SetAttribute("OnAir", "granny")
+end, Wait = 4 }
 M.Scenarios.settings_controls = { Profile = "mid", Run = function(api)
 	api.ctx.OpenPanel("Settings")
 	api.ctx.Panels.Settings.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, 520)
