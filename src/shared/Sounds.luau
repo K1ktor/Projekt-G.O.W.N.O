@@ -202,6 +202,11 @@ Sounds.Library = {
 	FoodFire = { Layers = { { "Whoosh", 0, 0.5, 1 }, { "SandWind", 0, 1.4, 0.5, 1.1 } }, Dist = 90 },
 	FoodBawk = { Layers = { { "Horn", 0, 2.5, 0.25, 0.06 }, { "Horn", 0.12, 2.5, 0.25, 0.06 }, { "Horn", 0.26, 3, 0.35, 0.16 } }, Dist = 70 },
 
+	-- police chase (UI/Police): two toy horns that take turns
+	PoliceWee = { Layers = { { "Horn", 0, 1.9, 0.3, 0.3 } }, Dist = 170, NoJitter = true },
+	PoliceWoo = { Layers = { { "Horn", 0, 1.4, 0.3, 0.3 } }, Dist = 170, NoJitter = true },
+	PoliceOops = { Layers = { { "Skid", 0, 1.3, 0.7 }, { "HornClown", 0.2, 1, 0.6 } }, Dist = 150 },
+
 	-- pranks (PrankService)
 	PieSplat = { Layers = { { "Land", 0, 1.4, 0.7 }, { "SoupSplash", 0.02, 1.3, 0.6 } }, Dist = 90 },
 	PrankPop = { Layers = { { "JumpLaunch", 0, 1.8, 0.8 }, { "HornClown", 0.1, 1, 0.8 }, { "Coins", 0.05, 1.8, 0.4 } }, Dist = 120 },
@@ -230,6 +235,8 @@ Sounds.Library = {
 	FishBite = { Layers = { { "Land", 0, 1.8, 0.4 }, { "Notify", 0, 1.3, 0.7 }, { "Notify", 0.14, 1.6, 0.7 } }, Dist = 60 },
 	FishSplash = { Layers = { { "Land", 0, 1.5, 0.5 }, { "JumpLaunch", 0.03, 1.5, 0.5 } }, Dist = 80 },
 	FishTug = { Layers = { { "WheelTick", 0, 1.2, 0.6 }, { "WheelTick", 0.06, 1.35, 0.6 }, { "WheelTick", 0.12, 1.5, 0.6 } } }, -- a hit on the green field
+
+	GlassTap = { Layers = { { "WheelTick", 0, 0.8, 0.8 }, { "WheelTick", 0.16, 0.8, 0.8 }, { "Notify", 0.02, 2.2, 0.15 } }, Dist = 40 }, -- aquarium in the base
 
 	-- base cat (client/BaseCats)
 	CatPurr = { Id = rbx(80317022777602), Volume = 0.45, Pitch = 0.42, Loop = true, NoJitter = true, Dur = 2.8, Dist = 35 }, -- the engine loop slowed down = a purr

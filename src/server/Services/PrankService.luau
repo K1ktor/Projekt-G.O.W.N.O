@@ -117,6 +117,12 @@ local function count(from: Player)
 	end
 end
 
+local function fooled(victim: Player)
+	if Registry.StatsService then
+		Registry.StatsService.Add(victim, "Pranked")
+	end
+end
+
 -- the prank worked: the victim gets a rest, the prankster gets the credit
 local function landed(victim: Player, from: Player)
 	local now = os.clock()
@@ -124,6 +130,7 @@ local function landed(victim: Player, from: Player)
 	pairAt[victim] = pairAt[victim] or {}
 	pairAt[victim][from] = now
 	count(from)
+	fooled(victim)
 end
 
 ----------------------------------------------------------------------
@@ -624,6 +631,7 @@ local function usePaper(from: Player): (Act, string?)
 			end
 		end)
 		count(from)
+		fooled(owner)
 		Sounds.PlayAt("PrankPaper", base)
 		fx("Paper", base.Position + Vector3.new(0, 25, 0), nil, from)
 		notify(owner, "🧻 " .. from.DisplayName .. " toilet-papered your base! It falls off in a minute.")
@@ -758,6 +766,11 @@ function PrankService:Init()
 			by[player] = nil
 		end
 	end)
+end
+
+-- a scene (crate opening, photo mode), the tutorial or the minute after it
+function PrankService.InScene(a: any, b: any): boolean
+	return inScene[if a == PrankService then b else a] == true
 end
 
 function PrankService:Start()
