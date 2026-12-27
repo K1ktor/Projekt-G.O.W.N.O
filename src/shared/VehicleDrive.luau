@@ -109,6 +109,15 @@ function VehicleDrive.GetAbility(vehicleId: string?): any?
 	return if v and v.Ability then Config.VehicleAbilities[v.Ability] else nil
 end
 
+-- Nitro from the gas station (Config.NitroFuel): every car gets faster by the same share, below the Rocket's own nitro.
+function VehicleDrive.FuelBoost(vehicleId: string?): { MaxSpeed: number, Thrust: number }
+	local N, v = Config.NitroFuel, Config.Vehicles[vehicleId or ""] or Config.Vehicles.scooter
+	if v.Ability == "Nitro" then
+		return Config.VehicleAbilities.Nitro.Boost
+	end
+	return { MaxSpeed = math.min(v.MaxSpeed * N.SpeedMult, N.MaxSpeed), Thrust = math.clamp(v.Accel, N.ThrustMin, N.ThrustMax) }
+end
+
 ----------------------------------------------------------------------
 -- Bind: znajdź części auta zbudowanego przez VehicleService
 ----------------------------------------------------------------------
@@ -134,6 +143,7 @@ export type Ctx = {
 	Mass: number,
 	CanDrift: boolean,
 	Ability: { [string]: any },
+	FuelBoost: { MaxSpeed: number, Thrust: number },
 	-- stan
 	SteerCur: number,
 	YawCur: number, -- jednoślad: wygładzony docelowy yaw (bezwładność obrotu)
@@ -221,6 +231,7 @@ function VehicleDrive.Bind(model: Model): Ctx?
 		Mass = model:GetAttribute("Mass") or 200,
 		CanDrift = not h.TwoWheel and #rear > 0,
 		Ability = VehicleDrive.GetAbility(id) or {},
+		FuelBoost = VehicleDrive.FuelBoost(id),
 		SteerCur = 0,
 		YawCur = 0,
 		DownCur = 0,
@@ -357,7 +368,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 	end
 
-	local boost = ctx.Ability.Boost
+	local boost = if ctx.Model:GetAttribute("FuelActive") == true then ctx.FuelBoost else ctx.Ability.Boost
 	local nitroOn = boost ~= nil and ctx.Model:GetAttribute("NitroActive") == true
 	local maxSpeed = if nitroOn then boost.MaxSpeed else ctx.MaxSpeed
 	local accelMult = if nitroOn then C.NITRO_ACCEL_MULT else 1

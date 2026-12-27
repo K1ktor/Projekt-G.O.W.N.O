@@ -137,6 +137,28 @@ local function addPlayer(name: string, pos: any): any
 	table.insert(players, p)
 	return p
 end
+-- nitro from the gas station: helps every car, and the Robux Rocket stays the fastest
+local rocketBoost = Config.VehicleAbilities.Nitro.Boost
+for _, v in Config.VehicleList do
+	local b = Drive.FuelBoost(v.Id)
+	check(b.MaxSpeed > v.MaxSpeed and b.Thrust > 0, v.Id .. ": nitro makes it faster")
+	check(v.Id == "rocket" or b.MaxSpeed < rocketBoost.MaxSpeed, v.Id .. ": slower than the Rocket")
+	local c = car(v.Id)
+	c.Attrs.NitroActive = true
+	local function push(speed: number): number
+		clock += DT
+		c.Chassis.AssemblyLinearVelocity = V3.new(0, 0, -speed)
+		for _ = 1, 30 do
+			Drive.Step(c.Ctx, { Throttle = 1, Steer = 0, Handbrake = false, Driver = {} }, DT)
+		end
+		return -c.Chassis.Downforce.Force.Z
+	end
+	local own = push(v.MaxSpeed)
+	c.Attrs.FuelActive = true
+	local fueled = push(v.MaxSpeed)
+	check(fueled > 0 and (v.Ability ~= nil or own == 0), v.Id .. ": station nitro pushes the car")
+	check(push(b.MaxSpeed + 1) == 0, v.Id .. ": and stops at its top speed")
+end
 local anyTween = { Create = function() return { Play = function() end } end }
 local Abilities = run("src/server/VehicleAbilities.luau", {
 	game = { GetService = function(_, n)
