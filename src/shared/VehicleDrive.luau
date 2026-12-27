@@ -64,7 +64,8 @@ local C = {
 	SLIP_YAW = 5.5, -- rad/s: piruet na kałuży (Flush)
 	SLIP_TORQUE = 2.5,
 	ATTITUDE_GAIN = 7, -- 1/s: jak szybko nadwozie dochodzi do docelowego przechyłu
-	PROBE_UP = 1.5, -- promienie gruntu pod kołami startują tyle nad osią
+	PROBE_UP = 1.5,
+	LEAN_RATE = 1.2, -- rad/s: jak szybko jednoślad pochyla się w zakręcie -- promienie gruntu pod kołami startują tyle nad osią
 	ATTITUDE_MAX_RATE = 2.2, -- rad/s
 	COAST_DIST = 62, -- studs: na tylu za metą wyścigu auto zwalnia do COAST_ROLL
 	COAST_ROLL = 9, -- studs/s
@@ -150,6 +151,7 @@ export type Ctx = {
 	SteerCur: number,
 	CoastAccel: number?, -- hamowanie za metą wyścigu, nil = zwykła jazda
 	YawCur: number, -- jednoślad: wygładzony docelowy yaw (bezwładność obrotu)
+	LeanCur: number, -- jednoślad: wygładzony docelowy przechył w zakręcie
 	DownCur: number,
 	OnRampAt: number,
 	KickUntil: number,
@@ -237,6 +239,7 @@ function VehicleDrive.Bind(model: Model): Ctx?
 		FuelBoost = VehicleDrive.FuelBoost(id),
 		SteerCur = 0,
 		YawCur = 0,
+		LeanCur = 0,
 		DownCur = 0,
 		OnRampAt = 0,
 		KickUntil = 0,
@@ -505,7 +508,8 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		ctx.OnRampAt = now
 	end
 	local targetDown = 0
-	if grounded and not onRamp and now >= ctx.HopUntil then
+	-- jednoślad bez docisku: dociskał zawieszenie w zakręcie i przy przechyle pchał hulajnogę na zewnątrz
+	if grounded and not onRamp and now >= ctx.HopUntil and not twoWheel then
 		local mass = ch.AssemblyMass + ctx.Mass * 0.2
 		targetDown = math.min(absSpeed, 90) * mass * 1.2
 	end
@@ -603,7 +607,10 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			local rollTarget
 			if twoWheel then
 				-- hulajnoga: pochyla się DO środka zakrętu, na postoju stoi prosto (kickstand)
-				rollTarget = math.clamp(math.atan(latG), -math.rad(h.LeanMax), math.rad(h.LeanMax))
+				local lean = math.clamp(math.atan(latG), -math.rad(h.LeanMax), math.rad(h.LeanMax))
+				-- przechył narasta płynnie (wcześniej skakał o 15° w ułamku sekundy = szarpnięcie)
+				ctx.LeanCur = moveToward(ctx.LeanCur, lean, C.LEAN_RATE * dt)
+				rollTarget = ctx.LeanCur
 			else
 				rollTarget = -math.rad(h.RollPerG) * math.clamp(latG, -1.5, 1.5)
 			end
@@ -624,6 +631,15 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 		-- osie podwozia: X = prawo (pitch), Y = góra (yaw), Z = tył (roll)
 		local target = Vector3.new(pitchRate, yawRate, rollRate)
+		if twoWheel then
+			-- Pochylona hulajnoga ma oś "góra" podwozia przechyloną o kąt przechyłu. Obrót wokół tej
+			-- osi to w świecie skręt + POCHYLANIE nosa (yaw * sin przechyłu): w zakręcie stabilizator
+			-- wciskał przednie albo tylne koło w ziemię i hulajnoga szarpała / stawała. Skręt liczymy
+			-- więc wokół pionu (normalnej podłoża), a korekty pitch/roll wokół osi podwozia.
+			local yawAxis = if grounded and hit then hit.Normal else Vector3.yAxis
+			local world = yawAxis * yawRate + cf.RightVector * pitchRate + cf.ZVector * rollRate
+			target = cf:VectorToObjectSpace(world)
+		end
 		if (stab.AngularVelocity - target).Magnitude > 0.005 then
 			stab.AngularVelocity = target
 		end
@@ -638,6 +654,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 	elseif stab.MaxTorque ~= 0 then
 		ctx.YawCur = 0
+		ctx.LeanCur = 0
 		stab.MaxTorque = 0
 		stab.AngularVelocity = Vector3.zero
 	end

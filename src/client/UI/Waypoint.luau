@@ -1,15 +1,56 @@
 -- Waypoint: a glowing beam from the local character to a target in the world, plus a
 -- floating marker with a label and distance above the target. Client-only visuals.
+-- Close to the target only a small arrow is left, above the target's own label (Shared/WorldText). When several
+-- waypoints are on, only the newest one has a text.
 -- Usage: local wp = Waypoint.new(Color3); wp:SetTarget(partOrModelOrPlayer, "COLLECT"); wp:SetTarget(nil)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Theme = require(script.Parent.Theme)
+local WorldText = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WorldText"))
 
 local player = Players.LocalPlayer
 
+local NEAR = 35 -- studs: from here the target speaks for itself
+local MARKER_W, TEXT_H, ARROW_H = 200, 30, 40
+local BOB = 6 -- pixels the arrow moves up and down
+
+local active: { any } = {} -- waypoints with a target, the newest last
+
 local Waypoint = {}
 Waypoint.__index = Waypoint
+
+local function setActive(self: any, on: boolean)
+	local i = table.find(active, self)
+	if on and not i then
+		table.insert(active, self)
+	elseif i and not on then
+		table.remove(active, i)
+	end
+end
+
+-- the newest waypoint that has a marker in the world right now
+local function newest(): any
+	for i = #active, 1, -1 do
+		if active[i].Marker then
+			return active[i]
+		end
+	end
+	return nil
+end
+
+-- the label that hangs over a target
+local function labelOver(part: BasePart): BillboardGui?
+	local function search(parent: Instance): BillboardGui?
+		for _, c in parent:GetChildren() do
+			if c:IsA("BillboardGui") and c:HasTag(WorldText.Tag) and (parent == part or c.Adornee == part or parent:IsA("Model") and parent.PrimaryPart == part) then
+				return c
+			end
+		end
+		return nil
+	end
+	return search(part) or (if part.Parent then search(part.Parent) else nil)
+end
 
 export type Target = any -- Instance (Part/Model/Player), Vector3, or a function returning one of those
 
@@ -68,6 +109,7 @@ end
 function Waypoint:SetTarget(target: Target, label: string?)
 	self.Target = target
 	self.Label = label or ""
+	setActive(self, target ~= nil)
 	if not target then
 		self:_clear()
 	end
@@ -124,28 +166,54 @@ function Waypoint:_build(root: BasePart, part: BasePart)
 	bb.Name = "WaypointMarker"
 	bb.Adornee = part
 	bb.AlwaysOnTop = true
-	bb.Size = UDim2.fromOffset(200, 90)
+	bb.Size = UDim2.fromOffset(MARKER_W, TEXT_H + ARROW_H + BOB)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+	bb.SizeOffset = Vector2.new(0, 0.5) -- the tip of the arrow is the point
 	bb.MaxDistance = 2000
 	bb.ResetOnSpawn = false
-	bb.Parent = player:WaitForChild("PlayerGui")
 	self.Arrow = Theme.Label({
 		Text = "⬇",
-		TextSize = 44,
+		TextSize = 36,
 		TextColor3 = self.Color,
 		TextStrokeTransparency = 0,
-		Position = UDim2.fromOffset(0, 34),
-		Size = UDim2.new(1, 0, 0, 50),
+		Position = UDim2.fromOffset(0, TEXT_H),
+		Size = UDim2.new(1, 0, 0, ARROW_H),
 		Parent = bb,
 	})
 	self.Text = Theme.Label({
 		Text = "",
 		TextSize = 20,
 		TextStrokeTransparency = 0,
-		Size = UDim2.new(1, 0, 0, 34),
+		Size = UDim2.new(1, 0, 0, TEXT_H),
 		Parent = bb,
 	})
+	WorldText.Label(bb, WorldText.Priority.Marker, true)
+	bb.Parent = player:WaitForChild("PlayerGui")
 	self.Marker = bb
+end
+
+-- Far away the marker takes the place of the target's own label (which then gives way, see WorldLabels.client), close by
+-- it stands on top of that label.
+function Waypoint:_place(part: BasePart, dist: number)
+	local bb = self.Marker :: BillboardGui
+	local label = labelOver(part)
+	if not label then
+		bb.Adornee = part
+		bb.StudsOffset = Vector3.zero
+		bb.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+		bb.SizeOffset = Vector2.new(0, 0.5)
+		return
+	end
+	local camera = workspace.CurrentCamera
+	local anchor = WorldText.Anchor(label)
+	local depth = if anchor then (anchor - camera.CFrame.Position):Dot(camera.CFrame.LookVector) else dist
+	local _, h = WorldText.PixelSize(label, WorldText.Scale(camera, depth))
+	-- pixels from the point of the label to its upper edge / to its lower edge
+	local top = h * (label.SizeOffset.Y + (if dist <= NEAR then 0.5 else -0.5))
+	bb.Adornee = label.Adornee or label.Parent :: any
+	bb.StudsOffset = label.StudsOffset
+	bb.StudsOffsetWorldSpace = label.StudsOffsetWorldSpace
+	bb.SizeOffset = Vector2.new(0, 0.5 + top / bb.Size.Y.Offset)
 end
 
 function Waypoint:_update()
@@ -171,13 +239,20 @@ function Waypoint:_update()
 	})
 	local dist = (part.Position - root.Position).Magnitude
 	self.Text.Text = if self.Label ~= "" then string.format("%s  %dm", self.Label, math.floor(dist)) else string.format("%dm", math.floor(dist))
-	self.Arrow.Position = UDim2.fromOffset(0, 34 + math.sin(t * 6) * 6)
+	local text = dist > NEAR and newest() == self
+	if self.Text.Visible ~= text then
+		self.Text.Visible = text
+		self.Marker:SetAttribute("Compact", if text then nil else ARROW_H + BOB) -- the room it takes from other labels
+	end
+	self.Arrow.Position = UDim2.fromOffset(0, TEXT_H + (math.sin(t * 6) + 1) / 2 * BOB)
+	self:_place(part, dist)
 	-- hide the beam when standing on top of the target
 	self.Beam.Enabled = dist > 6
 end
 
 function Waypoint:Destroy()
 	self.Conn:Disconnect()
+	setActive(self, false)
 	self:_clear()
 	self.Folder:Destroy()
 end

@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local HubNpcs = require(Shared:WaitForChild("HubNpcs"))
 local Sounds = require(Shared:WaitForChild("Sounds"))
+local WorldText = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WorldText"))
 local UI = script.Parent:WaitForChild("UI")
 local Keys = require(UI:WaitForChild("Keys"))
 local SpeechBubble = require(UI:WaitForChild("SpeechBubble"))
@@ -289,7 +290,7 @@ local function newActor(npc: HubNpcs.Npc): Actor
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "TalkPrompt"
-	prompt.ObjectText = npc.Name
+	prompt.ObjectText = "" -- the plate has the name
 	prompt.ActionText = npc.Act.Prompt
 	prompt.KeyboardKeyCode = Keys.Get("PetCat").Key
 	prompt.GamepadKeyCode = Keys.Get("PetCat").Pad
@@ -339,7 +340,8 @@ local function newActor(npc: HubNpcs.Npc): Actor
 	plate.StudsOffsetWorldSpace = Vector3.new(0, a.Top + 0.4, 0)
 	plate.SizeOffset = Vector2.new(0, 0.5)
 	plate.LightInfluence = 0
-	plate.MaxDistance = 45
+	plate.MaxDistance = 28
+	WorldText.Label(plate, WorldText.Priority.Ambient)
 	local name = Instance.new("TextLabel")
 	name.BackgroundTransparency = 1
 	name.Size = UDim2.fromScale(1, 1)

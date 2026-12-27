@@ -236,7 +236,6 @@ local function sunkenBus(ctx, cf: CFrame)
 		b.add("Cyl", { 7, 2.4 }, { s * 7, 0, -13 }, BLACK, nil, { r = { 0, 0, 90 } })
 		b.add("Cyl", { 7, 2.4 }, { s * 7, 0, 16 }, BLACK, nil, { r = { 0, 0, 90 } })
 	end
-	Kit.sign(b.add("Block", { 11, 2.6, 0.6 }, { 0, 12.6, -17.4 }, BLACK), Enum.NormalId.Front, "NOT LOST", GLOW)
 	b.add("Block", { 5, 0.4, 9 }, { 3, 14, 8 }, RUST, M.CorrodedMetal)
 	b.add("Ellipsoid", { 10, 2.4, 16 }, { -2, 14, 14 }, MOSS, M.Grass)
 	b.Model.Parent = ctx.Folder
@@ -300,7 +299,6 @@ local function baitShack(ctx, cf: CFrame)
 	b.add("Block", { 7, 11, 0.8 }, { -5, 15, -3.4 }, BARK_DARK, M.Wood)
 	b.add("Block", { 8, 6, 0.8 }, { 6, 18, -3.6 }, GLOW, M.Neon, { t = 0.1 })
 	b.add("Block", { 9, 0.8, 1.2 }, { 6, 18, -3.8 }, PLANK, M.Wood)
-	Kit.sign(b.add("Block", { 21, 5, 1 }, { 0, 31, -7 }, BLACK, nil, { r = { 0, 0, -4 } }), Enum.NormalId.Front, "BAIT & WI-FI", SLIME)
 	for i = 0, 7 do -- steps down to the shore
 		b.add("Block", { 9, 1, 3.4 }, { 0, 8.4 - i * 1.06, -18 - i * 3 }, PLANK, M.WoodPlanks, SOLID)
 	end
@@ -375,7 +373,7 @@ local function gate(ctx, cf: CFrame)
 	local sign = b.add("Block", { 36, 8, 5 }, { 0, 34, 0 }, PLANK_OLD, M.WoodPlanks)
 	b.add("Block", { 38, 9.6, 4 }, { 0, 34, 0 }, BARK_DARK, M.Wood)
 	Kit.sign(sign, Enum.NormalId.Front, "🐸 GRUMBLE SWAMP", SLIME)
-	Kit.sign(sign, Enum.NormalId.Back, "🐸 BYE. FINALLY.", GLOW)
+	Kit.sign(sign, Enum.NormalId.Back, "🐸 GRUMBLE SWAMP", GLOW)
 	b.Model.Parent = ctx.Folder
 	for _, s in { -1, 1 } do
 		ctx.Block((cf * CFrame.new(s * 29, 0, 0)).Position, 11)
@@ -486,11 +484,10 @@ function GrumbleSwampDecor.Build(hooks)
 		frog(b, 0, 0, 0, 0.4, if i % 3 == 0 then rgb(236, 150, 60) elseif i % 3 == 1 then rgb(96, 190, 86) else rgb(90, 180, 200))
 		return b
 	end)
-	local signs = { "KEEP OUT", "NO YELLING", "SOUP >", "TOO LOUD!", "MUD: FREE", "WHO TOOK MY SOCK" }
-	scatter(ctx, { count = 10, margin = 4, block = 3, breakable = true }, function(cf, i)
-		local b = Kit.new("GrumpySign", cf)
+	scatter(ctx, { count = 10, margin = 4, block = 3, breakable = true }, function(cf)
+		local b = Kit.new("LampPost", cf)
 		b.add("Cyl", { 0.9, 7 }, { 0, 3.5, 0 }, BARK, M.Wood, SOLID)
-		Kit.sign(b.add("Block", { 9, 3.4, 0.6 }, { 0, 6.6, -0.5 }, PLANK, M.Wood, { r = { 0, 0, if i % 2 == 0 then 7 else -6 } }), Enum.NormalId.Front, signs[(i - 1) % #signs + 1], BLACK)
+		b.add("Ball", { 2.6 }, { 0, 7.8, 0 }, GLOW, M.Neon)
 		return b
 	end)
 	scatter(ctx, { count = 9, margin = 5, block = 3, breakable = true }, function(cf)

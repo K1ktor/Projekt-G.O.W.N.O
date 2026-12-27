@@ -13,6 +13,7 @@ local CrateModels = require(Shared:WaitForChild("CrateModels"))
 local SwellPlan = require(Shared:WaitForChild("SwellPlan"))
 local Theme = require(script.Parent.Theme)
 local Waypoint = require(script.Parent.Waypoint)
+local WorldText = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WorldText"))
 
 local SwellCrate = {}
 
@@ -98,6 +99,7 @@ local function buildTag(adornee: BasePart)
 	})
 	tagName = Theme.Label({ Text = "", TextSize = 24, TextStrokeTransparency = 0, Size = UDim2.new(1, 0, 0, 34), Parent = bb })
 	tagTimer = Theme.Label({ Text = "", TextSize = 17, TextStrokeTransparency = 0, Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 0, 26), Parent = bb })
+	WorldText.Label(bb, WorldText.Priority.Event)
 	tag = bb
 end
 

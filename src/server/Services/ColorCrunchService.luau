@@ -472,7 +472,7 @@ local function buildSign(part: BasePart)
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 15
 		gui.LightInfluence = 0
-		gui.MaxDistance = 400
+		gui.MaxDistance = 260
 		gui.Parent = part
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.fromScale(0.92, 0.86)

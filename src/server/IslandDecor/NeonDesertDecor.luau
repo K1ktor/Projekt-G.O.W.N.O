@@ -267,14 +267,14 @@ end
 local function ghostTown(ctx, cf: CFrame)
 	local b = Kit.new("GhostTown", cf)
 	local shops = {
-		{ "SALOON", rgb(170, 96, 62), 22 },
-		{ "CLOUT BANK", rgb(120, 140, 120), 17 },
-		{ "HOTEL", rgb(186, 140, 82), 24 },
-		{ "SHERIFF", rgb(120, 92, 120), 16 },
+		{ rgb(170, 96, 62), 22 },
+		{ rgb(120, 140, 120), 17 },
+		{ rgb(186, 140, 82), 24 },
+		{ rgb(120, 92, 120), 16 },
 	}
 	for i, shop in shops do
 		local x = -78 + i * 31
-		local col, h = shop[2] :: Color3, shop[3] :: number
+		local col, h = shop[1] :: Color3, shop[2] :: number
 		local s = Kit.new("Shop", cf * CFrame.new(x, 0, 0))
 		s.add("Block", { 24, h - 5, 17 }, { 0, (h - 5) / 2, 9 }, col:Lerp(DARK, 0.2), M.WoodPlanks, { solid = true })
 		s.add("Block", { 26, h, 1.4 }, { 0, h / 2, 0 }, col, M.WoodPlanks, { solid = true })
@@ -287,8 +287,6 @@ local function ghostTown(ctx, cf: CFrame)
 			s.add("Block", { 0.4, 4.6, 0.5 }, { sx * 7.6, 5, -0.9 }, WOOD_DARK, M.Wood)
 		end
 		s.add("Block", { 4.6, 7, 0.4 }, { 0, 4.2, -0.8 }, WOOD_DARK, M.WoodPlanks)
-		local board = s.add("Block", { 18, 3.6, 0.6 }, { 0, h - 3.4, -1 }, DARK, M.WoodPlanks)
-		Kit.sign(board, Enum.NormalId.Front, shop[1] :: string, NEONS[i], nil)
 		s.Model.Parent = b.Model
 	end
 	-- wagon and barrels out front
@@ -589,13 +587,10 @@ function NeonDesertDecor.Build(hooks)
 		b.add("Ball", { 0.9 }, { -2.4, 6.2, 0 }, PINK, M.Neon)
 		return b
 	end)
-	local arrows = { "VIBES >", "OASIS >", "NO WIFI", "STUNTS >", "CACTI: 9999" }
 	scatter(ctx, { count = 9, margin = 4, block = 3, breakable = true }, function(cf, i)
-		local b = Kit.new("RoadSign", cf)
+		local b = Kit.new("LampPost", cf)
 		b.add("Block", { 0.7, 9, 0.7 }, { 0, 4.5, 0 }, WOOD_DARK, M.Wood, { solid = true })
-		local plank = b.add("Block", { 7.4, 2.2, 0.5 }, { 0.6, 7.6, -0.5 }, WOOD, M.WoodPlanks, { r = { 0, 0, 5 } })
-		Kit.sign(plank, Enum.NormalId.Front, arrows[(i - 1) % #arrows + 1], WHITE)
-		b.add("Block", { 5.4, 1.7, 0.5 }, { -0.5, 5, -0.5 }, NEONS[i % 5 + 1], M.WoodPlanks, { r = { 0, 0, -7 } })
+		b.add("Ball", { 2.6 }, { 0, 9.8, 0 }, NEONS[i % 5 + 1], M.Neon)
 		return b
 	end)
 	scatter(ctx, { count = 9, per = { 1, 2 }, spread = 7, margin = 4, block = 3, breakable = true }, function(cf, i)

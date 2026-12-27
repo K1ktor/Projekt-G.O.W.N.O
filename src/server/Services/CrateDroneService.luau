@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 local BasePlan = Config.BasePlan
@@ -302,7 +303,8 @@ local function droneModel(player: Player, index: number, cf: CFrame): (Model, Ba
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.fromOffset(120, 24)
 	bb.StudsOffset = Vector3.new(0, 2, 0)
-	bb.MaxDistance = 90
+	bb.MaxDistance = 35
+	WorldText.Label(bb, WorldText.Priority.Ambient)
 	bb.LightInfluence = 0
 	bb.Parent = root
 	local t = Instance.new("TextLabel")

@@ -10,6 +10,7 @@ local Debris = game:GetService("Debris")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local CrateModels = require(ReplicatedStorage.Shared.CrateModels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
@@ -255,10 +256,11 @@ local function buildLabel(body: BasePart, kind: any, crateId: string, color: Col
 	bb.Name = "IceLabel"
 	bb.Size = UDim2.fromOffset(210, 62)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, kind.Height / 2 + 4, 0)
-	bb.MaxDistance = 90 + kind.Radius * 14
+	bb.MaxDistance = 50 + kind.Radius * 8
+	WorldText.Label(bb, WorldText.Priority.Crate)
 	bb.LightInfluence = 0
 	bb.Parent = body
-	local function label(text: string, y: number, h: number, textColor: Color3)
+	local function label(text: string, y: number, h: number, textColor: Color3): TextLabel
 		local l = Instance.new("TextLabel")
 		l.BackgroundTransparency = 1
 		l.Position = UDim2.fromScale(0, y)
@@ -272,9 +274,10 @@ local function buildLabel(body: BasePart, kind: any, crateId: string, color: Col
 		stroke.Thickness = 2
 		stroke.Color = Color3.fromRGB(15, 25, 45)
 		stroke.Parent = l
+		return l
 	end
 	label(crateName(crateId), 0, 0.42, color)
-	label("👆 CLICK THE " .. string.upper(kind.Name) .. "!", 0.42, 0.3, SNOW)
+	WorldText.Detail(label("👆 CLICK THE " .. string.upper(kind.Name) .. "!", 0.42, 0.3, SNOW), 30 + kind.Radius * 2)
 	local back = Instance.new("Frame")
 	back.BackgroundColor3 = Color3.fromRGB(15, 25, 45)
 	back.BorderSizePixel = 0

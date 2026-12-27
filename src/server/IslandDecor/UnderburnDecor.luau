@@ -260,12 +260,10 @@ local function lavaSpa(ctx, cf: CFrame)
 	imp(b, -17, 0, -8, 1, IMP)
 	imp(b, 0, 0, -21, 0.8, rgb(190, 70, 200))
 	imp(b, 21, 0, -9, 0.9, rgb(250, 130, 50))
-	-- parasol and sign
+	-- parasol
 	b.bar({ -30, 0, 18 }, { -28, 26, 16 }, 1.2, WHITE, nil, SOLID)
 	b.add("Ellipsoid", { 24, 7, 24 }, { -28, 26, 16 }, MAGMA)
 	b.add("Ellipsoid", { 13, 7.6, 13 }, { -28, 26.2, 16 }, WHITE)
-	b.bar({ 26, 0, -31 }, { 26, 15, -31 }, 1.2, STEEL, M.Metal, SOLID)
-	Kit.sign(b.add("Block", { 20, 6, 1 }, { 26, 16, -32 }, BLACK), Enum.NormalId.Front, "SPA 1200°", HOT)
 	Kit.place(ctx, b, 40)
 end
 
@@ -322,7 +320,6 @@ local function megaGrill(ctx, cf: CFrame)
 	imp(b, -30, 0, -8, 1.3, rgb(250, 130, 50))
 	b.add("Cyl", { 6, 3 }, { -30, 19, -8 }, WHITE) -- chef's hat
 	b.add("Ellipsoid", { 8, 5, 8 }, { -30, 22, -8 }, WHITE)
-	Kit.sign(b.add("Block", { 26, 5, 0.6 }, { 0, 16, -14.4 }, BLACK), Enum.NormalId.Front, "GRILL OF DOOM", HOT)
 	Kit.place(ctx, b, 36)
 end
 
@@ -399,7 +396,7 @@ local function gate(ctx, cf: CFrame)
 	local sign = b.add("Block", { 45, 10, 6 }, { 0, 39, 0 }, BLACK)
 	b.add("Block", { 48, 12, 5 }, { 0, 39, 0 }, ROCK_LIGHT, M.Basalt)
 	Kit.sign(sign, Enum.NormalId.Front, "🔥 THE UNDERBURN", HOT)
-	Kit.sign(sign, Enum.NormalId.Back, "🔥 STAY WARM", MAGMA)
+	Kit.sign(sign, Enum.NormalId.Back, "🔥 THE UNDERBURN", MAGMA)
 	b.Model.Parent = ctx.Folder
 	for _, s in { -1, 1 } do
 		ctx.Block((cf * CFrame.new(s * 29, 0, 0)).Position, 11)
@@ -508,11 +505,10 @@ function UnderburnDecor.Build(hooks)
 		flame(b, 0, 6, 0, 1.1)
 		return b
 	end)
-	local signs = { "HOT!", "VERY HOT!", "BOMBS >", "NO SNOWMEN", "FREE SAUNA", "MIND THE FIRE" }
-	scatter(ctx, { count = 9, margin = 4, block = 3, breakable = true }, function(cf, i)
-		local b = Kit.new("HotSign", cf)
+	scatter(ctx, { count = 9, margin = 4, block = 3, breakable = true }, function(cf)
+		local b = Kit.new("LampPost", cf)
 		b.add("Cyl", { 0.9, 7 }, { 0, 3.5, 0 }, STEEL_DARK, M.Metal, SOLID)
-		Kit.sign(b.add("Block", { 9, 3.4, 0.6 }, { 0, 6.6, -0.5 }, BLACK, nil, { r = { 0, 0, if i % 2 == 0 then 6 else -5 } }), Enum.NormalId.Front, signs[(i - 1) % #signs + 1], HOT)
+		b.add("Ball", { 2.6 }, { 0, 7.8, 0 }, HOT, M.Neon)
 		return b
 	end)
 	-- small and flat things
