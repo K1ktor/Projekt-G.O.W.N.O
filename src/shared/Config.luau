@@ -929,7 +929,8 @@ end
 -- YawAccel/MaxYaw: bezwładność obrotu | SuspHz/SuspDamping/SuspTravel: zawieszenie
 -- RollPerG/PitchPerG: przechył/nurkowanie nadwozia | TwoWheel + LeanMax: jednoślad z pochylaniem
 Config.VehicleHandling = {
-	scooter = { TwoWheel = true, LeanMax = 15, Weight = 0.7, AccelCurve = 1.2, TopEnd = 0.25, SteerMax = 32, SteerMin = 9, LatGrip = 160, SteerIn = 3.8, SteerOut = 6, YawAccel = 16, MaxYaw = 2.8, SuspHz = 3.2, SuspTravel = 0.35, PitchPerG = 2 },
+	-- Kukirin: spokojniejszy skręt (YawAccel działa tu jako limit narastania yaw w VehicleDrive)
+	scooter = { TwoWheel = true, LeanMax = 15, Weight = 0.7, AccelCurve = 1.2, TopEnd = 0.25, SteerMax = 28, SteerMin = 6, LatGrip = 120, SteerIn = 2.8, SteerOut = 7, YawAccel = 7, MaxYaw = 2.0, SuspHz = 3.2, SuspTravel = 0.35, PitchPerG = 2 },
 	hatchback = { Weight = 1.0, AccelCurve = 1.6, TopEnd = 0.3, SteerMax = 34, SteerMin = 9, LatGrip = 190, SteerIn = 3.6, SteerOut = 6, YawAccel = 15, MaxYaw = 2.7, SuspHz = 2.8, RollPerG = 4, PitchPerG = 3 },
 	tuner = { Weight = 0.95, AccelCurve = 2.2, TopEnd = 0.4, SteerMax = 33, SteerMin = 9, LatGrip = 220, SteerIn = 4, SteerOut = 6.5, YawAccel = 17, MaxYaw = 2.9, SuspHz = 3.4, RollPerG = 2.5, PitchPerG = 2 },
 	van = { Weight = 1.5, AccelCurve = 1.2, TopEnd = 0.2, SteerMax = 32, SteerMin = 8, LatGrip = 160, SteerIn = 3.2, SteerOut = 5.5, YawAccel = 12, MaxYaw = 2.4, SuspHz = 2.3, RollPerG = 6, PitchPerG = 4 },
