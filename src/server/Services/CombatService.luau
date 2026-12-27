@@ -584,6 +584,10 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 	if char:GetAttribute("InDomainClash") then
 		return nil
 	end
+	-- the short scene at the finish of a car race, also with loot: the driver can't do anything there (RaceService)
+	if target:GetAttribute("RaceFinish") then
+		return nil
+	end
 	-- no friendly fire inside a crew (CoopService)
 	if attacker and attacker ~= target then
 		local _, crew = svc("CoopService", "AreCrew", attacker, target)

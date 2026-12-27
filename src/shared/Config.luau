@@ -907,7 +907,8 @@ Config.VehicleList = {
 	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar", CrateSlots = 4, Ability = "Nitro" },
 }
 -- One button per car (Shift / touch). Boost: MaxSpeed and Thrust while Duration runs (VehicleDrive). Jump = launch speed,
--- Climb = the car then flies like a plane, this many studs above the take-off (server rules: src/server/JetFlight.luau). The other kinds are in src/server/VehicleAbilities.luau. Sound = Sounds.Library key.
+-- Climb = the car then flies like a plane, this many studs above the take-off (server rules: src/server/JetFlight.luau).
+-- Race = other times in a race, where only the Boost works. The other kinds are in src/server/VehicleAbilities.luau. Sound = Sounds.Library key.
 Config.VehicleAbilities = {
 	Nitro = { Emoji = "🔥", Text = "NITRO", Active = "NITRO ON!", Sound = "NitroBoost", Duration = 3, Cooldown = 7, Boost = { MaxSpeed = 155, Thrust = 62 } },
 	Blast = { Emoji = "🧯", Text = "BLAST", Active = "WHOOSH!", Sound = "NitroBoost", Duration = 1.4, Cooldown = 6, Boost = { MaxSpeed = 85, Thrust = 45 } },
@@ -915,7 +916,7 @@ Config.VehicleAbilities = {
 	Hop = { Emoji = "🦘", Text = "HOP", Active = "BOING!", Sound = "ToyBoing", Duration = 0.5, Cooldown = 4, Jump = 72 },
 	Quack = { Emoji = "🦆", Text = "QUACK", Active = "QUACK!", Sound = "HornDuck", Duration = 0.8, Cooldown = 12, Kind = "Quack", Radius = 26, Damage = 25 },
 	Beam = { Emoji = "🛸", Text = "BEAM", Active = "PULLING", Sound = "HornLaser", Duration = 4, Cooldown = 14, Kind = "Beam", Radius = 60 },
-	Takeoff = { Emoji = "🛫", Text = "TAKEOFF", Active = "FLYING!", Sound = "NitroBoost", Duration = 1.7, Cooldown = 2, Jump = 62, Climb = 78, Boost = { MaxSpeed = 135, Thrust = 50 } },
+	Takeoff = { Emoji = "🛫", Text = "TAKEOFF", Active = "FLYING!", Sound = "NitroBoost", Duration = 1.7, Cooldown = 2, Jump = 62, Climb = 78, Boost = { MaxSpeed = 135, Thrust = 50 }, Race = { Duration = 2.6, Cooldown = 11 } },
 }
 -- Nitro bought at the gas station on Neon Desert (NitroService). It belongs to the player and works in every car, next to
 -- the car's own ability. A boost costs IncomeSeconds of income, between PriceMin and PriceMax. The Rocket keeps its own,
@@ -2018,6 +2019,8 @@ Config.Races = {
 	MaxRacers = 8,
 	RestSeconds = 180, -- tyle po nagrodzie ta sama trasa nie płaci (rekordy liczą się zawsze)
 	OutOfCarSeconds = 1.5, -- tyle można nie siedzieć w aucie
+	NitroTax = 0.85, -- taką część czasu zyskanego na nitro odejmujemy od czasów na medale
+	FinishSeconds = 5.5, -- najdłuższa scenka na mecie (UI/RaceFinish), potem serwer oddaje auto
 	TimeOut = 3, -- wyścig kończy się po tylu czasach na brąz
 	WinBonus = 0.5, -- +50% kasy za 1. miejsce w klasie, gdy jechał ktoś jeszcze z tej klasy
 	Classes = { -- do MaxSpeed włącznie

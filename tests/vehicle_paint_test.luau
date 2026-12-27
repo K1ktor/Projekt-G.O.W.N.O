@@ -404,6 +404,11 @@ do
 	check(model:GetAttribute("HopAt") == 0 and model:GetAttribute("KeepUp") == nil and string.find(messages[#messages] or "", "bases"), "coming down in a base ends the flight")
 	check((chassis.Position - start).Magnitude < 4 and model:GetAttribute("DriverUserId") == 0, "and the jet stands at its take-off, held by the server")
 	methods.Raycast = onGround
+	clock += 100
+	player:SetAttribute("InRace", "block")
+	handlers.VehicleAction(player, "Ability", true)
+	check(model:GetAttribute("HopAt") == 0 and model:GetAttribute("NitroActive") and model:GetAttribute("AbilityReadyAt") == clock + 5011, "in a race: only the boost, with the longer cooldown")
+	player:SetAttribute("InRace", nil)
 	baseAhead = nil
 	hum.SeatPart = nil
 end

@@ -131,7 +131,7 @@ function RacePlan.ClassOf(vehicleId: string): any
 	return C.Classes[#C.Classes]
 end
 
--- seconds a clean run takes: full throttle, slower in tight corners. No abilities (they are off in a race).
+-- seconds a clean run takes: full throttle, slower in tight corners. No nitro.
 function RacePlan.Estimate(t: Track, vehicleId: string): number
 	local car, h = Config.Vehicles[vehicleId], Config.VehicleHandling[vehicleId]
 	local pts = { t.Line }
@@ -192,7 +192,9 @@ function RacePlan.Medals(trackId: string, classId: string): { [string]: number }
 	return out
 end
 
-function RacePlan.MedalFor(trackId: string, classId: string, seconds: number): any?
+-- cut = seconds that nitro took off the medal times (RaceService)
+function RacePlan.MedalFor(trackId: string, classId: string, seconds: number, cut: number?): any?
+	seconds += cut or 0
 	local times = RacePlan.Medals(trackId, classId)
 	for _, m in C.Medals do
 		if seconds <= times[m.Id] then

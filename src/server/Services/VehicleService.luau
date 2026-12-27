@@ -2288,30 +2288,36 @@ local function useAbility(st: VState, player: Player)
 	if ab.Boost and st.NitroActive and not flying then
 		return -- bought nitro is burning: don't cut it short
 	end
-	if player:GetAttribute("InRace") then
-		notify(player, "🏁 No car abilities in a race!", YELLOW)
+	if player:GetAttribute("RaceFinish") then
+		return
+	end
+	-- in a race only nitro works: a jump or a trick could skip a part of the track
+	local racing = player:GetAttribute("InRace") ~= nil
+	if racing and not ab.Boost then
+		notify(player, "🏁 Only nitro works in a race!", YELLOW)
 		return
 	end
 	-- the jet is over the walls after half a second, then JetFlight watches it
-	if ab.Jump and not flying and jumpsIntoBase(st, player, if ab.Climb then 0.7 else 1.2) then
+	if ab.Jump and not racing and not flying and jumpsIntoBase(st, player, if ab.Climb then 0.7 else 1.2) then
 		notify(player, "🧱 No jumping into other players' bases!", YELLOW)
 		return
 	end
 	abilityReady[player] = ready
-	ready[st.Def.Id] = now + ab.Cooldown
+	local time = racing and ab.Race or ab -- the jet's 2 s cooldown is for flying, not for non-stop nitro on a track
+	ready[st.Def.Id] = now + time.Cooldown
 	local wallNow = workspace:GetServerTimeNow()
-	st.Model:SetAttribute("AbilityEndAt", wallNow + ab.Duration)
-	st.Model:SetAttribute("AbilityReadyAt", wallNow + ab.Cooldown)
-	if ab.Climb and not st.Flight then
+	st.Model:SetAttribute("AbilityEndAt", wallNow + time.Duration)
+	st.Model:SetAttribute("AbilityReadyAt", wallNow + time.Cooldown)
+	if ab.Climb and not racing and not st.Flight then
 		st.Flight = JetFlight.Begin(st.GroundCF or st.Chassis.CFrame, now)
 	end
 	if ab.Boost and not st.NitroActive then
-		startBoost(st, ab.Boost.MaxSpeed, ab.Duration)
+		startBoost(st, ab.Boost.MaxSpeed, time.Duration)
 	end
-	if ab.Jump then
+	if ab.Jump and not racing then
 		st.Model:SetAttribute("HopAt", wallNow) -- skacze VehicleDrive u właściciela fizyki
 	end
-	if ab.Kind then
+	if ab.Kind and not racing then
 		local ok, err = pcall(VehicleAbilities[ab.Kind], {
 			Player = player,
 			Model = st.Model,
@@ -2329,7 +2335,7 @@ local function useAbility(st: VState, player: Player)
 			CarOf = function(p: Player)
 				local other = vehicles[p]
 				-- racers can't be touched, unless they have loot (RaceService)
-				local safe = p:GetAttribute("InRace") and not p:GetAttribute("RaceLoot")
+				local safe = p:GetAttribute("InRace") and not p:GetAttribute("RaceLoot") or p:GetAttribute("RaceFinish")
 				return if other and occupantPlayer(other) == p and not safe then other else nil
 			end,
 		})
