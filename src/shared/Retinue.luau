@@ -17,24 +17,23 @@ Retinue.Slots = {
 }
 
 -- records are sorted best first (InfluencerService.GetPlaced); wearOf(uid) = what they wear (Closet.WearOf)
--- max = how many (default: the places behind the player)
-function Retinue.Encode(records: { any }, wearOf: ((any) -> Closet.Wear?)?, max: number?): string
+function Retinue.Encode(records: { any }, wearOf: ((any) -> Closet.Wear?)?): string
 	local out = {}
-	for i = 1, math.min(#records, max or math.min(Config.Retinue.Count, #Retinue.Slots)) do
+	for i = 1, math.min(#records, Config.Retinue.Count, #Retinue.Slots) do
 		local r = records[i]
 		out[i] = `{r.Id}|{r.Mutation or "Normal"}|{Config.StarsFromCopies(r.Copies)}|{Closet.Encode(if wearOf then wearOf(r.Uid) else nil)}`
 	end
 	return table.concat(out, ";")
 end
 
-function Retinue.Decode(text: any, max: number?): { Entry }
+function Retinue.Decode(text: any): { Entry }
 	local out: { Entry } = {}
 	if type(text) ~= "string" then
 		return out
 	end
 	for _, item in string.split(text, ";") do
 		local f = string.split(item, "|")
-		if #f == 4 and Config.Influencers[f[1]] and #out < (max or #Retinue.Slots) then
+		if #f == 4 and Config.Influencers[f[1]] and #out < #Retinue.Slots then
 			table.insert(out, { Id = f[1], Mutation = f[2], Stars = tonumber(f[3]) or 1, Wear = Closet.Decode(f[4]) })
 		end
 	end

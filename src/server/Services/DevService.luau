@@ -412,11 +412,6 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, done = callService("BossService", "ForceStart", player)
 		notify(player, if ok and done then "🛠️ [DEV] KING CRABARAZZI is here!" else "🛠️ [DEV] Boss failed", if ok and done then nil else Color3.fromRGB(255, 90, 90))
 	end,
-	Roast = function(player: Player)
-		handleTeleportZone(player, nil, "hub") -- out of the car first
-		local ok, done = callService("RoastService", "ForceStart", player)
-		notify(player, if ok and done then "🛠️ [DEV] Roast battle against the kitchen!" else "🛠️ [DEV] No battle (you need an influencer in the base and free hands)", if ok and done then nil else Color3.fromRGB(255, 90, 90))
-	end,
 	Race = function(player: Player)
 		local svc = Registry.RaceService
 		local started, why = svc.ForceStart(player)
