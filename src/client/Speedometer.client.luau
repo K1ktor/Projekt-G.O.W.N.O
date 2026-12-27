@@ -1,4 +1,4 @@
--- Speedometer shown while driving one of the game's cars, plus Nitro & Drift controls.
+-- Speedometer shown while driving one of the game's cars, plus the buttons of the car.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -41,7 +41,9 @@ local function fireVehicleAction(action: string, active: boolean)
 	end
 end
 
--- Stack centered above the tool hotbar: Trunk counter pill on top, speedometer row below
+local TOUCH = Theme.IsTouch()
+
+-- Stack centered above the tool hotbar: what the DJ says, radio station + trunk, speedometer row
 local stack = Theme.new("Frame", {
 	Name = "SpeedometerStack",
 	BackgroundTransparency = 1,
@@ -51,14 +53,7 @@ local stack = Theme.new("Frame", {
 	AutomaticSize = Enum.AutomaticSize.XY,
 	Parent = gui,
 })
-if type(Theme.HudScale) == "function" then
-	Theme.HudScale(stack, 310, nil)
-else
-	Theme.CustomScale(stack, function(sc, vp)
-		local s = math.clamp(math.min(vp.X / 1366, vp.Y / 800), 0.72, 1.0)
-		sc.Scale = math.min(s, vp.X * 0.96 / 310)
-	end)
-end
+Theme.HudScale(stack, 640, nil)
 Theme.new("UIListLayout", {
 	FillDirection = Enum.FillDirection.Vertical,
 	Padding = UDim.new(0, 5),
@@ -68,17 +63,34 @@ Theme.new("UIListLayout", {
 	Parent = stack,
 })
 
+-- Station and trunk: side by side, on touch one above the other (the thumb buttons are close)
+local info = Theme.new("Frame", {
+	Name = "InfoRow",
+	BackgroundTransparency = 1,
+	Size = UDim2.fromOffset(0, 0),
+	AutomaticSize = Enum.AutomaticSize.XY,
+	LayoutOrder = 1,
+	Parent = stack,
+})
+Theme.new("UIListLayout", {
+	FillDirection = if TOUCH then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal,
+	Padding = UDim.new(0, 5),
+	HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+	Parent = info,
+})
+
 local trunkPill = Theme.new("Frame", {
 	Name = "TrunkPill",
 	BackgroundColor3 = Theme.Colors.Card,
 	BackgroundTransparency = 0.16,
-	Size = UDim2.fromOffset(0, 24),
+	Size = UDim2.fromOffset(0, 28),
 	AutomaticSize = Enum.AutomaticSize.X,
 	LayoutOrder = 1,
 	Visible = false,
-	Parent = stack,
+	Parent = info,
 })
-Theme.new("UISizeConstraint", { MinSize = Vector2.new(88, 24), Parent = trunkPill })
+Theme.new("UISizeConstraint", { MinSize = Vector2.new(88, 28), Parent = trunkPill })
 Theme.new("UIPadding", {
 	PaddingLeft = UDim.new(0, 10),
 	PaddingRight = UDim.new(0, 10),
@@ -91,21 +103,21 @@ local trunkScale = Theme.new("UIScale", { Name = "PulseScale", Parent = trunkPil
 local trunkLabel = Theme.Label({
 	Name = "TrunkText",
 	Text = "📦 0/1",
-	TextSize = 13,
+	TextSize = 16,
 	Font = Theme.FontBold,
 	TextColor3 = Theme.Colors.SubText,
 	TextStrokeTransparency = 0.25,
 	TextWrapped = false,
 	AutomaticSize = Enum.AutomaticSize.X,
-	Size = UDim2.fromOffset(0, 24),
+	Size = UDim2.fromOffset(0, 28),
 	Parent = trunkPill,
 })
 
--- Row for Drift, SpeedPill, and Nitro buttons; grows cleanly as buttons appear
+-- Mouse: DRIFT, ability | speed | HORN, RADIO. Touch: only the speed
 local row = Theme.new("Frame", {
 	Name = "SpeedometerRow",
 	BackgroundTransparency = 1,
-	Size = UDim2.fromOffset(0, 38),
+	Size = UDim2.fromOffset(0, if TOUCH then 42 else 64),
 	AutomaticSize = Enum.AutomaticSize.X,
 	LayoutOrder = 2,
 	Parent = stack,
@@ -120,8 +132,7 @@ Theme.new("UIListLayout", {
 })
 
 -- Touch: the buttons are big and round, under the right thumb (the spot of FIRE / ALT, which hide in a car).
--- Mouse: small ones around the speed.
-local TOUCH = Theme.IsTouch()
+-- Mouse: tiles around the speed. Both: picture, caption and the key (touch: HOLD / TAP).
 local pad: Frame? = nil
 if TOUCH then
 	pad = Theme.new("Frame", {
@@ -138,19 +149,25 @@ if TOUCH then
 	end)
 end
 local PAD_SPOT = { -- centre in the pad, size
-	NitroButton = { 134, 134, 84 },
+	AbilityButton = { 134, 134, 84 },
 	DriftButton = { 42, 134, 84 },
-	HornButton = { 134, 42, 68 },
-	RadioButton = { 42, 42, 68 },
+	HornButton = { 134, 42, 76 },
+	RadioButton = { 42, 42, 76 },
+	NitroButton = { 134, -42, 76 }, -- free: nitro bought at a station, next to the ability of the car
 }
 
-local function makeActionBtn(name: string, order: number, width: number, color: Color3)
+local function setCaption(lbl: TextLabel, text: string)
+	lbl.Text = text
+	lbl.TextSize = if #text > 7 then 14 else 17 -- "NITRO ON!" has to fit too
+end
+
+local function makeActionBtn(name: string, order: number, width: number, color: Color3, emoji: string, caption: string, hint: string)
 	local btn: TextButton = Theme.new("TextButton", {
 		Name = name,
 		AutoButtonColor = false,
 		BackgroundColor3 = color,
 		BackgroundTransparency = 0.16,
-		Size = UDim2.fromOffset(width, 34),
+		Size = UDim2.fromOffset(width, 64),
 		Text = "",
 		LayoutOrder = order,
 		Visible = false,
@@ -167,29 +184,46 @@ local function makeActionBtn(name: string, order: number, width: number, color: 
 	local stroke = Theme.Stroke(btn, Theme.Colors.Dark, 2, 0.15)
 	local grad = Theme.Gradient(btn, Theme.Lighten(color, 0.16), Theme.Darken(color, 0.25), 90)
 	local pressScale = Theme.new("UIScale", { Name = "PressScale", Parent = btn })
+	local small = TOUCH and hint == "" -- HORN and RADIO: nothing under the caption
+	local iconLbl = Theme.Label({
+		Name = "Icon",
+		Text = emoji,
+		TextSize = 28,
+		TextStrokeTransparency = 1,
+		TextWrapped = false,
+		Position = if TOUCH then UDim2.fromOffset(0, if small then 11 else 8) else UDim2.new(1, -40, 0, 5),
+		Size = if TOUCH then UDim2.new(1, 0, 0, 30) else UDim2.fromOffset(34, 32),
+		Parent = btn,
+	})
 	local mainLbl = Theme.Label({
 		Name = "Main",
-		Text = "",
-		TextSize = if TOUCH then 14 else 11,
-		TextStrokeTransparency = 0.2,
+		TextStrokeTransparency = 0.1,
 		TextWrapped = false,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = if TOUCH then UDim2.new(0, 3, 0.5, -17) else UDim2.fromOffset(3, 2),
-		Size = UDim2.new(1, -6, 0, 17),
+		Position = if TOUCH then UDim2.fromOffset(2, if small then 43 else 39) else UDim2.new(0, 2, 1, -25),
+		Size = UDim2.new(1, -4, 0, 20),
 		Parent = btn,
 	})
+	setCaption(mainLbl, caption)
+	-- the key, drawn like a key of a keyboard; touch: plain text
 	local subLbl = Theme.Label({
 		Name = "Sub",
-		Text = "",
-		TextSize = if TOUCH then 11 else 9,
+		Text = hint,
+		TextSize = 14,
 		Font = Theme.FontBold,
-		TextStrokeTransparency = 0.3,
+		TextStrokeTransparency = if TOUCH then 0.2 else 1,
 		TextWrapped = false,
-		Position = if TOUCH then UDim2.new(0, 3, 0.5, 4) else UDim2.new(0, 3, 1, -14),
-		Size = UDim2.new(1, -6, 0, 12),
 		Parent = btn,
 	})
-	return btn, stroke, grad, pressScale, mainLbl, subLbl
+	if TOUCH then
+		subLbl.Position, subLbl.Size = UDim2.new(0, 2, 0, 58), UDim2.new(1, -4, 0, 16)
+	else
+		subLbl.BackgroundColor3, subLbl.BackgroundTransparency = Theme.Colors.White, 0
+		subLbl.TextColor3 = Theme.Colors.Dark
+		subLbl.Position = UDim2.fromOffset(7, 9)
+		subLbl.Size = UDim2.new(1, -49, 0, 23)
+		Theme.Corner(subLbl, 6)
+	end
+	return btn, stroke, grad, pressScale, iconLbl, mainLbl, subLbl
 end
 
 local function styleActionBtn(btn: TextButton, stroke: UIStroke, grad: UIGradient, color: Color3, strokeColor: Color3?, strokeThickness: number?)
@@ -199,7 +233,12 @@ local function styleActionBtn(btn: TextButton, stroke: UIStroke, grad: UIGradien
 	grad.Color = ColorSequence.new(Theme.Lighten(color, 0.16), Theme.Darken(color, 0.25))
 end
 
-local driftBtn, driftStroke, driftGrad, driftScale, driftMain, driftSub = makeActionBtn("DriftButton", 1, 76, Theme.Colors.Orange)
+local DRIFT_HINT = if TOUCH then "HOLD" else Keys.Label("Drift")
+local ABILITY_HINT = if TOUCH then "TAP" else Keys.Label("Ability")
+local driftBtn, driftStroke, driftGrad, driftScale, driftIcon, driftMain =
+	makeActionBtn("DriftButton", 1, 100, Theme.Colors.Orange, "💨", "DRIFT", DRIFT_HINT)
+local abilityBtn, abilityStroke, abilityGrad, abilityScale, abilityIcon, abilityMain, abilitySub =
+	makeActionBtn("AbilityButton", 2, 100, Theme.Colors.Pink, "🔥", "NITRO", ABILITY_HINT)
 
 -- Speedometer pill (center)
 local SPEED_BG_NORMAL = Color3.fromRGB(16, 58, 86)
@@ -207,67 +246,45 @@ local SPEED_BG_NITRO = Color3.fromRGB(92, 18, 72)
 
 local frame = Theme.new("Frame", {
 	Name = "SpeedPill",
-	Size = UDim2.fromOffset(130, 38),
+	Size = if TOUCH then UDim2.fromOffset(136, 42) else UDim2.fromOffset(110, 64),
 	BackgroundColor3 = SPEED_BG_NORMAL,
 	BackgroundTransparency = 0.16,
-	LayoutOrder = 2,
+	LayoutOrder = 4,
 	Parent = row,
 })
 Theme.Corner(frame, 10)
 local speedStroke = Theme.Stroke(frame, Theme.Colors.Cyan, 2, 0.15)
 local speedGrad = Theme.Gradient(frame, Theme.Lighten(SPEED_BG_NORMAL, 0.16), Theme.Darken(SPEED_BG_NORMAL, 0.25), 90)
 
-Theme.Label({
-	Text = "🏎️",
-	TextSize = 17,
-	TextStrokeTransparency = 1,
-	Position = UDim2.fromOffset(6, 0),
-	Size = UDim2.new(0, 22, 1, 0),
-	Parent = frame,
-})
 local label = Theme.Label({
+	Name = "Speed",
 	Text = "0",
-	TextSize = 21,
+	TextSize = if TOUCH then 27 else 32,
 	TextStrokeTransparency = 0.2,
-	TextXAlignment = Enum.TextXAlignment.Right,
+	TextXAlignment = if TOUCH then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center,
 	TextWrapped = false,
-	Position = UDim2.fromOffset(28, 0),
-	Size = UDim2.new(1, -68, 1, 0),
+	Position = if TOUCH then UDim2.fromOffset(4, 0) else UDim2.fromOffset(0, 5),
+	Size = if TOUCH then UDim2.new(0.5, 0, 1, 0) else UDim2.new(1, 0, 0, 34),
 	Parent = frame,
 })
 Theme.Label({
 	Text = "km/h",
-	TextSize = 11,
+	TextSize = 16,
 	Font = Theme.FontBold,
 	TextColor3 = Theme.Colors.SubText,
 	TextStrokeTransparency = 0.3,
-	TextXAlignment = Enum.TextXAlignment.Left,
+	TextXAlignment = if TOUCH then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center,
 	TextWrapped = false,
-	Position = UDim2.new(1, -37, 0, 2),
-	Size = UDim2.new(0, 34, 1, 0),
+	Position = if TOUCH then UDim2.new(0.5, 11, 0, 2) else UDim2.new(0, 0, 1, -25),
+	Size = if TOUCH then UDim2.new(0.5, -11, 1, 0) else UDim2.new(1, 0, 0, 20),
 	Parent = frame,
 })
 
-local nitroBtn, nitroStroke, nitroGrad, nitroScale, nitroMain, nitroSub = makeActionBtn("NitroButton", 3, 76, Theme.Colors.Pink)
-local hornBtn, _, _, hornScale, hornMain, hornSub = makeActionBtn("HornButton", 4, 58, Theme.Colors.Blue)
-hornMain.Text = "📢 HORN"
-hornSub.Text = if TOUCH then "" else Keys.Label("Horn")
+local hornBtn, _, _, hornScale = makeActionBtn("HornButton", 5, 78, Theme.Colors.Blue, "📢", "HORN", if TOUCH then "" else Keys.Label("Horn"))
 hornBtn.Visible = true
-if TOUCH then
-	hornMain.Text = "📢"
-	hornMain.TextSize = 30
-	hornMain.Position, hornMain.Size = UDim2.new(), UDim2.fromScale(1, 1)
-end
-local radioBtn, _, _, radioScale, radioMain, radioSub = makeActionBtn("RadioButton", 5, 58, Theme.Colors.Purple)
-radioMain.Text = "📻 RADIO"
-radioSub.Text = if TOUCH then "" else Keys.Label("Radio")
+local radioBtn, _, _, radioScale = makeActionBtn("RadioButton", 6, 78, Theme.Colors.Purple, "📻", "RADIO", if TOUCH then "" else Keys.Label("Radio"))
 radioBtn.Visible = true
-if TOUCH then
-	radioMain.Text = "📻"
-	radioMain.TextSize = 30
-	radioMain.Position, radioMain.Size = UDim2.new(), UDim2.fromScale(1, 1)
-end
-RadioUI.Mount(stack) -- station and what the DJ says, on top of the stack
+RadioUI.Mount(stack, info) -- what the DJ says on top of the stack, the station next to the trunk
 
 -- Driving & input state
 local currentModel: Model? = nil
@@ -279,7 +296,7 @@ local keyDrift = false
 local btnDrift = false
 local activeDriftInput: InputObject? = nil
 local sentHandbrake = false
-local lastNitroFire = 0
+local lastAbilityFire = 0
 local trunkConns: { RBXScriptConnection } = {}
 local lastTrunkFull = false
 
@@ -372,7 +389,7 @@ local function clearHandbrake()
 	end
 end
 
-local function triggerNitro()
+local function triggerAbility()
 	if not ability or not currentModel then
 		return
 	end
@@ -382,10 +399,10 @@ local function triggerNitro()
 		return
 	end
 	local clk = os.clock()
-	if clk - lastNitroFire < 0.2 then
+	if clk - lastAbilityFire < 0.2 then
 		return
 	end
-	lastNitroFire = clk
+	lastAbilityFire = clk
 	fireVehicleAction("Ability", true)
 end
 
@@ -415,7 +432,7 @@ end
 local function syncBindings()
 	syncKey("Ability", ability ~= nil, function(down: boolean)
 		if down then
-			triggerNitro()
+			triggerAbility()
 		end
 	end)
 	syncKey("Drift", canDrift, onDriftKey)
@@ -432,17 +449,17 @@ local function syncBindings()
 end
 
 -- Clickable / touchable button handlers
-nitroBtn.MouseButton1Down:Connect(function()
-	Theme.Tween(nitroScale, 0.08, { Scale = 0.93 })
+abilityBtn.MouseButton1Down:Connect(function()
+	Theme.Tween(abilityScale, 0.08, { Scale = 0.93 })
 end)
-nitroBtn.MouseButton1Up:Connect(function()
-	Theme.Tween(nitroScale, 0.14, { Scale = 1 }, Enum.EasingStyle.Back)
+abilityBtn.MouseButton1Up:Connect(function()
+	Theme.Tween(abilityScale, 0.14, { Scale = 1 }, Enum.EasingStyle.Back)
 end)
-nitroBtn.MouseLeave:Connect(function()
-	Theme.Tween(nitroScale, 0.12, { Scale = 1 })
+abilityBtn.MouseLeave:Connect(function()
+	Theme.Tween(abilityScale, 0.12, { Scale = 1 })
 end)
-nitroBtn.Activated:Connect(function()
-	triggerNitro()
+abilityBtn.Activated:Connect(function()
+	triggerAbility()
 end)
 hornBtn.Activated:Connect(function()
 	hornScale.Scale = 0.88
@@ -508,7 +525,7 @@ RunService.RenderStepped:Connect(function()
 			local def = Config.Vehicles[vehicleId]
 			ability = def and def.Ability and Config.VehicleAbilities[def.Ability]
 			canDrift = vehicleId ~= "scooter"
-			nitroBtn.Visible = ability ~= nil
+			abilityBtn.Visible = ability ~= nil
 			driftBtn.Visible = canDrift
 			syncBindings()
 			bindTrunk(model)
@@ -537,20 +554,19 @@ RunService.RenderStepped:Connect(function()
 		if ability then
 			local endAt = tonumber(model:GetAttribute("AbilityEndAt")) or 0
 			local readyAt = tonumber(model:GetAttribute("AbilityReadyAt")) or 0
+			abilityIcon.Text = ability.Emoji
 			if endAt > now then
-				local rem = math.max(0, endAt - now)
-				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Cyan, Theme.Colors.Yellow, 2.2)
-				nitroMain.Text = string.format("%s %.1fs", ability.Emoji, rem)
-				nitroSub.Text = ability.Active
-			elseif readyAt > now then
-				local rem = math.max(0, readyAt - now)
-				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Grey, Theme.Colors.Dark, 2)
-				nitroMain.Text = string.format("⏳ %.1fs", rem)
-				nitroSub.Text = "CHARGING"
+				styleActionBtn(abilityBtn, abilityStroke, abilityGrad, Theme.Colors.Cyan, Theme.Colors.Yellow, 2.2)
+				setCaption(abilityMain, ability.Active)
+				abilitySub.Text = string.format("%.1fs", endAt - now)
+			elseif readyAt > now then -- grey, the seconds left in place of the key
+				styleActionBtn(abilityBtn, abilityStroke, abilityGrad, Theme.Colors.Grey, Theme.Colors.Dark, 2)
+				setCaption(abilityMain, ability.Text)
+				abilitySub.Text = string.format("%.1fs", readyAt - now)
 			else
-				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Pink, Theme.Colors.White, 2)
-				nitroMain.Text = ability.Emoji .. " " .. ability.Text
-				nitroSub.Text = if TOUCH then "TAP" else Keys.Label("Ability")
+				styleActionBtn(abilityBtn, abilityStroke, abilityGrad, Theme.Colors.Pink, Theme.Colors.White, 2)
+				setCaption(abilityMain, ability.Text)
+				abilitySub.Text = ABILITY_HINT
 			end
 		end
 
@@ -559,16 +575,13 @@ RunService.RenderStepped:Connect(function()
 			local held = keyDrift or btnDrift
 			if drifting then
 				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Yellow, Theme.Colors.Cyan, 2.2)
-				driftMain.Text = "🔥 DRIFT!"
-				driftSub.Text = "SLIDING"
+				driftIcon.Text, driftMain.Text = "🔥", "DRIFT!"
 			elseif held then
 				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Red, Theme.Colors.White, 2)
-				driftMain.Text = "🛑 BRAKE"
-				driftSub.Text = if TOUCH then "HOLDING" else Keys.Label("Drift")
+				driftIcon.Text, driftMain.Text = "🛑", "BRAKE"
 			else
 				styleActionBtn(driftBtn, driftStroke, driftGrad, Theme.Colors.Orange, Theme.Colors.Dark, 2)
-				driftMain.Text = "💨 DRIFT"
-				driftSub.Text = if TOUCH then "HOLD" else Keys.Label("Drift")
+				driftIcon.Text, driftMain.Text = "💨", "DRIFT"
 			end
 		end
 	else
@@ -578,7 +591,7 @@ RunService.RenderStepped:Connect(function()
 			currentVehicleId = nil
 			ability = nil
 			canDrift = false
-			nitroBtn.Visible = false
+			abilityBtn.Visible = false
 			driftBtn.Visible = false
 			syncBindings()
 			disconnectTrunk()

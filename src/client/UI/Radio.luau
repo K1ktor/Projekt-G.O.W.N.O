@@ -300,17 +300,18 @@ end
 ----------------------------------------------------------------------
 -- Display
 ----------------------------------------------------------------------
-function RadioUI.Mount(stack: GuiObject)
+-- the DJ talks on top of the stack, the station shows in the row (or in the stack too)
+function RadioUI.Mount(stack: GuiObject, row: GuiObject?)
 	local width = if Theme.IsTouch() then 260 else 310 -- the thumb buttons are close on a tablet
 	local p = Theme.new("Frame", {
 		Name = "RadioPill",
 		BackgroundColor3 = Theme.Colors.Card,
 		BackgroundTransparency = 0.16,
-		Size = UDim2.fromOffset(0, 24),
+		Size = UDim2.fromOffset(0, 28),
 		AutomaticSize = Enum.AutomaticSize.X,
 		LayoutOrder = 0,
 		Visible = false,
-		Parent = stack,
+		Parent = row or stack,
 	})
 	Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = p })
 	Theme.Corner(p, 9)
@@ -318,11 +319,11 @@ function RadioUI.Mount(stack: GuiObject)
 	stationLabel = Theme.Label({
 		Name = "Station",
 		Text = "",
-		TextSize = 13,
+		TextSize = 16,
 		TextStrokeTransparency = 0.25,
 		TextWrapped = false,
 		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, 24),
+		Size = UDim2.fromOffset(0, 28),
 		Parent = p,
 	})
 	bubble = Theme.new("Frame", {
@@ -340,7 +341,7 @@ function RadioUI.Mount(stack: GuiObject)
 	line = Theme.Label({
 		Name = "Line",
 		Text = "",
-		TextSize = if Theme.IsTouch() then 16 else 14,
+		TextSize = 16,
 		Font = Theme.FontBody,
 		TextStrokeTransparency = 0.4,
 		TextWrapped = true,
