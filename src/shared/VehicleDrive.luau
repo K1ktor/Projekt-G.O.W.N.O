@@ -701,7 +701,8 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 		-- osie podwozia: X = prawo (pitch), Y = góra (yaw), Z = tył (roll)
 		local target = Vector3.new(pitchRate, yawRate, rollRate)
-		if twoWheel then
+		if twoWheel or flying then
+			-- (samolot w zakręcie: tak samo)
 			-- Pochylona hulajnoga ma oś "góra" podwozia przechyloną o kąt przechyłu. Obrót wokół tej
 			-- osi to w świecie skręt + POCHYLANIE nosa (yaw * sin przechyłu): w zakręcie stabilizator
 			-- wciskał przednie albo tylne koło w ziemię i hulajnoga szarpała / stawała. Skręt liczymy
