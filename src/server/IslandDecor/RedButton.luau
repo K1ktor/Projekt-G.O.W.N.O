@@ -64,7 +64,7 @@ return function(cf: CFrame): any
 		end
 	end
 	b:B(0, 16.2, 2.1, 19.6, 7.8, 0.6, DARK, "Metal")
-	local screen = b:T(0, 16.2, 1.7, 17.4, 6.6, Plan.First, WHITE, "#C8142B")
+	local screen = b:T(0, 16.2, 1.7, 17.4, 6.6, Plan.First, WHITE, "#C8142B", 2)
 	screen.Name = "Screen"
 	local counter = b:T(0, 11.3, 1.7, 9, 1.5, "TIMES PRESSED: 0", GREEN, DARK)
 	counter.Name = "Counter"
