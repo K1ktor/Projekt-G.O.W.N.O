@@ -1,8 +1,8 @@
 -- Objective bar (top center, under the status/timer pills; big ✕ hides it for good), one slot for two things:
 --  * Tutorial (snapshot.Tutorial = { Id, Index, Total, Reward?, Text? }): current step, reward,
 --    a beam to the target in the world and a glow on the HUD button to press.
---  * After the tutorial: "next goal" progress bar, cash vs. the cheapest building you can buy next
---    ("$420 / $750 -> Ring Light Tower (+10% income)"), or Rebirth when everything is built.
+--  * After the tutorial: only crates in progress (ready to open, carried). Otherwise the bar is gone: no "build this
+--    next" and no "a reward is waiting" (Wiktor, 2026-12-27). Rewards are shown by the CLAIM! tile of Missions.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,7 +11,6 @@ local Theme = require(script.Parent.Theme)
 local Waypoint = require(script.Parent.Waypoint)
 
 local BasePlan = Config.BasePlan
-local CLAIM_HINT_LEVEL = 10 -- below this level the goals bar reminds of unclaimed rewards
 
 local Objective = {}
 
@@ -228,17 +227,6 @@ local function isNearOwnPlot(): boolean
 	return (root.Position - refPos).Magnitude <= 95
 end
 
-local function nearestMapCrateDistance(): number
-	local m = nearestMapCrate()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not m or not root then
-		return math.huge
-	end
-	local part = if m:IsA("Model") then (m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)) elseif m:IsA("BasePart") then m else nil
-	return if part then (part.Position - root.Position).Magnitude else math.huge
-end
-
 local function myInfluencer(): Instance?
 	local plot = myPlot()
 	local f = plot and plot:FindFirstChild("Influencers")
@@ -281,9 +269,6 @@ local function steps(): { [string]: Step }
 		claim_rewards = { Text = "Open Missions and claim your rewards!", Button = MISSIONS_BUTTON },
 		buy_studio = { Build = "studio_basic", Text = "Step into the glowing Starter Studio circle in your base", Target = buyButton("studio_basic"), Label = "🎥 BUILD STUDIO" },
 		buy_crate = { Text = "Buy a Cardboard Crate in the Crate Shop" .. Theme.KeyHint("C"), Target = shopZone, Label = "🛒 CRATE SHOP", Button = { "Menu", "Dock", "Crates" } },
-		buy_gate_lock = { Build = "gate", Text = "Step into the Main Gate circle, then lock your base" .. Theme.KeyHint("L"), Target = buyButton("gate"), Label = "🚪 GATE", Button = { "ActionBar", "Inner", "Lock" } },
-		ride_scooter = { Text = "Spawn your scooter and ride it" .. Theme.KeyHint("F"), Button = { "ActionBar", "Inner", "Car" } },
-		buy_hq = { Build = "main", Text = "Build your HQ to earn even more!", Target = buyButton("main"), Label = "🏢 BUILD HQ" },
 	}
 end
 
@@ -311,28 +296,8 @@ local function setGlow(btn: GuiObject?)
 end
 
 ----------------------------------------------------------------------
--- Next goal (after the tutorial)
+-- After the tutorial: crates
 ----------------------------------------------------------------------
-
--- returns (title, price) of the next thing to save up for
--- cheapest base upgrade available right now, shaped like a building def (Id, Name, Price, Perk)
-local function nextBaseUpgrade(s: any): any
-	local id, level, price = BasePlan.Cheapest(s)
-	if not id then
-		return nil
-	end
-	return { Id = id, Name = BasePlan.StepName(id, level), Price = price, Perk = BasePlan.Describe(id, level) }
-end
-
--- returns (title, price) of the next thing to save up for
-function Objective.NextGoal(s: any): (string, number)
-	local best = nextBaseUpgrade(s)
-	if best then
-		return string.format("%s (%s)", best.Name, best.Perk), best.Price
-	end
-	local cost = s.RebirthCost or Config.Game.RebirthBaseCost * ((s.Rebirths or 0) + 1)
-	return "Rebirth (permanent income boost)", cost
-end
 
 ----------------------------------------------------------------------
 -- Rendering
@@ -347,16 +312,10 @@ local function setGoalWaypoint(key: string, target: any, label: string?, button:
 	end
 end
 
--- rewards waiting in Missions (tutorial steps, level-ups)
-local function pendingRewards(s: any): number
-	local m = s.Missions
-	return if type(m) == "table" and type(m.Pending) == "table" then #m.Pending else 0
-end
-
 local BAR_W = 480
 
 -- One fixed layout (no collapsing into a 🎯 icon any more). The big X is always there:
--- it skips the tutorial / hides the goals bar for good (server saves ObjectiveHidden).
+-- it skips the tutorial / hides the crate bar for good (server saves ObjectiveHidden).
 local function applyCollapseLayout()
 	collapsed = false
 	bar.Size = UDim2.new(0, BAR_W, 1, 0)
@@ -383,20 +342,12 @@ local function showTutorial(t: any, s: any)
 	-- where to point: the step itself, or the money for it
 	local mode, target, label, button = "step", def and def.Target, def and def.Label, def and def.Button
 	if def and def.Build and BasePlan.Level(s, def.Build) == 0 then
-		button = nil -- the Lock button only makes sense with a gate
 		local price, cash = BasePlan.Price(def.Build, 1) or 0, s.Cash or 0
 		if cash < price then
 			local name = BasePlan.ById[def.Build].Name
-			if pendingRewards(s) > 0 then
-				mode, target, label, button = "claim", nil, nil, MISSIONS_BUTTON
-				text = string.format("%s costs %s. Claim rewards in Missions!", name, Theme.Money(price))
-			else
-				mode, target, label = "save", collector, "💰 COLLECT"
-				text = string.format("%s %s / %s. Use the green pad!", name, Theme.Money(cash), Theme.Money(price))
-			end
+			mode, target, label = "save", collector, "💰 COLLECT"
+			text = string.format("%s %s / %s. Use the green pad!", name, Theme.Money(cash), Theme.Money(price))
 		end
-	elseif def and def.Build then
-		target, label = nil, nil -- built, only the button is left
 	end
 	if Theme.IsTouch() then
 		-- no keyboard: "Press [E] on" -> "Tap", drop "(F)" and "(L)"
@@ -410,7 +361,7 @@ local function showTutorial(t: any, s: any)
 	skipBtn.Visible = true
 	textLabel.Text = text
 	textLabel.Position = UDim2.fromOffset(64, 0)
-	textLabel.Size = UDim2.new(1, if reward ~= "" then -190 else -110, 1, -6)
+	textLabel.Size = UDim2.new(1, if reward ~= "" then -214 else -110, 1, -6)
 	textLabel.TextXAlignment = Enum.TextXAlignment.Left
 	local idx, total = tonumber(t.Index) or 1, math.max(1, tonumber(t.Total) or 8)
 	fill.Size = UDim2.fromScale(math.clamp((idx - 1) / total, 0, 1), 1)
@@ -434,34 +385,8 @@ local function showTutorial(t: any, s: any)
 	end
 end
 
-local function bestCheapestBuilding(s: any): any
-	return nextBaseUpgrade(s)
-end
-
-local function bestNextHauler(s: any): any
-	if not ctx.HasBuildingKind("Garage") then
-		return nil
-	end
-	local ownedVehicles = if type(s.Vehicles) == "table" then s.Vehicles else {}
-	local passes = if type(s.Passes) == "table" then s.Passes else {}
-	local maxOwnedSlots = 1
-	for _, v in Config.VehicleList do
-		if ownedVehicles[v.Id] or (v.GamePass and passes[v.GamePass]) then
-			maxOwnedSlots = math.max(maxOwnedSlots, tonumber(v.CrateSlots) or 1)
-		end
-	end
-	local best = nil
-	for _, v in Config.VehicleList do
-		if not v.GamePass and not ownedVehicles[v.Id] and (v.CrateSlots or 0) > maxOwnedSlots then
-			if not best or v.Price < best.Price then
-				best = v
-			end
-		end
-	end
-	return best
-end
-
-local function showGoal(s: any)
+-- Crates in progress. false = nothing to say, the bar goes away.
+local function showGoal(s: any): boolean
 	inTutorial = false
 	stepChip.Visible = false
 	rewardLabel.Visible = false
@@ -488,7 +413,7 @@ local function showGoal(s: any)
 			setGoalWaypoint("ready:" .. tostring(padIdx), function()
 				return findUnboxPad(padIdx) or crateDropZone()
 			end, "🎁 OPEN!")
-			return
+			return true
 		end
 	end
 
@@ -514,51 +439,11 @@ local function showGoal(s: any)
 				end, "📦 FREE CRATE")
 			end
 		end
-		return
+		return true
 	end
 
-	-- Priority 3: a new player learns that level-ups pay out in Missions
-	local waiting = pendingRewards(s)
-	if waiting > 0 and (tonumber(s.Level) or 1) < CLAIM_HINT_LEVEL then
-		Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(1, 1) })
-		fillGrad.Color = ColorSequence.new(Theme.Colors.Yellow, Theme.Colors.Orange)
-		textLabel.Text = if waiting == 1 then "🎁 A reward is waiting for you in Missions!" else string.format("🎁 %d rewards are waiting for you in Missions!", waiting)
-		setGoalWaypoint("claim", nil, nil, MISSIONS_BUTTON)
-		return
-	end
-
-	-- Priority 4: smart progression milestone (next building or next hauler vehicle)
-	local cash = s.Cash or 0
-	local bestBuilding = bestCheapestBuilding(s)
-	local bestHauler = bestNextHauler(s)
-	local title, price
-	if bestHauler and (not bestBuilding or (cash < bestBuilding.Price and bestHauler.Price <= bestBuilding.Price * 1.25) or bestHauler.Price < bestBuilding.Price) then
-		title = string.format("%s (%d Crate Trunk!)", bestHauler.Name, bestHauler.CrateSlots)
-		price = bestHauler.Price
-	elseif bestBuilding then
-		title = string.format("%s (%s)", bestBuilding.Name, bestBuilding.Perk)
-		price = bestBuilding.Price
-	else
-		title, price = Objective.NextGoal(s)
-	end
-
-	local p = if price > 0 then math.clamp(cash / price, 0, 1) else 1
-	Theme.Tween(fill, 0.3, { Size = UDim2.fromScale(p, 1) })
-	if cash >= price then
-		textLabel.Text = "🔨 BUILD NOW: " .. title
-		fillGrad.Color = ColorSequence.new(Theme.Colors.Green, Theme.Colors.GreenDark)
-	else
-		textLabel.Text = string.format("%s / %s  →  %s", Theme.Money(cash), Theme.Money(price), title)
-		fillGrad.Color = ColorSequence.new(Theme.Colors.Cash, Theme.Colors.Green)
-	end
-
-	if bestBuilding and cash >= bestBuilding.Price then
-		setGoalWaypoint("build:" .. bestBuilding.Id, buyButton(bestBuilding.Id), "🔨 " .. string.upper(bestBuilding.Name))
-	elseif #baseCrates == 0 and nearestMapCrateDistance() <= 400 then
-		setGoalWaypoint("map_crate", nearestMapCrate, "📦 FREE CRATE")
-	else
-		setGoalWaypoint("none", nil)
-	end
+	setGoalWaypoint("none", nil)
+	return false
 end
 
 local hiddenApplied = false
@@ -585,9 +470,10 @@ local function refresh(s: any)
 			setGlow(nil)
 			ctx.Effects.Confetti(50)
 			Theme.PlaySound("Win", 0.5)
-			ctx.Toast("🎉 Tutorial complete! Your prize is waiting in Missions!", Theme.Colors.Yellow, 6)
+			ctx.Toast("🎉 Tutorial complete! Now go viral your way!", Theme.Colors.Yellow, 6)
 		end
-		showGoal(s)
+		bar.Visible = showGoal(s)
+		return
 	end
 	bar.Visible = true
 end
@@ -689,7 +575,7 @@ function Objective.Init(c: any)
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -50, 0.5, 0),
-		Size = UDim2.fromOffset(96, 22),
+		Size = UDim2.fromOffset(120, 22),
 		Visible = false,
 		ZIndex = 2,
 		Parent = bar,
@@ -718,10 +604,10 @@ function Objective.Init(c: any)
 	Theme.Stroke(skipBtn, Color3.new(1, 1, 1), 2.5, 0)
 	skipBtn.Activated:Connect(function()
 		Theme.PlaySound("Click", 0.4)
-		local title = if inTutorial then "SKIP TUTORIAL?" else "HIDE GOALS BAR?"
+		local title = if inTutorial then "SKIP TUTORIAL?" else "HIDE CRATE BAR?"
 		local body = if inTutorial
 			then "The tutorial bar disappears for good. Your earned rewards stay in Missions."
-			else "The goals bar disappears for good."
+			else "The bar about your crates disappears for good."
 		ctx.Confirm(title, body, if inTutorial then "SKIP" else "HIDE", Theme.Colors.Grey, function()
 			-- hide right away; the server saves it (ObjectiveHidden) so it stays hidden after rejoin
 			hiddenLocally = true

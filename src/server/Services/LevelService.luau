@@ -270,7 +270,7 @@ local function onLevelUp(player: Player, oldLevel: number, newLevel: number)
 		end
 		local text
 		if okC and queued then
-			text = string.format("⭐ LEVEL %d!  $%s%s waiting in Missions", lvl, Config.FormatNumber(cash), if crate then " + " .. crate.Name else "")
+			text = string.format("⭐ LEVEL %d!  🎁 $%s%s", lvl, Config.FormatNumber(cash), if crate then " + " .. crate.Name else "")
 		else
 			call("DataService", "AddCash", player, cash)
 			text = string.format("⭐ LEVEL %d!  +$%s", lvl, Config.FormatNumber(cash))

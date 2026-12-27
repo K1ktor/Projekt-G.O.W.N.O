@@ -38,9 +38,13 @@ local GOLD = Color3.fromRGB(255, 200, 40)
 local GREEN = Color3.fromRGB(80, 220, 120)
 local CYAN = Color3.fromRGB(80, 220, 255)
 -- The save holds the step NUMBER, so a new step list needs a new version and a map from the old numbers.
--- V1 (8 steps, until 2026-12-25) had no claim_rewards and ended with buy_ringlight instead of buy_hq.
-local TUTORIAL_VERSION = 2
-local STEP_FROM_V1 = { 1, 2, 3, 4, 5, 7, 8, 9 }
+-- V1 (8 steps, until 2026-12-25) had no claim_rewards; V2 (9 steps, until 2026-12-27) went on after the studio with
+-- the scooter, the gate and the HQ. Whoever was past the studio in either of them is done now.
+local TUTORIAL_VERSION = 3
+local OLD_STEPS: { [number]: { number } } = {
+	[1] = { 1, 2, 3, 4, 5 },
+	[2] = { 1, 2, 3, 4, 5, 6 },
+}
 
 type Session = {
 	JoinedAt: number,
@@ -148,7 +152,7 @@ local function state(data: any): any
 		local earned = tonumber(data.TotalEarned) or 0
 		s.TutorialStep = if earned >= R.VeteranEarned then #R.Tutorial + 1 else 1
 	elseif s.TutorialVersion ~= TUTORIAL_VERSION then
-		s.TutorialStep = STEP_FROM_V1[s.TutorialStep] or #R.Tutorial + 1 -- finished stays finished
+		s.TutorialStep = (OLD_STEPS[s.TutorialVersion or 1] or {})[s.TutorialStep] or #R.Tutorial + 1 -- finished stays finished
 	end
 	s.TutorialVersion = TUTORIAL_VERSION
 	if s.PlayDay ~= today() then
@@ -525,28 +529,11 @@ local function stepDone(stepId: string, player: Player, data: any, session: Sess
 		return not hasTutorialReward(data)
 	elseif stepId == "buy_studio" then
 		return owns(data, "studio_basic")
-	elseif stepId == "ride_scooter" then
-		local ok, v = call("VehicleService", "GetVehicle", player)
-		if not ok or typeof(v) ~= "Instance" then
-			return false
-		end
-		local char = player.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		return hum ~= nil and hum.SeatPart ~= nil and hum.SeatPart:IsDescendantOf(v)
-	elseif stepId == "buy_gate_lock" then
-		if not owns(data, "gate") then
-			return false
-		end
-		local ok, locked = call("PlotService", "IsLocked", player)
-		return ok and locked == true
-	elseif stepId == "buy_hq" then
-		return owns(data, "main")
 	end
 	return false
 end
 
--- [id] = { done(player, data, session) -> boolean, target(player, data) -> Vector3?,
---          text(player, data) -> string? = other words than Config for the second half of a step }
+-- [id] = { done(player, data, session) -> boolean, target(player, data) -> Vector3? }
 local STEPS: { [string]: any } = {
 	pickup_crate = {
 		done = function(p, data, session)
@@ -609,36 +596,6 @@ local STEPS: { [string]: any } = {
 			return ok and typeof(cf) == "CFrame" and cf.Position or nil
 		end,
 	},
-	buy_gate_lock = {
-		done = function(p, data, session)
-			return stepDone("buy_gate_lock", p, data, session)
-		end,
-		target = function(p, data)
-			if owns(data, "gate") then
-				return nil -- HUD lock button
-			end
-			return buttonPos(p, "gate")
-		end,
-		text = function(_p, data)
-			return if owns(data, "gate") then "Now press Lock (L) to lock your base!" else nil
-		end,
-	},
-	ride_scooter = {
-		done = function(p, data, session)
-			return stepDone("ride_scooter", p, data, session)
-		end,
-		target = function()
-			return nil
-		end,
-	},
-	buy_hq = {
-		done = function(p, data, session)
-			return stepDone("buy_hq", p, data, session)
-		end,
-		target = function(p)
-			return buttonPos(p, "main")
-		end,
-	},
 }
 
 local function tutorialDone(s: any): boolean
@@ -655,17 +612,16 @@ local function tutorialView(player: Player, data: any, s: any): any
 		shown = R.Tutorial[1] -- the crate is gone: show the way to another one
 	end
 	local step = STEPS[shown.Id]
-	local target, text = nil, nil
+	local target = nil
 	if step then
 		local ok, t = pcall(step.target, player, data)
 		target = ok and typeof(t) == "Vector3" and t or nil
-		text = step.text and step.text(player, data)
 	end
 	return {
 		Id = shown.Id,
 		Index = s.TutorialStep,
 		Total = #R.Tutorial,
-		Text = text or shown.Text,
+		Text = shown.Text,
 		Reward = rewardText(player, def.Reward),
 		Target = target,
 	}
@@ -701,7 +657,10 @@ local function checkTutorial(player: Player, data: any, session: Session)
 		-- reward waits in Missions (claimed by hand: no surprise crate opening mid-tutorial)
 		local okP, queued = call("MissionService", "AddPending", player, "Tutorial: " .. def.Text, def.Reward, "Tutorial")
 		if okP and queued then
-			notify(player, string.format("✅ Well done! %s is waiting in Missions", rewardText(player, def.Reward)), GREEN, 4)
+			-- the objective bar celebrates by itself, and its claim_rewards step shows Missions once
+			if not session.UIReady then
+				notify(player, string.format("✅ Well done! 🎁 %s", rewardText(player, def.Reward)), GREEN, 4)
+			end
 		else
 			local text = grant(player, def.Reward)
 			notify(player, string.format("✅ %s  +%s", def.Text, text), GREEN, 4)
@@ -824,7 +783,7 @@ function RewardService:Init()
 			logCustom(player, "TutorialSkip", s.TutorialStep)
 			s.TutorialStep = #R.Tutorial + 1
 		end
-		-- the X hides the objective bar for good (tutorial and the "next goal" bar after it)
+		-- the X hides the objective bar for good (tutorial and the crate bar after it)
 		s.HideObjective = true
 		push(player)
 	end)
