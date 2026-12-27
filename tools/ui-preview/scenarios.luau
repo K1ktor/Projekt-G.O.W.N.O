@@ -482,6 +482,7 @@ local function race(attributes: (any) -> { [string]: any }, result: any?)
 		car:SetAttribute("VehicleId", "hatchback")
 		local chassis = api.New("Part", "Chassis", car)
 		chassis.CFrame, chassis.Position = root.CFrame, root.Position
+		chassis.Size = V3.new(6, 1, 12)
 		hum.Health, hum.SeatPart = 100, api.New("VehicleSeat", "DriverSeat", car)
 		api.Player.Character = char
 		local folder = api.New("Configuration", "RaceState")
@@ -497,6 +498,7 @@ local function race(attributes: (any) -> { [string]: any }, result: any?)
 		end
 		folder.Parent = api.Shared.Parent
 		if result then
+			api.Task.wait(0.4) -- UI/Race waits for RaceState
 			api.Remotes.RaceResult.OnClientEvent:Fire(result)
 		end
 	end }
@@ -511,12 +513,8 @@ local function raceFinish(seconds: number, more: { [string]: any })
 	for k, v in more do
 		r[k] = v or nil
 	end
-	local sc = race(function() return {} end, r)
-	local run = sc.Run
-	sc.Run = function(api)
-		run(api)
-		api.Step(seconds)
-	end
+	local sc: any = race(function() return {} end, r)
+	sc.Wait = seconds + 0.4
 	return sc
 end
 M.Scenarios.race_finish = raceFinish(0.7, {})
@@ -685,6 +683,15 @@ end, Run = function(api)
 	api.ctx.OpenPanel("Mounts")
 end }
 M.Scenarios.food = panel("FoodMenu")
+-- the gas station: half empty / a Robux barrel on top
+M.Scenarios.nitro_station = { Profile = "mid", Run = function(api)
+	api.Player:SetAttribute("NitroFuel", 3)
+	api.ctx.OpenPanel("NitroStation")
+end }
+M.Scenarios.nitro_station_full = { Profile = "mid", Run = function(api)
+	api.Player:SetAttribute("NitroFuel", 57)
+	api.ctx.OpenPanel("NitroStation")
+end }
 M.Scenarios.titles_first = { Profile = "mid", Run = function(api)
 	api.ctx.OpenPanel("Titles")
 end }
@@ -1037,6 +1044,14 @@ M.Scenarios.car_takeoff = carWith(function(now) return { VehicleId = "jet", Radi
 M.Scenarios.car_nitro = carWith(function(now)
 	return { VehicleId = "rocket", Radio = "tinfoil", AbilityEndAt = now + 60, Drifting = true, NitroActive = true, CrateTrunkCount = 4 }
 end)
+-- nitro from the gas station: in a car without an ability, with one, and in the Rocket (NITRO + EXTRA)
+for name, id in { car_fuel = "hatchback", car_fuel_ability = "cart", car_fuel_rocket = "rocket" } do
+	M.Scenarios[name] = { Profile = "mid", Scripts = { "DomainClash", "Speedometer" }, Run = function(api)
+		api.Player:SetAttribute("NitroFuel", 10)
+		M.Scenarios.controls_car.Run(api)
+		api.Workspace:FindFirstChild("Car"):SetAttribute("VehicleId", id)
+	end }
+end
 -- notifications: a pile of toasts, a banner and a robbery at once / the same in a crate scene (nothing may show) / over a panel
 local function noisy(api)
 	robloxControls(api, 6)

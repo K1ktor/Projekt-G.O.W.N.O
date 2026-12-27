@@ -104,7 +104,7 @@ function Finish.Describe(r: any, nextPrize: number): Info
 		table.insert(rows, { Label = medal.Emoji .. " MEDAL", Value = string.upper(medal.Id) .. "!", Color = medal.Color, Sound = "HeavyHit" })
 	else
 		local need = Plan.Medals(r.Track, r.Class).Bronze - r.Cut
-		table.insert(rows, { Label = "🥉 BRONZE", Value = "needs " .. Plan.Clock(need), Color = WHITE, Sound = "Whoosh" })
+		table.insert(rows, { Label = "🥉 BRONZE", Value = "NEEDS " .. Plan.Clock(need), Color = WHITE, Sound = "Whoosh" })
 	end
 	if r.Record then
 		table.insert(rows, { Label = "👑 " .. string.upper(class.Name), Value = "SERVER RECORD!", Color = Theme.Colors.Yellow, Sound = "WinEpic" })
@@ -119,7 +119,7 @@ function Finish.Describe(r: any, nextPrize: number): Info
 			end,
 		})
 	else
-		table.insert(rows, { Label = "💵 NEXT PRIZE", Value = "in " .. Theme.Time(math.max(1, math.ceil(nextPrize))), Color = WHITE, Sound = "Whoosh" })
+		table.insert(rows, { Label = "💵 NEXT PRIZE", Value = "IN " .. Theme.Time(math.max(1, math.ceil(nextPrize))), Color = WHITE, Sound = "Whoosh" })
 	end
 	-- the next medal
 	if medal and medal.Id ~= "Gold" then
@@ -127,7 +127,7 @@ function Finish.Describe(r: any, nextPrize: number): Info
 		table.insert(rows, { Label = above.Emoji .. " NEXT", Value = Plan.Clock(Plan.Medals(r.Track, r.Class)[above.Id] - r.Cut), Color = WHITE, Sound = "Whoosh" })
 	end
 	if r.Cut >= 0.3 then
-		table.insert(rows, { Label = "🔥 NITRO", Value = ("medals -%.1f s"):format(r.Cut), Color = FLAME, Sound = "Whoosh" })
+		table.insert(rows, { Label = "🔥 NITRO", Value = ("MEDALS -%.1f S"):format(r.Cut), Color = FLAME, Sound = "Whoosh" })
 	end
 	return { Title = title, Sub = sub, Color = color, Medal = medal, Rows = rows, Party = medal ~= nil or first or r.Record, Big = first or r.Medal == "Gold" }
 end
@@ -140,9 +140,9 @@ function Finish.Build(parent: Instance, info: Info): any
 	local ui: any = { Gui = gui, Info = info, Rows = {}, Confetti = {}, Lines = {}, Rays = {} }
 	-- a tap anywhere skips
 	ui.Tap = Theme.new("TextButton", { Name = "Tap", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = gui })
-	ui.Top = Theme.new("Frame", { Name = "BarTop", BackgroundColor3 = Color3.new(), BorderSizePixel = 0, ZIndex = 3, Parent = gui })
-	ui.Bottom = Theme.new("Frame", { Name = "BarBottom", BackgroundColor3 = Color3.new(), BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), ZIndex = 3, Parent = gui })
-	ui.Hint = Theme.Label({ Name = "Hint", Text = if Theme.IsTouch() then "TAP TO SKIP" else "SPACE TO SKIP", TextSize = 16, TextTransparency = 0.3, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 28, 0.5, 0), Size = UDim2.new(0, 220, 0, 20), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4, Parent = ui.Bottom })
+	ui.Top = Theme.new("Frame", { Name = "BarTop", BackgroundColor3 = Color3.new(), BorderSizePixel = 0, ZIndex = 12, Parent = gui })
+	ui.Bottom = Theme.new("Frame", { Name = "BarBottom", BackgroundColor3 = Color3.new(), BorderSizePixel = 0, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), ZIndex = 12, Parent = gui })
+	ui.Hint = Theme.Label({ Name = "Hint", Text = if Theme.IsTouch() then "TAP TO SKIP" else "SPACE TO SKIP", TextSize = 16, TextTransparency = 0.3, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 28, 0.5, 0), Size = UDim2.new(0, 320, 0, 30), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13, Parent = ui.Bottom })
 
 	-- speed lines from the edges to the middle, only in the first shot
 	for i = 1, 14 do
@@ -170,7 +170,7 @@ function Finish.Build(parent: Instance, info: Info): any
 
 	-- the lines of the result
 	ui.Height = 150 + #info.Rows * (ROW_H + 6)
-	ui.Panel = Theme.new("Frame", { Name = "Result", BackgroundTransparency = 1, Size = UDim2.fromOffset(PANEL_W, ui.Height), ZIndex = 6, Parent = gui })
+	ui.Panel = Theme.new("Frame", { Name = "Result", BackgroundTransparency = 1, Size = UDim2.fromOffset(PANEL_W, ui.Height), ZIndex = 9, Parent = gui })
 	ui.PanelScale = Theme.new("UIScale", { Parent = ui.Panel })
 	for i, row in info.Rows do
 		local f = Theme.new("Frame", { Name = "Row" .. i, BackgroundColor3 = DARK, BackgroundTransparency = 0.12, Size = UDim2.new(1, 0, 0, ROW_H), Visible = false, ZIndex = 6, Parent = ui.Panel })
@@ -203,6 +203,7 @@ function Finish.Draw(ui: any, t: number, vp: Vector2)
 	ui.Flash.BackgroundTransparency = if calm then 1 else 1 - 0.55 * math.max(0, 1 - t / 0.35)
 	local bar = 0.085 * smooth(t / 0.25) * (1 - out)
 	ui.Top.Size, ui.Bottom.Size = UDim2.fromScale(1, bar), UDim2.fromScale(1, bar)
+	ui.Hint.TextSize = math.clamp(vp.Y / 45, 16, 28)
 	ui.Hint.Visible = t > T.NO_SKIP and t < T.BACK
 
 	for i, l in ui.Lines do
@@ -281,12 +282,12 @@ function Finish.Camera(t: number, line: CFrame, car: CFrame, side: number, long:
 	end
 	local k = (t - T.CUT) / (T.BACK - T.CUT)
 	local a = math.rad(48 - 82 * k) * side
-	local r = math.clamp(long * 0.75 + 7, 14, 32) - 1.5 * k
+	local r = math.clamp(long * 1.1 + 9, 17, 38) - 2 * k
 	local flat = CFrame.lookAt(car.Position, car.Position + Vector3.new(car.LookVector.X, 0, car.LookVector.Z))
 	local eye = (flat * CFrame.new(math.sin(a) * r, 2.2 + 2.2 * k, -math.cos(a) * r)).Position
 	local cf = CFrame.lookAt(eye, car.Position + Vector3.new(0, 1.6, 0))
 	-- the car goes to the left half, the result stands on the right
-	return cf * CFrame.Angles(0, -math.rad(13), 0), 56
+	return cf * CFrame.Angles(0, -math.rad(15), 0), 56
 end
 
 function Finish.Chase(car: CFrame, long: number): CFrame

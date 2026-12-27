@@ -56,6 +56,7 @@ local rules: { [string]: { any } } = {
 	aura = { "for " .. C.AuraFarm.StillSeconds .. " seconds", C.AuraFarm.RampMax > 1 },
 	hidden = { "HIDDEN tab", load("HiddenTrophies").Total > 0 },
 	police = { "for " .. load("PolicePlan").Levels[1].Seconds .. " seconds", load("PolicePlan").Enabled },
+	nitro = { desert, C.NitroFuel.Tank > 0 },
 	food = { "food trucks", #load("WeirdFood").List > 0 },
 	islands = { desert .. " opens at level " .. desertLevel .. ", " .. jungle .. " at level " .. jungleLevel },
 	offline = { true, G.OfflineIncomeRate > 0 },

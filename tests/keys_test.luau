@@ -69,6 +69,7 @@ local OWN = {
 	["src/client/UI/Keys.luau"] = true,
 	["src/client/UI/PhotoMode.luau"] = true,
 	["src/client/UI/GachaScene.luau"] = true,
+	["src/client/UI/RaceFinish.luau"] = true, -- skip the scene
 	["src/client/UI/CrateOpening.luau"] = true,
 	["src/client/UI/WeaponStatus.luau"] = true, -- mashing out of a bubble
 	["src/client/UI/Weapons.luau"] = true, -- L2 = second attack

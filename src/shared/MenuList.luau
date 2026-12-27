@@ -67,6 +67,7 @@ MenuList.Elsewhere = {
 	BlackMarket = "next to the Mysterious Dealer",
 	Fusion = "at the Fusion Machine",
 	FoodMenu = "at the food trucks on the hub",
+	NitroStation = "at the gas station on Neon Desert",
 	Tower = "at the Fame Tower",
 	DevConsole = "creator only",
 } :: { [string]: string }
