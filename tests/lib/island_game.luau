@@ -38,6 +38,7 @@ function M.new(zone: any)
 		end
 		o._props[k] = v
 	end
+	function meta:AddTag() end
 	function meta:GetAttribute(k) return self._attrs[k] end
 	function meta:SetAttribute(k, v) self._attrs[k] = v end
 	function meta:GetChildren() return table.clone(self._kids) end
@@ -205,7 +206,6 @@ function M.new(zone: any)
 	function w.hiddenRooms(): (any, any)
 		env.Font = roblox.Font
 		env.ColorSequence, env.NumberSequence, env.NumberSequenceKeypoint, env.NumberRange = roblox.ColorSequence, roblox.NumberSequence, roblox.NumberSequenceKeypoint, roblox.NumberRange
-		meta.AddTag = function() end
 		return w.load("HiddenRoomService"), w.load("HiddenRoomDoors")
 	end
 

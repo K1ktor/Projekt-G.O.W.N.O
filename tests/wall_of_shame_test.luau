@@ -288,6 +288,7 @@ end
 ----------------------------------------------------------------------
 -- ShameService with the real model
 ----------------------------------------------------------------------
+modules["RS/Shared/WorldText"] = run("src/shared/WorldText.luau", "RS/Shared/WorldText")
 modules["Srv/IslandDecor/DecorKit"] = run("src/server/IslandDecor/DecorKit.luau", "Srv/IslandDecor/DecorKit")
 local map = inst("Folder", { Name = "Map", Parent = workspaceStub })
 local decor = inst("Folder", { Name = "Decor", Parent = map })

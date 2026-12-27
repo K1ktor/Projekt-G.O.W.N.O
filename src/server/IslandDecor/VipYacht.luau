@@ -3,6 +3,7 @@
 -- and flies its own copy (UI/VipFerry), so nothing here collides.
 -- Yacht space: bow = -Z, deck floor = y 0, pier on the port side (-X). Riders stand on VipFerryPlan.Spots.
 local Kit = require(script.Parent.LavaCloudKit)
+local WorldText = require(game:GetService("ReplicatedStorage").Shared.WorldText)
 
 local rgb = Color3.fromRGB
 local v3 = Vector3.new
@@ -30,6 +31,7 @@ local function text(part: BasePart, face: Enum.NormalId, msg: string)
 	sg.PixelsPerStud = 24
 	sg.LightInfluence = 0
 	sg.Parent = part
+	WorldText.Sign(sg, msg, 2)
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(1, 1)
 	tl.BackgroundTransparency = 1

@@ -16,17 +16,18 @@ local env: any = {}
 for k, v in roblox :: any do
 	env[k] = v
 end
-local BasePlan: any
+local BasePlan: any, WorldText: any
 env.game = { GetService = function()
-	return { Shared = { BasePlan = "BasePlan" } }
+	return { Shared = { BasePlan = "BasePlan", WorldText = "WorldText" } }
 end }
-env.require = function()
-	return BasePlan
+env.require = function(name)
+	return if name == "WorldText" then WorldText else BasePlan
 end
 local function run(source: string, name: string): any
 	return luau.load(luau.compile(source), { debugName = name, environment = env })()
 end
 BasePlan = run(fs.readFile("src/shared/BasePlan.luau"), "BasePlan")
+WorldText = run(fs.readFile("src/shared/WorldText.luau"), "WorldText")
 local BaseBuilder = run(fs.readFile("src/server/BaseBuilder.luau"), "BaseBuilder")
 
 -- the building section + buildAllOwned, cut out of the service

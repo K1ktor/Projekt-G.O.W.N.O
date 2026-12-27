@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local FighterStats = require(Shared:WaitForChild("FighterStats"))
+local WorldText = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WorldText"))
 local Models = Shared:WaitForChild("Models")
 local ModelLibrary = require(Models:WaitForChild("ModelLibrary"))
 local ModelSpec = require(Models:WaitForChild("ModelSpec"))
@@ -194,9 +195,10 @@ local function buildTower(name: string, roof: CFrame, owner: string): Tower
 		Size = UDim2.fromScale(26, 9),
 		LightInfluence = 0,
 		DistanceUpperLimit = 220,
-		MaxDistance = 3000,
+		MaxDistance = 700,
 		Parent = anchor,
 	})
+	WorldText.Label(bb, WorldText.Priority.Player)
 	Theme.new("TextLabel", {
 		Size = UDim2.fromScale(1, 0.4),
 		BackgroundTransparency = 1,

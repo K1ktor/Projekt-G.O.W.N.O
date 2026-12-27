@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Retinue = require(Shared:WaitForChild("Retinue"))
+local WorldText = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WorldText"))
 
 local R = Config.Retinue
 if not R.Enabled then
@@ -74,7 +75,8 @@ local function label(root: BasePart, entry: Retinue.Entry, height: number)
 	bb.Name = "RetinueLabel"
 	bb.Size = UDim2.fromOffset(130, 34)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, height + 0.9, 0)
-	bb.MaxDistance = 45
+	bb.MaxDistance = 28
+	WorldText.Label(bb, WorldText.Priority.Ambient)
 	bb.LightInfluence = 0
 	local function line(text: string, color: Color3, y: number, h: number)
 		local l = Instance.new("TextLabel")

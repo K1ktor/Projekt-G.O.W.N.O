@@ -30,6 +30,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local Titles = require(ReplicatedStorage.Shared.Titles)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 
 local LevelService = {}
 LevelService.LevelChanged = Signal.new()
@@ -144,7 +145,8 @@ local function updateNametag(player: Player)
 		nb.Name = "LevelTag"
 		nb.StudsOffset = Vector3.new(0, 2.2, 0)
 		nb.AlwaysOnTop = false
-		nb.MaxDistance = 90
+		nb.MaxDistance = 60
+		WorldText.Label(nb, WorldText.Priority.Player)
 		nb.LightInfluence = 0
 		nb.Adornee = head
 		local label = Instance.new("TextLabel")

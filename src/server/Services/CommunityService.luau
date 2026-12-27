@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local CrateModels = require(ReplicatedStorage.Shared.CrateModels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -181,7 +182,8 @@ local function build()
 	gui.Name = "Sign"
 	gui.Size = UDim2.fromScale(11, 3.4)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, 7.5, 0)
-	gui.MaxDistance = 120
+	gui.MaxDistance = 70
+	WorldText.Label(gui, WorldText.Priority.Place)
 	gui.LightInfluence = 0
 	gui.Adornee = base
 	gui.Parent = base
@@ -199,7 +201,7 @@ local function build()
 	end
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText = "Community Chest"
+	prompt.ObjectText = ""
 	prompt.ActionText = "Open"
 	prompt.HoldDuration = 0.3
 	prompt.MaxActivationDistance = 12

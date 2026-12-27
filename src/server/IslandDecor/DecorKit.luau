@@ -4,6 +4,8 @@
 --   * a part collides only when the prop is `solid` and the part is chunky and near the ground,
 --   * non-colliding parts are also invisible to raycasts and touches,
 --   * only big non-neon parts cast shadows.
+local WorldText = require(game:GetService("ReplicatedStorage").Shared.WorldText)
+
 local DecorKit = {}
 DecorKit.__index = DecorKit
 
@@ -108,8 +110,8 @@ function DecorKit:T(x: number, y: number, z: number, w: number, h: number, text:
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 16
 	sg.LightInfluence = 0
-	sg.MaxDistance = 260
 	sg.Parent = p
+	WorldText.Sign(sg, text)
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.fromScale(1, 1)
 	t.BackgroundColor3 = col(bg)

@@ -141,7 +141,7 @@ function IslandGame.new(name: string, icon: string, color: Color3)
 			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 			gui.PixelsPerStud = 15
 			gui.LightInfluence = 0
-			gui.MaxDistance = 600
+			gui.MaxDistance = 260
 			gui.Parent = part
 			local label = Instance.new("TextLabel")
 			label.Size = UDim2.fromScale(0.94, 0.88)

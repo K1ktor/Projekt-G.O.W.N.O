@@ -6,6 +6,7 @@
 local Kit = require(script.Parent.LavaCloudKit)
 local FerryPlan = require(game:GetService("ReplicatedStorage").Shared.VipFerryPlan)
 local HotelPlan = require(game:GetService("ReplicatedStorage").Shared.HotelPlan)
+local WorldText = require(game:GetService("ReplicatedStorage").Shared.WorldText)
 local Hotel = require(script.Parent.VipHotel)
 local Spots = require(script.Parent.VipSpots)
 
@@ -43,8 +44,8 @@ local function sign(part: BasePart, face: Enum.NormalId, text: string, color: Co
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 24
 	sg.LightInfluence = 0
-	sg.MaxDistance = 400
 	sg.Parent = part
+	WorldText.Sign(sg, text, 2)
 	local tl = Instance.new("TextLabel")
 	tl.Name = if clock then "FerryClock" else "Text"
 	tl.Size = UDim2.fromScale(1, 1)

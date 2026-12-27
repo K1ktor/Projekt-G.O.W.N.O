@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Registry = require(script.Parent.Parent.Registry)
 local AvatarModel = require(script.Parent.Parent.AvatarModel)
 local Config = require(ReplicatedStorage.Shared.Config)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local MonumentService = {}
@@ -121,7 +122,8 @@ local function buildTitle()
 	title.Size = UDim2.fromScale(44, 13)
 	title.StudsOffsetWorldSpace = Vector3.new(0, STATUE_HEIGHT + 9, 0)
 	title.LightInfluence = 0
-	title.MaxDistance = 900
+	title.MaxDistance = 220
+	WorldText.Label(title, WorldText.Priority.Place)
 	local function line(name: string, text: string, color: Color3, y: number, h: number)
 		local t = Instance.new("TextLabel")
 		t.Name = name

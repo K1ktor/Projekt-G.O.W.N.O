@@ -147,7 +147,7 @@ local function buildFace(screen: Part, face: Enum.NormalId, def: any)
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 30
 	sg.LightInfluence = 0
-	sg.MaxDistance = 250
+	sg.MaxDistance = 110
 	sg.Parent = screen
 
 	local root = Instance.new("Frame")

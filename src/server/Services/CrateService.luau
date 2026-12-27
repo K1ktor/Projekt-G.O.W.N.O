@@ -14,6 +14,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local CrateModels = require(ReplicatedStorage.Shared.CrateModels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 
 local CrateService = {}
 
@@ -35,6 +36,7 @@ local REEL_WIN_INDEX = 25
 local BUY_RATE_MAX = 4
 local BUY_RATE_WINDOW = 1
 local RARE_ORDER = 4
+local LABEL_NAME_H, LABEL_LINE_H = 28, 20 -- pixels, the label over a crate on the map
 local ANNOUNCE_MAX_DELAY = 150 -- announce fires when the opener's scene ends (or after this; an AFK opener needs ~60 s + cutscene)
 local DELIVERY_INTERVAL = 0.35
 local PAD_TICK_INTERVAL = 1.0
@@ -880,7 +882,7 @@ local function buildPadVisual(player: Player, plot: Model, unboxFolder: Folder, 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "OpenBaseCratePrompt"
 	prompt.ActionText = "OPEN"
-	prompt.ObjectText = crate.Name
+	prompt.ObjectText = "" -- the label right above says which crate
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 12
@@ -894,9 +896,10 @@ local function buildPadVisual(player: Player, plot: Model, unboxFolder: Folder, 
 	bb.Adornee = rootPart
 	bb.Size = UDim2.fromOffset(220, 74)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, height + 1.8, 0)
-	bb.MaxDistance = 90
+	bb.MaxDistance = 50
 	bb.LightInfluence = 0
 	bb.AlwaysOnTop = false
+	WorldText.Label(bb, WorldText.Priority.Crate)
 	bb.Parent = model
 
 	local nameLbl = Instance.new("TextLabel")
@@ -908,6 +911,7 @@ local function buildPadVisual(player: Player, plot: Model, unboxFolder: Folder, 
 	nameLbl.TextScaled = true
 	nameLbl.Text = crate.Name
 	nameLbl.TextColor3 = if brightness(crate.Color) < 0.2 then lighten(crate.Color, 0.55) else crate.Color
+	WorldText.Detail(nameLbl, 18)
 	nameLbl.Parent = bb
 	local stroke1 = Instance.new("UIStroke")
 	stroke1.Thickness = 2
@@ -1686,58 +1690,48 @@ local function buildCrateModel(crate: any, isEvent: boolean, startCF: CFrame): (
 	light.Shadows = false
 	light.Parent = box
 
+	-- From afar only the name, and only for crates worth a detour. The timer comes up close to it, the "how to" only for
+	-- beginners. The lines stand on the bottom edge, so a hidden one leaves no gap.
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Label"
-	bb.Size = UDim2.fromOffset(250, 78)
-	bb.StudsOffset = Vector3.new(0, 4.4, 0)
-	bb.MaxDistance = 180
+	bb.Size = UDim2.fromOffset(220, LABEL_NAME_H + 2 * LABEL_LINE_H)
+	bb.StudsOffset = Vector3.new(0, 3.4, 0)
+	bb.SizeOffset = Vector2.new(0, 0.5)
+	bb.MaxDistance = if crate.Order >= RARE_ORDER or isEvent then 130 else 60
 	bb.LightInfluence = 0
 	bb.AlwaysOnTop = false
+	local list = Instance.new("UIListLayout")
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	list.Parent = bb
+	WorldText.Label(bb, if isEvent then WorldText.Priority.Event else WorldText.Priority.Crate, false, LABEL_NAME_H)
 	bb.Parent = root
 
-	local nameLbl = Instance.new("TextLabel")
-	nameLbl.BackgroundTransparency = 1
-	nameLbl.Position = UDim2.fromScale(0, 0)
-	nameLbl.Size = UDim2.fromScale(1, 0.44)
-	nameLbl.Font = Enum.Font.FredokaOne
-	nameLbl.TextScaled = true
-	nameLbl.Text = crate.Name
-	nameLbl.TextColor3 = if brightness(crate.Color) < 0.15 then trimColor else crate.Color
-	nameLbl.Parent = bb
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 2
-	stroke.Color = if brightness(nameLbl.TextColor3) > 0.25 then Color3.new(0, 0, 0) else Color3.new(1, 1, 1)
-	stroke.Parent = nameLbl
-
-	local subLbl = Instance.new("TextLabel")
-	subLbl.Name = "Hint"
-	subLbl.BackgroundTransparency = 1
-	subLbl.Position = UDim2.fromScale(0, 0.44)
-	subLbl.Size = UDim2.fromScale(1, 0.30)
-	subLbl.Font = Enum.Font.GothamBold
-	subLbl.TextScaled = true
-	subLbl.Text = if isEvent then "⚡ SUPPLY DROP - LOAD!" else "📦 TOUCH / DRIVE TO LOAD"
-	subLbl.TextColor3 = Color3.new(1, 1, 1)
-	subLbl.Parent = bb
-	local stroke2 = Instance.new("UIStroke")
-	stroke2.Thickness = 1.5
-	stroke2.Color = Color3.new(0, 0, 0)
-	stroke2.Parent = subLbl
-
+	local function line(order: number, height: number, text: string, color: Color3, font: Enum.Font): TextLabel
+		local l = Instance.new("TextLabel")
+		l.LayoutOrder = order
+		l.BackgroundTransparency = 1
+		l.Size = UDim2.new(1, 0, 0, height)
+		l.Font = font
+		l.TextScaled = true
+		l.Text = text
+		l.TextColor3 = color
+		l.Parent = bb
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 2
+		stroke.Color = if brightness(color) > 0.25 then Color3.new(0, 0, 0) else Color3.new(1, 1, 1)
+		stroke.Parent = l
+		return l
+	end
+	line(1, LABEL_NAME_H, crate.Name, if brightness(crate.Color) < 0.15 then trimColor else crate.Color, Enum.Font.FredokaOne)
 	local openTime = tonumber(crate.OpenTime) or 0
-	local timeLbl = Instance.new("TextLabel")
-	timeLbl.BackgroundTransparency = 1
-	timeLbl.Position = UDim2.fromScale(0, 0.74)
-	timeLbl.Size = UDim2.fromScale(1, 0.26)
-	timeLbl.Font = Enum.Font.GothamBlack
-	timeLbl.TextScaled = true
-	timeLbl.Text = if openTime <= 0 then "⚡ INSTANT" else ("⏳ " .. formatDuration(openTime))
-	timeLbl.TextColor3 = if openTime <= 0 then COL_READY_GREEN else COL_AMBER
-	timeLbl.Parent = bb
-	local stroke3 = Instance.new("UIStroke")
-	stroke3.Thickness = 1.5
-	stroke3.Color = Color3.new(0, 0, 0)
-	stroke3.Parent = timeLbl
+	if openTime > 0 then
+		WorldText.Detail(line(2, LABEL_LINE_H, "⏳ " .. formatDuration(openTime), COL_AMBER, Enum.Font.GothamBlack), 30)
+	end
+	local hint = line(3, LABEL_LINE_H, "👣 TOUCH OR DRIVE IN", Color3.new(1, 1, 1), Enum.Font.GothamBold)
+	hint.Name = "Hint"
+	WorldText.Detail(hint, 30, true)
 
 	if crate.Order >= RARE_ORDER or isEvent then
 		local sparkles = Instance.new("ParticleEmitter")
@@ -2247,6 +2241,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 
 	local hint = model:FindFirstChild("Hint", true) :: TextLabel?
 	local freeHint = opts and opts.Hint or (hint and hint.Text) or ""
+	local newbieOnly = hint and hint:GetAttribute("NewbieOnly")
 	if hint then
 		hint.Text = freeHint
 	end
@@ -2255,6 +2250,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 		info.OwnerUntil = os.clock() + opts.OwnerSeconds
 		if hint then
 			hint.Text = ("🔒 %s first!"):format(opts.Owner.DisplayName)
+			hint:SetAttribute("NewbieOnly", nil) -- everybody has to know why it does not load
 		end
 		task.delay(opts.OwnerSeconds + 0.05, function()
 			if info.Claimed or not model.Parent then
@@ -2262,6 +2258,7 @@ local function spawnCrate(crateId: string, position: Vector3, isEvent: boolean, 
 			end
 			if hint then
 				hint.Text = freeHint
+				hint:SetAttribute("NewbieOnly", newbieOnly)
 			end
 			checkOverlap(info) -- somebody may already be standing in it
 		end)
