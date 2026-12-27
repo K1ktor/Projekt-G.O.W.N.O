@@ -6,11 +6,9 @@
 -- w każdej grze). NIE wrzucamy tu cudzych uploadów z memami/coverami – ryzyko DMCA.
 -- Jak utwór zniknie albo nie załaduje się, system go po prostu pominie.
 --
--- Konteksty (od najwyższego priorytetu): Chase > Drive > Base > City.
---   Chase – niesiesz ukradzionego influencera albo ktoś właśnie okrada twoją bazę
+-- Konteksty (muzyka zmienia się TYLKO przy wsiadaniu do auta i wysiadaniu z niego):
 --   Drive – siedzisz w aucie z gry: gra stacja radia wybrana w aucie (MusicConfig.Radio, teksty w Shared/Radio)
---   Base  – jesteś na swojej działce
---   City  – cała reszta (plac, miasto, lobby)
+--   Foot  – cała reszta: baza, miasto, wyspy, kradzież. Jedna wspólna playlista, po aucie leci dalej od tego samego miejsca
 
 export type Track = { Id: number, Title: string, Artist: string?, Volume: number? }
 
@@ -21,27 +19,21 @@ MusicConfig.CrossfadeTime = 1.6 -- s, przejście między utworami/kontekstami
 MusicConfig.LoadTimeout = 8 -- s, po tylu sekundach nie-załadowany utwór jest pomijany
 MusicConfig.CrateDuck = 0.35 -- mnożnik głośności w trakcie ruletki skrzynki
 MusicConfig.CrateDuckTime = 7 -- s
-MusicConfig.ChaseAlertTime = 20 -- s muzyki pościgowej po alercie kradzieży
 MusicConfig.ContextHold = 2.5 -- s, ile kontekst musi trwać zanim zmienimy muzykę (bez migania)
-
-MusicConfig.Priority = { "Chase", "Drive", "Base", "City" }
 
 local function t(id: number, title: string, artist: string?, volume: number?): Track
 	return { Id = id, Title = title, Artist = artist, Volume = volume }
 end
 
 MusicConfig.Playlists = {
-	-- miasto / plac / lobby: brazylijski funk, rytmiczny, tiktokowy
-	City = {
+	-- pieszo, wszędzie: brazylijski funk i bardziej bujające kawałki
+	Foot = {
 		t(129098116998483, "TOMA FUNK PHONK", "Symphonk"),
 		t(131866006114988, "ACELERA (Brazilian Phonk)"),
 		t(135862064486942, "BRAZILIAN PHONK"),
 		t(140664302903953, "VAI TOMANDO FUNK", "KOXXVE"),
 		t(127741614429245, "TIKI TIKI FUNK", "PHONK G1RL"),
 		t(118659968747915, "MONTAGEM MIAU"),
-	},
-	-- własna baza: bardziej bujające, mniej agresywne (gracz tu długo siedzi)
-	Base = {
 		t(140158652733698, "Bouncy Trap House"),
 		t(126132092368935, "MONTAGEM AURA"),
 		t(139959590610806, "FUNK FESTA", "Killing Spree Beatz"),
@@ -57,12 +49,6 @@ MusicConfig.Playlists = {
 		t(118959016267248, "BASS BOOSTED DRIVE"),
 		t(76283967091256, "Electronic Drift Phonk (Mix)"),
 		t(139904111224548, "Urban Mirage (Night Drive)"),
-	},
-	-- kradzież / pościg: najcięższy phonk
-	Chase = {
-		t(77701977147898, "SHADOW PHONK BRAZIL"),
-		t(101382134303698, "SIGMA ENERGY PHONK"),
-		t(134434412138800, "MEGAPHONK"),
 	},
 } :: { [string]: { Track } }
 

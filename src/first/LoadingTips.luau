@@ -24,6 +24,7 @@ return {
 		{ Id = "rooms", Text = "There are 7 hidden rooms on the islands. Read the odd signs, even the ones that say no." },
 		{ Id = "food", Text = "Hungry? The food trucks around the main island sell weird food. Something will happen to you!" },
 		{ Id = "desert", Text = "Neon Desert: a sandstorm uncovers buried treasure. Follow the hot and cold compass!" },
+		{ Id = "nitro", Text = "The gas station on Neon Desert sells nitro. It works in every car you own!" },
 		{ Id = "boo", Text = "Boo Hollow: tap the ghosts before they hide. Never tap a pumpkin!" },
 		{ Id = "jungle", Text = "Dino Jungle: walk while the T-Rex sleeps. When its eyes open, freeze!" },
 		{ Id = "frost", Text = "Frost Peaks: smash the ice blocks. Whoever hits a block the most gets the crate inside." },

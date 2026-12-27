@@ -1,5 +1,6 @@
 -- Music system (owner: Beethoven / music thread). Soundtrack only – SFX live elsewhere.
--- Context-based playlists with crossfade: Chase > Drive > Base > City (see Shared.MusicConfig).
+-- Two contexts with crossfade: Foot everywhere on foot, Drive in a car (see Shared.MusicConfig). ONLY getting into or out
+-- of a car changes the music (Wiktor's rule): not the base, not loot, not a steal alarm. Foot goes on where it stopped.
 -- Small 🎵 widget in the top-right: now playing, volume -/+, mute, skip.
 -- Self-contained LocalScript: no server code, no changes to other UI modules.
 -- Other scripts can read/control it through SoundService.Music (SoundGroup) attributes:
@@ -89,6 +90,7 @@ end
 local currentSound: Sound? = nil
 local currentTrack: Track? = nil
 local currentCtx: string? = nil
+local currentOwner: string? = nil -- the context currentSound was started for (lags behind currentCtx while a track loads)
 local playToken = 0 -- bumps on every switch so stale loads/Ended handlers are ignored
 
 local onTrackStarted: (Track) -> () = function() end
@@ -135,7 +137,7 @@ local function startTrack(ctxName: string, track: Track, startAt: number, radio:
 		warn("[Music] track failed to load, skipping:", track.Id, track.Title)
 		badIds[track.Id] = true
 		s:Destroy()
-		return false
+		return token ~= playToken -- something else started meanwhile: nothing left to look for
 	end
 	if token ~= playToken then
 		s:Destroy() -- something else started meanwhile
@@ -151,14 +153,20 @@ local function startTrack(ctxName: string, track: Track, startAt: number, radio:
 	local old = currentSound
 	currentSound = s
 	currentTrack = track
+	currentOwner = ctxName
 	s:Play()
 	TweenService:Create(s, TweenInfo.new(MusicConfig.CrossfadeTime), { Volume = track.Volume or 0.8 }):Play()
 	if old then
 		fadeOutAndDestroy(old)
 	end
 	s.Ended:Once(function()
+		if currentSound ~= s then
+			return
+		end
+		currentSound = nil
+		s:Destroy()
+		stateFor(ctxName).ResumeId = nil
 		if token == playToken and currentCtx == ctxName then
-			stateFor(ctxName).ResumeId = nil
 			playNext(ctxName, false)
 		end
 	end)
@@ -237,7 +245,7 @@ local function stopMusic()
 	if currentSound then
 		fadeOutAndDestroy(currentSound)
 	end
-	currentSound, currentTrack = nil, nil
+	currentSound, currentTrack, currentOwner = nil, nil, nil
 end
 
 local function switchContext(ctxName: string)
@@ -245,7 +253,7 @@ local function switchContext(ctxName: string)
 		return
 	end
 	-- remember where we were (a station goes on without us)
-	if currentCtx and currentSound and currentTrack and not stationOf(currentCtx) then
+	if currentCtx and currentSound and currentTrack and currentOwner == currentCtx and not stationOf(currentCtx) then
 		local st = stateFor(currentCtx)
 		st.ResumeId = currentTrack.Id
 		st.ResumeAt = currentSound.TimePosition
@@ -256,6 +264,8 @@ local function switchContext(ctxName: string)
 		stopMusic()
 	elseif stationOf(ctxName) then
 		task.spawn(playRadio, ctxName)
+	elseif currentSound and currentOwner == ctxName then
+		playToken += 1 -- back before the other track loaded: this one never stopped, drop the other
 	else
 		task.spawn(playNext, ctxName, true)
 	end
@@ -273,29 +283,7 @@ end
 ----------------------------------------------------------------------
 -- Context detection
 ----------------------------------------------------------------------
-local chaseUntil = 0
-
-local function isInOwnPlot(pos: Vector3): boolean
-	local plots = workspace:FindFirstChild("Plots")
-	if not plots then
-		return false
-	end
-	for _, plot in plots:GetChildren() do
-		if plot:GetAttribute("OwnerUserId") == player.UserId then
-			local base = plot:FindFirstChild("Base")
-			if base and base:IsA("BasePart") then
-				local lp = base.CFrame:PointToObjectSpace(pos)
-				return math.abs(lp.X) <= base.Size.X / 2 + 4 and math.abs(lp.Z) <= base.Size.Z / 2 + 4
-			end
-		end
-	end
-	return false
-end
-
 local function detectContext(): string
-	if player:GetAttribute("CarryingInfluencer") ~= nil or os.clock() < chaseUntil then
-		return "Chase"
-	end
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local seat = hum and hum.SeatPart
@@ -309,15 +297,11 @@ local function detectContext(): string
 	if seat and seat:IsA("VehicleSeat") then
 		return "Drive"
 	end
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root and isInOwnPlot(root.Position) then
-		return "Base"
-	end
-	return "City"
+	return "Foot"
 end
 
 ----------------------------------------------------------------------
--- Remotes: crate duck, knock muffle, steal alert -> chase
+-- Remotes: crate duck, knock muffle
 ----------------------------------------------------------------------
 local duckToken = 0
 task.spawn(function()
@@ -354,15 +338,6 @@ task.spawn(function()
 					muffle.Enabled = false
 				end
 			end)
-		end)
-	end
-end)
-
-task.spawn(function()
-	local ok, ev = pcall(Remotes.Event, "StealAlert")
-	if ok and ev then
-		ev.OnClientEvent:Connect(function()
-			chaseUntil = os.clock() + MusicConfig.ChaseAlertTime
 		end)
 	end
 end)
@@ -598,9 +573,9 @@ RunService.Heartbeat:Connect(function(dt)
 		pendingCtx = want
 		pendingSince = os.clock()
 	end
-	-- chase and the knob of the radio kick in immediately, everything else waits a moment
+	-- the knob of the radio kicks in immediately, getting in and out of a car waits a moment
 	local knob = (stationOf(want) or want == RADIO_OFF) and (stationOf(currentCtx) or currentCtx == RADIO_OFF)
-	if want == "Chase" or knob or os.clock() - pendingSince >= MusicConfig.ContextHold then
+	if knob or os.clock() - pendingSince >= MusicConfig.ContextHold then
 		pendingCtx = nil
 		switchContext(want)
 	end
