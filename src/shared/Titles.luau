@@ -64,7 +64,6 @@ Titles.List = {
 	{ Id = "garage", Tier = 2, Name = "PARKING PROBLEM", How = "Own 8 cars", Path = "Vehicles", Count = true, Min = 8 },
 	{ Id = "sequel", Tier = 2, Name = "SEQUEL NOBODY ASKED", How = "Rebirth 3 times", Path = "Rebirths", Min = 3 },
 	{ Id = "stairs", Tier = 2, Name = "STAIRS ENJOYER", How = "Clear floor 25 of the Fame Tower", Path = "Stats.TowerBest", Min = 25 },
-	{ Id = "manager", Tier = 2, Name = "WORST BAND MANAGER", How = "Put on 5 concerts", Path = "Stats.Concerts", Min = 5 },
 	{ Id = "weirdo", Tier = 2, Name = "CERTIFIED WEIRDO", How = "Find 8 hidden trophies", Path = "HiddenTrophies.Found", Count = true, Min = 8 },
 	{ Id = "trader", Tier = 2, Name = "TRADED MY SOCKS", How = "Make 15 trades", Path = "Stats.Trades", Min = 15 },
 	{ Id = "aura_lost", Tier = 2, Name = "AURA: 404 NOT FOUND", How = "Lose 5 Domain Clashes", Path = "Stats.ClashLosses", Min = 5 },

@@ -275,7 +275,6 @@ Radio.Facts = {
 	crown = "{p} has a crown and runs in circles",
 	tower = "{p} climbed to floor {n} of the Fame Tower",
 	fish = "{p} went fishing and pulled {i} out of a cloud",
-	concert = "{i} played a concert on the hub",
 	flex = "{p} bought something shiny for the front yard",
 	moon = "the moon has the face of {p} tonight",
 	fusion = "{p} put two influencers in a machine and got {i}",

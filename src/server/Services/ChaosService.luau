@@ -3,7 +3,7 @@
 --   * Player attribute ChaosLook = takes part right now, checked 5 times a second. Mini-games, races, the boss, loot, cars,
 --     weapons, other people's bases (a thief must look like a thief) and the tutorial switch it off by themselves.
 --   * Nothing about the real characters is changed here or on the clients, so there is nothing to give back.
---   * One big event at a time: doesn't start close to the boss, Crown Clash, a live event, the volcano, a concert or the
+--   * One big event at a time: doesn't start close to the boss, Crown Clash, a live event, the volcano or the
 --     New Year show, and stops at once when one of them begins. They don't have to know about it.
 -- API: ForceStart(id?) -> boolean (dev console: at once, whatever is going on), Stop()
 local PhysicsService = game:GetService("PhysicsService")
@@ -66,7 +66,7 @@ end
 -- another big event is on, or starts within `ahead` seconds
 local function serverBusy(ahead: number): boolean
 	local now = os.time()
-	if workspace:GetAttribute("BossActive") or workspace:GetAttribute("ConcertActive") then
+	if workspace:GetAttribute("BossActive") then
 		return true
 	end
 	if (tonumber(workspace:GetAttribute("CrownEndsAt")) or 0) > now or (tonumber(workspace:GetAttribute("LiveEventEndAt")) or 0) > now then
