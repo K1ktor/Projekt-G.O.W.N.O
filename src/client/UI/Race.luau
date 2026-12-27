@@ -2,7 +2,7 @@
 -- * near a start: chip + card that say what to do, lobby countdown, own best time and medal times
 -- * in a race: 3-2-1-GO, clock, checkpoint gates (only the next two), beam, place, QUIT button next to the clock
 -- * the ghost: the best run of this visit, per track and class, driven by a see-through copy of your own car
--- * after the finish: result card
+-- * after the finish: the scene in UI/RaceFinish
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +14,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Theme = require(script.Parent.Theme)
 local Waypoint = require(script.Parent.Waypoint)
 local MiniGameHud = require(script.Parent.MiniGameHud)
+local RaceFinish = require(script.Parent.RaceFinish)
 
 local Race = {}
 
@@ -25,7 +26,6 @@ local CHIP_DISTANCE = 260
 local CARD_DISTANCE = 90
 local GHOST_STEP = 0.1 -- s between saved positions
 local GHOST_PARTS = 60 -- the biggest parts of the car are enough
-local RESULT_SECONDS = 8
 
 type Tape = { Car: Model, Frames: { CFrame }, Time: number }
 
@@ -36,8 +36,6 @@ local quit: TextButton
 local card: any
 local waypoint: any
 local big: TextLabel
-local result: any
-local resultId = 0
 
 local gates: { { Model: Model, Parts: { { Part: BasePart, CF: CFrame } } } } = {}
 local shownGate = ""
@@ -212,25 +210,9 @@ local function moveGhost(t: number)
 end
 
 ----------------------------------------------------------------------
--- Result card
+-- Finish
 ----------------------------------------------------------------------
 local function showResult(r: any)
-	local track = Plan.ById[r.Track]
-	local class = C.Classes[1]
-	for _, c in C.Classes do
-		if c.Id == r.Class then
-			class = c
-		end
-	end
-	local medal = nil
-	for _, m in C.Medals do
-		if m.Id == r.Medal then
-			medal = m
-		end
-	end
-	local color = if medal then medal.Color else track.Color
-	local better = not r.Old or r.Time < r.Old
-
 	local key = r.Track .. "/" .. r.Class
 	local model = car()
 	if (not tapes[key] or r.Time < tapes[key].Time) and recordedTrack == r.Track and #recording > 5 and model then
@@ -242,81 +224,13 @@ local function showResult(r: any)
 			tapes[key] = { Car = copy, Frames = recording, Time = r.Time }
 		end
 	end
-
-	local lines = {}
-	if r.Record then
-		table.insert(lines, { "👑 SERVER RECORD!", Theme.Colors.Yellow })
-	elseif better then
-		table.insert(lines, { "NEW PERSONAL BEST!", GREEN })
+	local rest = (tonumber(player:GetAttribute("RaceRest_" .. r.Track)) or 0) - Theme.Now()
+	if model and RaceFinish.Play(r, model, rest) then
+		return
 	end
-	if r.Old then
-		table.insert(lines, { ("%s%.2f s  (best was %s)"):format(if better then "-" else "+", math.abs(r.Time - r.Old), Plan.Clock(r.Old)), if better then GREEN else WHITE })
-	end
-	if r.Of > 1 then
-		table.insert(lines, { ("%s of %d in %s%s"):format(Plan.Ordinal(r.Place), r.Of, class.Name, if r.Win then "  🏆 +50% cash" else ""), class.Color })
-	end
-	-- the next medal
-	local times = Plan.Medals(r.Track, r.Class)
-	for i = #C.Medals, 1, -1 do
-		local m = C.Medals[i]
-		if r.Time > times[m.Id] then
-			table.insert(lines, { ("%s needs %s"):format(m.Emoji, Plan.Clock(times[m.Id])), WHITE })
-			break
-		end
-	end
-	if r.Cash > 0 then
-		table.insert(lines, { ("+$%s   +%d Fame"):format(Config.FormatNumber(r.Cash), r.Fame), GREEN })
-	else
-		local rest = (tonumber(player:GetAttribute("RaceRest_" .. r.Track)) or 0) - Theme.Now()
-		table.insert(lines, { "Next prize here in " .. Theme.Time(math.max(1, math.ceil(rest))), WHITE })
-	end
-
-	result.Title.Text = if medal then ("%s %s!"):format(medal.Emoji, string.upper(medal.Id)) else "🏁 FINISH!"
-	result.Title.TextColor3 = color
-	result.Track.Text = ("%s  •  %s"):format(track.Name, class.Name)
-	result.Time.Text = Plan.Clock(r.Time)
-	result.UIStroke.Color = color
-	for i = 1, 5 do
-		local l, line = result.Lines["L" .. i], lines[i]
-		l.Visible = line ~= nil
-		if line then
-			l.Text, l.TextColor3 = line[1], line[2]
-		end
-	end
-	result.Size = UDim2.fromOffset(320, 128 + 24 * math.min(5, #lines))
-	result.Visible = true
-	resultId += 1
-	local id = resultId
-	Theme.PlaySound(if medal and medal.Id == "Gold" then "WinEpic" elseif medal then "WinRare" else "Unlock", 0.7)
-	task.delay(RESULT_SECONDS, function()
-		if id == resultId then
-			result.Visible = false
-		end
-	end)
-end
-
-local function buildResult()
-	local b: any = Theme.new("TextButton", {
-		Name = "RaceResult", Text = "", AutoButtonColor = false, Visible = false,
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45),
-		BackgroundColor3 = Color3.fromRGB(14, 17, 30), BackgroundTransparency = 0.08, ZIndex = 20,
-		Parent = ctx.Gui,
-	})
-	Theme.AutoScale(b, 320, 260)
-	Theme.Corner(b, 20)
-	Theme.Stroke(b, WHITE, 4, 0)
-	Theme.Label({ Name = "Title", Text = "", Font = Theme.FontTitle, TextSize = 36, TextWrapped = false, Position = UDim2.fromOffset(10, 10), Size = UDim2.new(1, -20, 0, 38), Parent = b })
-	Theme.Label({ Name = "Track", Text = "", Font = Theme.FontBody, TextSize = 14, TextWrapped = false, Position = UDim2.fromOffset(10, 48), Size = UDim2.new(1, -20, 0, 18), Parent = b })
-	Theme.Label({ Name = "Time", Text = "", TextSize = 42, TextWrapped = false, Position = UDim2.fromOffset(10, 66), Size = UDim2.new(1, -20, 0, 46), Parent = b })
-	local lines = Theme.new("Frame", { Name = "Lines", BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 114), Size = UDim2.new(1, -20, 0, 120), Parent = b })
-	Theme.List(lines, 0, false, Enum.HorizontalAlignment.Center)
-	for i = 1, 5 do
-		Theme.Label({ Name = "L" .. i, Text = "", TextSize = 17, TextWrapped = false, LayoutOrder = i, Size = UDim2.new(1, 0, 0, 24), Parent = lines })
-	end
-	b.Activated:Connect(function()
-		b.Visible = false
-	end)
-	result = b
+	-- no car or no camera: only a message
+	ctx.Fire("RaceFinishDone")
+	ctx.Toast(("%s: %s%s"):format(Plan.ById[r.Track].Name, Plan.Clock(r.Time), if r.Medal then "  " .. string.upper(r.Medal) .. " MEDAL!" else ""), if r.Medal then GREEN else WHITE)
 end
 
 ----------------------------------------------------------------------
@@ -394,9 +308,10 @@ local function showRace(track: Plan.Track)
 	local class = model and Plan.ClassOf(model:GetAttribute("VehicleId"))
 	local best = class and myBest(track.Id, class.Id)
 	local place = player:GetAttribute("RacePlace")
+	local cut = if class then tonumber(player:GetAttribute("RaceCut")) or 0 else 0 -- nitro makes the medals harder
 	card.Show({
 		Title = Plan.Clock(if t0 then now - t0 else 0),
-		Text = ("Gate %d/%d"):format(nextGate, #track.Gates) .. (if place then " • place " .. place else "") .. (if best then " • best " .. Plan.Clock(best) else ""),
+		Text = ("Gate %d/%d"):format(nextGate, #track.Gates) .. (if place then " • place " .. place else "") .. (if cut > 0 then (" • 🔥 gold %s"):format(Plan.Clock(Plan.Medals(track.Id, class.Id).Gold - cut)) elseif best then " • best " .. Plan.Clock(best) else ""),
 		Color = track.Color,
 	})
 end
@@ -441,7 +356,6 @@ local function refresh()
 		if not wasRacing then
 			wasRacing = true
 			recording, recordedTrack = {}, track.Id
-			result.Visible = false
 			ctx.CloseAll()
 		end
 		showRace(track)
@@ -470,6 +384,7 @@ function Race.Init(c: any)
 	if not C.Enabled then
 		return
 	end
+	RaceFinish.Init(ctx)
 	chip = MiniGameHud.Chip(ctx, "RaceChip", GREEN, 9, function() end)
 	card = MiniGameHud.Card(ctx, "RaceCard")
 	quit = Theme.Button({ -- next to the clock, big enough for a thumb
@@ -488,7 +403,6 @@ function Race.Init(c: any)
 	})
 	Theme.Outline(big, 6)
 	Theme.AutoScale(big, 500, 300)
-	buildResult()
 	task.spawn(function()
 		state = ReplicatedStorage:WaitForChild("RaceState") :: Configuration
 		Remotes.Event("RaceResult").OnClientEvent:Connect(showResult)

@@ -64,8 +64,11 @@ local C = {
 	SLIP_YAW = 5.5, -- rad/s: piruet na kałuży (Flush)
 	SLIP_TORQUE = 2.5,
 	ATTITUDE_GAIN = 7, -- 1/s: jak szybko nadwozie dochodzi do docelowego przechyłu
-	PROBE_UP = 1.5, -- promienie gruntu pod kołami startują tyle nad osią
+	PROBE_UP = 1.5,
+	LEAN_RATE = 1.2, -- rad/s: jak szybko jednoślad pochyla się w zakręcie -- promienie gruntu pod kołami startują tyle nad osią
 	ATTITUDE_MAX_RATE = 2.2, -- rad/s
+	COAST_DIST = 62, -- studs: na tylu za metą wyścigu auto zwalnia do COAST_ROLL
+	COAST_ROLL = 9, -- studs/s
 	LONG_ACCEL_SMOOTH = 6, -- 1/s: wygładzanie przyspieszenia wzdłużnego (dla nurkowania)
 }
 VehicleDrive.Constants = C
@@ -146,7 +149,9 @@ export type Ctx = {
 	FuelBoost: { MaxSpeed: number, Thrust: number },
 	-- stan
 	SteerCur: number,
+	CoastAccel: number?, -- hamowanie za metą wyścigu, nil = zwykła jazda
 	YawCur: number, -- jednoślad: wygładzony docelowy yaw (bezwładność obrotu)
+	LeanCur: number, -- jednoślad: wygładzony docelowy przechył w zakręcie
 	DownCur: number,
 	OnRampAt: number,
 	KickUntil: number,
@@ -234,6 +239,7 @@ function VehicleDrive.Bind(model: Model): Ctx?
 		FuelBoost = VehicleDrive.FuelBoost(id),
 		SteerCur = 0,
 		YawCur = 0,
+		LeanCur = 0,
 		DownCur = 0,
 		OnRampAt = 0,
 		KickUntil = 0,
@@ -322,9 +328,16 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	-- start wyścigu: do HoldUntil auto stoi na hamulcu, u wszystkich rusza w tej samej chwili (RaceService)
 	local serverNow = workspace:GetServerTimeNow()
 	local held = hasDriver and (ctx.Model:GetAttribute("HoldUntil") or 0) > serverNow
-	local throttle = if hasDriver and not held then math.clamp(input.Throttle, -1, 1) else 0
+	-- za metą: auto samo hamuje i toczy się dalej prosto (RaceService, scenka w UI/RaceFinish)
+	local coasting = hasDriver and (ctx.Model:GetAttribute("CoastUntil") or 0) > serverNow
+	if not coasting then
+		ctx.CoastAccel = nil
+	elseif not ctx.CoastAccel then
+		ctx.CoastAccel = math.clamp((speed * speed - C.COAST_ROLL ^ 2) / (2 * C.COAST_DIST), 10, 260)
+	end
+	local throttle = if hasDriver and not held and not coasting then math.clamp(input.Throttle, -1, 1) else 0
 	local steer = 0
-	if hasDriver then
+	if hasDriver and not coasting then
 		steer = input.Steer
 		if math.abs(steer) < C.STEER_DEADZONE then
 			steer = 0
@@ -333,7 +346,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 		steer = math.clamp(steer, -1, 1)
 	end
-	local handbrake = hasDriver and (input.Handbrake or held)
+	local handbrake = hasDriver and not coasting and (input.Handbrake or held)
 
 	-- drift (histereza jak wcześniej na serwerze)
 	local wantDrift = false
@@ -369,7 +382,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	end
 
 	local boost = if ctx.Model:GetAttribute("FuelActive") == true then ctx.FuelBoost else ctx.Ability.Boost
-	local nitroOn = boost ~= nil and ctx.Model:GetAttribute("NitroActive") == true
+	local nitroOn = not coasting and boost ~= nil and ctx.Model:GetAttribute("NitroActive") == true
 	local maxSpeed = if nitroOn then boost.MaxSpeed else ctx.MaxSpeed
 	local accelMult = if nitroOn then C.NITRO_ACCEL_MULT else 1
 	local torque = ctx.DriveTorque * accelMult
@@ -411,7 +424,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			m.MotorMaxTorque = torque + hillTorque
 		else
 			m.AngularVelocity = 0
-			m.MotorMaxTorque = torque * (if hasDriver then C.COAST_BRAKE else C.PARK_BRAKE)
+			m.MotorMaxTorque = if coasting then 0 else torque * (if hasDriver then C.COAST_BRAKE else C.PARK_BRAKE)
 		end
 	end
 	ctx.Braking = braking or handbrake
@@ -495,7 +508,8 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		ctx.OnRampAt = now
 	end
 	local targetDown = 0
-	if grounded and not onRamp and now >= ctx.HopUntil then
+	-- jednoślad bez docisku: dociskał zawieszenie w zakręcie i przy przechyle pchał hulajnogę na zewnątrz
+	if grounded and not onRamp and now >= ctx.HopUntil and not twoWheel then
 		local mass = ch.AssemblyMass + ctx.Mass * 0.2
 		targetDown = math.min(absSpeed, 90) * mass * 1.2
 	end
@@ -540,6 +554,11 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			local latF = math.clamp(latVel * mass * C.NITRO_LAT_GRIP, -mass * 120, mass * 120)
 			force -= cf.RightVector * latF
 		end
+	end
+	-- za metą: równe hamowanie siłą (koła tylko się toczą), potem COAST_ROLL
+	if coasting and grounded then
+		local brake = math.clamp((speed - C.COAST_ROLL) * 8, -10, ctx.CoastAccel or 0)
+		force -= cf.LookVector * (math.max(ch.AssemblyMass, ctx.Mass) * brake)
 	end
 	if (ctx.Downforce.Force - force).Magnitude > 1 then
 		ctx.Downforce.Force = force
@@ -588,7 +607,10 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			local rollTarget
 			if twoWheel then
 				-- hulajnoga: pochyla się DO środka zakrętu, na postoju stoi prosto (kickstand)
-				rollTarget = math.clamp(math.atan(latG), -math.rad(h.LeanMax), math.rad(h.LeanMax))
+				local lean = math.clamp(math.atan(latG), -math.rad(h.LeanMax), math.rad(h.LeanMax))
+				-- przechył narasta płynnie (wcześniej skakał o 15° w ułamku sekundy = szarpnięcie)
+				ctx.LeanCur = moveToward(ctx.LeanCur, lean, C.LEAN_RATE * dt)
+				rollTarget = ctx.LeanCur
 			else
 				rollTarget = -math.rad(h.RollPerG) * math.clamp(latG, -1.5, 1.5)
 			end
@@ -609,6 +631,15 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 		-- osie podwozia: X = prawo (pitch), Y = góra (yaw), Z = tył (roll)
 		local target = Vector3.new(pitchRate, yawRate, rollRate)
+		if twoWheel then
+			-- Pochylona hulajnoga ma oś "góra" podwozia przechyloną o kąt przechyłu. Obrót wokół tej
+			-- osi to w świecie skręt + POCHYLANIE nosa (yaw * sin przechyłu): w zakręcie stabilizator
+			-- wciskał przednie albo tylne koło w ziemię i hulajnoga szarpała / stawała. Skręt liczymy
+			-- więc wokół pionu (normalnej podłoża), a korekty pitch/roll wokół osi podwozia.
+			local yawAxis = if grounded and hit then hit.Normal else Vector3.yAxis
+			local world = yawAxis * yawRate + cf.RightVector * pitchRate + cf.ZVector * rollRate
+			target = cf:VectorToObjectSpace(world)
+		end
 		if (stab.AngularVelocity - target).Magnitude > 0.005 then
 			stab.AngularVelocity = target
 		end
@@ -623,6 +654,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 	elseif stab.MaxTorque ~= 0 then
 		ctx.YawCur = 0
+		ctx.LeanCur = 0
 		stab.MaxTorque = 0
 		stab.AngularVelocity = Vector3.zero
 	end

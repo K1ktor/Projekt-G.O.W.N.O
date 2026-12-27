@@ -482,6 +482,7 @@ local function race(attributes: (any) -> { [string]: any }, result: any?)
 		car:SetAttribute("VehicleId", "hatchback")
 		local chassis = api.New("Part", "Chassis", car)
 		chassis.CFrame, chassis.Position = root.CFrame, root.Position
+		chassis.Size = V3.new(6, 1, 12)
 		hum.Health, hum.SeatPart = 100, api.New("VehicleSeat", "DriverSeat", car)
 		api.Player.Character = char
 		local folder = api.New("Configuration", "RaceState")
@@ -497,6 +498,7 @@ local function race(attributes: (any) -> { [string]: any }, result: any?)
 		end
 		folder.Parent = api.Shared.Parent
 		if result then
+			api.Task.wait(0.4) -- UI/Race waits for RaceState
 			api.Remotes.RaceResult.OnClientEvent:Fire(result)
 		end
 	end }
@@ -505,7 +507,20 @@ M.Scenarios.race_box = race(function() return {} end)
 M.Scenarios.race_lobby = race(function() return { RaceLobby = "block" } end)
 M.Scenarios.race_count = race(function(api) return { InRace = "block", RaceStartAt = api.Now + 2.5, RaceGate = 1 } end)
 M.Scenarios.race_drive = race(function(api) return { InRace = "block", RaceStartAt = api.Now - 24, RaceT0 = api.Now - 23.6, RaceGate = 4, RacePlace = "2/3" } end)
-M.Scenarios.race_result = race(function() return {} end, { Track = "block", Class = "street", Time = 44.87, Old = 46.02, Medal = "Silver", Cash = 12_600, Fame = 10, Place = 1, Of = 2, Win = true, Record = true })
+-- the scene at the finish line, some seconds in: the place / the result / solo with nitro / no medal
+local function raceFinish(seconds: number, more: { [string]: any })
+	local r = { Track = "block", Class = "street", Time = 44.87, Cut = 0, Old = 46.02, Medal = "Silver", Cash = 12_600, Fame = 10, Place = 1, Of = 2, Rank = 1, Total = 3, Board = 1, BoardOf = 4, Win = true, Record = true }
+	for k, v in more do
+		r[k] = v or nil
+	end
+	local sc: any = race(function() return {} end, r)
+	sc.Wait = seconds + 0.4
+	return sc
+end
+M.Scenarios.race_finish = raceFinish(0.7, {})
+M.Scenarios.race_result = raceFinish(3.9, {})
+M.Scenarios.race_result_solo = raceFinish(3.9, { Rank = 1, Total = 1, Board = 2, Medal = "Gold", Win = false, Record = false, Cut = 2.4, Cash = 0 })
+M.Scenarios.race_result_last = raceFinish(3.9, { Rank = 3, Total = 3, Medal = false, Win = false, Record = false, Time = 71.3, Cash = 3_100 })
 -- police: the wanted meter / a chase / the ticket / got away
 local function police(attributes: { [string]: any }, chase: number?, result: any?)
 	return { Profile = "mid", Run = function(api)
@@ -1078,6 +1093,19 @@ M.Scenarios.notices_scene = { Profile = "mid", Scripts = { "AuraFarm" }, Run = f
 	crateScene(api)
 	api.Task.wait(2)
 end }
+-- the aura pill hides under an open window and comes back
+M.Scenarios.aura_window_check = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	api.Player:SetAttribute("AuraFarming", true)
+	local pill = api.Player.PlayerGui:FindFirstChild("AuraFarm").Pill
+	assert(pill.Visible, "farming shows the pill")
+	api.ctx.OpenPanel("Menu")
+	assert(not pill.Visible, "hidden under the Menu")
+	api.ctx.OpenPanel("Crates")
+	assert(not pill.Visible, "hidden when one window replaces another")
+	api.ctx.CloseAll()
+	assert(pill.Visible, "back after closing")
+	print("aura_window_check: OK")
+end }
 -- the whole crate scene: nothing over it, everything after it
 M.Scenarios.notices_check = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
 	local hotbar = true
@@ -1121,6 +1149,7 @@ M.Scenarios.notices_check = { Profile = "mid", Scripts = { "AuraFarm" }, Run = f
 		count += 1
 	end
 	assert(count == 4 and sawBanner and sawAlert, `after the scene: {count} toasts, banner {sawBanner}, alert {sawAlert}`)
+	api.ctx.CloseAll() -- Rewards opened by itself, the pill hides under windows
 	assert(hotbar and pill.Visible and toasts() == 0, "hotbar and pill are back, toasts are gone")
 	print("notices_check OK")
 end }
