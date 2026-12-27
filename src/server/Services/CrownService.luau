@@ -19,6 +19,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local CrownArena = require(script.Parent.Parent.IslandDecor.CrownArena)
 
 local CrownService = {}
@@ -350,7 +351,8 @@ function CrownService:Start()
 	bb.Size = UDim2.fromScale(26, 8)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 11, 0)
 	bb.LightInfluence = 0
-	bb.MaxDistance = 450
+	bb.MaxDistance = 170
+	WorldText.Label(bb, WorldText.Priority.Event)
 	bb.Adornee = spot
 	statusLabel = Instance.new("TextLabel")
 	statusLabel.Size = UDim2.fromScale(1, 1)

@@ -17,6 +17,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Signal)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local BasePlan = Config.BasePlan
 local BaseBuilder = require(script.Parent.Parent.BaseBuilder)
 local S = BasePlan.Scale -- the whole base is S times bigger than its design units (BasePlan / BaseBuilder)
@@ -274,7 +275,7 @@ local function ghost(p: BasePart): BasePart
 	return p
 end
 
-local function surfaceText(part: BasePart, face: Enum.NormalId, text: string, color: Color3, bg: Color3?): TextLabel
+local function surfaceText(part: BasePart, face: Enum.NormalId, text: string, color: Color3, bg: Color3?, reach: number?): TextLabel
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = face
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -282,6 +283,7 @@ local function surfaceText(part: BasePart, face: Enum.NormalId, text: string, co
 	sg.LightInfluence = 0
 	sg.Brightness = 1
 	sg.Parent = part
+	WorldText.Sign(sg, text, reach)
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(1, 1)
 	tl.BackgroundTransparency = bg and 0 or 1
@@ -304,14 +306,15 @@ local function surfaceText(part: BasePart, face: Enum.NormalId, text: string, co
 	return tl
 end
 
-local function billboard(adornee: BasePart, parent: Instance, sizeStuds: Vector2, offsetY: number, maxDist: number?): BillboardGui
+local function billboard(adornee: BasePart, parent: Instance, sizeStuds: Vector2, offsetY: number, maxDist: number, priority: number): BillboardGui
 	local bb = Instance.new("BillboardGui")
 	bb.Adornee = adornee
 	bb.Size = UDim2.fromScale(sizeStuds.X, sizeStuds.Y)
 	bb.StudsOffset = Vector3.new(0, offsetY, 0)
-	bb.MaxDistance = maxDist or 90
+	bb.MaxDistance = maxDist
 	bb.LightInfluence = 0
 	bb.AlwaysOnTop = false
+	WorldText.Label(bb, priority)
 	bb.Parent = parent
 	return bb
 end
@@ -585,12 +588,12 @@ local function setupPlot(plot: Model): PlotInfo?
 			end
 		end
 	end
-	local headerLabel = surfaceText(header, FRONT_FACE, "FREE PLOT", Color3.new(1, 1, 1))
+	local headerLabel = surfaceText(header, FRONT_FACE, "FREE PLOT", Color3.new(1, 1, 1), nil, 2)
 	ghost(mk(decor, "ArchNeon", Vector3.new(GATE_OPENING + 4.4, 0.35, 0.35), L(0, archH + 0.2, ez + 0.4), COL_PINK, NEON))
 
 	local statusAnchor = ghost(mk(decor, "StatusAnchor", Vector3.new(1, 1, 1), L(0, archH + 2.5, ez), Color3.new(1, 1, 1)))
 	statusAnchor.Transparency = 1
-	local sbb = billboard(statusAnchor, statusAnchor, Vector2.new(16, 4), 0, 160)
+	local sbb = billboard(statusAnchor, statusAnchor, Vector2.new(16, 4), 0, 100, WorldText.Priority.Player)
 	local avatar = Instance.new("ImageLabel")
 	avatar.BackgroundTransparency = 1
 	avatar.Size = UDim2.fromScale(0.22, 0.9)
@@ -661,7 +664,7 @@ local function setupPlot(plot: Model): PlotInfo?
 		local ccf = collector.CFrame * CFrame.new(0, collector.Size.Y / 2, 0)
 		-- rim just below the collector top (it used to cover the collector top 0.04 above it -> flicker)
 		ghost(mk(decor, "CollectorRing", Vector3.new(collector.Size.X + 1.2, 0.3, collector.Size.Z + 1.2), ccf * CFrame.new(0, -0.23, 0), COL_OK, NEON))
-		local cbb = billboard(collector, collector, Vector2.new(8, 3), 4, 80)
+		local cbb = billboard(collector, collector, Vector2.new(8, 3), 4, 50, WorldText.Priority.Place)
 		cbb.Name = "CollectorGui"
 		label(cbb, "💰 COLLECT", COL_OK, UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.4))
 		collectorLabel = label(cbb, "$0", Color3.new(1, 1, 1), UDim2.fromScale(0, 0.4), UDim2.fromScale(1, 0.6))
@@ -681,7 +684,7 @@ local function setupPlot(plot: Model): PlotInfo?
 			ghost(mk(decor, "DropZoneCorner", Vector3.new(0.65, 0.28, 0.65), L(sx * 9.18, 0.28, dropZ + sz * 3.18), COL_GOLD, NEON))
 		end
 	end
-	local dbb = billboard(crateDropZone, crateDropZone, Vector2.new(11, 3.2), 4.2, 120)
+	local dbb = billboard(crateDropZone, crateDropZone, Vector2.new(11, 2), 3.6, 80, WorldText.Priority.Place)
 	dbb.Name = "DropZoneGui"
 	local dPanel = Instance.new("Frame")
 	dPanel.Size = UDim2.fromScale(1, 1)
@@ -695,7 +698,7 @@ local function setupPlot(plot: Model): PlotInfo?
 	dStroke.Thickness = 2.5
 	dStroke.Color = COL_CYAN
 	dStroke.Parent = dPanel
-	local dLbl = label(dPanel, "📦 CRATE DROP-OFF\nDrive or Walk Here", Color3.fromRGB(150, 245, 255), UDim2.fromScale(0.04, 0.06), UDim2.fromScale(0.92, 0.88))
+	local dLbl = label(dPanel, "📦 CRATE DROP-OFF", Color3.fromRGB(150, 245, 255), UDim2.fromScale(0.04, 0.06), UDim2.fromScale(0.92, 0.88))
 	dLbl.Name = "DropZoneLabel"
 
 	-- 6 physical unboxing pads (1..4 unlocked at start, 5 via studio2, 6 via studio4)
@@ -791,7 +794,7 @@ local function setupPlot(plot: Model): PlotInfo?
 		iStroke.Parent = innerRing
 
 		if i == 5 or i == 6 then
-			local lbb = billboard(pad, pad, Vector2.new(5.4, 1.9), 1.8, 55)
+			local lbb = billboard(pad, pad, Vector2.new(5.4, 1.9), 1.8, 25, WorldText.Priority.Ambient)
 			lbb.Name = "LockGui"
 			lbb.Enabled = not unlocked
 			local lPanel = Instance.new("Frame")
@@ -904,6 +907,14 @@ end
 ----------------------------------------------------------------------
 -- Per-player plot building
 ----------------------------------------------------------------------
+-- the avatar moves to the middle while there is nothing to say next to it
+local function setStatus(info: PlotInfo, text: string)
+	(info.StatusLabel :: TextLabel).Text = text
+	if info.Avatar then
+		info.Avatar.Position = UDim2.fromScale(if text == "" then 0.39 else 0, 0.05)
+	end
+end
+
 local function setOwnerLabels(info: PlotInfo, player: Player?)
 	local plot = info.Plot
 	local text = player and (player.DisplayName .. "'s Studio") or "Empty Plot"
@@ -921,7 +932,7 @@ local function setOwnerLabels(info: PlotInfo, player: Player?)
 		info.Avatar.Image = player and string.format("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150", player.UserId) or ""
 	end
 	if info.StatusLabel then
-		info.StatusLabel.Text = player and player.DisplayName or ""
+		setStatus(info, "")
 	end
 end
 
@@ -1218,7 +1229,7 @@ local function makeCircle(state: PlayerState, step: any): CircleRec?
 	light(ring, col, 9, 0.7)
 
 	-- billboard: name, level, price, perk
-	local bb = billboard(hitbox, model, Vector2.new(9, 4.4), 4.2, 70)
+	local bb = billboard(hitbox, model, Vector2.new(9, 4.4), 4.2, 45, WorldText.Priority.Place)
 	bb.Name = "BuyGui"
 	local panel = Instance.new("Frame")
 	panel.Size = UDim2.fromScale(1, 1)
@@ -2380,9 +2391,9 @@ local function tickState(state: PlayerState)
 	info.Shield.Transparency = shieldLeft > 0 and 0.2 or 1
 	info.Plot:SetAttribute("ShieldUntil", shieldLeft > 0 and (now + shieldLeft) or nil)
 
-	-- status line over the entrance
+	-- status line over the entrance (the sign below it has the name)
 	if info.StatusLabel then
-		local parts = { player.DisplayName }
+		local parts = {}
 		local crew = #partnersOf(player)
 		if crew > 0 then
 			table.insert(parts, "👥 +" .. crew)
@@ -2393,7 +2404,7 @@ local function tickState(state: PlayerState)
 		if shieldLeft > 0 then
 			table.insert(parts, "🛡️ " .. fmtTime(shieldLeft))
 		end
-		info.StatusLabel.Text = table.concat(parts, "  ")
+		setStatus(info, table.concat(parts, "  "))
 		info.StatusLabel.TextColor3 = locked and Color3.fromRGB(255, 90, 110) or (shieldLeft > 0 and COL_CYAN or Color3.new(1, 1, 1))
 	end
 

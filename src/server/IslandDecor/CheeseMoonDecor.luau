@@ -181,7 +181,6 @@ local function rocket(ctx, cf: CFrame)
 		b.bar({ 19, 6 + i * 8.6, -4 }, { 27, 13 + i * 8, -4 }, 0.7, RIND, M.Metal)
 	end
 	b.add("Block", { 10, 1.4, 4 }, { 15, 40, 0 }, STEEL, M.DiamondPlate)
-	Kit.sign(b.add("Block", { 14, 5, 1 }, { 0, 6, -26 }, NAVY), Enum.NormalId.Front, "SQUEAK-1", GOLD)
 	Kit.place(ctx, b, 38)
 end
 
@@ -203,7 +202,6 @@ local function cheeseHill(ctx, cf: CFrame)
 	end
 	b.add("Block", { 8, 5, 8 }, { -4, 4, -31 }, STEEL_DARK, M.Metal, SOLID)
 	b.add("Ellipsoid", { 7, 4, 7 }, { -4, 7, -31 }, CHEESE)
-	Kit.sign(b.add("Block", { 16, 5, 1 }, { -26, 14, -13 }, NAVY), Enum.NormalId.Front, "NO NIBBLING", CHEESE)
 	Kit.place(ctx, b, 38)
 end
 
@@ -276,7 +274,6 @@ local function bigDish(ctx, cf: CFrame)
 	d.add("Ball", { 5 }, { 0, 28, 0 }, GOLD, M.Neon)
 	d.Model.Parent = ctx.Folder
 	b.add("Block", { 14, 9, 11 }, { 14, 4.6, 13 }, NAVY, M.Metal, SOLID)
-	Kit.sign(b.add("Block", { 13, 4, 0.8 }, { 0, 9, -8 }, BLACK), Enum.NormalId.Front, "1 BAR OF WI-FI", GREEN)
 	mouse(b, -12, 0, -14, 0.8, GOLD)
 	Kit.place(ctx, b, 25)
 end
@@ -311,7 +308,6 @@ local function firstMouse(ctx, cf: CFrame)
 	for i, p in { { 40, 7 }, { 47, 13 }, { 41, 18 } } do
 		b.add("Cyl", { 4 - i * 0.5, 1.4 }, { 14, p[1], p[2] }, CHEESE_DARK, nil, { r = { 0, 0, 90 } })
 	end
-	Kit.sign(b.add("Block", { 24, 4, 1 }, { 0, 4.4, -16.4 }, BLACK), Enum.NormalId.Front, "ONE SMALL SNACK", GOLD)
 	Kit.place(ctx, b, 29)
 end
 
@@ -338,7 +334,7 @@ local function gate(ctx, cf: CFrame)
 	local sign = b.add("Block", { 44, 10, 5 }, { 0, 38, 0 }, NAVY)
 	b.add("Block", { 47, 12.4, 4 }, { 0, 38, 0 }, GOLD, M.Neon)
 	Kit.sign(sign, Enum.NormalId.Front, "🧀 CHEESE MOON", GOLD)
-	Kit.sign(sign, Enum.NormalId.Back, "🌍 BACK TO GRAVITY", CYAN)
+	Kit.sign(sign, Enum.NormalId.Back, "🧀 CHEESE MOON", CYAN)
 	mouse(b, 0, 44, 0, 0.8, RED)
 	b.Model.Parent = ctx.Folder
 	for _, s in { -1, 1 } do
@@ -439,11 +435,10 @@ function CheeseMoonDecor.Build(hooks)
 		b.add("Block", { 13.4, 0.5, 0.5 }, { 0, 6.9, -0.2 }, STEEL, nil, { r = { -32, 0, 0 } })
 		return b
 	end)
-	local signs = { "JUMP!", "STARS >", "DON'T EAT THE GROUND", "GRAVITY: 30%", "MICE AT WORK", "NO CATS" }
-	scatter(ctx, { count = 10, margin = 4, block = 3, breakable = true }, function(cf, i)
-		local b = Kit.new("MoonSign", cf)
+	scatter(ctx, { count = 10, margin = 4, block = 3, breakable = true }, function(cf)
+		local b = Kit.new("LampPost", cf)
 		b.add("Cyl", { 0.9, 7 }, { 0, 3.5, 0 }, STEEL, M.Metal, SOLID)
-		Kit.sign(b.add("Block", { 9, 3.4, 0.6 }, { 0, 6.6, -0.5 }, NAVY, nil, { r = { 0, 0, if i % 2 == 0 then 6 else -5 } }), Enum.NormalId.Front, signs[(i - 1) % #signs + 1], GOLD)
+		b.add("Ball", { 2.6 }, { 0, 7.8, 0 }, GOLD, M.Neon)
 		return b
 	end)
 	-- small and flat things

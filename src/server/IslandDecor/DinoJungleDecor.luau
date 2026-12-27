@@ -127,7 +127,6 @@ local function den(ctx)
 	end
 	local sign = b.add("Block", { 40, 8, 1.4 }, { 0, 30, Plan.Radius + 5 }, BARK_DARK, M.WoodPlanks)
 	Kit.sign(sign, Enum.NormalId.Back, "🦖 SHHH! T-REX NEST", AMBER)
-	Kit.sign(sign, Enum.NormalId.Front, "RUN!", RED)
 	for _, s in { -1, 1 } do
 		b.bar({ s * 19, 0, Plan.Radius + 7 }, { s * 19, 33, Plan.Radius + 7 }, 2, BARK, M.Wood, SOLID)
 		b.bar({ s * 26, 0, Plan.Radius + 7 }, { s * 26, 8, Plan.Radius + 7 }, 0.9, BARK, M.Wood, SOLID)
@@ -393,8 +392,6 @@ local function camp(ctx, cf: CFrame)
 	end
 	b.add("Cyl", { 16, 1 }, { 10, 11.4, -17 }, rgb(90, 96, 112), M.Metal)
 	b.add("Cyl", { 16, 0.5 }, { 10, 0.25, -17 }, rgb(90, 96, 112), M.DiamondPlate)
-	local warn = b.add("Block", { 9, 3.4, 0.5 }, { 10, 7, -24.6 }, AMBER, M.Metal, { r = { 0, 0, 9 } })
-	Kit.sign(warn, Enum.NormalId.Front, "DO NOT FEED", DARK)
 	for i, p in { { -20, -8, 5 }, { -15, -11, 4 }, { -19, -13, 3.4 }, { -8, -20, 4 } } do
 		b.add("Block", { p[3], p[3], p[3] }, { p[1], p[3] / 2, p[2] }, if i % 2 == 0 then WOOD else rgb(90, 130, 90), M.WoodPlanks, { r = { 0, i * 24, 0 }, solid = true })
 	end
@@ -672,11 +669,10 @@ function DinoJungleDecor.Build(hooks)
 		b.add("Block", { 7, 0.6, 2.4 }, { 1, 2.8, 0 }, MOSS, M.Grass)
 		return b
 	end)
-	local signs = { "NO RUNNING", "T-REX >", "DINO NAP", "BEWARE EGGS", "< EXIT" }
-	scatter(ctx, { count = 7, margin = 4, block = 3, breakable = true }, function(cf, i)
-		local b = Kit.new("ParkSign", cf)
+	scatter(ctx, { count = 7, margin = 4, block = 3, breakable = true }, function(cf)
+		local b = Kit.new("LampPost", cf)
 		b.add("Block", { 0.8, 7, 0.8 }, { 0, 3.5, 0 }, BARK_DARK, M.Wood, SOLID)
-		Kit.sign(b.add("Block", { 7.6, 3, 0.5 }, { 0, 6.8, -0.5 }, if i % 2 == 0 then AMBER else WOOD, M.WoodPlanks, { r = { 0, 0, 4 } }), Enum.NormalId.Front, signs[(i - 1) % #signs + 1], DARK)
+		b.add("Ball", { 2.6 }, { 0, 7.8, 0 }, AMBER, M.Neon)
 		return b
 	end)
 	scatter(ctx, { count = 44, per = { 2, 4 }, spread = 9, margin = 2.5 }, function(cf, i)

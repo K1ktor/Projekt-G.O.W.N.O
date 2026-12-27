@@ -10,6 +10,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local Retinue = require(ReplicatedStorage.Shared.Retinue)
 local Closet = require(ReplicatedStorage.Shared.Closet)
 local Vacations = require(ReplicatedStorage.Shared.Vacations)
@@ -664,6 +665,7 @@ local function buildCameraProp(model: Model)
 	prop.Parent = model
 end
 
+local DETAIL_DIST = 16 -- studs: rarity, stars and the REC row show up
 local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: any, rarity: any, extraY: number, copies: number?)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "InfluencerBillboard"
@@ -671,9 +673,11 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 	bb.Size = UDim2.fromOffset(210, 114)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 3.2 + extraY, 0)
 	bb.LightInfluence = 0
-	bb.MaxDistance = 70
+	bb.MaxDistance = 50
 	-- on top: influencers stand inside studio pods, the name/income must not vanish in the pod ceiling
 	bb.AlwaysOnTop = true
+	-- name and income, the rest only next to the influencer
+	WorldText.Label(bb, WorldText.Priority.Influencer, false, 51)
 	bb.Parent = model
 
 	local layout = Instance.new("UIListLayout")
@@ -708,6 +712,7 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 	if stars >= Config.Stars.Max then
 		starsLabel.TextColor3 = Color3.fromRGB(255, 120, 255)
 	end
+	WorldText.Detail(starsLabel, DETAIL_DIST)
 	local nameLabel = label("NameLabel", 1, 28, inf.Name, rarity.Color, Enum.Font.FredokaOne)
 	if inf.Rarity == "Secret" then
 		local s = nameLabel:FindFirstChildOfClass("UIStroke")
@@ -728,6 +733,7 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 	if inf.Rarity == "Secret" then
 		infoLabel.Text = `<font color="{if inf.Limited then "#ffd640" else "#ffffff"}">{if inf.Limited then "★ LIMITED ★" else "SECRET"}</font>` .. (mutation.Name ~= "Normal" and ` • <font color="#{toHex(mutation.Color or Color3.new(1, 1, 1))}">{string.upper(mutation.Name)}</font>` or "")
 	end
+	WorldText.Detail(infoLabel, DETAIL_DIST)
 	label("IncomeLabel", 3, 22, "$" .. Config.FormatNumber(inf.Income * mutation.Mult * Config.StarMult(copies)) .. "/s", GREEN, Enum.Font.FredokaOne)
 
 	local row = Instance.new("Frame")
@@ -735,6 +741,7 @@ local function buildBillboard(model: Model, head: BasePart, inf: any, mutation: 
 	row.LayoutOrder = 4
 	row.Size = UDim2.new(1, 0, 0, 16)
 	row.BackgroundTransparency = 1
+	WorldText.Detail(row, DETAIL_DIST)
 	row.Parent = bb
 	local rowLayout = Instance.new("UIListLayout")
 	rowLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -1111,7 +1118,7 @@ function InfluencerService.RefreshPlot(...: any)
 				local prompt = Instance.new("ProximityPrompt")
 				prompt.Name = "StealPrompt"
 				prompt.ActionText = "Steal"
-				prompt.ObjectText = inf and inf.Name or rec.Id
+				prompt.ObjectText = "" -- the name is on the label above
 				prompt.HoldDuration = Config.Game.StealHoldTime
 				prompt.MaxActivationDistance = 8
 				prompt.RequiresLineOfSight = false
@@ -1123,7 +1130,7 @@ function InfluencerService.RefreshPlot(...: any)
 					local take = Instance.new("ProximityPrompt")
 					take.Name = "TakePrompt"
 					take.ActionText = "Take to fusion"
-					take.ObjectText = inf.Name
+					take.ObjectText = ""
 					take.MaxActivationDistance = 8
 					take.RequiresLineOfSight = false
 					take.Parent = promptAnchor

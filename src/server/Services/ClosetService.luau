@@ -10,6 +10,7 @@ local Registry = require(script.Parent.Parent.Registry)
 local IslandGame = require(script.Parent.Parent.IslandGame)
 local Closet = require(ReplicatedStorage.Shared.Closet)
 local Config = require(ReplicatedStorage.Shared.Config)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
 
@@ -152,7 +153,8 @@ local function buildBox(at: Vector3): Model
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.fromOffset(220, 44)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 5.5, 0)
-	bb.MaxDistance = 260
+	bb.MaxDistance = 200
+	WorldText.Label(bb, WorldText.Priority.Event)
 	bb.LightInfluence = 0
 	bb.AlwaysOnTop = true
 	local label = Instance.new("TextLabel")

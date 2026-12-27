@@ -148,8 +148,7 @@ return function(cf: CFrame): any
 
 	-- the sign
 	b:B(0, 13.4, 0.1, 18.6, 4.6, 0.6, DARK)
-	b:T(0, 13.9, -0.3, 17.6, 2.7, "WALL OF SHAME", "#FFD23F", RED)
-	b:T(0, 11.8, -0.3, 17.6, 1.1, "WE ARE SO PROUD OF YOU ALL", WHITE, DARK)
+	b:T(0, 13.9, -0.3, 17.6, 2.7, "WALL OF SHAME", "#FFD23F", RED, 2)
 	for i = 0, 8 do
 		b:S(-8.8 + i * 2.2, 15.9, 0, 0.7, if i % 2 == 0 then "#FFD23F" else WHITE, "Neon")
 	end
@@ -177,7 +176,6 @@ return function(cf: CFrame): any
 	box.Name = "Box"
 	b:B(c.X, c.Y + 1.05, c.Z, 2.7, 0.25, 2.1, DARK)
 	b:B(c.X, c.Y + 0.55, c.Z - 0.92, 1.5, 0.18, 0.1, DARK)
-	b:T(c.X, c.Y - 0.2, c.Z - 0.75, 2.1, 0.8, "COMPLAINTS", WHITE, DARK)
 	b:T(c.X, c.Y + 2.2, c.Z - 0.2, 3.6, 1.4, "NOT FUNNY?\nHIDE YOURSELF HERE", DARK, "#FFD23F")
 
 	b.Model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic

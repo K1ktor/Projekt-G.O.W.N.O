@@ -14,6 +14,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Theme = require(script.Parent.Theme)
 local Waypoint = require(script.Parent.Waypoint)
 local MiniGameHud = require(script.Parent.MiniGameHud)
+local WorldText = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WorldText"))
 
 local DinoNest = {}
 
@@ -83,6 +84,7 @@ local function findRex(): Rex?
 		Adornee = model.PrimaryPart,
 		Parent = model.PrimaryPart,
 	})
+	WorldText.Label(bb, WorldText.Priority.Alert, true)
 	found.Sign = Theme.Label({ Text = "", TextScaled = true, Size = UDim2.fromScale(1, 1), Parent = bb })
 	rex = found
 	return found

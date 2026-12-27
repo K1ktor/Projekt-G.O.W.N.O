@@ -8,7 +8,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local TAG = "NewsScreen"
-local VIEW_DIST = 420 -- studs
+local VIEW_DIST = 180 -- studs
 local SPEED = 11 -- the strip runs this many studs per second
 local FRAME = 1 / 30
 local FONT = Enum.Font.FredokaOne

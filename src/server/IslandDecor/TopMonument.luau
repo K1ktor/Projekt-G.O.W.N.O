@@ -30,7 +30,7 @@ function TopMonument.Build(parent: Instance, cf: CFrame, height: number): Model
 			plate.CFrame = cf * CFrame.new(0, H - 3.3, 5.7) * CFrame.Angles(0, math.pi, 0)
 		end
 		local sg = plate:FindFirstChildOfClass("SurfaceGui") :: SurfaceGui
-		sg.MaxDistance = 500
+		sg.MaxDistance = 120
 		local bg = sg:FindFirstChildOfClass("TextLabel") :: TextLabel
 		bg.Name = "Nick"
 		bg.Size = UDim2.fromScale(1, 0.58)

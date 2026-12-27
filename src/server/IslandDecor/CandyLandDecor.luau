@@ -276,7 +276,6 @@ local function gumballMachine(ctx, cf: CFrame)
 	b.add("Cyl", { 5, 1.4 }, { 0, 13, -11.4 }, WHITE, M.Metal, { r = { 90, 0, 0 } })
 	b.add("Block", { 5, 1, 0.8 }, { 0, 13, -12.4 }, DARK, nil, { r = { 0, 0, 30 } })
 	b.add("Block", { 7, 5, 3 }, { 0, 5, -11.6 }, DARK)
-	Kit.sign(b.add("Block", { 12, 3.4, 0.6 }, { 0, 17.4, -10.6 }, LEMON), Enum.NormalId.Front, "1 CLOUT", RED)
 	for i, p in { { -9, -17 }, { 4, -20 }, { 12, -15 } } do
 		b.add("Ball", { 5 }, { p[1], 2.5, p[2] }, CANDY[i * 2], nil, SOLID)
 	end
@@ -475,11 +474,10 @@ function CandyLandDecor.Build(hooks)
 		b.add("Ball", { 1.7 }, { 0, 8.2, 0 }, RED)
 		return b
 	end)
-	local signs = { "SWEET!", "COLOR CRUNCH >", "NO LICKING", "SUGAR RUSH", "BRUSH TEETH" }
 	scatter(ctx, { count = 7, margin = 4, block = 3, breakable = true }, function(cf, i)
-		local b = Kit.new("WaferSign", cf)
+		local b = Kit.new("LampPost", cf)
 		b.add("Cyl", { 0.9, 7 }, { 0, 3.5, 0 }, WHITE, nil, SOLID)
-		Kit.sign(b.add("Block", { 8, 3, 0.6 }, { 0, 6.8, -0.4 }, WAFER, nil, { r = { 0, 0, -4 } }), Enum.NormalId.Front, signs[(i - 1) % #signs + 1], CHOCO_DARK)
+		b.add("Ball", { 2.6 }, { 0, 7.8, 0 }, CANDY[i % 8 + 1], M.Neon)
 		return b
 	end)
 	scatter(ctx, { count = 10, margin = 6 }, function(cf)

@@ -76,7 +76,7 @@ function RaceStart.Build(track: Plan.Track, groundY: number, parent: Instance)
 	local beam = part(m, "ArchBeam", Vector3.new(w + 12, 5, 2), cf * CFrame.new(0, ARCH_H + 3, 0), DARK)
 	part(m, "ArchBeamNeon", Vector3.new(w + 12, 0.5, 2.2), cf * CFrame.new(0, ARCH_H + 0.3, 0), col, false, Enum.Material.Neon)
 	for _, face in { Enum.NormalId.Back, Enum.NormalId.Front } do
-		label(gui(beam, face, 14, 500), ("%s %s %s"):format(track.Emoji, string.upper(track.Name), track.Emoji), col, UDim2.fromScale(0.02, 0.06), UDim2.fromScale(0.96, 0.88))
+		label(gui(beam, face, 14, 200), ("%s %s %s"):format(track.Emoji, string.upper(track.Name), track.Emoji), col, UDim2.fromScale(0.02, 0.06), UDim2.fromScale(0.96, 0.88))
 	end
 
 	-- chequered line: a white strip with black tiles on it
@@ -97,7 +97,7 @@ function RaceStart.Build(track: Plan.Track, groundY: number, parent: Instance)
 	local floor = part(m, "BoxText", Vector3.new(w - 6, 0.1, 22), cf * CFrame.new(0, ROAD_TOP - 0.02, mid), DARK)
 	floor.Transparency = 0.45
 	-- the top of a SurfaceGui points to -Z of the part, so drivers read it the right way up
-	label(gui(floor, Enum.NormalId.Top, 12, 260), "STOP HERE\nTO RACE", col, UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.92, 0.92))
+	label(gui(floor, Enum.NormalId.Top, 12, 110), "STOP HERE\nTO RACE", col, UDim2.fromScale(0.04, 0.04), UDim2.fromScale(0.92, 0.92))
 
 	-- record board, turned towards the box
 	local at = Plan.Board(track)
@@ -107,7 +107,7 @@ function RaceStart.Build(track: Plan.Track, groundY: number, parent: Instance)
 	end
 	local board = part(m, "RaceBoard", BOARD, bcf * CFrame.new(0, 4 + BOARD.Y / 2, 0), DARK, true)
 	part(m, "BoardNeon", Vector3.new(BOARD.X + 0.6, 0.5, 1), bcf * CFrame.new(0, 4.2 + BOARD.Y, 0), col, false, Enum.Material.Neon)
-	local g = gui(board, Enum.NormalId.Back, 22, 260)
+	local g = gui(board, Enum.NormalId.Back, 22, 110)
 	label(g, "SERVER RECORDS", col, UDim2.fromScale(0.03, 0.03), UDim2.fromScale(0.94, 0.17))
 	local columns: { [string]: TextLabel } = {}
 	local classes = Config.Races.Classes

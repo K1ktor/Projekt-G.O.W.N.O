@@ -18,17 +18,18 @@ for k, v in roblox :: any do
 	env[k] = v
 end
 local BasePlan: any
-local shared = { BasePlan = "BasePlan" }
+local WorldText: any
+local shared = { BasePlan = "BasePlan", WorldText = "WorldText" }
 env.game = { GetService = function()
 	return { Shared = shared }
 end }
-env.require = function()
-	return BasePlan
+env.require = function(name)
+	return if name == "WorldText" then WorldText else BasePlan
 end
 local function load(path: string): any
 	return luau.load(luau.compile(fs.readFile(path)), { debugName = path, environment = env })()
 end
-BasePlan = load("src/shared/BasePlan.luau")
+BasePlan, WorldText = load("src/shared/BasePlan.luau"), load("src/shared/WorldText.luau")
 local BaseBuilder = load("src/server/BaseBuilder.luau")
 local S = BasePlan.Scale
 
