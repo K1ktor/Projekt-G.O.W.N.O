@@ -2277,11 +2277,16 @@ local function useAbility(st: VState, player: Player)
 	if ab.Boost and st.NitroActive then
 		return -- bought nitro is burning: don't cut it short
 	end
-	if player:GetAttribute("InRace") then
-		notify(player, "🏁 No car abilities in a race!", YELLOW)
+	if player:GetAttribute("RaceFinish") then
 		return
 	end
-	if ab.Jump and jumpsIntoBase(st, player, 1.2 + (ab.Glide or 0) * 0.5) then
+	-- in a race only nitro works: a jump or a trick could skip a part of the track
+	local racing = player:GetAttribute("InRace") ~= nil
+	if racing and not ab.Boost then
+		notify(player, "🏁 Only nitro works in a race!", YELLOW)
+		return
+	end
+	if ab.Jump and not racing and jumpsIntoBase(st, player, 1.2 + (ab.Glide or 0) * 0.5) then
 		notify(player, "🧱 No jumping into other players' bases!", YELLOW)
 		return
 	end
@@ -2293,10 +2298,10 @@ local function useAbility(st: VState, player: Player)
 	if ab.Boost then
 		startBoost(st, ab.Boost.MaxSpeed, ab.Duration)
 	end
-	if ab.Jump then
+	if ab.Jump and not racing then
 		st.Model:SetAttribute("HopAt", wallNow) -- skacze VehicleDrive u właściciela fizyki
 	end
-	if ab.Kind then
+	if ab.Kind and not racing then
 		local ok, err = pcall(VehicleAbilities[ab.Kind], {
 			Player = player,
 			Model = st.Model,
@@ -2314,7 +2319,7 @@ local function useAbility(st: VState, player: Player)
 			CarOf = function(p: Player)
 				local other = vehicles[p]
 				-- racers can't be touched, unless they have loot (RaceService)
-				local safe = p:GetAttribute("InRace") and not p:GetAttribute("RaceLoot")
+				local safe = p:GetAttribute("InRace") and not p:GetAttribute("RaceLoot") or p:GetAttribute("RaceFinish")
 				return if other and occupantPlayer(other) == p and not safe then other else nil
 			end,
 		})
