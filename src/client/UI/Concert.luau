@@ -300,10 +300,8 @@ local function buildButtons()
 	buttons = Theme.new("Frame", { Name = "ConcertButtons", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(420, 54), Visible = false, Parent = ctx.Gui })
 	Theme.CustomScale(buttons, function(sc, vp)
 		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.5 / 420)
-		local aura = if player:GetAttribute("AuraFarming") then 42 else 0 -- its pill sits right above the action row
-		buttons.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 6 + aura))
+		buttons.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 6 + Theme.PillHeight()))
 	end)
-	player:GetAttributeChangedSignal("AuraFarming"):Connect(Theme.RefreshScales)
 	for i, def in {
 		{ Name = "Rose", Text = "🌹 ROSE" .. Theme.KeyHint(Keys.Label("ThrowRose")), Color = Theme.Colors.Pink, Run = function() throw("Rose") end },
 		{ Name = "Dance", Text = "🕺 DANCE", Color = Theme.Colors.Purple, Run = startDance },
@@ -318,7 +316,6 @@ local function showButtons(on: boolean)
 		return
 	end
 	buttons.Visible = on
-	player:SetAttribute("ConcertHud", if on then true else nil) -- Notifications lifts the toasts
 	if on and not bound then
 		bound = true
 		Keys.OnPress("ThrowRose", function() throw("Rose") end)

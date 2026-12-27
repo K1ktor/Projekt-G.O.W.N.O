@@ -211,20 +211,25 @@ local pill = Instance.new("TextLabel")
 pill.Name = "Pill"
 pill.AnchorPoint = Vector2.new(0.5, 1)
 pill.Position = UDim2.new(0.5, 0, 1, -150)
-pill.Size = UDim2.fromOffset(240, 34)
+pill.AutomaticSize = Enum.AutomaticSize.X
+pill.Size = UDim2.fromOffset(0, 24)
 pill.BackgroundColor3 = Color3.fromRGB(40, 20, 70)
 pill.BackgroundTransparency = 0.25
 pill.Font = Enum.Font.FredokaOne
-pill.TextSize = 20
+pill.TextSize = 14
 pill.TextColor3 = FAME_COLOR
 pill.Text = ""
 pill.Visible = false
 pill.Parent = gui
+local padding = Instance.new("UIPadding")
+padding.PaddingLeft = UDim.new(0, 12)
+padding.PaddingRight = UDim.new(0, 12)
+padding.Parent = pill
 local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(1, 0)
 corner.Parent = pill
 local stroke = Instance.new("UIStroke")
-stroke.Thickness = 2
+stroke.Thickness = 1.5
 stroke.Color = FAME_COLOR
 stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 stroke.Parent = pill
@@ -232,7 +237,7 @@ stroke.Parent = pill
 local tired = false
 local function updatePill()
 	local on = localPlayer:GetAttribute("AuraFarming") == true
-	pill.Visible = on and not localPlayer:GetAttribute("DisguiseHud") -- UI/Disguise stands there
+	pill.Visible = on and not localPlayer:GetAttribute("DisguiseHud") and not localPlayer:GetAttribute("HudHidden") -- UI/Disguise stands there / a scene
 	if on then
 		pill.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 6))
 		local mult = tonumber(localPlayer:GetAttribute("AuraFarmMult")) or 1
@@ -324,6 +329,7 @@ local function hook(p: Player)
 	if p == localPlayer then
 		p:GetAttributeChangedSignal("AuraFarmMult"):Connect(updatePill)
 		p:GetAttributeChangedSignal("DisguiseHud"):Connect(updatePill)
+		p:GetAttributeChangedSignal("HudHidden"):Connect(updatePill) -- UI/Notifications
 	end
 	p.CharacterAdded:Connect(function()
 		destroySwirl(p)

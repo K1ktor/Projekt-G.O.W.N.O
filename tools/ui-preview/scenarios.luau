@@ -1005,6 +1005,95 @@ M.Scenarios.controls_car = { Profile = "mid", Scripts = { "DomainClash", "Speedo
 	hum.SeatPart, hum.Health = seat, 100
 	api.Player.Character = char
 end }
+-- notifications: a pile of toasts, a banner and a robbery at once / the same in a crate scene (nothing may show) / over a panel
+local function noisy(api)
+	robloxControls(api, 6)
+	api.Player:SetAttribute("AuraFarming", true)
+	api.Player:SetAttribute("AuraFarmMult", 1.6)
+	for _, t in { "🏆 Achievement unlocked: First Unboxing! (Open your first crate)", "⭐ LEVEL 2! $840 waiting in Missions", "✅ Well done! $75 is waiting in Missions", "📦 Silver Crate delivered!" } do
+		api.Remotes.Notify.OnClientEvent:Fire(t, api.ctx.Theme.Colors.Yellow, 5)
+	end
+end
+M.Scenarios.notices = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	noisy(api)
+	api.Task.wait(0.3)
+end }
+M.Scenarios.notices_all = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	noisy(api)
+	api.Remotes.Announce.OnClientEvent:Fire("Kid123 opened a SECRET: Ohio Overlord!", api.ctx.Theme.Colors.Yellow)
+	api.Remotes.StealAlert.OnClientEvent:Fire("xX_Thief_Xx", "Gym Bro Brody", 2)
+	api.Task.wait(0.3)
+end }
+M.Scenarios.notices_panel = { Profile = "mid", Run = function(api)
+	robloxControls(api, 6)
+	api.ctx.OpenPanel("Crates")
+	api.ctx.Toast("Not enough cash! You need $1.2K more.", api.ctx.Theme.Colors.Red)
+	api.Task.wait(0.3)
+end }
+local function crateScene(api)
+	local light, Color3 = api.Workspace.Parent:GetService("Lighting"), api.Roblox.Color3
+	light.GetSunDirection = function() return api.Roblox.Vector3.new(0, 1, 0) end
+	for k, v in { Ambient = Color3.new(), OutdoorAmbient = Color3.new(), Brightness = 2, ClockTime = 14, GeographicLatitude = 0, ExposureCompensation = 0, EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0 } do
+		light[k] = v
+	end
+	api.Remotes.CrateOpened.OnClientEvent:Fire("basic", { Id = "gym_bro_brody", Rarity = "Common", CrateId = "basic", Upgrades = {}, Source = "shop" })
+	api.Task.wait(0.5)
+	noisy(api)
+	api.Remotes.Announce.OnClientEvent:Fire("Kid123 opened a SECRET: Ohio Overlord!", api.ctx.Theme.Colors.Yellow)
+	api.Remotes.StealAlert.OnClientEvent:Fire("xX_Thief_Xx", "Gym Bro Brody", 2)
+end
+M.Scenarios.notices_scene = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	crateScene(api)
+	api.Task.wait(2)
+end }
+-- the whole crate scene: nothing over it, everything after it
+M.Scenarios.notices_check = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	local hotbar = true
+	local starter = api.Workspace.Parent:GetService("StarterGui")
+	starter.GetCoreGuiEnabled = function() return hotbar end
+	starter.SetCoreGuiEnabled = function(_, _, on) hotbar = on end
+	local gui, seen = api.ctx.Gui, {}
+	local function toasts(): number
+		local n = 0
+		for _, f in gui:GetDescendants() do
+			if f.Name == "Toast" then
+				n += 1
+				seen[f:FindFirstChildWhichIsA("TextLabel").Text] = true
+			end
+		end
+		return n
+	end
+	local banner, alert = gui:FindFirstChild("Announcements", true), gui:FindFirstChild("StealAlert", true)
+	local pill = api.Player.PlayerGui:FindFirstChild("AuraFarm").Pill
+	crateScene(api)
+	local overlay = api.Player.PlayerGui:FindFirstChild("CrateSceneOverlay", true)
+	local t = 0
+	while api.ctx.IsOpeningCrate() and t < 60 do
+		assert(toasts() == 0 and not banner.Visible and not alert.Visible, "a notification over the crate")
+		assert(t < 0.5 or t > 5 or not gui.Enabled, "HUD over the crate") -- it comes back behind the last black fade
+		assert(t < 0.5 or not hotbar and not pill.Visible, `over the crate at {t} s: hotbar {hotbar}, pill {pill.Visible}`)
+		overlay.TapCatcher.Activated:Fire()
+		api.Task.wait(0.25)
+		t += 0.25
+	end
+	assert(t < 60, "the scene never ended")
+	assert(gui.Enabled and not overlay.Visible, "the HUD is not back")
+	local sawBanner, sawAlert = false, false
+	for _ = 1, 250 do
+		assert(toasts() <= 4, "toasts pile up") -- 3 + one fading out
+		sawBanner, sawAlert = sawBanner or banner.Visible, sawAlert or alert.Visible
+		api.Task.wait(0.1)
+	end
+	local count = 0
+	for _ in seen do
+		count += 1
+	end
+	assert(count == 4 and sawBanner and sawAlert, `after the scene: {count} toasts, banner {sawBanner}, alert {sawAlert}`)
+	assert(hotbar and pill.Visible and toasts() == 0, "hotbar and pill are back, toasts are gone")
+	print("notices_check OK")
+end }
+M.Scenarios.notices_check.Wait = 80
+
 -- the car radio: station and what the DJ says
 M.Scenarios.radio = { Profile = "mid", Scripts = { "DomainClash", "Speedometer" }, Run = function(api)
 	M.Scenarios.controls_car.Run(api)

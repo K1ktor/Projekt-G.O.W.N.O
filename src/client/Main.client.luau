@@ -345,7 +345,7 @@ onEvent("Notify", function(text: string, color: Color3?, duration: number?, worl
 	if worldNews and ctx.IsNewcomer() then
 		return
 	end
-	ctx.Toast(tostring(text), if typeof(color) == "Color3" then color else nil, if type(duration) == "number" then duration else nil)
+	Notifications.Notify(tostring(text), if typeof(color) == "Color3" then color else nil, if type(duration) == "number" then duration else nil, worldNews == true)
 end)
 
 onEvent("Announce", function(text: string, color: Color3?)
