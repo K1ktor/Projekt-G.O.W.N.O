@@ -29,6 +29,7 @@ Remotes.EventNames = {
 	"DinoNestCaught", -- (at: Vector3) T-Rex kogoś przyłapał (DinoNestService -> UI/DinoNest)
 	"BombBoom", -- (at: Vector3, kind: "Vault"|"Burst"|"Oops") wybuch bomby: w skarbiec / skarbiec pęka / w rękach (BombRunService -> UI/BombRun)
 	"HotelFx", -- (kind: "Hit"|"Left"|"Bank", gold: number, crates: number?, crown: boolean?) złota winda: wpadka (gold = strata), za drzwiami, zjazd z łupem (VipHotelService -> UI/VipHotel)
+	"RaceFinishDone", -- klient -> serwer: () koniec scenki na mecie (RaceService)
 	"RaceQuit", -- klient -> serwer: () przerwij wyścig (RaceService)
 	"RaceResult", -- serwer -> klient: ({ Track, Class, Time, Old?, Medal?, Cash, Fame, Place, Of, Win, Record }) koniec wyścigu (UI/Race)
 	"HiddenRoom", -- (kind: "Go"|"Stay"|"In"|"Out", roomId: string, cash: number?) ukryte pokoje: ściemnienie ekranu i karta (HiddenRoomService -> UI/HiddenRooms)
