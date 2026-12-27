@@ -1,9 +1,16 @@
--- Notifications: toast stack, announcement banner, steal alert, confirm dialog.
-local GuiService = game:GetService("GuiService")
+-- Notifications: toasts, announcement banner, steal alert, confirm dialog.
+-- They stay away from the middle of the screen: toasts in the bottom right corner on a computer; under the goals bar on
+-- touch screens, where the corners belong to the thumbs. Banner and steal alert always hang under the goals bar.
+-- While a scene has the screen (crate, gacha, fusion, trade-up wheel, photo mode, Secret drop) nothing shows; it comes
+-- after the scene. Rules of the toast queue: UI/ToastQueue. Roblox's weapon hotbar hides whenever our HUD does.
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
 
+local Keys = require(script.Parent.Keys)
 local Theme = require(script.Parent.Theme)
-local player = game:GetService("Players").LocalPlayer
+local ToastQueue = require(script.Parent.ToastQueue)
+local player = Players.LocalPlayer
 local Waypoint = require(script.Parent.Waypoint)
 
 local Notifications = {}
@@ -17,103 +24,157 @@ local vignette: Frame
 local confirmHolder: Frame
 local confirmShade: Frame
 
-local announceQueue: { { text: string, color: Color3? } } = {}
+local stack: Frame -- steal alert, banner and (touch) toasts, under the goals bar
+local stackScale: UIScale
+local toastScale: UIScale
+
+type Announcement = { text: string, color: Color3?, at: number }
+local announceQueue: { Announcement } = {}
 local announcing = false
+local ANNOUNCE_LIFE = 45 -- s; older ones are not news any more
+
+-- a scene has the screen
+local held = false
+local AFTER_SCENE = 0.6 -- s between the end of a scene and the first notification
+local sceneEnded = -math.huge
+
+local function inScene(): boolean
+	return not ctx.Gui.Enabled or (ctx.IsOpeningCrate ~= nil and ctx.IsOpeningCrate() == true) or Lighting:FindFirstChild("ServerMomentCC") ~= nil
+end
 
 ----------------------------------------------------------------------
 -- Toasts
 ----------------------------------------------------------------------
-local toastCounter = 0
-local function nextToastOrder(): number
-	toastCounter += 1
-	return toastCounter
-end
+local toasts = ToastQueue.New()
+type Card = { Frame: Frame, Label: TextLabel, Bar: Frame, Stroke: UIStroke, Count: number }
+local cards: { [ToastQueue.Toast]: Card } = {}
+local toastOrder = 0
 
-function Notifications.Toast(text: string, color: Color3?, duration: number?)
-	local accent = color or Theme.Colors.Purple
-	local toast: Frame = Theme.new("Frame", {
+local function newCard(t: ToastQueue.Toast): Card
+	local accent = t.Color or Theme.Colors.Purple
+	toastOrder += 1
+	local frame: Frame = Theme.new("Frame", {
 		Name = "Toast",
 		BackgroundColor3 = Theme.Colors.Bg,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 0.05,
-		LayoutOrder = nextToastOrder(),
+		BackgroundTransparency = 0.15,
+		LayoutOrder = toastOrder,
 		Parent = toastHolder,
 	})
-	Theme.Corner(toast, 14)
-	local stroke = Theme.Stroke(toast, accent, 2.5)
+	Theme.Corner(frame, 10)
+	local stroke = Theme.Stroke(frame, accent, 1.5)
 	local bar = Theme.new("Frame", {
 		BackgroundColor3 = accent,
-		Size = UDim2.new(0, 5, 1, 0),
+		Size = UDim2.new(0, 4, 1, 0),
 		BorderSizePixel = 0,
-		Parent = toast,
+		Parent = frame,
 	})
 	Theme.Corner(bar, 3)
-	local lbl = Theme.Label({
-		Text = text,
-		TextSize = 19,
+	local label = Theme.Label({
+		Text = t.Text,
+		TextSize = if Theme.IsTouch() then 17 else 15,
 		Font = Theme.Font,
-		TextStrokeTransparency = 0.25,
+		TextStrokeTransparency = 0.4,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Size = UDim2.new(1, -20, 0, 0),
-		Position = UDim2.fromOffset(14, 0),
-		Parent = toast,
+		Position = UDim2.fromOffset(12, 0),
+		Parent = frame,
 	})
-	Theme.new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), Parent = toast })
-	local sc = Theme.new("UIScale", { Scale = 0.5, Parent = toast })
-	Theme.Tween(sc, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+	Theme.new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), Parent = frame })
+	local pop = Theme.new("UIScale", { Scale = 0.7, Parent = frame })
+	Theme.Tween(pop, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+	return { Frame = frame, Label = label, Bar = bar, Stroke = stroke, Count = 1 }
+end
 
-	-- cap number of toasts
-	local toasts = {}
-	for _, c in toastHolder:GetChildren() do
-		if c:IsA("Frame") then
-			table.insert(toasts, c)
-		end
+local function dropCard(card: Card)
+	if held then
+		card.Frame:Destroy()
+		return
 	end
-	if #toasts > (if Theme.IsCompact() then 3 else 4) then
-		table.sort(toasts, function(a, b)
-			return a.LayoutOrder < b.LayoutOrder
-		end)
-		toasts[1]:Destroy()
-	end
-
-	task.delay(duration or 4, function()
-		if not toast.Parent then
-			return
-		end
-		Theme.Tween(lbl, 0.3, { TextTransparency = 1, TextStrokeTransparency = 1 })
-		Theme.Tween(toast, 0.3, { BackgroundTransparency = 1 })
-		Theme.Tween(bar, 0.3, { BackgroundTransparency = 1 })
-		Theme.Tween(stroke, 0.3, { Transparency = 1 })
-		task.wait(0.32)
-		toast:Destroy()
+	Theme.Tween(card.Label, 0.2, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	Theme.Tween(card.Frame, 0.2, { BackgroundTransparency = 1 })
+	Theme.Tween(card.Bar, 0.2, { BackgroundTransparency = 1 })
+	Theme.Tween(card.Stroke, 0.2, { Transparency = 1 })
+	task.delay(0.22, function()
+		card.Frame:Destroy()
 	end)
+end
+
+local function toastPlaces(): number
+	if not Theme.IsTouch() then
+		return 3
+	end
+	if Theme.IsCompact() and player:GetAttribute("RoastPicking") then
+		return 0
+	end
+	local places = if Theme.IsCompact() then 1 else 2
+	return if announcing or stealFrame.Visible then places - 1 else places
+end
+
+local function stepToasts()
+	ToastQueue.Step(toasts, os.clock(), held, toastPlaces())
+	local shown = {}
+	for _, t in toasts.Shown do
+		shown[t] = true
+		local card = cards[t]
+		if not card then
+			card = newCard(t)
+			cards[t] = card
+		end
+		if card.Count ~= t.Count then
+			card.Count = t.Count
+			card.Label.Text = `{t.Text} x{t.Count}`
+		end
+	end
+	for t, card in cards do
+		if not shown[t] then
+			cards[t] = nil
+			dropCard(card)
+		end
+	end
+end
+
+-- For answers to something the player just did; they go before what waits. Server messages: Notifications.Notify.
+function Notifications.Toast(text: string, color: Color3?, duration: number?)
+	ToastQueue.Push(toasts, os.clock(), text, color, duration, false, not held)
+	stepToasts()
+end
+
+function Notifications.Notify(text: string, color: Color3?, duration: number?, news: boolean?)
+	ToastQueue.Push(toasts, os.clock(), text, color, duration, news)
+	stepToasts()
 end
 
 ----------------------------------------------------------------------
 -- Announcement banner (server-wide)
 ----------------------------------------------------------------------
 local function showNextAnnouncement()
-	if announcing then
+	if announcing or held then
 		return
 	end
-	local item = table.remove(announceQueue, 1)
+	local item: Announcement?
+	repeat
+		item = table.remove(announceQueue, 1)
+	until not item or os.clock() - item.at < ANNOUNCE_LIFE
 	if not item then
 		return
 	end
 	announcing = true
+	bannerHolder.Visible = true
 	local color = item.color or Theme.Colors.Yellow
 
 	local banner: Frame = Theme.new("Frame", {
 		Name = "Banner",
 		BackgroundColor3 = color,
 		BackgroundTransparency = 0.12,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, -220),
-		Size = UDim2.fromOffset(500, 40),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
 		Parent = bannerHolder,
 	})
+	local pop = Theme.new("UIScale", { Scale = 0.3, Parent = banner })
 	Theme.Corner(banner, 12)
 	Theme.Stroke(banner, Theme.Colors.Dark, 2.5)
 	local grad = Theme.new("UIGradient", {
@@ -134,19 +195,25 @@ local function showNextAnnouncement()
 		Position = UDim2.fromOffset(12, 0),
 		Parent = banner,
 	})
-	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 18, Parent = bannerLbl })
+	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 16, Parent = bannerLbl })
 	Theme.PlaySound("Ping", 0.6, 0.8)
-	Theme.Tween(banner, 0.4, { Position = UDim2.new(0.5, 0, 0, 0) }, Enum.EasingStyle.Back)
+	Theme.Tween(pop, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 
 	task.spawn(function()
 		local t0 = os.clock()
-		while os.clock() - t0 < 5 do
+		while os.clock() - t0 < 5 and not held do
 			grad.Offset = Vector2.new(math.sin((os.clock() - t0) * 3) * 0.4, 0)
 			task.wait()
 		end
-		local t = Theme.Tween(banner, 0.35, { Position = UDim2.new(0.5, 0, 0, -220) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		t.Completed:Wait()
+		if held then
+			if os.clock() - t0 < ToastQueue.SEEN then -- a scene cut it off: again after the scene
+				table.insert(announceQueue, 1, item)
+			end
+		else
+			Theme.Tween(pop, 0.2, { Scale = 0 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
+		end
 		banner:Destroy()
+		bannerHolder.Visible = false
 		announcing = false
 		showNextAnnouncement()
 	end)
@@ -156,7 +223,7 @@ function Notifications.Announce(text: string, color: Color3?)
 	if #announceQueue > 6 then
 		table.remove(announceQueue, 1)
 	end
-	table.insert(announceQueue, { text = text, color = color })
+	table.insert(announceQueue, { text = text, color = color, at = os.clock() })
 	showNextAnnouncement()
 end
 
@@ -235,8 +302,6 @@ function Notifications.StealAlert(thiefName: string, influencerName: string, thi
 	stealToken += 1
 	local token = stealToken
 	stealLabel.Text = string.format("🚨 %s IS STEALING YOUR %s! 🚨\nFollow the red beam and knock them to get it back!", string.upper(thiefName or "?"), string.upper(influencerName or "influencer"))
-	stealFrame.Visible = true
-	vignette.Visible = true
 	markThief(thiefName, 30)
 	local thief = if type(thiefUserId) == "number" then Players:GetPlayerByUserId(thiefUserId) else nil
 	if not thief then
@@ -246,6 +311,16 @@ function Notifications.StealAlert(thiefName: string, influencerName: string, thi
 	trackThief(thief, 30)
 	Theme.PlaySound("Alarm", 0.8, 0.6)
 	task.spawn(function()
+		-- a scene keeps the sign waiting; the beam above already points at the thief
+		local since = os.clock()
+		while held and token == stealToken do
+			task.wait(0.1)
+		end
+		if token ~= stealToken or os.clock() - since > 30 then
+			return
+		end
+		stealFrame.Visible = true
+		vignette.Visible = true
 		local t0 = os.clock()
 		local lastBeep = 0
 		while os.clock() - t0 < 6 and token == stealToken do
@@ -337,48 +412,136 @@ function Notifications.Confirm(title: string, text: string, yesText: string?, ye
 end
 
 ----------------------------------------------------------------------
+-- Places on the screen, scenes
+----------------------------------------------------------------------
+local function panelOpen(): boolean
+	for _, p in ctx.Panels do
+		if p.IsOpen then
+			return true
+		end
+	end
+	return false
+end
+
+local function set(obj: Instance, props: { [string]: any })
+	for k, v in props do
+		if (obj :: any)[k] ~= v then
+			(obj :: any)[k] = v
+		end
+	end
+end
+
+local function place(hudHidden: boolean)
+	local cam = workspace.CurrentCamera
+	local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
+	local hud = Theme.HudBaseScale()
+	local covered = panelOpen()
+	local row = ctx.HudTop and ctx.HudTop:FindFirstChild("StatusRow")
+	if row and not hudHidden and not covered then
+		set(stackScale, { Scale = 1 }) -- the top bar is scaled already
+		set(stack, { Parent = row })
+	else
+		-- over a panel, or under the health bars of the Fame Tower
+		set(stackScale, { Scale = math.min(hud, vp.X * 0.96 / 500) })
+		set(stack, { Parent = ctx.Gui, Position = UDim2.new(0.5, 0, 0, if covered then 14 + math.ceil(78 * hud) else 200) })
+	end
+	set(stack, { Visible = stealFrame.Visible or bannerHolder.Visible or next(cards) ~= nil and toastHolder.Parent == stack })
+
+	if not Theme.IsTouch() then
+		-- a full weapon hotbar reaches the corner in a narrow window
+		local narrow = vp.X / 2 < 330 + 280 * hud + 24
+		set(toastScale, { Scale = hud })
+		set(toastHolder, {
+			Parent = ctx.Gui,
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -12, 1, -(if narrow then Theme.HOTBAR + 6 else 12)),
+		})
+	elseif covered then -- panels fill the screen: under their content, above the hotbar
+		set(toastScale, { Scale = hud })
+		set(toastHolder, { Parent = ctx.Gui, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -(Theme.HOTBAR + 6)) })
+	else
+		set(toastScale, { Scale = 1 })
+		set(toastHolder, { Parent = stack })
+	end
+end
+
+local hotbarHidden = false
+local function hideHotbar(hide: boolean)
+	pcall(function() -- SetCoreGuiEnabled can fail while Roblox is still loading: the next tick tries again
+		if hide then
+			if StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.Backpack) then
+				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+				hotbarHidden = true
+			end
+		elseif hotbarHidden then
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
+			hotbarHidden = false
+		end
+	end)
+end
+
+local function tick()
+	local scene = inScene()
+	if scene then
+		sceneEnded = os.clock()
+	end
+	held = scene or os.clock() - sceneEnded < AFTER_SCENE
+	local hudHidden = Keys.HudHidden() or scene
+	player:SetAttribute("HudHidden", if hudHidden then true else nil) -- AuraFarm.client hides its pill
+	local photo = ctx.Panels.Photo
+	if not (photo and photo.IsOpen) then -- photo mode hides Roblox's own buttons itself
+		hideHotbar(Keys.HudHidden() or (ctx.IsOpeningCrate ~= nil and ctx.IsOpeningCrate() == true))
+	end
+	if held then
+		stealFrame.Visible = false
+		vignette.Visible = false
+	else
+		showNextAnnouncement()
+	end
+	place(hudHidden)
+	stepToasts()
+end
+
 function Notifications.Init(c: any)
 	ctx = c
 	local gui = ctx.Gui
 
+	stack = Theme.new("Frame", {
+		Name = "Notices",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.fromOffset(500, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 3000, -- the last row of the StatusRow, under the goals bar and the mini-game card
+		ZIndex = 75,
+		Parent = gui,
+	})
+	-- the pill above the action buttons moves what stands there (Theme.PillHeight)
+	player:GetAttributeChangedSignal("AuraFarming"):Connect(Theme.RefreshScales)
+	player:GetAttributeChangedSignal("DisguiseHud"):Connect(Theme.RefreshScales)
+	stackScale = Theme.new("UIScale", { Parent = stack })
+	Theme.List(stack, 5, false, Enum.HorizontalAlignment.Center)
+
 	toastHolder = Theme.new("Frame", {
 		Name = "Toasts",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -92),
-		Size = UDim2.fromOffset(320, 220),
-		ZIndex = 60,
+		Size = UDim2.fromOffset(if Theme.IsTouch() then 380 else 280, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 3,
+		ZIndex = 75,
 		Parent = gui,
 	})
-	local layout = Theme.List(toastHolder, 6)
-	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	-- Anchored bottom-center above the hotbar without creeping into screen center.
-	Theme.CustomScale(toastHolder, function(sc, vp)
-		sc.Scale = math.min(Theme.HudBaseScale(), vp.X * 0.92 / 380)
-		local aura = Theme.PillHeight() -- its pill sits right above the buttons
-		local fishing = math.ceil((tonumber(player:GetAttribute("FishHud")) or 0) * Theme.HudBaseScale()) -- UI/CloudFishing stands there
-		local concert = if player:GetAttribute("ConcertHud") then math.ceil(64 * sc.Scale) else 0 -- rose and tomato buttons (UI/Concert)
-		local roast = math.ceil((tonumber(player:GetAttribute("RoastHud")) or 0) * sc.Scale) -- lines to pick (UI/Roast)
-		toastHolder.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 10 + aura + fishing + concert + roast))
-		toastHolder.Size = UDim2.fromOffset(380, if vp.Y < 600 then 160 else 240)
-	end)
-
-	player:GetAttributeChangedSignal("AuraFarming"):Connect(Theme.RefreshScales)
-	player:GetAttributeChangedSignal("DisguiseHud"):Connect(Theme.RefreshScales)
-	player:GetAttributeChangedSignal("FishHud"):Connect(Theme.RefreshScales)
-	player:GetAttributeChangedSignal("ConcertHud"):Connect(Theme.RefreshScales)
-	player:GetAttributeChangedSignal("RoastHud"):Connect(Theme.RefreshScales)
+	toastScale = Theme.new("UIScale", { Parent = toastHolder })
+	Theme.List(toastHolder, 4)
 
 	bannerHolder = Theme.new("Frame", {
 		Name = "Announcements",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 128),
-		Size = UDim2.fromOffset(500, 44),
-		ZIndex = 70,
-		Parent = gui,
+		Size = UDim2.fromOffset(430, 32),
+		LayoutOrder = 2,
+		Visible = false,
+		Parent = stack,
 	})
-	Theme.HudScale(bannerHolder, 500, nil)
 
 	vignette = Theme.new("Frame", {
 		Name = "StealVignette",
@@ -404,16 +567,13 @@ function Notifications.Init(c: any)
 		Name = "StealAlert",
 		BackgroundColor3 = Theme.Colors.Red,
 		BackgroundTransparency = 0.14,
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 176),
-		Size = UDim2.fromOffset(440, 54),
+		Size = UDim2.fromOffset(430, 50),
+		LayoutOrder = 1,
 		Visible = false,
-		ZIndex = 75,
-		Parent = gui,
+		Parent = stack,
 	})
 	Theme.Corner(stealFrame, 12)
 	Theme.Stroke(stealFrame, Color3.new(1, 1, 1), 2.5)
-	Theme.HudScale(stealFrame, 440, nil)
 	stealLabel = Theme.Label({
 		Text = "",
 		TextSize = 16,
@@ -425,17 +585,6 @@ function Notifications.Init(c: any)
 		Parent = stealFrame,
 	})
 	Theme.new("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 16, Parent = stealLabel })
-
-	local function updateTopBannerPositions()
-		-- stack right under the slim HUD top bar (HUD.TOP_Y 6 + HUD.TOP_H 78, HUD-scaled)
-		local baseTop = 6 + math.ceil(78 * Theme.HudBaseScale()) + 8
-		bannerHolder.Position = UDim2.new(0.5, 0, 0, baseTop)
-		stealFrame.Position = UDim2.new(0.5, 0, 0, baseTop + 48)
-	end
-	updateTopBannerPositions()
-	pcall(function()
-		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateTopBannerPositions)
-	end)
 
 	-- dims the game and swallows taps while a question is open
 	confirmShade = Theme.new("Frame", {
@@ -463,6 +612,16 @@ function Notifications.Init(c: any)
 	ctx.Toast = Notifications.Toast
 	ctx.Announce = Notifications.Announce
 	ctx.Confirm = Notifications.Confirm
+
+	task.spawn(function()
+		while true do
+			local ok, err = pcall(tick)
+			if not ok then
+				warn("[Notifications]", err)
+			end
+			task.wait(0.1)
+		end
+	end)
 end
 
 return Notifications

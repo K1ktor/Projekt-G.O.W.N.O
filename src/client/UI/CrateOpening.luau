@@ -58,7 +58,8 @@ local FOV = 50
 local CAM_SMOOTH = 7
 
 local CAS_SINK_ACTION = "CrateScene_InputSink"
-local HUD_FRAME_NAMES = { "TopBar", "Menu", "RightButtons", "ActionBar", "SideActions" }
+-- screens that never switch themselves on or off, next to ctx.Gui; the scene hides them all
+local OTHER_SCREENS = { "AuraFarm", "MusicUI", "ShowroomButton", "ZoneBanner", "DomainClashGui" }
 
 local COL_GOLD = Color3.fromRGB(255, 208, 64)
 local COL_DARK_CARD = Color3.fromRGB(16, 18, 28)
@@ -1820,7 +1821,7 @@ local function runSession(firstEntry: Entry)
 	local prevCamType = if cam then cam.CameraType else Enum.CameraType.Custom
 	local prevCamFOV = if cam then cam.FieldOfView else 70
 	local prevCamCF = if cam then cam.CFrame else CFrame.new()
-	local savedHud: { [GuiObject]: boolean } = {}
+	local hiddenScreens: { ScreenGui } = {}
 	local sessionConns: { RBXScriptConnection } = {}
 	local abortSession = false
 	local cleaned = false
@@ -1840,6 +1841,13 @@ local function runSession(firstEntry: Entry)
 	local camGoal: CFrame = prevCamCF
 	local camSnap = true
 	local sceneWarmed = false -- first shot of the session waits longer for the lights
+
+	local function showScreens()
+		for _, g in hiddenScreens do
+			g.Enabled = true
+		end
+		table.clear(hiddenScreens)
+	end
 
 	local function restoreAndCleanup()
 		if cleaned then
@@ -1878,12 +1886,7 @@ local function runSession(firstEntry: Entry)
 			curCam.CFrame = prevCamCF
 		end
 
-		for obj, wasVisible in savedHud do
-			if obj and obj.Parent then
-				obj.Visible = wasVisible
-			end
-		end
-		table.clear(savedHud)
+		showScreens()
 
 		overlayRoot.Visible = false
 		resultCard.Visible = false
@@ -1938,11 +1941,14 @@ local function runSession(firstEntry: Entry)
 			ctx.CloseAll()
 		end
 		if ctx and ctx.Gui then
-			for _, hudName in HUD_FRAME_NAMES do
-				local obj = ctx.Gui:FindFirstChild(hudName)
-				if obj and obj:IsA("GuiObject") then
-					savedHud[obj] = obj.Visible
-					obj.Visible = false
+			local screens = { ctx.Gui }
+			for _, name in OTHER_SCREENS do
+				table.insert(screens, ctx.Gui.Parent:FindFirstChild(name))
+			end
+			for _, g in screens do
+				if g:IsA("ScreenGui") and g.Enabled then
+					g.Enabled = false
+					table.insert(hiddenScreens, g)
 				end
 			end
 		end
@@ -3279,11 +3285,7 @@ local function runSession(firstEntry: Entry)
 		end
 		SceneLight.End("Room")
 		waitFor(0.2) -- still black: the map gets its light back
-		for obj, wasVisible in savedHud do
-			if obj and obj.Parent then
-				obj.Visible = wasVisible
-			end
-		end
+		showScreens()
 		resultCard.Visible = false
 		titleLabel.Visible = false
 		Theme.Tween(fader, 0.3, { BackgroundTransparency = 1 })
@@ -3336,6 +3338,15 @@ function CrateOpening.Init(c: any)
 		end
 	end)
 
+	-- a screen of its own: the scene switches the whole HUD off, so no button, toast or card can cover the crate
+	local sceneGui = Theme.new("ScreenGui", {
+		Name = "CrateSceneUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 26,
+		Parent = ctx.Gui.Parent,
+	})
 	overlayRoot = Theme.new("Frame", {
 		Name = "CrateSceneOverlay",
 		BackgroundTransparency = 1,
@@ -3343,7 +3354,7 @@ function CrateOpening.Init(c: any)
 		Visible = false,
 		Active = false,
 		ZIndex = 40,
-		Parent = ctx.Gui,
+		Parent = sceneGui,
 	})
 
 	-- full-screen tap target: any tap/click = hammer hit (big target for kids on tablets)
