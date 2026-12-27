@@ -8,12 +8,13 @@ World.Unequip()
 
 -- sounds that load, and a voice
 local sounds, said, played = {}, {}, 0
+local slow = false -- new tracks never finish loading
 local realNew = World.Env.Instance.new
 local voiceWorks = true
 World.Env.Instance = { new = function(class: string, parent: any?): any
 	local o = realNew(class, parent)
 	if class == "Sound" then
-		o.IsLoaded, o.TimeLength, o.TimePosition = true, 100, 0
+		o.IsLoaded, o.TimeLength, o.TimePosition = not slow, 100, 0
 		table.insert(sounds, o)
 	elseif class == "AudioTextToSpeech" then
 		o.TimeLength = 4
@@ -67,7 +68,35 @@ end
 local function now(): number return World.Workspace:GetServerTimeNow() end
 
 World.Step(2.5)
-check(#music() == 1 and music()[1].Name == "Music_City", "city music on foot")
+check(#music() == 1 and music()[1].Name == "Music_Foot", "music on foot")
+
+-- the place, loot and an alarm never touch the music (in and out of the base used to change it)
+local walk = music()[1]
+local base = World.Instance("Part", "Base", World.Instance("Model", "Plot", World.Instance("Folder", "Plots", World.Workspace)))
+base.Parent:SetAttribute("OwnerUserId", me.UserId)
+base.Size = World.Vector3.new(100, 1, 100)
+local root = me.Character.HumanoidRootPart
+local outside = root.CFrame
+for i = 1, 12 do
+	root.CFrame = if i % 2 == 1 then base.CFrame else outside + World.Vector3.new(5000, 0, 0)
+	World.Step(if i > 8 then 4 else 0.7)
+	check(#music() == 1 and music()[1] == walk, "the same track in and out of the base")
+end
+root.CFrame = outside
+me:SetAttribute("CarryingInfluencer", "x")
+World.Step(4)
+check(music()[1] == walk, "the same track with loot")
+me:SetAttribute("CarryingInfluencer", nil)
+
+-- in and out of a car faster than the hold: nothing happens
+for _ = 1, 6 do
+	hum.SeatPart = seat
+	World.Step(1)
+	hum.SeatPart = nil
+	World.Step(1)
+end
+check(#music() == 1 and music()[1] == walk, "quick in and out of a car")
+walk.TimePosition = 42
 check(not stack.RadioPill.Visible and group:GetAttribute("OnAir") == nil, "no radio on foot")
 
 hum.SeatPart = seat
@@ -147,7 +176,7 @@ World.Step(60)
 check(#said == 0, "muted: nobody speaks")
 group:SetAttribute("Muted", false)
 
--- silent in a race, while the tutorial is on and when loot changes the music
+-- silent in a race, and while the tutorial is on
 local function silent(what: string)
 	World.Step(3)
 	said = {}
@@ -166,11 +195,9 @@ newcomer = true
 silent("tutorial")
 newcomer = false
 me:SetAttribute("CarryingInfluencer", "x")
-silent("loot")
-check(music()[1].Name == "Music_Chase" and group:GetAttribute("OnAir") == nil, "chase music wins")
-me:SetAttribute("CarryingInfluencer", nil)
 World.Step(4)
-check(group:GetAttribute("OnAir") == "granny", "and the radio comes back")
+check(group:GetAttribute("OnAir") == "granny" and #music() == 1, "the radio plays on with loot")
+me:SetAttribute("CarryingInfluencer", nil)
 
 -- off = really quiet, then on again, then out of the car
 while car:GetAttribute("Radio") ~= "off" do
@@ -188,6 +215,22 @@ hum.SeatPart = nil
 World.Step(0.3)
 check(not stack.RadioPill.Visible and not stack.RadioLine.Visible, "no display outside")
 World.Step(5)
-check(#music() == 1 and music()[1].Name == "Music_City" and music()[1].PlaybackSpeed == 1, "city music again")
+check(#music() == 1 and music()[1].Name == "Music_Foot" and music()[1].PlaybackSpeed == 1, "music on foot again")
+check(music()[1].SoundId == walk.SoundId and music()[1].TimePosition == 42, "the same track, where it stopped")
+
+-- out again while the track of the station still loads: the walking track never stops, the late one never plays
+walk = music()[1]
+slow = true
+hum.SeatPart = seat
+World.Step(4)
+check(#music() == 1 and music()[1] == walk and group:GetAttribute("OnAir") == "tire", "the station loads")
+hum.SeatPart = nil
+World.Step(3)
+slow = false
+for _, o in sounds do
+	o.IsLoaded = true
+end
+World.Step(5)
+check(#music() == 1 and music()[1] == walk and group:GetAttribute("OnAir") == nil, "still the same track")
 
 World.Finish("radio_client")

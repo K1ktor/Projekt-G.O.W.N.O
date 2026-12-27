@@ -4,7 +4,7 @@
 --   * the DJ: a hello after tuning in, a joke or a commercial by the clock (the same for everybody on the station), news
 --     of the server (ReplicatedStorage.RadioState) and remarks about the driving. A Roblox voice reads it out
 --     (AudioTextToSpeech, volume and mute of the music); no voice (limit, old client) = only the text.
--- He is silent whenever the station can't be heard (OnAir of the Music group: loot, alarm) and in races, scenes, a
+-- He is silent whenever the station can't be heard (OnAir of the Music group) and in races, scenes, a
 -- Domain Clash and for newcomers.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

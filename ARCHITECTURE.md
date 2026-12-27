@@ -426,7 +426,7 @@ Eight things to ride on foot: `Shared/Mounts` (list, numbers, rules, models, pos
 ### RadioService (car radio, 2026-12-25)
 - Six made-up stations with a DJ each + off. Texts, voices, news facts and the clock: `Shared/Radio`; tracks: `MusicConfig.Radio` (only licensed tracks of the other playlists, the playback speed makes them sound different). New station = an entry in both + a jingle in `Sounds`.
 - A station is always on the air: track, second and the next joke are functions of the server clock, so everybody tuned to it hears the same without remotes. The server only keeps the car attribute `Radio` (remote `RadioTune`, `data.Radio`) and writes news for the DJs to `ReplicatedStorage.RadioState` (from `NewsService.Listen`; a new kind needs a line in `Radio.Facts`, never naming who lost something).
-- `Music.client` plays it as the context `Radio:<id>` in place of `Drive` (Chase still wins, one track at a time) and sets `OnAir` on `SoundService.Music` = the station that can be heard now. `UI/Radio` = display and DJ, key R / RADIO button in `Speedometer.client`; it sets `RadioTalk` (music goes down).
+- `Music.client` plays it as the context `Radio:<id>` in place of `Drive` (one track at a time) and sets `OnAir` on `SoundService.Music` = the station that can be heard now. `UI/Radio` = display and DJ, key R / RADIO button in `Speedometer.client`; it sets `RadioTalk` (music goes down).
 - The DJ speaks with Roblox text-to-speech (`AudioTextToSpeech`, volume and mute of the music, about 6 requests a minute per player for the whole game). No voice = text only; `Radio.VoiceOn = false` switches it off. He is silent off the air, in races, police chases, scenes that cut the music, a Domain Clash and for newcomers.
 - Cars have one seat. A seat added to a car later hears the same station by itself (`Music.client` looks at the car, not at the owner), but the display belongs to the driver's `Speedometer`.
 - Tests: `lune run tests/radio_test`, `lune run tests/radio_client_test`; preview `radio`.
@@ -659,8 +659,8 @@ Each generator is pure Luau: `G.build(params) -> PartSpec`; `ModelSpec.Build(spe
   - Player attribute `Zone` change (from `MapService`) -> `ZoneEnter`; `ZoneLocked` truthy -> `ZoneLocked`.
 
 ## Music (soundtrack only, no SFX)
-- `src/shared/MusicConfig.luau` — playlists per context (`City`, `Base`, `Drive`, `Chase`), `MasterVolume = 0.5`, crossfade. Only Roblox-licensed Creator Store tracks (`@DistrokidOfficial` / `@APMOfficial`).
-- `src/client/Music.client.luau` — self-contained LocalScript: context priority `Chase` (`CarryingInfluencer` or recent `StealAlert`) > `Drive` (`VehicleSeat`; in our cars the radio station of the car, see RadioService) > `Base` (inside own plot) > `City`; crossfade + resume position per context; ducks on `CrateOpened`, muffles on `Knocked`. Own ScreenGui `MusicUI` with `🎵` button top-right.
+- `src/shared/MusicConfig.luau` — playlists per context (`Foot`, `Drive`), `MasterVolume = 0.5`, crossfade. Only Roblox-licensed Creator Store tracks (`@DistrokidOfficial` / `@APMOfficial`).
+- `src/client/Music.client.luau` — self-contained LocalScript: `Drive` (`VehicleSeat`; in our cars the radio station of the car, see RadioService) or `Foot` (everything else). Only getting into or out of a car may change the music, never the place, loot or an alarm. Crossfade, and `Foot` goes on where it stopped; ducks on `CrateOpened`, muffles on `Knocked`. Own ScreenGui `MusicUI` with `🎵` button top-right.
 - All music plays through `SoundService.Music` (`Muted` bool and `UserVolume` 0..1 attributes).
 
 ## Emotes (dances and gestures)
