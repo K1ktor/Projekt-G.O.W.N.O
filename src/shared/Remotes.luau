@@ -59,7 +59,7 @@ Remotes.EventNames = {
 	"CollectCash", -- ()
 	"SellInfluencer", -- (uid: string)
 	"ToggleLock", -- ()
-	"GoHome", -- (where: "Crew"?) przycisk BASE: teleport do własnej bazy ("Crew" = do wspólnej bazy ekipy); serwer odsyła klientowi ("Guide", basePos: Vector3), gdy gracz ma łup albo prowadzi i ma dostać ścieżkę zamiast teleportu (HomeService)
+	"GoHome", -- (where: "Crew"|"Fishing"?) przycisk BASE: teleport do własnej bazy ("Crew" = do wspólnej bazy ekipy, "Fishing" = pod budkę wędkarską); serwer odsyła klientowi ("Guide", basePos: Vector3), gdy gracz ma łup albo prowadzi i ma dostać ścieżkę zamiast teleportu (HomeService)
 	"BuyVehicle", -- (vehicleId: string)
 	"SpawnVehicle", -- (vehicleId: string)
 	"PaintVehicle", -- (vehicleId: string, paint: { Body: string?, Accent: string?, Rims: string?, Glow: string? }) color ids from Shared/VehiclePaint; nil = stock (VehicleService)

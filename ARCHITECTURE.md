@@ -497,7 +497,8 @@ Every 6.5-9.5 min one random silly rule for the whole server, 50 s (`Shared/Chao
 
 ### HomeService (BASE button: back to your own plot)
 - Client `GoHome()` (HUD button next to Lock/Car, key B) -> stand still for `Config.HomeTeleport.CastSeconds` -> teleport to `PlotService.GetSpawnCFrame`. Moving, damage or a blocked state cancels it. The cast equals the respawn time so it is never faster than resetting the character.
-- Blocked: knocked, pinned, Domain Clash, Viral Run in progress, tower fight. With loot (stolen influencer, crates in hands or trunk) or in a car: no teleport, the server answers `GoHome("Guide", basePos)` and `UI/HomeButton` draws a path to the plot. A new way of carrying loot must be added to `mustTravel` in `HomeService`.
+- Blocked: knocked, pinned, Domain Clash, Viral Run in progress, tower fight. With loot (stolen influencer, crates in hands or trunk) or in a car: no teleport, the server answers `GoHome("Guide", basePos)` and `UI/HomeButton` draws a path to the plot. A new way of carrying loot must be added to `lootReason` in `HomeService`.
+- `GoHome("Fishing")` (button in the fishing book): same cast and cooldown, lands behind the hut on the hub (`CloudFishingService.GetHutStand`), ready to cast. Refused with any loot, in every mini-game (`SpecialArea`, `Mounts.Busy`) and during a police chase; a driver is taken out of the parked car, a rider off the mount. Test: `lune run tests/home_test`.
 - Player attributes: `HomeCastEnds`, `HomeReadyAt` (server time).
 
 ### RebirthService (rebirth = charge up and explode)
