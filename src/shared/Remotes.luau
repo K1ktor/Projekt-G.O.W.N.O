@@ -112,7 +112,6 @@ Remotes.EventNames = {
 	"FireworkLaunch", -- serwer -> wszyscy: ({ Id, Feet: Vector3, Look: Vector3, At: number (server time), UserId }) ktoś odpalił fajerwerk (UI/Fireworks)
 	"Vacation", -- klient -> serwer: ("Send", uid, destId) | ("Unpack", uid) | ("Recall", uid); serwer -> klient: ("Unpacked", { Id, Mutation, Dest, Souvenir, New, Cash, Crate? }) wakacje influencerów (VacationService, Shared/Vacations)
 	"ClosetAction", -- klient -> serwer: ("Buy", itemId, uid?) | ("Wear", uid, slot: "Hat"|"Face"|"Buddy", itemId | nil) stroje influencerów (ClosetService, Shared/Closet)
-	"Roast", -- klient -> serwer: ("Open"|"Npc"|"Answer", uid) wejście do bitwy na roasty | ("Pick", 1..3) | ("Cheer", "A"|"B") | ("Leave"); serwer -> klient: ("Open") pokaż okno (RoastService)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 
