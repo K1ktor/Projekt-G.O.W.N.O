@@ -237,6 +237,7 @@ function M:IsA(c) return self.ClassName == c or (c == "BasePart" and self.ClassN
 function M:FindFirstChild(n) for _, c in self.kids do if c.Name == n then return c end end return nil end
 function M:FindFirstChildOfClass(n) for _, c in self.kids do if c.ClassName == n then return c end end return nil end
 function M:WaitForChild(n) return self:FindFirstChild(n) or error("no child " .. n) end
+function M:AddTag() end
 function M:GetAttribute(k) return self.attrs[k] end
 function M:SetAttribute(k, v) self.attrs[k] = v end
 function M:Clone() return new(self.ClassName, self.Name) end
@@ -271,8 +272,8 @@ local function go(x: number, z: number)
 end
 local shared, client = new("Folder", "Shared"), new("Folder", "Client")
 local ui = new("Folder", "UI", client)
-for n, path in { HubNpcs = "src/shared/HubNpcs.luau", SpeechBubble = "src/client/UI/SpeechBubble.luau" } do
-	new("ModuleScript", n, if n == "HubNpcs" then shared else ui).Path = path
+for n, path in { HubNpcs = "src/shared/HubNpcs.luau", WorldText = "src/shared/WorldText.luau", SpeechBubble = "src/client/UI/SpeechBubble.luau" } do
+	new("ModuleScript", n, if n ~= "SpeechBubble" then shared else ui).Path = path
 end
 new("ModuleScript", "Sounds", shared)
 new("ModuleScript", "Keys", ui)

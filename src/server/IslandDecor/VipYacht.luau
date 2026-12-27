@@ -23,23 +23,6 @@ local FOIL = { mat = M.Foil }
 local GLOW = { mat = M.Neon }
 local SHADE = { shadow = true }
 
-local function text(part: BasePart, face: Enum.NormalId, msg: string)
-	local sg = Instance.new("SurfaceGui")
-	sg.Face = face
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 24
-	sg.LightInfluence = 0
-	sg.Parent = part
-	local tl = Instance.new("TextLabel")
-	tl.Size = UDim2.fromScale(1, 1)
-	tl.BackgroundTransparency = 1
-	tl.Text = msg
-	tl.TextScaled = true
-	tl.Font = Enum.Font.FredokaOne
-	tl.TextColor3 = GOLD
-	tl.Parent = sg
-end
-
 return function(): Model
 	local b = Kit.model("VipYacht", CFrame.new())
 	local root = b:box(v3(2, 2, 2), cfn(0, -3, 0), WHITE, { alpha = 1, name = "Root" })
@@ -55,8 +38,7 @@ return function(): Model
 	end
 	b:box(v3(17.4, 0.6, 52.4), cfn(0, -3.6, 3), GOLD, FOIL)
 	for _, s in { -1, 1 } do
-		local side = b:box(v3(0.3, 2.6, 22), cfn(s * 8.6, -1.9, 6), NAVY)
-		text(side, if s < 0 then Enum.NormalId.Left else Enum.NormalId.Right, "S.S. CLOUT")
+		b:box(v3(0.3, 2.6, 22), cfn(s * 8.6, -1.9, 6), NAVY)
 		-- rails; the port side is open where the pier is
 		for z = -20, 24, 4 do
 			if s > 0 or z < -14 or z > -2 then

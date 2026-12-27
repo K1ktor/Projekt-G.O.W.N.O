@@ -1,4 +1,5 @@
 -- Theme: colors, fonts, instance helpers, buttons, panels, auto-scaling for mobile.
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -624,10 +625,12 @@ local function setBackdrop(gui: Instance, panel: any, open: boolean)
 	local b = backdrop :: TextButton
 	if open then
 		openPanel = panel
+		Players.LocalPlayer:SetAttribute("WindowOpen", true) -- pills of other ScreenGuis hide (AuraFarm.client)
 		b.Visible = true
 		Theme.Tween(b, 0.2, { BackgroundTransparency = 0.3 })
 	elseif openPanel == panel then
 		openPanel = nil
+		Players.LocalPlayer:SetAttribute("WindowOpen", nil)
 		Theme.Tween(b, 0.15, { BackgroundTransparency = 1 }).Completed:Connect(function()
 			if not openPanel then
 				b.Visible = false
@@ -646,6 +649,7 @@ export type Panel = {
 	Close: (self: Panel) -> (),
 	OnOpen: { (() -> ()) },
 	CashLabel: TextLabel?,
+	SetHeight: (self: Panel, height: number) -> (),
 }
 
 function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width: number?, Height: number?, ShowCash: boolean?, NoBackdrop: boolean? }): Panel
@@ -666,7 +670,7 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 	-- Desktop: fixed design size scaled to fit. Compact (phone landscape): the panel is
 	-- resized in design units so it fills the screen at a readable scale (text stays ~12px+),
 	-- and stays clear of the Roblox top-bar buttons on the left/right.
-	Theme.CustomScale(holder, function(sc, vp)
+	local function fit(sc: UIScale, vp: Vector2)
 		if vp.Y < 600 then
 			local s = math.clamp(vp.Y / 520, 0.68, 1)
 			local maxW = math.max(vp.X - 220, vp.X * 0.7)
@@ -680,7 +684,11 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 			local want = if Theme.IsTouch() then 1.3 else Theme.BaseScale()
 			sc.Scale = math.min(want, vp.X * 0.94 / w, vp.Y * 0.9 / (h + 20))
 		end
-	end)
+	end
+	local scale = Theme.CustomScale(holder, fit)
+	local function resize()
+		fit(scale, viewport())
+	end
 
 	local frame: Frame = Theme.new("Frame", {
 		Name = "Window",
@@ -794,6 +802,14 @@ function Theme.Panel(gui: Instance, opts: { Title: string, Color: Color3?, Width
 		OnOpen = {},
 		CashLabel = cashLabel,
 	} :: any
+
+	-- for a window as tall as what is in it (content + 90); small screens still cap it
+	function panel.SetHeight(_: Panel, height: number)
+		if height ~= h then
+			h = height
+			resize()
+		end
+	end
 
 	function panel.Open(self: Panel)
 		if self.IsOpen then

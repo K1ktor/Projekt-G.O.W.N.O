@@ -147,7 +147,7 @@ end
 ----------------------------------------------------------------------
 -- Medium props
 ----------------------------------------------------------------------
-function H.FoodTruck(cf: CFrame, name: string, c1: string, c2: string)
+function H.FoodTruck(cf: CFrame, c1: string, c2: string)
 	local b = Kit.new("FoodTruck", cf, true)
 	b:B(0, 5, 0, 17, 7.4, 8, c1)
 	b:B(0, 2, 0, 17.2, 0.8, 8.2, WHITE)
@@ -163,15 +163,13 @@ function H.FoodTruck(cf: CFrame, name: string, c1: string, c2: string)
 		b:S(x, 6.25, -5.12, 0.26, DARK)
 	end
 	b:B(-3.6, 5.85, -5.15, 0.8, 0.16, 0.2, "#5B3A29") -- moustache
-	b:T(6.6, 2.4, -5.4, 4.4, 3.2, "WEIRD FOOD INSIDE!", "#FFD23F", DARK) -- chalkboard on the ground next to the counter
-	b:B(6.6, 0.4, -5.2, 4.8, 0.8, 0.5, "#A9713F")
 	for i = 0, 4 do -- striped awning
 		b:B(-5.7 + i * 2.1, 7.7, -5.4, 2.1, 0.3, 3.2, if i % 2 == 0 then c2 else WHITE, nil, { -18, 0, 0 })
 	end
 	for _, x in { -5.5, 9.5 } do
 		b:C(x, 1.3, 0, 8.4, 2.6, DARK, nil, { 90, 0, 0 })
 	end
-	b:T(-1.5, 10.6, -1, 12, 3, name, WHITE, c2)
+	b:T(-1.5, 10.6, -1, 12, 3, "WEIRD FOOD", WHITE, c2)
 	return b
 end
 
@@ -189,7 +187,6 @@ function H.BobaBar(cf: CFrame)
 	b:B(0, 5, -7.4, 8, 5, 1.2, "#FFF1C4", "Neon")
 	b:B(0, 2.6, -8.3, 9.4, 0.7, 2.4, WHITE)
 	b:B(0, 8.6, -8.6, 10, 0.5, 4, PINK, nil, { -14, 0, 0 })
-	b:T(0, 12.4, -7.9, 11, 3.2, "BOBA BOOST", "#7A3B5A", WHITE)
 	return b
 end
 
@@ -214,7 +211,6 @@ function H.ArcadeCabinet(cf: CFrame) -- 34 studs tall
 	for i = 0, 2 do
 		b:C(1.4 + i * 2.2, 17.4, -4.6, 0.8, 1.5, CANDY[i + 1], "Neon")
 	end
-	b:T(0, 32.4, -5.3, 14.6, 4, "PIXEL ARCADE", YELLOW, "#3A1C78")
 	return b
 end
 
@@ -230,7 +226,6 @@ function H.Cinema(cf: CFrame)
 	b:B(-8, 9.6, -1, 5, 8, 0.2, "#3B2A86")
 	b:B(-3.5, 8.6, -1, 3.4, 6, 0.2, "#4A349C")
 	b:B(8.5, 8.8, -1, 6, 6.4, 0.2, "#3B2A86")
-	b:T(0, 23, 0, 18, 3, "REEL CINEMA", YELLOW, DARK)
 	for row = 0, 1 do -- beanbags
 		for i = -2, 2 do
 			local c = CANDY[(i + row * 3 + 8) % #CANDY + 1]
@@ -308,7 +303,6 @@ function H.SelfieBooth(cf: CFrame, c: string)
 		end
 	end
 	b:B(0, 5, 3.6, 13, 10, 0.4, "#2B2F4A")
-	b:T(0, 11, 3.6, 10, 2, "SELFIE SPOT", WHITE, c)
 	return b
 end
 
@@ -347,7 +341,6 @@ function H.PodcastStage(cf: CFrame)
 	end
 	b:C(0, 3.4, -1, 0.4, 6, WOOD, "Wood")
 	b:C(0, 2.5, -1, 1.6, 1.2, DARK)
-	b:T(0, 18, 8, 20, 3.4, "COLLAB STAGE", YELLOW, "#3A1C78")
 	return b
 end
 
@@ -458,7 +451,6 @@ function H.CoffeeHouse(cf: CFrame)
 	for i = 0, 6 do
 		b:B(-11.1 + i * 3.7, 10.3, -5.4, 3.7, 0.3, 4.2, if i % 2 == 0 then ORANGE else WHITE, nil, { -16, 0, 0 })
 	end
-	b:T(0, 12.6, -4.8, 18, 2.8, "COLLAB COFFEE", WHITE, "#7A4B2E")
 	-- giant mug on the roof
 	b:C(0, 18.2, 3, 8, 9, WHITE)
 	b:C(0, 22.1, 3, 0.4, 8, "#5B3420")
@@ -502,7 +494,6 @@ function H.FerrisWheel(cf: CFrame)
 	end
 	b:B(-15, 4, -6, 5, 6, 5, CYAN)
 	b:B(-15, 7.5, -6, 6.4, 1, 6.4, WHITE)
-	b:T(-15, 5, -8.8, 4.4, 2.2, "TICKETS", DARK, YELLOW)
 	return b
 end
 
@@ -524,7 +515,6 @@ function H.MicMonument(cf: CFrame)
 			b:B(sx * (10 + i * 3.4), 39.6, 0, 1, 7 + i * 4, 1, CANDY[i], "Neon")
 		end
 	end
-	b:T(0, 3.4, -9.4, 12, 2, "SPEAK UP!", YELLOW, DARK)
 	return b
 end
 

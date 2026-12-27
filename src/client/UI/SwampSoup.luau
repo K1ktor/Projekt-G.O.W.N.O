@@ -12,6 +12,7 @@ local Plan = require(Shared:WaitForChild("SwampSoupPlan"))
 local Theme = require(script.Parent.Theme)
 local Waypoint = require(script.Parent.Waypoint)
 local MiniGameHud = require(script.Parent.MiniGameHud)
+local WorldText = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WorldText"))
 
 local SwampSoup = {}
 
@@ -95,6 +96,7 @@ local function findBeast(): Beast?
 		Adornee = model.PrimaryPart,
 		Parent = model.PrimaryPart,
 	})
+	WorldText.Label(bb, WorldText.Priority.Alert, true)
 	local bubble = Theme.Label({ Text = "", TextScaled = true, TextColor3 = LIME, Size = UDim2.fromScale(1, 1), Parent = bb })
 	beast = { Model = model, Base = base, Jaw = jaw, JawOffset = if jaw then base:ToObjectSpace(jaw.CFrame) else CFrame.identity, Lids = lids, Bubble = bubble }
 	return beast

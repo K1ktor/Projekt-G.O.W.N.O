@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local StealService = {}
@@ -202,7 +203,8 @@ local function buildThiefVisuals(char: Model, head: BasePart, extraHeight: numbe
 	bb.Size = UDim2.fromOffset(160, 44)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, extraHeight + 2.5, 0)
 	bb.AlwaysOnTop = true
-	bb.MaxDistance = 250
+	bb.MaxDistance = 200
+	WorldText.Label(bb, WorldText.Priority.Alert)
 	bb.LightInfluence = 0
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
@@ -459,7 +461,8 @@ local function spawnPickup(item: Item, position: Vector3, killer: Player, index:
 			bb.Size = UDim2.fromOffset(200, 40)
 			bb.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
 			bb.AlwaysOnTop = true
-			bb.MaxDistance = 150
+			bb.MaxDistance = 120
+			WorldText.Label(bb, WorldText.Priority.Event)
 			bb.LightInfluence = 0
 			local label = Instance.new("TextLabel")
 			label.Size = UDim2.fromScale(1, 1)

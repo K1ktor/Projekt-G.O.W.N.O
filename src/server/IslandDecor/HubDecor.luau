@@ -41,9 +41,9 @@ local function v(make: (CFrame, number) -> any, n: number): (CFrame) -> any
 	end
 end
 
-local function truck(name: string, c1: string, c2: string): (CFrame) -> any
+local function truck(c1: string, c2: string): (CFrame) -> any
 	return function(cf)
-		return H.FoodTruck(cf, name, c1, c2)
+		return H.FoodTruck(cf, c1, c2)
 	end
 end
 
@@ -124,7 +124,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(H.MiniGolf, -455, N, 0, 18)
 
 	pl:Put(H.Carousel, -324, N, 0, 17, { Pad = { 44, "#FFDCEA" } })
-	pl:Put(truck("CHURRO CHAT", YELLOW, PINK), -290, 300, 0, 11)
+	pl:Put(truck(YELLOW, PINK), -290, 300, 0, 11)
 	pl:Put(H.Cinema, -246, 322, 0, 11)
 	pl:Reserve(-246, 304, 14)
 	pl:Put(H.PopcornBox, -218, 312, 0, 7)
@@ -134,7 +134,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	ctx.Block(Vector3.new(-168, 0, N), 22) -- the park is longer than its circle: no crates on the ramps
 	ctx.Block(Vector3.new(-124, 0, N), 22)
 	pl:Put(H.FerrisWheel, 0, 307, 0, 21, { Pad = { 56, "#FFE9B8" } })
-	pl:Put(truck("TACO TREND", ORANGE, RED), 46, 300, 0, 12)
+	pl:Put(truck(ORANGE, RED), 46, 300, 0, 12)
 	pl:Put(H.ArcadeCabinet, 128, N, 0, 14, { Pad = { 42, "#DCCBFF" } })
 	for i = 0, 3 do
 		pl:Put(v(H.Vending, i), 148 + i * 6, 312, 0, 2.9)
@@ -146,7 +146,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(v(H.ParasolTable, 4), 326, 310, 0, 5, { Break = true })
 	pl:Put(tinted(H.Fountain, CYAN), 446, N, 0, 11)
 	pl:Put(H.GamingChair, 500, N, 0, 14, { Pad = { 42, "#CFE9FF" } })
-	pl:Put(truck("SMOOTHIE LIVE", MINT, PURPLE), 612, 302, 0, 12)
+	pl:Put(truck(MINT, PURPLE), 612, 302, 0, 12)
 	pl:Put(H.Donut, 664, N, 0, 11, { Pad = { 34, "#FFDCEA" } })
 
 	------------------------------------------------------------------
@@ -159,9 +159,9 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(H.MicMonument, -450, S, 180, 15, { Pad = { 44, "#CFE9FF" } })
 	pl:Put(tinted(H.Fountain, PINK), -390, S, 180, 11)
 	-- food court
-	pl:Put(truck("NOODLE NEWS", RED, YELLOW), -330, -312, 180, 11)
-	pl:Put(truck("WAFFLE WAVE", PURPLE, ORANGE), -300, -312, 180, 11)
-	pl:Put(truck("SLUSHIE STORM", CYAN, PINK), -270, -312, 180, 11)
+	pl:Put(truck(RED, YELLOW), -330, -312, 180, 11)
+	pl:Put(truck(PURPLE, ORANGE), -300, -312, 180, 11)
+	pl:Put(truck(CYAN, PINK), -270, -312, 180, 11)
 	for i = 0, 5 do
 		pl:Put(v(H.ParasolTable, i), -337 + i * 15, -290, 0, 5, { Break = true })
 	end
@@ -179,7 +179,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(H.CoffeeHouse, 170, S, 180, 17)
 	pl:Put(H.IceCream, 222, S, 180, 9, { Pad = { 30, "#FFDCEA" } })
 	pl:Put(H.MiniGolf, 270, S, 180, 18)
-	pl:Put(truck("PIZZA PREMIERE", RED, MINT), 322, -304, 180, 11)
+	pl:Put(truck(RED, MINT), 322, -304, 180, 11)
 	pl:Put(H.Headphones, 390, S, 180, 16, { Pad = { 44, "#CFE9FF" } })
 	pl:Put(tinted(H.SelfieBooth, CYAN), 446, -312, 180, 8)
 	pl:Put(H.Donut, 490, S, 180, 11, { Pad = { 34, "#FFE9B8" } })
@@ -194,11 +194,11 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(H.RingLight, 806, -256, 145, 13, { Pad = { 50, "#CFE9FF" } })
 	pl:Put(H.ArcadeCabinet, -806, -256, -145, 14, { Pad = { 50, "#D6F7E6" } })
 	pl:Put(H.GamingChair, -852, 108, -90, 14, { Pad = { 44, "#DCCBFF" } })
-	pl:Put(truck("BOBA BUS", PINK, CYAN), -850, 160, -90, 11)
+	pl:Put(truck(PINK, CYAN), -850, 160, -90, 11)
 	pl:Put(H.Donut, -852, -108, -90, 11, { Pad = { 38, "#FFDCEA" } })
 	pl:Put(tinted(H.SelfieBooth, MINT), -850, -156, -90, 8)
 	pl:Put(H.IceCream, 852, 108, 90, 9, { Pad = { 38, "#FFE9B8" } })
-	pl:Put(truck("BURGER BUZZ", RED, YELLOW), 850, 156, 90, 11)
+	pl:Put(truck(RED, YELLOW), 850, 156, 90, 11)
 	pl:Put(H.PopcornBox, 852, -92, 90, 7)
 	pl:Put(tinted(H.Fountain, MINT), 850, -140, 90, 11)
 	-- pocket parks between the outer plots and the loop
@@ -227,7 +227,7 @@ function HubDecor.Build(ctx: Kit.Ctx, insidePlot: (Vector3, number) -> boolean)
 	pl:Put(WallOfShame, ShamePlan.X, ShamePlan.Z, ShamePlan.Yaw, ShamePlan.Radius, { Force = true, Y = ShamePlan.Y })
 	pl:Put(H.DuckPond, 0, -199, 180, 20.5, { Force = true })
 	for _, sx in { -1, 1 } do
-		pl:Put(truck(if sx < 0 then "PRETZEL POST" else "LEMONADE LIVE", if sx < 0 then ORANGE else YELLOW, PURPLE), sx * 52, -206, 180, 11, { Force = true })
+		pl:Put(truck(if sx < 0 then ORANGE else YELLOW, PURPLE), sx * 52, -206, 180, 11, { Force = true })
 		pl:Put(v(H.Tree, 1), sx * 74, -60, 0, 5, { Force = true, Break = true })
 		pl:Put(v(H.Tree, 2), sx * 76, -150, 0, 5, { Force = true, Break = true })
 		for i = 0, 8 do

@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 
 local BlackMarketService = {}
 
@@ -266,7 +267,8 @@ local function buildDealer(groundPos: Vector3): Model
 	bb.Size = UDim2.fromOffset(240, 70)
 	bb.StudsOffset = Vector3.new(0, 3, 0)
 	bb.AlwaysOnTop = false
-	bb.MaxDistance = 250
+	bb.MaxDistance = 200
+	WorldText.Label(bb, WorldText.Priority.Event)
 	bb.LightInfluence = 0
 	bb.Adornee = head
 	bb.Parent = head
@@ -288,6 +290,7 @@ local function buildDealer(groundPos: Vector3): Model
 	timer.Text = ""
 	timer.TextColor3 = Color3.new(1, 1, 1)
 	timer.TextStrokeTransparency = 0
+	WorldText.Detail(timer, 60)
 	timer.Parent = bb
 	timerLabel = timer
 
@@ -295,7 +298,7 @@ local function buildDealer(groundPos: Vector3): Model
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "BlackMarketPrompt"
 	prompt.ActionText = "Browse deals"
-	prompt.ObjectText = "Mysterious Dealer"
+	prompt.ObjectText = ""
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = CFG.PromptDistance

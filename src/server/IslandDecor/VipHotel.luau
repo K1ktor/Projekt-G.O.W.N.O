@@ -6,6 +6,7 @@
 -- VipHotelService), HotelDesk (prompt by VipFerryService).
 local Kit = require(script.Parent.LavaCloudKit)
 local Plan = require(game:GetService("ReplicatedStorage").Shared.HotelPlan)
+local WorldText = require(game:GetService("ReplicatedStorage").Shared.WorldText)
 
 local Hotel = {}
 
@@ -42,8 +43,8 @@ local function label(part: BasePart, face: Enum.NormalId, text: string, color: C
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 16
 	sg.LightInfluence = 0
-	sg.MaxDistance = 900
 	sg.Parent = part
+	WorldText.Sign(sg, text)
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(1, 1)
 	tl.BackgroundTransparency = 1

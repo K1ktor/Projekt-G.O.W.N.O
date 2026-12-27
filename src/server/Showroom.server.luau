@@ -1,6 +1,7 @@
 --!nonstrict
 -- Car showroom (dev only, not wired into the shop): builds every generator in ReplicatedStorage.Shared.Models.Cars
--- on one platform, side by side, each with a name label. Wiktor inspects them and decides which stay.
+-- on one platform, side by side, each with its name on the floor (no BillboardGui: those of cars that are streamed out
+-- were all drawn in one heap over the hub). Wiktor inspects them and decides which stay.
 -- Next to the bot arena: the 10 influencer styles (Shared.Models.InfluencerStyles), same 3 characters in each.
 -- On the other side of the bot arena: test drops (gacha capsule, one crate per rarity, trade-up). They give nothing.
 -- Get there: type showroom (or /showroom) in chat, styles for the influencer styles, tests for the test drops, gacha for the gacha animation of every crate, back with back, or in Studio fly the camera to SHOWROOM_ORIGIN.
@@ -76,6 +77,7 @@ end
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Models = Shared:WaitForChild("Models")
 local ModelSpec = require(Models:WaitForChild("ModelSpec"))
+local WorldText = require(Shared:WaitForChild("WorldText"))
 local CarsFolder = Models:WaitForChild("Cars")
 
 local function bounds(spec)
@@ -109,36 +111,6 @@ local function newPart(parent, name, size, cf, color, material)
 	return p
 end
 
-local function label(parent, adornee, text, sub, offsetY)
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "NameLabel"
-	gui.Adornee = adornee
-	gui.Size = UDim2.fromOffset(260, 70)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
-	gui.MaxDistance = 400
-	gui.LightInfluence = 0
-	gui.Parent = parent
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.new(1, 0, 0.62, 0)
-	t.BackgroundTransparency = 1
-	t.Font = Enum.Font.GothamBlack
-	t.TextScaled = true
-	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextStrokeTransparency = 0.2
-	t.Text = text
-	t.Parent = gui
-	local s = Instance.new("TextLabel")
-	s.Size = UDim2.new(1, 0, 0.38, 0)
-	s.Position = UDim2.new(0, 0, 0.62, 0)
-	s.BackgroundTransparency = 1
-	s.Font = Enum.Font.GothamBold
-	s.TextScaled = true
-	s.TextColor3 = Color3.fromRGB(255, 214, 90)
-	s.TextStrokeTransparency = 0.3
-	s.Text = sub
-	s.Parent = gui
-end
-
 local function floorSign(parent, cf, width, text, number)
 	local sign = newPart(parent, "Sign", Vector3.new(width, 0.2, 3), cf, Color3.fromRGB(20, 20, 26))
 	local sg = Instance.new("SurfaceGui")
@@ -156,6 +128,7 @@ local function floorSign(parent, cf, width, text, number)
 	t.Text = if number then string.format("#%d  %s", number, text) else text
 	t.Rotation = 180 -- readable for someone standing in front of the cars (on the -Z side)
 	t.Parent = sg
+	WorldText.Sign(sg, t.Text, 2)
 end
 
 -- collect generators
@@ -220,7 +193,6 @@ for i, e in ipairs(entries) do
 		model:SetAttribute("Category", e.category)
 		model:SetAttribute("Parts", #e.spec.parts)
 		model.Parent = cars
-		label(model, model.PrimaryPart, e.name, string.format("#%d · %s · %d parts", i, e.category, #e.spec.parts), e.maxY + 3)
 	else
 		warn("[Showroom] ModelSpec.Build failed for " .. e.module .. ": " .. tostring(model))
 	end
@@ -274,6 +246,7 @@ local function boardText(board, text, color, height, y)
 		sg.PixelsPerStud = 40
 		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		sg.Parent = board
+		sg.MaxDistance = 150
 	end
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.fromScale(0.96, height)
