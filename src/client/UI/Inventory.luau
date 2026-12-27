@@ -3,7 +3,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local TradeUpRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TradeUp"))
-local Vacations = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Vacations"))
 local Theme = require(script.Parent.Theme)
 
 local Inventory = {}
@@ -24,8 +23,8 @@ local function sellValue(record: any): number
 	return Config.SellValue(record.Id, record.Mutation) * Config.SanitizeCopies(record.Copies)
 end
 
--- Sorted records + placed flag; away = on vacation (then they take no slot)
-function Inventory.GetSorted(s: any): { { record: any, placed: boolean, away: boolean } }
+-- Sorted records + placed flag
+function Inventory.GetSorted(s: any): { { record: any, placed: boolean } }
 	local list = {}
 	for uid, rec in (s and s.Influencers or {}) do
 		if type(rec) == "table" then
@@ -43,16 +42,13 @@ function Inventory.GetSorted(s: any): { { record: any, placed: boolean, away: bo
 	end)
 	local slots = (s and s.SlotCount) or Config.Game.BaseSlots
 	local out = {}
-	local home = 0
-	for _, r in list do
-		local away = Vacations.IsAway(s, r.Uid, Theme.Now())
-		home += if away then 0 else 1
-		table.insert(out, { record = r, placed = not away and home <= slots, away = away })
+	for i, r in list do
+		table.insert(out, { record = r, placed = i <= slots })
 	end
 	return out
 end
 
-local function makeRow(entry: { record: any, placed: boolean, away: boolean }, order: number)
+local function makeRow(entry: { record: any, placed: boolean }, order: number)
 	local rec = entry.record
 	local inf = Config.Influencers[rec.Id]
 	local rarity = inf and inf.Rarity or "Common"
@@ -184,7 +180,7 @@ local function makeRow(entry: { record: any, placed: boolean, away: boolean }, o
 	})
 
 	local badge = Theme.new("Frame", {
-		BackgroundColor3 = if entry.placed then Theme.Colors.Red elseif entry.away then Theme.Colors.Blue else Theme.Colors.Grey,
+		BackgroundColor3 = if entry.placed then Theme.Colors.Red else Theme.Colors.Grey,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -146, 0.5, 0),
 		Size = UDim2.fromOffset(112, 34),
@@ -193,7 +189,7 @@ local function makeRow(entry: { record: any, placed: boolean, away: boolean }, o
 	Theme.Corner(badge, 10)
 	Theme.Stroke(badge, Theme.Colors.Dark, 2)
 	Theme.Label({
-		Text = if entry.placed then "ON AIR" elseif entry.away then "ON HOLIDAY" else "STORED",
+		Text = if entry.placed then "ON AIR" else "STORED",
 		TextSize = 17,
 		Font = Theme.FontBold,
 		TextStrokeTransparency = 0.3,
@@ -201,7 +197,7 @@ local function makeRow(entry: { record: any, placed: boolean, away: boolean }, o
 		Parent = badge,
 	})
 
-	if limited or entry.away then
+	if limited then
 		return
 	end
 	local value = sellValue(rec)
@@ -252,11 +248,10 @@ local function rebuild()
 		Theme.Money(placedIncome)
 	)
 	-- how many different trade-ups are ready right now
-	local home = Vacations.Home(s, Theme.Now())
 	local ready = 0
 	for _, crate in TradeUpRules.Crates() do
 		for _, rarity in TradeUpRules.Rarities(crate.Id) do
-			if TradeUpRules.NextRarity(crate.Id, rarity) and TradeUpRules.Count(home, crate.Id, rarity) >= TradeUpRules.Cost(crate.Id, rarity) then
+			if TradeUpRules.NextRarity(crate.Id, rarity) and TradeUpRules.Count(s and s.Influencers, crate.Id, rarity) >= TradeUpRules.Cost(crate.Id, rarity) then
 				ready += 1
 			end
 		end
@@ -265,7 +260,7 @@ local function rebuild()
 	Theme.SetButtonColor(tradeUpBtn, if ready > 0 then Theme.Colors.Green else Theme.Colors.Purple)
 	local shown = 0
 	for i, e in sorted do
-		if filter == "All" or (filter == "OnAir" and e.placed) or (filter == "Stored" and not e.placed and not e.away) then
+		if filter == "All" or (filter == "OnAir" and e.placed) or (filter == "Stored" and not e.placed) then
 			shown += 1
 			makeRow(e, i)
 		end
@@ -378,9 +373,6 @@ function Inventory.Init(c: any)
 				end
 				table.sort(keys)
 				local key = table.concat(keys, ",") .. "|" .. tostring(s and s.SlotCount)
-				for uid in s and type(s.Vacation) == "table" and s.Vacation.Trips or {} do
-					key ..= uid .. (if Vacations.IsAway(s, uid, Theme.Now()) then "away" else "home")
-				end
 				dirty = false
 				if key ~= lastKey then
 					lastKey = key

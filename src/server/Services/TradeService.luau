@@ -22,7 +22,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
-local Vacations = require(ReplicatedStorage.Shared.Vacations)
 
 local T = Config.Trade
 local GREEN = Color3.fromRGB(90, 230, 120)
@@ -268,7 +267,7 @@ local function onSetOffer(player: Player, uids: any)
 		if #clean >= T.MaxItems then
 			break
 		end
-		if type(uid) == "string" and not seen[uid] and type(data.Influencers[uid]) == "table" and not Vacations.IsAway(data, uid, os.time()) then
+		if type(uid) == "string" and not seen[uid] and type(data.Influencers[uid]) == "table" then
 			seen[uid] = true
 			table.insert(clean, uid)
 		end

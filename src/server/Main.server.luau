@@ -88,7 +88,6 @@ local ORDER = {
 	"TradeUpService",
 	"FusionService",
 	"ClosetService",
-	"VacationService",
 	"FlexService",
 	"DevService",
 }

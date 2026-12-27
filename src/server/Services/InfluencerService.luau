@@ -13,7 +13,6 @@ local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
 local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local Retinue = require(ReplicatedStorage.Shared.Retinue)
 local Closet = require(ReplicatedStorage.Shared.Closet)
-local Vacations = require(ReplicatedStorage.Shared.Vacations)
 
 local InfluencerService = {}
 
@@ -169,13 +168,12 @@ local function getSlotCount(player: Player): number
 	return Config.Game.BaseSlots
 end
 
--- kto jest w domu o czasie `at` (os.time, domyślnie teraz); wakacje: Shared/Vacations
-local function sortedRecords(data: any, at: number?): { Record }
+local function sortedRecords(data: any): { Record }
 	local out = {}
 	if type(data) ~= "table" or type(data.Influencers) ~= "table" then
 		return out
 	end
-	for _, rec in Vacations.Home(data, at or os.time()) do
+	for _, rec in data.Influencers do
 		if type(rec) == "table" and Config.Influencers[rec.Id] then
 			table.insert(out, rec)
 		end
@@ -190,15 +188,14 @@ local function sortedRecords(data: any, at: number?): { Record }
 	return out
 end
 
--- pierwsze N (N = liczba slotów) najlepszych – reszta "w magazynie"; kto jest na wakacjach, nie zajmuje slotu
--- at = opcjonalnie inny moment (os.time), dochód offline liczy nim powroty z wakacji
+-- pierwsze N (N = liczba slotów) najlepszych – reszta "w magazynie"
 function InfluencerService.GetPlaced(...: any): { Record }
-	local player, at = strip(...)
+	local player = strip(...)
 	local data = getData(player)
 	if not data then
 		return {}
 	end
-	local all = sortedRecords(data, at)
+	local all = sortedRecords(data)
 	local n = getSlotCount(player)
 	local out = {}
 	for i = 1, math.min(n, #all) do
@@ -238,15 +235,10 @@ local function isAway(player: Player, uid: string): boolean
 	return st ~= nil and st.Away[uid] == true
 end
 
-function InfluencerService.IsOffStand(...: any): boolean
-	local player, uid = strip(...)
-	return isAway(player, uid)
-end
-
 function InfluencerService.GetBaseIncome(...: any): number
-	local player, at = strip(...)
+	local player = strip(...)
 	local sum = 0
-	for _, rec in InfluencerService.GetPlaced(player, at) do
+	for _, rec in InfluencerService.GetPlaced(player) do
 		if not isAway(player, rec.Uid) then
 			sum += InfluencerService.GetRecordIncome(rec)
 		end
@@ -464,8 +456,8 @@ function InfluencerService.SetFavorite(...: any): boolean
 end
 
 function InfluencerService.GetIncomePerSecond(...: any): number
-	local player, at = strip(...)
-	local base = InfluencerService.GetBaseIncome(player, at)
+	local player = strip(...)
+	local base = InfluencerService.GetBaseIncome(player)
 	if base <= 0 then
 		return 0
 	end
@@ -1316,8 +1308,8 @@ function InfluencerService.RemoveInfluencer(...: any): Record?
 		return nil
 	end
 	local record = data.Influencers[uid]
-	if not record or Vacations.IsAway(data, uid, os.time()) then
-		return nil -- nikt nie zabierze kogoś, kto jest na wakacjach
+	if not record then
+		return nil
 	end
 	data.Influencers[uid] = nil
 	-- natychmiast usuń model (żeby prompt nie zadziałał drugi raz)
@@ -1340,7 +1332,7 @@ function InfluencerService.TakeCopies(...: any): boolean
 	end
 	for uid, n in picks do
 		local rec = data.Influencers[uid]
-		if type(rec) ~= "table" or Vacations.IsAway(data, uid, os.time()) or type(n) ~= "number" or n < 1 or n % 1 ~= 0 or n > Config.SanitizeCopies(rec.Copies) then
+		if type(rec) ~= "table" or type(n) ~= "number" or n < 1 or n % 1 ~= 0 or n > Config.SanitizeCopies(rec.Copies) then
 			return false
 		end
 	end
@@ -1504,11 +1496,6 @@ function InfluencerService.Sell(...: any): number?
 	if Config.IsLimited(rec.Id) then
 		sellBusy[player] = nil
 		notify(player, "Limited influencers can't be sold!", Color3.fromRGB(255, 90, 90))
-		return nil
-	end
-	if Vacations.IsAway(data, uid, os.time()) then
-		sellBusy[player] = nil
-		notify(player, "They are on vacation! Wait until they are back.", Color3.fromRGB(255, 90, 90))
 		return nil
 	end
 	local refund = InfluencerService.GetSellValue(rec)
