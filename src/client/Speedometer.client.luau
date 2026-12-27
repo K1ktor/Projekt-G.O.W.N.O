@@ -113,7 +113,7 @@ local trunkLabel = Theme.Label({
 	Parent = trunkPill,
 })
 
--- Mouse: DRIFT, ability | speed | HORN, RADIO. Touch: only the speed
+-- Mouse: DRIFT, ability, bought nitro | speed | HORN, RADIO. Touch: only the speed
 local row = Theme.new("Frame", {
 	Name = "SpeedometerRow",
 	BackgroundTransparency = 1,
@@ -153,7 +153,7 @@ local PAD_SPOT = { -- centre in the pad, size
 	DriftButton = { 42, 134, 84 },
 	HornButton = { 134, 42, 76 },
 	RadioButton = { 42, 42, 76 },
-	NitroButton = { 134, -42, 76 }, -- free: nitro bought at a station, next to the ability of the car
+	NitroButton = { 134, -42, 76 }, -- nitro bought at a station; takes the ability spot in a car without one
 }
 
 local function setCaption(lbl: TextLabel, text: string)
@@ -239,6 +239,9 @@ local driftBtn, driftStroke, driftGrad, driftScale, driftIcon, driftMain =
 	makeActionBtn("DriftButton", 1, 100, Theme.Colors.Orange, "💨", "DRIFT", DRIFT_HINT)
 local abilityBtn, abilityStroke, abilityGrad, abilityScale, abilityIcon, abilityMain, abilitySub =
 	makeActionBtn("AbilityButton", 2, 100, Theme.Colors.Pink, "🔥", "NITRO", ABILITY_HINT)
+local NITRO_HINT = if TOUCH then "TAP" else Keys.Label("Nitro")
+local nitroBtn, nitroStroke, nitroGrad, nitroScale, _, nitroMain, nitroSub =
+	makeActionBtn("NitroButton", 3, 100, Theme.Colors.Red, "⛽", "NITRO", NITRO_HINT)
 
 -- Speedometer pill (center)
 local SPEED_BG_NORMAL = Color3.fromRGB(16, 58, 86)
@@ -297,6 +300,7 @@ local btnDrift = false
 local activeDriftInput: InputObject? = nil
 local sentHandbrake = false
 local lastAbilityFire = 0
+local lastNitroFire = 0
 local trunkConns: { RBXScriptConnection } = {}
 local lastTrunkFull = false
 
@@ -406,6 +410,16 @@ local function triggerAbility()
 	fireVehicleAction("Ability", true)
 end
 
+-- nitro from the gas station; with an empty tank the server says where to get some
+local function triggerNitro()
+	local readyAt = currentModel and tonumber(currentModel:GetAttribute("FuelReadyAt")) or 0
+	if not currentModel or readyAt > Theme.Now() or os.clock() - lastNitroFire < 0.2 then
+		return
+	end
+	lastNitroFire = os.clock()
+	fireVehicleAction("Nitro", true)
+end
+
 local lastHorn = 0
 local function honk()
 	if currentModel and os.clock() - lastHorn > 0.2 then
@@ -435,6 +449,11 @@ local function syncBindings()
 			triggerAbility()
 		end
 	end)
+	syncKey("Nitro", currentModel ~= nil, function(down: boolean)
+		if down then
+			triggerNitro()
+		end
+	end)
 	syncKey("Drift", canDrift, onDriftKey)
 	syncKey("Horn", currentModel ~= nil, function(down: boolean)
 		if down then
@@ -460,6 +479,11 @@ abilityBtn.MouseLeave:Connect(function()
 end)
 abilityBtn.Activated:Connect(function()
 	triggerAbility()
+end)
+nitroBtn.Activated:Connect(function()
+	nitroScale.Scale = 0.88
+	Theme.Tween(nitroScale, 0.16, { Scale = 1 }, Enum.EasingStyle.Back)
+	triggerNitro()
 end)
 hornBtn.Activated:Connect(function()
 	hornScale.Scale = 0.88
@@ -526,6 +550,10 @@ RunService.RenderStepped:Connect(function()
 			ability = def and def.Ability and Config.VehicleAbilities[def.Ability]
 			canDrift = vehicleId ~= "scooter"
 			abilityBtn.Visible = ability ~= nil
+			if TOUCH then
+				local spot = if ability then PAD_SPOT.NitroButton else PAD_SPOT.AbilityButton
+				nitroBtn.Position, nitroBtn.Size = UDim2.fromOffset(spot[1], spot[2]), UDim2.fromOffset(spot[3], spot[3])
+			end
 			driftBtn.Visible = canDrift
 			syncBindings()
 			bindTrunk(model)
@@ -570,6 +598,25 @@ RunService.RenderStepped:Connect(function()
 			end
 		end
 
+		local fuel = tonumber(player:GetAttribute("NitroFuel")) or 0
+		local fuelEnd = tonumber(model:GetAttribute("FuelEndAt")) or 0
+		nitroBtn.Visible = fuel > 0 or fuelEnd > now
+		if nitroBtn.Visible then
+			-- the Rocket has a NITRO button of its own
+			setCaption(nitroMain, `{if ability == Config.VehicleAbilities.Nitro then "EXTRA" else "NITRO"} x{fuel}`)
+			local readyAt = tonumber(model:GetAttribute("FuelReadyAt")) or 0
+			if fuelEnd > now then
+				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Cyan, Theme.Colors.Yellow, 2.2)
+				nitroSub.Text = string.format("%.1fs", fuelEnd - now)
+			elseif readyAt > now then
+				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Grey, Theme.Colors.Dark, 2)
+				nitroSub.Text = string.format("%.1fs", readyAt - now)
+			else
+				styleActionBtn(nitroBtn, nitroStroke, nitroGrad, Theme.Colors.Red, Theme.Colors.White, 2)
+				nitroSub.Text = NITRO_HINT
+			end
+		end
+
 		if canDrift then
 			local drifting = model:GetAttribute("Drifting") == true
 			local held = keyDrift or btnDrift
@@ -592,6 +639,7 @@ RunService.RenderStepped:Connect(function()
 			ability = nil
 			canDrift = false
 			abilityBtn.Visible = false
+			nitroBtn.Visible = false
 			driftBtn.Visible = false
 			syncBindings()
 			disconnectTrunk()

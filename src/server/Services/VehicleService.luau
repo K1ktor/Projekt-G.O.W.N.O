@@ -144,6 +144,7 @@ type VState = {
 	PenaltyUntil: number,
 	NitroActive: boolean, -- trwa boost
 	NitroEndClock: number,
+	NitroMaxSpeed: number, -- limit of the running boost (own ability or fuel)
 	NitroOuterFlames: { BasePart },
 	NitroInnerFlames: { BasePart },
 	NitroLights: { PointLight },
@@ -176,6 +177,7 @@ local vehicles: { [Player]: VState } = {}
 local lastSpawn: { [Player]: number } = {}
 local lastPaint: { [Player]: number } = {}
 local abilityReady: { [Player]: { [string]: number } } = {} -- odnowienie supermocy per auto: respawn go nie skraca
+local fuelReady: { [Player]: number } = {} -- nitro from the gas station: cooldown, the same for all cars
 local vehiclesFolder: Folder
 
 ----------------------------------------------------------------------
@@ -1837,6 +1839,8 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 			table.insert(driftEmitters, smoke)
 		end
 	end
+	local fuelLeft = (fuelReady[owner] or 0) - os.clock()
+	model:SetAttribute("FuelReadyAt", if fuelLeft > 0 then workspace:GetServerTimeNow() + fuelLeft else 0)
 	if v.Ability then
 		local left = math.max(0, ((abilityReady[owner] or {})[v.Id] or 0) - os.clock())
 		model:SetAttribute("NitroActive", false)
@@ -1875,6 +1879,7 @@ local function buildVehicle(v: any, cf: CFrame, owner: Player): VState
 		PenaltyUntil = 0,
 		NitroActive = false,
 		NitroEndClock = 0,
+		NitroMaxSpeed = maxSpeed,
 		NitroOuterFlames = b.NitroOuterFlames,
 		NitroInnerFlames = b.NitroInnerFlames,
 		NitroLights = b.NitroLights,
@@ -2195,6 +2200,70 @@ local function jumpsIntoBase(st: VState, player: Player, seconds: number): boole
 	return false
 end
 
+-- Cars without a rocket engine get flames at the back the first time they burn station fuel
+local function addExhaust(st: VState)
+	for _, side in { -1, 1 } do
+		local at = Instance.new("Attachment")
+		at.Name = "FuelFlame"
+		at.Position = Vector3.new(side * st.Spec.CW * 0.3, 0, st.Spec.CL / 2 + 0.3)
+		at.Parent = st.Chassis
+		local em = Instance.new("ParticleEmitter")
+		em.Texture = "rbxasset://textures/particles/fire_main.dds"
+		em.EmissionDirection = Enum.NormalId.Back
+		em.Speed = NumberRange.new(14, 22)
+		em.Lifetime = NumberRange.new(0.2, 0.35)
+		em.Rate = 45
+		em.Size = NumberSequence.new(1.6, 0.3)
+		em.Transparency = NumberSequence.new(0.1, 1)
+		em.Color = ColorSequence.new(Color3.fromRGB(90, 220, 255), Color3.fromRGB(255, 110, 30))
+		em.LightEmission = 0.9
+		em.SpreadAngle = Vector2.new(6, 6)
+		em.Enabled = false
+		em.Parent = at
+		table.insert(st.NitroEmitters, em)
+	end
+end
+
+local function startBoost(st: VState, maxSpeed: number, seconds: number)
+	st.NitroActive = true
+	st.NitroEndClock = os.clock() + seconds
+	st.NitroMaxSpeed = maxSpeed
+	st.Model:SetAttribute("BoostMaxSpeed", maxSpeed)
+	st.Model:SetAttribute("NitroActive", true)
+	setNitroVisuals(st, true)
+end
+
+local function playOn(st: VState, sound: string)
+	local tag = "SFX:" .. sound
+	if CollectionService:HasTag(st.Chassis, tag) then
+		CollectionService:RemoveTag(st.Chassis, tag)
+	end
+	CollectionService:AddTag(st.Chassis, tag)
+end
+
+-- One boost from the gas station (NitroService), in any car, also in a race. The caller checked that the player drives their own car.
+local function useFuel(st: VState, player: Player)
+	local N = Config.NitroFuel
+	local now = os.clock()
+	if st.NitroActive or now < (fuelReady[player] or 0) or player:GetAttribute("RaceFinish") then
+		return
+	end
+	if callSvc("NitroService", "Take", player) ~= true then
+		notify(player, "⛽ No nitro left! Fill up at the gas station on Neon Desert.", YELLOW)
+		return
+	end
+	fuelReady[player] = now + N.Cooldown
+	if #st.NitroEmitters == 0 then
+		addExhaust(st)
+	end
+	local wallNow = workspace:GetServerTimeNow()
+	st.Model:SetAttribute("FuelEndAt", wallNow + N.Duration)
+	st.Model:SetAttribute("FuelReadyAt", wallNow + N.Cooldown)
+	st.Model:SetAttribute("FuelActive", true)
+	startBoost(st, VehicleDrive.FuelBoost(st.Def.Id).MaxSpeed, N.Duration)
+	playOn(st, "NitroBoost")
+end
+
 -- Supermoc auta (Config.VehicleAbilities). Wołający sprawdził już, że player siedzi za kierownicą swojego auta.
 local function useAbility(st: VState, player: Player)
 	local ab = st.Def.Ability and Config.VehicleAbilities[st.Def.Ability]
@@ -2202,6 +2271,9 @@ local function useAbility(st: VState, player: Player)
 	local ready = abilityReady[player] or {}
 	if not ab or now < (ready[st.Def.Id] or 0) then
 		return
+	end
+	if ab.Boost and st.NitroActive then
+		return -- bought nitro is burning: don't cut it short
 	end
 	if player:GetAttribute("InRace") then
 		notify(player, "🏁 No car abilities in a race!", YELLOW)
@@ -2217,10 +2289,7 @@ local function useAbility(st: VState, player: Player)
 	st.Model:SetAttribute("AbilityEndAt", wallNow + ab.Duration)
 	st.Model:SetAttribute("AbilityReadyAt", wallNow + ab.Cooldown)
 	if ab.Boost then
-		st.NitroActive = true
-		st.NitroEndClock = now + ab.Duration
-		st.Model:SetAttribute("NitroActive", true)
-		setNitroVisuals(st, true)
+		startBoost(st, ab.Boost.MaxSpeed, ab.Duration)
 	end
 	if ab.Jump then
 		st.Model:SetAttribute("HopAt", wallNow) -- skacze VehicleDrive u właściciela fizyki
@@ -2251,11 +2320,7 @@ local function useAbility(st: VState, player: Player)
 			warn("[VehicleService] ability failed for " .. tostring(st.Def.Id) .. ": " .. tostring(err))
 		end
 	end
-	local tag = "SFX:" .. ab.Sound
-	if CollectionService:HasTag(st.Chassis, tag) then
-		CollectionService:RemoveTag(st.Chassis, tag)
-	end
-	CollectionService:AddTag(st.Chassis, tag)
+	playOn(st, ab.Sound)
 end
 
 local function setDriftState(st: VState, active: boolean)
@@ -2295,7 +2360,7 @@ local function stepVehicle(st: VState, dt: number)
 	if driver then
 		st.EmptySince = nil
 		-- anty-cheat: klient ma ownership, więc pilnujemy prędkości poziomej
-		local limit = (if st.NitroActive then Config.VehicleAbilities[st.Def.Ability].Boost.MaxSpeed else st.MaxSpeed) * SPEED_SLACK + SPEED_SLACK_ADD
+		local limit = (if st.NitroActive then st.NitroMaxSpeed else st.MaxSpeed) * SPEED_SLACK + SPEED_SLACK_ADD
 		local horiz = Vector3.new(vel.X, 0, vel.Z).Magnitude
 		if horiz > limit then
 			st.SpeedViolSince = st.SpeedViolSince or now
@@ -2327,7 +2392,13 @@ local function stepVehicle(st: VState, dt: number)
 	if st.NitroActive and (not driver or now >= st.NitroEndClock) then
 		st.NitroActive = false
 		st.Model:SetAttribute("NitroActive", false)
-		st.Model:SetAttribute("AbilityEndAt", 0)
+		st.Model:SetAttribute("BoostMaxSpeed", nil)
+		if st.Model:GetAttribute("FuelActive") then
+			st.Model:SetAttribute("FuelActive", false)
+			st.Model:SetAttribute("FuelEndAt", 0)
+		else
+			st.Model:SetAttribute("AbilityEndAt", 0)
+		end
 		setNitroVisuals(st, false)
 	end
 
@@ -3174,6 +3245,10 @@ function VehicleService:Init()
 			if active then
 				useAbility(st, player)
 			end
+		elseif action == "Nitro" then
+			if active then
+				useFuel(st, player)
+			end
 		elseif action == "Handbrake" then
 			if st.TwoWheel then
 				return
@@ -3213,6 +3288,7 @@ function VehicleService:Init()
 		lastSpawn[player] = nil
 		lastPaint[player] = nil
 		abilityReady[player] = nil
+		fuelReady[player] = nil
 	end)
 end
 

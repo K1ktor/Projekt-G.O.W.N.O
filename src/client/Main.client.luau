@@ -88,6 +88,7 @@ local Mounts = require(UI:WaitForChild("Mounts"))
 local Disguise = require(UI:WaitForChild("Disguise"))
 local Pranks = require(UI:WaitForChild("Pranks"))
 local FoodMenu = require(UI:WaitForChild("FoodMenu"))
+local NitroStation = require(UI:WaitForChild("NitroStation"))
 local Police = require(UI:WaitForChild("Police"))
 local RadioDisplay = require(UI:WaitForChild("Radio"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
@@ -291,6 +292,7 @@ local modules = {
 	{ "Pranks", Pranks },
 	{ "Mounts", Mounts },
 	{ "FoodMenu", FoodMenu },
+	{ "NitroStation", NitroStation },
 	{ "Police", Police },
 	{ "Radio", RadioDisplay },
 	{ "PhotoMode", PhotoMode },

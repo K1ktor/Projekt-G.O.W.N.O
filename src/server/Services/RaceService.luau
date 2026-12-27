@@ -6,7 +6,7 @@
 -- * The server measures everything from the car's position. A personal clock starts when the server sees the car cross
 --   the line (at the latest LateStart s after GO), so lag cancels out and waiting or reversing gains nothing.
 -- * A car that gets from one checkpoint to the next faster than it can drive is out.
--- * Nobody can hit a racer; they can't hit anybody either (no ramming, no abilities, no collisions with other cars).
+-- * Nobody can hit a racer; they can't hit anybody either (no ramming, no abilities but bought nitro, no collisions with other cars).
 -- * Crates and stolen influencers stay in the car. A race is no use as an escape: with loot (RaceLoot) weapons and car
 --   abilities work on the driver as always and, after the first checkpoint, other people's cars can block the way.
 --   Crates on the road stay where they are.
@@ -27,6 +27,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Plan = require(ReplicatedStorage.Shared.RacePlan)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Sounds = require(ReplicatedStorage.Shared.Sounds)
+local VehicleDrive = require(ReplicatedStorage.Shared.VehicleDrive)
 local RaceStart = require(script.Parent.Parent.IslandDecor.RaceStart)
 
 local RaceService = {}
@@ -354,7 +355,9 @@ local function stepRacer(heat: Heat, racer: Racer, now: number)
 	local k = Plan.Cross(gate.P, gate.D, gate.Half, before, at)
 	if k and math.abs(racer.Chassis.Position.Y - info[track.Id].Folder:GetAttribute("G" .. racer.Gate).Y) < LEVEL then
 		local passedAt = beforeT + (now - beforeT) * k
-		if passedAt - racer.GateAt < (gate.P - racer.GateFrom).Magnitude / (racer.MaxSpeed * MAX_SPEED_SLACK) - gate.Half / racer.MaxSpeed then
+		-- bought nitro works in a race
+		local fastest = VehicleDrive.FuelBoost(racer.Model:GetAttribute("VehicleId")).MaxSpeed
+		if passedAt - racer.GateAt < (gate.P - racer.GateFrom).Magnitude / (fastest * MAX_SPEED_SLACK) - gate.Half / racer.MaxSpeed then
 			leave(player, "Your race is over: that was faster than your car can drive!")
 			return
 		end
