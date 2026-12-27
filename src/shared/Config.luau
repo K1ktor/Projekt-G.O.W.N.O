@@ -917,6 +917,17 @@ Config.VehicleAbilities = {
 	Beam = { Emoji = "🛸", Text = "BEAM", Active = "PULLING", Sound = "HornLaser", Duration = 4, Cooldown = 14, Kind = "Beam", Radius = 60 },
 	Takeoff = { Emoji = "🛫", Text = "TAKEOFF", Active = "FLYING!", Sound = "NitroBoost", Duration = 2.6, Cooldown = 11, Jump = 66, Glide = 2.6, Boost = { MaxSpeed = 135, Thrust = 50 } },
 }
+-- Nitro bought at the gas station on Neon Desert (NitroService). It belongs to the player and works in every car, next to
+-- the car's own ability. A boost costs IncomeSeconds of income, between PriceMin and PriceMax. The Rocket keeps its own,
+-- stronger Boost: MaxSpeed here has to stay below it, the Robux car is the fastest.
+Config.NitroFuel = {
+	Tank = 10, -- the pump fills up to this many boosts; the Robux barrel goes on top
+	IncomeSeconds = 5, PriceMin = 200, PriceMax = 500_000,
+	Duration = 3, Cooldown = 4, -- s, both from the start of a boost
+	SpeedMult = 1.4, MaxSpeed = 140,
+	ThrustMin = 30, ThrustMax = 45, -- studs/s^2, the car's Accel in between
+	Reach = 18, -- studs from a pump
+}
 Config.Vehicles = {}
 for _, v in Config.VehicleList do
 	Config.Vehicles[v.Id] = v
@@ -1022,6 +1033,8 @@ Config.Products = {
 	TowerContinue = { Id = 0, Name = "Fame Tower: Continue", Price = 29, Kind = "TowerContinue", HideInStore = true },
 	-- Viral Run (ViralRunService): boost na kilka biegów, kupowany przy bramce / w okienku z ofertą
 	ViralSpeed = { Id = 0, Name = "Viral Run: +12% Speed (3 runs)", Price = 39, Kind = "ViralBoost", Boost = "Speed", Runs = 3, HideInStore = true },
+	-- Nitro for any car (NitroService), sold at the gas station on Neon Desert
+	NitroBarrel = { Id = 0, Name = "Nitro Barrel (50 boosts)", Price = 49, Kind = "NitroFuel", Boosts = 50, HideInStore = true },
 	-- Battle Pass (BattlePassService): premium na bieżący sezon (dlatego produkt, nie gamepass) i przeskakiwanie poziomów
 	BattlePass = { Id = 0, PaidRandom = true, Name = "Battle Pass Premium", Price = 499, Kind = "BattlePass", HideInStore = true },
 	BattlePassLevel = { Id = 0, PaidRandom = true, Name = "Battle Pass: +1 Level", Price = 49, Kind = "BattlePassLevels", Levels = 1, HideInStore = true },
@@ -1966,46 +1979,6 @@ Config.Boss = {
 		{ MinLevel = 35, Small = "diamond", Big = "galaxy" },
 		{ MinLevel = 50, Small = "galaxy", Big = "influencer" },
 	} :: { any },
-}
-
-----------------------------------------------------------------------
--- Bitwy na roasty (RoastService, UI/Roast, teksty i miejsca w Shared/RoastPlan)
--- Dwóch graczy (albo gracz i kuchenny NPC) wystawia po jednym influencerze, ci dogryzają sobie gotowymi tekstami.
--- Nikt nic nie stawia i nikt nic nie traci. Na scenie stoją kopie do oglądania, prawdziwi zostają w bazie.
-----------------------------------------------------------------------
-Config.Roast = {
-	Enabled = true,
-	Scale = 0.85, -- wielkość względem influencera na scenie w bazie
-	WaitSeconds = 20, -- tyle czeka się na żywego rywala, potem wchodzi NPC
-	IntroSeconds = 4,
-	PickSeconds = 11,
-	SaySeconds = 3.6, -- jeden tekst i reakcja
-	ScoreSeconds = 2.2,
-	EndSeconds = 7,
-	RestSeconds = 4, -- przerwa sceny
-	Rounds = 3,
-	Choices = 3,
-
-	-- punkty za tekst
-	SorePoints = 3, -- czuły punkt rywala
-	NormalPoints = 2,
-	BoringPoints = 1,
-	WishPoints = 1, -- temat, o który prosi publika
-	OldPenalty = 1, -- ten sam temat drugi raz
-	LastRoundMult = 2,
-	CrowdPoints = 1, -- za rundę dla strony, której kibicuje więcej osób
-
-	-- nagrody: sekundy własnego dochodu. Płatna najwyżej jedna bitwa na PaidRest, z tym samym graczem na PairRest
-	WinSeconds = 30,
-	WinCashMin = 600,
-	WinFame = 25,
-	LoseSeconds = 12, -- także remis
-	LoseCashMin = 250,
-	LoseFame = 12,
-	MinPicks = 2, -- tyle rund trzeba wybrać samemu, żeby dostać nagrodę
-	PaidRest = 180,
-	PairRest = 600,
-	FanFame = 6, -- kibic, najwyżej raz na PaidRest
 }
 
 ----------------------------------------------------------------------

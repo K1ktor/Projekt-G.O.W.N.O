@@ -293,8 +293,9 @@ local env: any = {}
 for k, v in roblox :: any do
 	env[k] = v
 end
-env.game = { GetService = function() return { Shared = { BasePlan = "BasePlan" } } end }
-env.require = function() return BasePlan end
+env.game = { GetService = function() return { Shared = { BasePlan = "BasePlan", WorldText = "WorldText" } } end }
+local WorldText = load("WorldText")
+env.require = function(name) return if name == "WorldText" then WorldText else BasePlan end
 local BaseBuilder = luau.load(read("src/server/BaseBuilder.luau"), { debugName = "BaseBuilder", environment = env })()
 local all = {}
 for _, u in BasePlan.Upgrades do

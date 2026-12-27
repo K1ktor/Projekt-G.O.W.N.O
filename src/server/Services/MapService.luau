@@ -57,6 +57,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ModelLibrary = require(ReplicatedStorage.Shared.Models.ModelLibrary)
 local ViralRunPlan = require(ReplicatedStorage.Shared.ViralRunPlan)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local okCrateLib, CrateModels = pcall(function()
 	return require(ReplicatedStorage.Shared.CrateModels)
 end)
@@ -134,27 +135,6 @@ local PLOT_COLORS = {
 
 local TREE_COLORS = { rgb(70, 170, 70), rgb(90, 190, 80), rgb(60, 150, 90), rgb(120, 200, 70) }
 
-local TRENDING = {
-	"#1 TRENDING: CRATE SEASON",
-	"GO VIRAL TODAY!",
-	"1M SUBS CLUB",
-	"LIKE & SUBSCRIBE",
-	"STREAMFEST 2026",
-	"NEW: VIRAL CRATE",
-	"SMASH THAT BELL",
-	"LIVE NOW",
-	"#AURA +1000",
-	"RING LIGHTS 50% OFF",
-	"CLOUT COFFEE",
-	"TRENDING UP 420%",
-	"STAY HYDRATED, CHAT",
-	"VIEWS = MONEY",
-	"STEAL THE SPOTLIGHT",
-	"COLLAB HOUSE FOR RENT",
-	"WHO STOLE MY STREAMER?",
-	"DROP A FOLLOW",
-}
-
 ----------------------------------------------------------------------
 -- Islands (zones). Every island is an axis-aligned rounded rectangle (Center + HalfX/HalfZ).
 -- `From` = island the bridge comes from. Bridges are straight and run along the X or Z axis.
@@ -226,7 +206,6 @@ local bridgeProfiles: { any } = {} -- { A, B (flat edge points), U (unit dir), L
 local built = false
 local partCount = 0
 local rng = Random.new(20261215)
-local trendIndex = 0
 
 ----------------------------------------------------------------------
 -- Helpers
@@ -305,14 +284,15 @@ local function decorOpts(extra: { [string]: any }?): { [string]: any }
 	return o
 end
 
-local function surfaceText(part: Instance, face: Enum.NormalId, text: string, textColor: Color3, bg: Color3?, ppsOverride: number?): TextLabel
+local SIGN_REACH = 2 -- gates, arches and signposts: read from a moving car, so earlier than the other boards
+local function surfaceText(part: Instance, face: Enum.NormalId, text: string, textColor: Color3, bg: Color3?, ppsOverride: number?, reach: number?): TextLabel
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = face
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = ppsOverride or 20
 	sg.LightInfluence = 0
-	sg.MaxDistance = 700
 	sg.Parent = part
+	WorldText.Sign(sg, text, reach)
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(1, 1)
 	tl.BackgroundColor3 = bg or Color3.new(0, 0, 0)
@@ -331,33 +311,6 @@ local function surfaceText(part: Instance, face: Enum.NormalId, text: string, te
 	pad.PaddingBottom = UDim.new(0.08, 0)
 	pad.Parent = tl
 	return tl
-end
-
-local function bigBillboardText(adornee: BasePart, text: string, color: Color3, stroke: Color3, sizeStuds: Vector2, offsetY: number, maxDist: number)
-	local g = Instance.new("BillboardGui")
-	g.Size = UDim2.fromScale(sizeStuds.X, sizeStuds.Y)
-	g.StudsOffset = Vector3.new(0, offsetY, 0)
-	g.LightInfluence = 0
-	g.MaxDistance = maxDist
-	g.Parent = adornee
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
-	t.BackgroundTransparency = 1
-	t.Text = text
-	t.TextScaled = true
-	t.Font = Enum.Font.FredokaOne
-	t.TextColor3 = color
-	t.Parent = g
-	local st = Instance.new("UIStroke")
-	st.Thickness = 3
-	st.Color = stroke
-	st.Parent = t
-	return t
-end
-
-local function nextTrending(): string
-	trendIndex = trendIndex % #TRENDING + 1
-	return TRENDING[trendIndex]
 end
 
 local function folder(name: string, parent: Instance): Folder
@@ -872,18 +825,6 @@ local function bench(pos: Vector3, faceTo: Vector3)
 	block(pos, 4)
 end
 
--- standalone billboard facing `faceTo`
-local function billboard(pos: Vector3, faceTo: Vector3, w: number, h: number, poleH: number, color: Color3)
-	local cf = CFrame.lookAt(Vector3.new(pos.X, pos.Y, pos.Z), Vector3.new(faceTo.X, pos.Y, faceTo.Z))
-	for _, x in { -w / 2 + 2, w / 2 - 2 } do
-		P(folders.Props, Vector3.new(1, poleH, 1), cf * CFrame.new(x, poleH / 2, 0), LAMP_POLE, { Name = "BillboardPole" })
-	end
-	local board = P(folders.Props, Vector3.new(w, h, 1), cf * CFrame.new(0, poleH + h / 2, 0), color, { Name = "Billboard" })
-	surfaceText(board, Enum.NormalId.Front, nextTrending(), WHITE, color:Lerp(Color3.new(0, 0, 0), 0.25))
-	surfaceText(board, Enum.NormalId.Back, nextTrending(), WHITE, color:Lerp(Color3.new(0, 0, 0), 0.4))
-	block(pos, w / 2)
-end
-
 local function barrel(groundPos: Vector3)
 	if isInsidePlot(groundPos, 2) then
 		return
@@ -1307,9 +1248,9 @@ local function levelGate(z: Zone, pos: Vector3, outDir: Vector3, deckAt: (number
 		P(g, Vector3.new(5, 5, 2.6), cf * CFrame.new(sx * (W / 2 + 5.5), hy + 0.8, 0) * CFrame.Angles(0, 0, math.rad(45)), METAL, decorOpts({ Name = "HeaderWing", Material = Enum.Material.Metal }))
 	end
 	local text = string.format("%s\nLEVEL %d", string.upper(z.Name), z.MinLevel)
-	local l1 = surfaceText(beam, Enum.NormalId.Front, text, col, rgb(14, 11, 30), 12) -- faces outDir (arrivals)
+	local l1 = surfaceText(beam, Enum.NormalId.Front, text, col, rgb(14, 11, 30), 12, SIGN_REACH) -- faces outDir (arrivals)
 	l1.Name = "GateLabel"
-	local l2 = surfaceText(beam, Enum.NormalId.Back, string.upper(z.Name), col, rgb(14, 11, 30), 12)
+	local l2 = surfaceText(beam, Enum.NormalId.Back, string.upper(z.Name), col, rgb(14, 11, 30), 12, SIGN_REACH)
 	l2.Name = "GateLabelInside"
 
 	-- Holographic portal inside the arch
@@ -1519,7 +1460,7 @@ local function bridge(fromZ: Zone, toZ: Zone, lane: number): (Vector3, Vector3)
 		local s = P(f, Vector3.new(18, 4.5, 0.6), scf * CFrame.new(BRIDGE_W / 2 + 14, 9, 0), rgb(20, 20, 30), { Name = "BridgeSign" })
 		local arrow = if target.Height > (if target == toZ then fromZ.Height else toZ.Height) + 2 then "↗" elseif target.Height < (if target == toZ then fromZ.Height else toZ.Height) - 2 then "↘" else "→"
 		local txt = if target.MinLevel > 1 then string.format("%s %s  (LVL %d)", arrow, string.upper(target.Name), target.MinLevel) else arrow .. " " .. string.upper(target.Name)
-		surfaceText(s, Enum.NormalId.Front, txt, target.Color, nil, 14)
+		surfaceText(s, Enum.NormalId.Front, txt, target.Color, nil, 14, SIGN_REACH)
 		P(f, Vector3.new(0.8, 9, 0.8), scf * CFrame.new(BRIDGE_W / 2 + 14, 3.5, 0.6), LAMP_POLE, { Name = "BridgeSignPole" })
 	end
 	endSign(edgeA - d * 20 + Vector3.new(0, fromZ.Height + ROAD_TOP, 0), -d, toZ)
@@ -1573,12 +1514,9 @@ local function hqTower(parent: Instance, pos: Vector3, faceTo: Vector3)
 	end
 	Cyl(model, (base * CFrame.new(0, y + 20, 0)).Position, 40, 2.5, rgb(255, 230, 150), { Name = "Spire", Material = Enum.Material.Metal })
 	Ball(model, (base * CFrame.new(0, y + 42, 0)).Position, 4, GOLD, decorOpts({ Name = "SpireTip", Material = Enum.Material.Neon }))
-	local screen = P(model, Vector3.new(40, 26, 1), base * CFrame.new(0, 14 + 40, -23.8), rgb(15, 15, 25), decorOpts({ Name = "Screen" }))
-	surfaceText(screen, Enum.NormalId.Front, "VIRALO HQ", rgb(255, 255, 255), rgb(200, 140, 0), 12)
-	local screen2 = P(model, Vector3.new(30, 18, 1), base * CFrame.new(0, 14 + 70 + 25, -18.8), rgb(15, 15, 25), decorOpts({ Name = "Screen2" }))
-	surfaceText(screen2, Enum.NormalId.Front, "HALL OF FAME", rgb(255, 240, 120), rgb(20, 20, 40), 12)
-	local logo = P(model, Vector3.new(30, 10, 1), base * CFrame.new(0, 7, -32.6), GOLD, { Name = "Logo" })
-	surfaceText(logo, Enum.NormalId.Front, "VIRALO  - 10B views served", rgb(60, 40, 0), GOLD)
+	P(model, Vector3.new(40, 26, 1), base * CFrame.new(0, 14 + 40, -23.8), rgb(15, 15, 25), decorOpts({ Name = "Screen" }))
+	P(model, Vector3.new(30, 18, 1), base * CFrame.new(0, 14 + 70 + 25, -18.8), rgb(15, 15, 25), decorOpts({ Name = "Screen2" }))
+	P(model, Vector3.new(30, 10, 1), base * CFrame.new(0, 7, -32.6), GOLD, { Name = "Logo" })
 	model.Parent = parent
 	block(pos, 40)
 end
@@ -1630,8 +1568,8 @@ local function buildPlaza()
 			local dir = flat(z.Center)
 			local arrow = if math.abs(dir.X) > math.abs(dir.Z) then (if dir.X > 0 then "→" else "←") else (if dir.Z > 0 then "↓" else "↑")
 			local txt = if z.MinLevel > 1 then string.format("%s %s  LVL %d", arrow, string.upper(z.Name), z.MinLevel) else arrow .. " " .. string.upper(z.Name)
-			surfaceText(s, Enum.NormalId.Front, txt, z.Color, nil, 16)
-			surfaceText(s, Enum.NormalId.Back, txt, z.Color, nil, 16)
+			surfaceText(s, Enum.NormalId.Front, txt, z.Color, nil, 16, SIGN_REACH)
+			surfaceText(s, Enum.NormalId.Back, txt, z.Color, nil, 16, SIGN_REACH)
 			P(f, Vector3.new(0.6, 7, 0.6), CFrame.new(at + Vector3.new(0, 3, 0)), LAMP_POLE, { Name = "SignpostPole" })
 		end
 	end
@@ -1807,11 +1745,6 @@ local function buildHub(z: Zone)
 	ramp(Vector3.new(-90, ROAD_TOP, LOOP_HZ - 9), Vector3.new(-1, 0, 0), 16, 4, 22, RAMP, "Landing")
 	kicker(Vector3.new(160, ROAD_TOP, -LOOP_HZ + 9), Vector3.new(-1, 0, 0), 16, 24, RAMP2)
 	ramp(Vector3.new(90, ROAD_TOP, -LOOP_HZ + 9), Vector3.new(1, 0, 0), 16, 4, 22, RAMP2, "Landing")
-	-- billboards near the island edge
-	for _, x in { -560, -80, 80, 560 } do
-		billboard(Vector3.new(x, 0, HZ - 22), Vector3.new(x, 0, 0), 26, 10, 12, PLOT_COLORS[rng:NextInteger(1, #PLOT_COLORS)])
-		billboard(Vector3.new(x + 20, 0, -HZ + 22), Vector3.new(x + 20, 0, 0), 26, 10, 12, PLOT_COLORS[rng:NextInteger(1, #PLOT_COLORS)])
-	end
 	islets(z, 14)
 end
 
@@ -1839,8 +1772,8 @@ local function neonArch(parent: Instance, cf: CFrame, span: number, height: numb
 	P(m, Vector3.new(span + 5.4, 0.45, 3.8), cf * CFrame.new(0, height + 4.15, 0), colA, decorOpts({ Name = "ArchTopNeon", Material = Enum.Material.Neon }))
 	P(m, Vector3.new(span + 5.4, 0.45, 3.8), cf * CFrame.new(0, height + 0.25, 0), colB, decorOpts({ Name = "ArchBotNeon", Material = Enum.Material.Neon }))
 	if labelText then
-		surfaceText(beam, Enum.NormalId.Front, labelText, colA, rgb(14, 16, 28), 16)
-		surfaceText(beam, Enum.NormalId.Back, labelText, colB, rgb(14, 16, 28), 16)
+		surfaceText(beam, Enum.NormalId.Front, labelText, colA, rgb(14, 16, 28), 16, SIGN_REACH)
+		surfaceText(beam, Enum.NormalId.Back, labelText, colB, rgb(14, 16, 28), 16, SIGN_REACH)
 	end
 	m.Parent = parent
 end
@@ -1977,7 +1910,6 @@ local function buildMarket()
 	-- "OPEN 24/7" sign, so anything standing under it reads as a wall in the doorway.
 	P(mall, Vector3.new(74, 6, 3.2), at(0, H - 3, hd), CYBER_DARK, { Name = "EntranceHeader", Material = Enum.Material.Metal })
 	P(mall, Vector3.new(70.8, 0.5, 0.5), at(0, H - 6.1, hd + 1.5), CYBER_PINK, decorOpts({ Name = "EntranceUnderGlow", Material = Enum.Material.Neon }))
-	surfaceText(P(mall, Vector3.new(18, 4, 0.4), at(0, H - 3, hd + 1.6), CYBER_DARK, decorOpts({ Name = "EntrySign" })), Enum.NormalId.Back, "OPEN 24/7", CYBER_CYAN, rgb(12, 16, 28), 18)
 
 	-- Cantilevered cyber roof + overhead interior trusses & spotlights
 	P(mall, Vector3.new(W + 8, 2.2, D + 8), at(0, H + 1.1, 0), CYBER_DARK, { Name = "MallRoof", Material = Enum.Material.Metal })
@@ -1999,15 +1931,15 @@ local function buildMarket()
 		local _ = truss
 	end
 
-	-- Giant "CRATE MEGA STORE" holographic rooftop marquee facing arriving bridge (+Z)
+	-- Giant "CRATE MARKET" holographic rooftop marquee facing arriving bridge (+Z)
 	for _, sx in { -32, 32 } do -- only up to the board: thicker than it, they would cover its letters
 		P(mall, Vector3.new(2.2, 2, 2.2), at(sx, H + 3, hd - 4), CYBER_CHROME, { Name = "MarqueePost", Material = Enum.Material.Metal })
 	end
 	local marquee = P(mall, Vector3.new(76, 12, 2), at(0, H + 10, hd - 4), rgb(14, 14, 28), { Name = "RooftopMarquee", Material = Enum.Material.Metal })
 	P(mall, Vector3.new(78, 0.6, 2.4), at(0, H + 16.3, hd - 4), CYBER_CYAN, decorOpts({ Name = "MarqueeTopNeon", Material = Enum.Material.Neon }))
 	P(mall, Vector3.new(78, 0.6, 2.4), at(0, H + 3.7, hd - 4), CYBER_PINK, decorOpts({ Name = "MarqueeBotNeon", Material = Enum.Material.Neon }))
-	surfaceText(marquee, Enum.NormalId.Back, "CRATE MEGA STORE", CYBER_CYAN, rgb(14, 14, 28), 14)
-	surfaceText(marquee, Enum.NormalId.Front, "CRATE MEGA STORE", CYBER_PINK, rgb(14, 14, 28), 14)
+	surfaceText(marquee, Enum.NormalId.Back, "CRATE MARKET", CYBER_CYAN, rgb(14, 14, 28), 14)
+	surfaceText(marquee, Enum.NormalId.Front, "CRATE MARKET", CYBER_PINK, rgb(14, 14, 28), 14)
 
 	-- monument of the richest player on the roof, just behind the marquee (statue: MonumentService)
 	require(script.Parent.Parent.IslandDecor.TopMonument).Build(f, at(0, H + 2.2, 27) * CFrame.Angles(0, math.pi, 0), 20)
@@ -2071,7 +2003,8 @@ local function buildMarket()
 		g.Size = UDim2.fromScale(8.5, 2.8)
 		g.StudsOffset = Vector3.new(0, 5.4 + baseH * 0.1, 0)
 		g.LightInfluence = 0
-		g.MaxDistance = 95
+		g.MaxDistance = 60
+		WorldText.Label(g, WorldText.Priority.Place)
 		g.Parent = anchor
 		local t = Instance.new("TextLabel")
 		t.Size = UDim2.fromScale(1, 1)
@@ -2086,8 +2019,8 @@ local function buildMarket()
 		t.Parent = g
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "MarketCratePrompt"
-		prompt.ObjectText = crate.Name
-		prompt.ActionText = "Buy & open: " .. price
+		prompt.ObjectText = "" -- name, price and odds are on the label and on the card (UI/CrateMarket)
+		prompt.ActionText = "Buy & open"
 		prompt.HoldDuration = 0.4
 		prompt.MaxActivationDistance = 11
 		prompt.RequiresLineOfSight = false
@@ -2096,14 +2029,12 @@ local function buildMarket()
 		block(gp, 4.5)
 	end
 
-	-- Interior ShopZone trigger pad & ShopBillboard
+	-- Interior ShopZone trigger pad (the name of the shop is on the marquee)
 	P(f, Vector3.new(34, 0.18, 22), at(0, 0.12, 8), rgb(14, 52, 74), decorOpts({ Name = "ShopZoneDeck", Material = Enum.Material.Neon, Transparency = 0.35 }))
-	local zone = P(f, Vector3.new(44, 12, 28), at(0, 5, 8), rgb(255, 230, 80), { Name = "ShopZone", Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = true })
-	local tl = bigBillboardText(zone, "📦 CRATE MEGA STORE", CYBER_CYAN, rgb(90, 0, 150), Vector2.new(34, 8), 32, 800)
-	tl.Parent.Name = "ShopBillboard"
+	P(f, Vector3.new(44, 12, 28), at(0, 5, 8), rgb(255, 230, 80), { Name = "ShopZone", Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = true })
 
 	-- Neon arch over the walk from the spawn to the entrance
-	neonArch(f, at(0, 0, 80), CROSS_W + 6, 18, CYBER_CYAN, CYBER_PURPLE, "📦 CRATE MARKET")
+	neonArch(f, at(0, 0, 80), CROSS_W + 6, 18, CYBER_CYAN, CYBER_PURPLE)
 
 	-- Hall of Fame ring: neon ellipse on the floor around the store; the leaderboards stand on it
 	local RA, RB, N = 80, 88.6, 64
@@ -2238,8 +2169,6 @@ local function buildDesert(z: Zone)
 	P(f, Vector3.new(130, 0.4, 150), S * CFrame.new(0, 0.1, 0), rgb(180, 180, 190), { Name = "StuntFloor", Material = Enum.Material.Concrete })
 	P(f, Vector3.new(24, 26, 22), S * CFrame.new(0, 13, -62), rgb(90, 90, 110), { Name = "RampTower" })
 	Wedge(f, Vector3.new(24, 26, 64), S * CFrame.new(0, 13, -19) * CFrame.Angles(0, math.pi, 0), RAMP2, { Name = "MegaRamp" })
-	local sign = P(f, Vector3.new(34, 9, 1), S * CFrame.new(0, 35, -72), rgb(255, 0, 140), { Name = "StuntSign" })
-	surfaceText(sign, Enum.NormalId.Back, "STUNT PARK", WHITE, rgb(255, 0, 140))
 	block(S.Position, 105)
 	for _, sx in { -1, 1 } do
 		local p1 = (S * CFrame.new(sx * 45, 0, 50)).Position
@@ -2334,7 +2263,6 @@ local function buildDesert(z: Zone)
 		c + Vector3.new(-(z.HalfX - 55), 0, 0),
 		c + Vector3.new(z.HalfX - 55, 0, 0),
 	})
-	billboard(c + Vector3.new(-200, 0, -z.HalfZ + 22), c, 26, 10, 12, rgb(255, 150, 40))
 	islets(z, 10)
 end
 
@@ -2373,8 +2301,6 @@ local function buildFrost(z: Zone)
 	Wedge(f, Vector3.new(40, 12, 14), lcf * CFrame.new(0, 24, 7), WHITE, { Name = "LodgeRoof", Material = Enum.Material.Snow })
 	P(f, Vector3.new(22, 8, 0.6), lcf * CFrame.new(0, 10, -13.2), rgb(255, 215, 120), decorOpts({ Name = "LodgeWindow", Material = Enum.Material.Neon, Transparency = 0.15 }))
 	P(f, Vector3.new(38, 0.4, 28), lcf * CFrame.new(0, 18.2, 0), CYBER_CYAN, decorOpts({ Name = "LodgeNeon", Material = Enum.Material.Neon }))
-	local lsign = P(f, Vector3.new(26, 4.5, 1), lcf * CFrame.new(0, 20.5, -13.5), CYBER_DARK, { Name = "LodgeSign" })
-	surfaceText(lsign, Enum.NormalId.Front, "🏔 FROST LODGE", CYBER_CYAN, nil, 16)
 	block(lodge, 32)
 	for _, ioff in { Vector3.new(125, 0, 175), Vector3.new(145, 0, 130) } do
 		local ig = c + ioff
@@ -2608,8 +2534,7 @@ local function buildCloudKingdom(z: Zone)
 	P(f, Vector3.new(58, 2.5, 34), T * CFrame.new(0, 22.75, 0), GOLD, { Name = "TempleRoof", Material = Enum.Material.Foil })
 	Wedge(f, Vector3.new(58, 8, 17), T * CFrame.new(0, 28, 8.5) * CFrame.Angles(0, math.pi, 0), GOLD, { Name = "TempleGable", Material = Enum.Material.Foil })
 	Wedge(f, Vector3.new(58, 8, 17), T * CFrame.new(0, 28, -8.5), GOLD, { Name = "TempleGable", Material = Enum.Material.Foil })
-	local throne = P(f, Vector3.new(8, 6, 4), T * CFrame.new(0, 6.5, -8), GOLD, { Name = "Throne", Material = Enum.Material.Foil })
-	bigBillboardText(throne, "👑 TOP CREATOR", GOLD, rgb(90, 60, 0), Vector2.new(18, 3), 7, 200)
+	P(f, Vector3.new(8, 6, 4), T * CFrame.new(0, 6.5, -8), GOLD, { Name = "Throne", Material = Enum.Material.Foil })
 	block(T.Position, 42)
 	hqTower(f, c + Vector3.new(-140, 0, -150), c + Vector3.new(-140, 0, 0))
 
@@ -2619,12 +2544,11 @@ local function buildCloudKingdom(z: Zone)
 	Cyl(f, gpPos + Vector3.new(0, 3.2, 0), 0.5, 29, GOLD, decorOpts({ Name = "TrophyMonRing", Material = Enum.Material.Neon }))
 	Cyl(f, gpPos + Vector3.new(0, 5.5, 0), 4, 12, GOLD, { Name = "TrophyFoot", Material = Enum.Material.Foil })
 	Cyl(f, gpPos + Vector3.new(0, 11.5, 0), 8, 3, GOLD, { Name = "TrophyStem", Material = Enum.Material.Foil })
-	local cup = Ball(f, gpPos + Vector3.new(0, 21, 0), 16, GOLD, { Name = "TrophyCup", Material = Enum.Material.Foil })
+	Ball(f, gpPos + Vector3.new(0, 21, 0), 16, GOLD, { Name = "TrophyCup", Material = Enum.Material.Foil })
 	Cyl(f, gpPos + Vector3.new(0, 28, 0), 1.2, 15, rgb(255, 235, 150), decorOpts({ Name = "TrophyRim", Material = Enum.Material.Neon }))
 	for _, sx in { -1, 1 } do
 		P(f, Vector3.new(3, 9, 1.6), CFrame.new(gpPos + Vector3.new(sx * 9, 21, 0)), GOLD, { Name = "TrophyHandle", Material = Enum.Material.Foil })
 	end
-	bigBillboardText(cup, "🏆 GOLDEN CREATOR", GOLD, rgb(95, 60, 0), Vector2.new(24, 4.5), 14, 300)
 	block(gpPos, 20)
 
 	-- Golden Cyber-Marble Sky Pavilions (east side)

@@ -206,7 +206,6 @@ function DevConsole.Init(ctx: any)
 	-- Events: every event and island mini-game, started right now. A new event = one line here.
 	local events: { { Label: string, Color: Color3, Cmd: string, Arg: string? } } = {
 		{ Label = "Server Boss", Color = Color3.fromRGB(230, 60, 80), Cmd = "Boss" },
-		{ Label = "Hub: Roast Battle", Color = Color3.fromRGB(225, 100, 30), Cmd = "Roast" },
 		{ Label = "New Year Fireworks", Color = Color3.fromRGB(190, 145, 30), Cmd = "NewYear" },
 		{ Label = "Lava: Volcano", Color = Color3.fromRGB(230, 80, 20), Cmd = "Volcano" },
 		{ Label = "Desert: Sandstorm", Color = Color3.fromRGB(195, 118, 32), Cmd = "Sandstorm" },
@@ -233,6 +232,7 @@ function DevConsole.Init(ctx: any)
 		{ Label = "Boo: Ghost Bash", Color = Color3.fromRGB(130, 80, 200), Cmd = "BooBash" },
 		{ Label = "Moon: Star Hop", Color = Color3.fromRGB(180, 140, 30), Cmd = "StarHop" },
 		{ Label = "Car Race (nearest)", Color = Color3.fromRGB(50, 150, 90), Cmd = "Race" },
+		{ Label = "Car: +10 Nitro", Color = Color3.fromRGB(225, 100, 30), Cmd = "Nitro" },
 		{ Label = "Police Chase", Color = Color3.fromRGB(66, 112, 210), Cmd = "Police" },
 		{ Label = "VIP: Golden Elevator", Color = Color3.fromRGB(190, 145, 30), Cmd = "VipHotel" },
 		{ Label = "Swelling Crate", Color = Theme.Colors.Orange, Cmd = "SwellCrate" },

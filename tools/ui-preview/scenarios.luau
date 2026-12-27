@@ -668,6 +668,15 @@ end, Run = function(api)
 	api.ctx.OpenPanel("Mounts")
 end }
 M.Scenarios.food = panel("FoodMenu")
+-- the gas station: half empty / a Robux barrel on top
+M.Scenarios.nitro_station = { Profile = "mid", Run = function(api)
+	api.Player:SetAttribute("NitroFuel", 3)
+	api.ctx.OpenPanel("NitroStation")
+end }
+M.Scenarios.nitro_station_full = { Profile = "mid", Run = function(api)
+	api.Player:SetAttribute("NitroFuel", 57)
+	api.ctx.OpenPanel("NitroStation")
+end }
 M.Scenarios.titles_first = { Profile = "mid", Run = function(api)
 	api.ctx.OpenPanel("Titles")
 end }
@@ -1020,6 +1029,14 @@ M.Scenarios.car_takeoff = carWith(function(now) return { VehicleId = "jet", Radi
 M.Scenarios.car_nitro = carWith(function(now)
 	return { VehicleId = "rocket", Radio = "tinfoil", AbilityEndAt = now + 60, Drifting = true, NitroActive = true, CrateTrunkCount = 4 }
 end)
+-- nitro from the gas station: in a car without an ability, with one, and in the Rocket (NITRO + EXTRA)
+for name, id in { car_fuel = "hatchback", car_fuel_ability = "cart", car_fuel_rocket = "rocket" } do
+	M.Scenarios[name] = { Profile = "mid", Scripts = { "DomainClash", "Speedometer" }, Run = function(api)
+		api.Player:SetAttribute("NitroFuel", 10)
+		M.Scenarios.controls_car.Run(api)
+		api.Workspace:FindFirstChild("Car"):SetAttribute("VehicleId", id)
+	end }
+end
 -- notifications: a pile of toasts, a banner and a robbery at once / the same in a crate scene (nothing may show) / over a panel
 local function noisy(api)
 	robloxControls(api, 6)
@@ -1126,41 +1143,6 @@ M.Scenarios.clickbait_ads = { Profile = "mid", Run = function(api)
 	api.Remotes.WeaponFx.OnClientEvent:Fire("clickbait_trap", "Ads", 0, { Count = 4, Seconds = 60 })
 end }
 
--- roast battles (UI/Roast): the panel, three lines to choose from, cheering, somebody waits for a rival, the end
-local function roastState(api, phase: string, mine: boolean, attrs: { [string]: any }?)
-	local st = api.New("Configuration", "RoastState")
-	local now = api.Now
-	for k, v in { Phase = phase, StartAt = now - 4, EndsAt = now + 7, ReadyAt = 0, Seed = 5, Round = 3, Wish = "dancing", A = "mrfeast|Gold|1|", B = "npc:sarge", AName = "Zoe", BName = "Grill Sergeant", AId = if mine then api.Player.UserId else 99, BId = 0, AScore = 6, BScore = 5, AHint = "wifi,jokes", BHint = "singing,dancing" } do
-		st:SetAttribute(k, v)
-	end
-	for k, v in attrs or {} do
-		st:SetAttribute(k, v)
-	end
-	st.Parent = api.Shared.Parent
-	api.Player:SetAttribute("AtRoast", if phase ~= "Wait" then true else nil)
-	api.Task.wait(0.5)
-end
-M.Scenarios.roast = { Profile = "mid", Run = function(api)
-	roastState(api, "Idle", false)
-	api.ctx.OpenPanel("Roast")
-end }
-M.Scenarios.roast_pick = { Profile = "mid", Run = function(api)
-	api.Player:SetAttribute("InRoast", "A")
-	api.Player:SetAttribute("RoastHand", "8,12,37")
-	roastState(api, "Pick", true)
-	robloxControls(api, 6)
-	api.ctx.Toast("🎯 Mission done: Open 5 crates")
-end }
-M.Scenarios.roast_cheer = { Profile = "mid", Run = function(api)
-	roastState(api, "Pick", false)
-	robloxControls(api, 6)
-end }
-M.Scenarios.roast_wait = { Profile = "mid", Run = function(api)
-	roastState(api, "Wait", false)
-end }
-M.Scenarios.roast_end = { Profile = "mid", Run = function(api)
-	roastState(api, "End", true, { Winner = "A", BSore = "singing" })
-end }
 -- the Menu window: first minute, first levels, everything seen, search
 local function menu(profile: string, edit: ((any, any) -> ())?, search: string?)
 	return { Profile = profile, Snapshot = edit, Run = function(api)

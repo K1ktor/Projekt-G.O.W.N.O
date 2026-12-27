@@ -206,7 +206,7 @@ local function startFountain(lawn: Lawn, model: Model)
 	bb.Name = "WishText"
 	bb.Size = UDim2.fromScale(24, 5)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 11, 0)
-	bb.MaxDistance = 110
+	bb.MaxDistance = 60
 	bb.LightInfluence = 0
 	bb.Parent = jet
 	local l = Instance.new("TextLabel")

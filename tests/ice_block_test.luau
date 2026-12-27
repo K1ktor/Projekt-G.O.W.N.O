@@ -37,6 +37,7 @@ function methods:IsDescendantOf(a) local p = self.Parent while p do if p == a th
 function methods:Destroy() self.Parent = nil end
 function methods:PivotTo() end
 function methods:Emit() end
+function methods:AddTag() end
 local function inst(class: string): any
 	local raw: any = { ClassName = class, Name = class, attrs = {}, kids = {}, sig = {} }
 	return setmetatable({}, {

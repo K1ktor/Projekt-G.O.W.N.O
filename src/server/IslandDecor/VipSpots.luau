@@ -6,6 +6,7 @@
 -- * Model tagged "ResortTiles" = dance floor, parts tagged "ResortFlash" = camera flashes
 local CollectionService = game:GetService("CollectionService")
 local Kit = require(script.Parent.LavaCloudKit)
+local WorldText = require(game:GetService("ReplicatedStorage").Shared.WorldText)
 
 local S = {}
 
@@ -36,8 +37,8 @@ local function label(part: BasePart, face: Enum.NormalId, text: string, color: C
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 24
 	sg.LightInfluence = 0
-	sg.MaxDistance = 250
 	sg.Parent = part
+	WorldText.Sign(sg, text)
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(1, 1)
 	tl.BackgroundTransparency = 1

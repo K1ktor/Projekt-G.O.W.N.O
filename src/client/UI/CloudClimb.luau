@@ -13,6 +13,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Plan = require(Shared:WaitForChild("CloudClimbPlan"))
 local Theme = require(script.Parent.Theme)
 local Waypoint = require(script.Parent.Waypoint)
+local WorldText = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("WorldText"))
 
 local CloudClimb = {}
 
@@ -229,10 +230,11 @@ local function buildSign(pos: Vector3, title: string, parent: Instance, how: str
 		Adornee = anchor,
 		Size = UDim2.new(22, 0, if how then 9.5 else 7, 0),
 		LightInfluence = 0,
-		MaxDistance = 260,
+		MaxDistance = 180,
 		ResetOnSpawn = false,
 		Parent = player:WaitForChild("PlayerGui"),
 	})
+	WorldText.Label(bb, WorldText.Priority.Event)
 	Theme.Label({ Text = title, TextScaled = true, TextColor3 = GOLD, TextStrokeTransparency = 0, Size = UDim2.fromScale(1, if how then 0.42 else 0.55), Parent = bb })
 	if how then
 		Theme.Label({ Text = how, TextScaled = true, TextStrokeTransparency = 0, Position = UDim2.fromScale(0, 0.43), Size = UDim2.fromScale(1, 0.27), Parent = bb })

@@ -14,6 +14,7 @@
 local BaseBuilder = {}
 
 local BasePlan = require(game:GetService("ReplicatedStorage").Shared.BasePlan)
+local WorldText = require(game:GetService("ReplicatedStorage").Shared.WorldText)
 -- Every coordinate and size below is in "design units"; at() / sub() / part() multiply them by S,
 -- so the whole base is S times bigger in the world than the numbers in this file.
 local S = BasePlan.Scale
@@ -184,6 +185,7 @@ local function surfaceText(p: BasePart, face: Enum.NormalId, str: string, color:
 	sg.LightInfluence = 0
 	sg.Brightness = 2
 	sg.Parent = p
+	WorldText.Sign(sg, str)
 	local t = Instance.new("TextLabel")
 	t.BackgroundTransparency = 1
 	t.Size = UDim2.fromScale(1, 1)
@@ -408,8 +410,7 @@ L.main = function(c, lvl)
 			nb(c, wx - 0.1, 8.2, TZ0 + 1, wx + 0.1, 8.5, TZ1 - 1, K.Cyan)
 		end
 		-- back wall screen
-		local s = bx(c, "WallScreen", -8, 2.5, TZ0 + 0.6, 8, 7.5, TZ0 + 0.8, K.Dark)
-		surfaceText(s, FRONT, "WELCOME TO THE HQ", K.Cyan)
+		bx(c, "WallScreen", -8, 2.5, TZ0 + 0.6, 8, 7.5, TZ0 + 0.8, K.Dark)
 	elseif lvl == 3 then
 		towerFacade(c, 0, true)
 	elseif lvl == 4 then
@@ -419,15 +420,13 @@ L.main = function(c, lvl)
 		end
 		nb(c, TX0 + 0.7, 0.42, TZ0 + 1, TX1 - 0.7, 0.5, TZ0 + 1.4, K.Purple)
 	elseif lvl == 5 then
-		-- entrance canopy + HQ logo
+		-- entrance canopy
 		gl(c, -6, 8, TZ1, 6, 8.4, -16.5, 0.35)
 		nb(c, -6.2, 8.4, -16.7, 6.2, 8.7, -16.4, K.Cyan)
 		for _, x in { -5.6, 5.6 } do
 			cyl(c, "CanopyPost", x, 0, -17, 0.5, 8, K.Metal, METALM)
 			nb(c, x - 0.1, 0.4, -16.8, x + 0.1, 8, -16.6, K.Pink)
 		end
-		local logo = bx(c, "HQLogo", -3, 8.7, -17.2, 3, 10, -16.7, K.Dark)
-		surfaceText(logo, FRONT, "★ HQ ★", K.Gold)
 		nb(c, -8, 0.4, TZ1 + 0.1, 8, 0.48, -17, K.Pink).Transparency = 0.3
 	end
 end
@@ -615,8 +614,6 @@ L.salon = roomBuilder(2, -15.4, -0.5, {
 		glowBall(c, cx, y + 8, -30, 1, K.White, 18)
 	end,
 	function(c, _x0, _x1, y, cx)
-		local s = bx(c, "VIPSign", cx - 3, y + 5, -39.3, cx + 3, y + 8, -39.2, K.Dark)
-		surfaceText(s, FRONT, "VIP", K.Gold)
 		for i = 0, 3 do
 			cyl(c, "Glass", cx + 4, y + 1 + i * 0.6, -26, 2.4 - i * 0.5, 0.5, K.Gold, NEON)
 		end
@@ -691,8 +688,7 @@ L.gaming = roomBuilder(3, -15.4, -0.5, {
 		end
 	end,
 	function(c, _x0, _x1, y, cx)
-		local s = bx(c, "BigScreen", cx - 6, y + 4, -39.35, cx + 6, y + 8.6, -39.2, K.Dark)
-		surfaceText(s, FRONT, "GG 🎮 WIN", K.Green)
+		bx(c, "BigScreen", cx - 6, y + 4, -39.35, cx + 6, y + 8.6, -39.2, K.Dark)
 		nb(c, cx - 6.2, y + 8.6, -39.4, cx + 6.2, y + 8.8, -39.1, K.Purple)
 	end,
 })
@@ -719,8 +715,7 @@ L.restaurant = roomBuilder(3, 0.5, 15.4, {
 		end
 	end,
 	function(c, _x0, _x1, y, cx)
-		local s = bx(c, "Menu", cx - 4, y + 4, -39.35, cx + 4, y + 7.5, -39.2, K.Dark)
-		surfaceText(s, FRONT, "🍔 MENU 🍟", K.Orange)
+		bx(c, "Menu", cx - 4, y + 4, -39.35, cx + 4, y + 7.5, -39.2, K.Dark)
 		glowBall(c, cx, y + 8.8, -30, 0.9, K.Gold, 18)
 	end,
 	function(c, _x0, x1, y, _cx)
@@ -762,7 +757,6 @@ L.roofvip = function(c, lvl)
 			local a = i / 5 * 2 * math.pi
 			glowBall(c, -9 + 3 * math.cos(a), RY + 8.3, -30 + 3 * math.sin(a), 0.7, K.Gold)
 		end
-		board(c, -6, RY + 1.6, 6, RY + 4, -20.6, "👑 VIP 👑", K.Gold, K.Purple)
 	end
 end
 
@@ -939,8 +933,7 @@ local PROPS: { [string]: { (Ctx, any) -> () } } = {
 	},
 	live = {
 		function(c, t)
-			local b = bx(c, "LiveSign", -2.5, 5.4, -4.35, 2.5, 7, -4.1, K.Dark)
-			surfaceText(b, FRONT, "● LIVE", t.A)
+			local b = nb(c, -2.5, 5.4, -4.35, 2.5, 7, -4.1, t.A)
 			lamp(b, t.A, 10, 0.8)
 		end,
 		function(c, t)
@@ -952,8 +945,7 @@ local PROPS: { [string]: { (Ctx, any) -> () } } = {
 	},
 	podcast = {
 		function(c, t)
-			local b = bx(c, "OnAir", -2.5, 5.4, -4.35, 2.5, 7, -4.1, K.Dark)
-			surfaceText(b, FRONT, "ON AIR", t.A)
+			nb(c, -2.5, 5.4, -4.35, 2.5, 7, -4.1, t.A)
 			bx(c, "PodTable", -5, 0.6, -3.8, 5, 1.6, -2.6, K.Body2)
 		end,
 		function(c, t)
@@ -1084,7 +1076,6 @@ L.garage = function(c0, lvl)
 		end
 		bx(c, "GarageRoof", -6.4, 8, -6.2, 6.4, 8.6, 6.4, K.Body2)
 		nb(c, -6.4, 8.3, 6.3, 6.4, 8.65, 6.55, K.Green)
-		board(c, -3.5, 8.9, 3.5, 10.6, 6, "GARAGE", K.Green)
 	elseif lvl == 2 then
 		for i = 0, 3 do
 			local y = 5.4 + i * 0.6
@@ -1119,7 +1110,6 @@ L.garage_under = function(c0, lvl)
 		for i, z in { 4.7, 1, -2.7 } do
 			ringZ(c, 0, 0.4, z, 3.8, 0.3, if i == 2 then K.Pink else K.Cyan, 10, 0, math.pi)
 		end
-		board(c, -1.2, 7, 1.2, 9, 4.7, "P", K.Cyan)
 	elseif lvl == 3 then
 		bx(c, "Lift", -6, 0.4, -5.5, -4.6, 3.5, 4, K.Metal, METALM)
 		car(c, 5.6, 0.4, -1, K.Purple, K.Pink)
@@ -1149,7 +1139,6 @@ L.garage_lux = function(c0, lvl)
 		ringY(c, 0, 0.85, -0.5, 4.5, 0.2, K.Gold, 20)
 		car(c, 0, 0.8, -0.5, K.Gold, K.Pink)
 	elseif lvl == 4 then
-		board(c, -4, 8.9, 4, 10.6, 6, "LUXURY", K.Gold, K.Pink)
 		for _, x in { -4.5, 4.5 } do
 			glowBall(c, x, 7.4, 5, 0.6, K.White, 14)
 		end
@@ -1215,7 +1204,6 @@ L.garage_future = function(c0, lvl)
 		for i = 0, 4 do
 			glowBall(c, -8 + i * 4, 0.9, 7, 0.6, K.Cyan, 6)
 		end
-		board(c, -4, 9, 4, 10.8, 5.5, "FUTURE GARAGE", K.Cyan, K.Purple)
 	elseif lvl == 5 then
 		car(c, -5, 2.4, -1, K.Gold, K.Pink)
 		for _, x in { -6, 6 } do
@@ -1253,7 +1241,10 @@ L.storage = function(c0, lvl)
 		end
 		nb(c, -6.3, 7.3, 6.25, 6.3, 7.65, 6.5, K.Gold)
 	elseif lvl == 4 then
-		board(c, -4, 7.9, 4, 9.6, 6, "📦 STORAGE", K.Gold)
+		for i, x in { -3, 0, 3 } do -- crates on the roof edge
+			bx(c, "RoofCrate", x - 1.2, 7.9, 3.4, x + 1.2, 10.3, 5.8, if i % 2 == 0 then K.Orange else K.Body2)
+			nb(c, x - 1.25, 8.9, 5.8, x + 1.25, 9.3, 5.9, K.Gold)
+		end
 	elseif lvl == 5 then
 		bx(c, "Forklift", 1.5, 0.4, 0, 4, 2.2, 3, K.Orange)
 		bx(c, "ForkMast", 2.2, 0.4, 3, 3.3, 4, 3.3, K.Metal, METALM)
@@ -1378,7 +1369,9 @@ L.vault = function(c0, lvl)
 			bx(c, "LaserPost", x - 0.3, 0, 5.9, x + 0.3, 6.5, 6.5, K.Body, METALM)
 		end
 	elseif lvl == 5 then
-		board(c, -3, 8.6, 3, 10, 5, "🏦 VAULT", K.Gold)
+		for _, x in { -5.4, 5.4 } do
+			glowBall(c, x, 8.9, 5.4, 0.6, K.Gold, 10)
+		end
 		glowBall(c, -5.4, 8.9, -5.4, 0.6, K.Gold, 10)
 	end
 end
@@ -1439,7 +1432,6 @@ L.armory = function(c0, lvl)
 				nb(c, sx * 4.2 - 1.4, y, 6.1, sx * 4.2 + 1.4, y + 0.3, 6.2, K.Orange)
 			end
 		end
-		board(c, -3, 9.9, 3, 11.4, 6, "🔫 ARMORY", K.Orange)
 	elseif lvl == 4 then
 		local cols = { K.Orange, K.Green, K.Red }
 		for i = 0, 2 do
@@ -1506,7 +1498,6 @@ L.security = function(c0, lvl)
 			nb(c, x - 1, 1.9, -2.8, x + 1, 3.1, -2.75, K.Blue)
 		end
 	elseif lvl == 3 then
-		board(c, -3.5, 9.9, 3.5, 11.4, 6, "🚨 SECURITY", K.Blue, K.Red)
 		for _, x in { -5.6, 5.6 } do
 			local s = glowBall(c, x, 10, 5.6, 0.8, if x < 0 then K.Red else K.Blue, 12)
 			s.Name = "Siren"
@@ -1679,8 +1670,7 @@ L.automation = function(c0, lvl)
 			bx(c, "ArmHead", x - 0.3, 3.5, 2.8, x + 0.3, 4, 4.6, K.Orange)
 		end
 	elseif lvl == 4 then
-		local s = bx(c, "AutoScreen", -4, 7.6, -5.7, 4, 10.6, -5.5, K.Dark)
-		surfaceText(s, FRONT, "⚙️ AUTO", K.Purple)
+		bx(c, "AutoScreen", -4, 7.6, -5.7, 4, 10.6, -5.5, K.Dark)
 		for _, x in { -4, 4 } do
 			bx(c, "ScreenLeg", x - 0.2, 7, -5.7, x + 0.2, 7.6, -5.5, K.Metal, METALM)
 		end
@@ -1721,8 +1711,6 @@ L.viraltower = function(c0, lvl)
 		for i, y in { 26, 33, 40 } do
 			ringY(c, 0, y, 0, 3 + i * 1.5, 0.3, if i % 2 == 0 then K.Cyan else K.Pink, 20)
 		end
-		local b = bx(c, "ViralSign", -3, 2, 5, 3, 4, 5.3, K.Dark)
-		surfaceText(b, FRONT, "📶 VIRAL", K.Pink)
 	end
 end
 
@@ -1859,7 +1847,8 @@ L.fametower = function(c0, _lvl)
 	cyl(c, "TowerNeck", 0, 7.5, 0, 9, 0.4, K.Metal, METALM)
 	local screen = bx(c, "TowerSign", -5.4, 7.9, -5.4, 5.4, 11.3, 5.4, K.Dark)
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right } do
-		surfaceText(screen, face, "FAME TOWER", K.White)
+		local text = surfaceText(screen, face, "FAME TOWER", K.White);
+		(text.Parent :: SurfaceGui).MaxDistance = 140
 	end
 	for _, y in { 7.75, 11.2 } do
 		nb(c, -5.6, y, -5.6, 5.6, y + 0.25, 5.6, if y < 9 then K.Cyan else K.Pink)
@@ -1997,7 +1986,7 @@ L.airship = function(c0, _lvl)
 		name.Position = UDim2.fromScale(0.03, 0.05)
 		name.Size = UDim2.fromScale(0.94, 0.52)
 		local gui = name.Parent :: SurfaceGui
-		gui.MaxDistance = 4000
+		gui.MaxDistance = 500
 		local status = name:Clone()
 		status.Name = "AirshipStatus"
 		status.Text = ""
@@ -2058,7 +2047,6 @@ L.luck = function(c, lvl)
 		end
 	elseif lvl == 5 then
 		clover(c, cx, 9.6, cz, 1.1, K.Gold)
-		board(c, cx - 2.3, 0.9, cx + 2.3, 2.1, cz + 3.1, "LUCK", K.Green, K.Gold)
 		glowBall(c, cx, 12.6, cz, 0.6, K.White, 18)
 	end
 end
@@ -2078,8 +2066,6 @@ L.cratedrones = function(c0, lvl)
 		dock.Name = "DroneDock"
 		nb(c, -3.6, 13.8, -3.6, 3.6, 14, 3.6, K.Cyan)
 		ringY(c, 0, 14.5, 0, 2.6, 0.15, K.Gold, 18)
-		local sign = bx(c, "HubSign", -2.4, 1.6, 1.25, 2.4, 3.2, 1.45, K.Dark)
-		surfaceText(sign, FRONT, "🚁 DRONES", K.Cyan)
 	elseif lvl == 2 then
 		-- side pads towards the deck centre and the circle (the outer sides hold the wall + watchtower)
 		bx(c, "DockArm", -6, 13.6, -0.6, -3.5, 14, 0.6, K.Metal, METALM)
@@ -2094,9 +2080,9 @@ L.cratedrones = function(c0, lvl)
 		dish.CFrame = dish.CFrame * CFrame.Angles(0.5, 0, 0)
 		glowBall(c, 0, 17.2, -2.1, 0.4, K.Red, 8)
 	elseif lvl == 4 then
-		board(c, -3.4, 16, 3.4, 18, 3.4, "DRONE HUB", K.Cyan, K.Pink)
 		for _, sx in { -1, 1 } do
-			bx(c, "SignLeg", sx * 3 - 0.15, 14.4, 3.1, sx * 3 + 0.15, 16, 3.3, K.Metal, METALM)
+			bx(c, "BeaconPost", sx * 3 - 0.15, 14.4, 3.1, sx * 3 + 0.15, 17, 3.3, K.Metal, METALM)
+			glowBall(c, sx * 3, 17.4, 3.2, 0.8, if sx < 0 then K.Cyan else K.Pink, 10)
 		end
 	elseif lvl == 5 then
 		for _, q in { { -3.5, -3.5 }, { 3.5, -3.5 }, { -3.5, 3.5 }, { 3.5, 3.5 } } do

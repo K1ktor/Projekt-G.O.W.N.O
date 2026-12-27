@@ -38,6 +38,7 @@ function M.new(zone: any)
 		end
 		o._props[k] = v
 	end
+	function meta:AddTag() end
 	function meta:GetAttribute(k) return self._attrs[k] end
 	function meta:SetAttribute(k, v) self._attrs[k] = v end
 	function meta:GetChildren() return table.clone(self._kids) end
@@ -184,6 +185,7 @@ function M.new(zone: any)
 	end
 	env = {
 		Random = { new = function() return { NextNumber = function(_, a, b) return (a or 0) + math.random() * ((b or 1) - (a or 0)) end, NextInteger = function(_, a, b) return math.random(a, b) end } end },
+		RaycastParams = { new = function() return {} end },
 		Color3 = roblox.Color3, Vector3 = V3, CFrame = CF, Enum = roblox.Enum, UDim2 = roblox.UDim2, Vector2 = roblox.Vector2,
 		script = { Parent = setmetatable({ Parent = names }, { __index = function(_, k) return k end }) },
 		require = w.load, workspace = workspaceMock,
@@ -205,7 +207,6 @@ function M.new(zone: any)
 	function w.hiddenRooms(): (any, any)
 		env.Font = roblox.Font
 		env.ColorSequence, env.NumberSequence, env.NumberSequenceKeypoint, env.NumberRange = roblox.ColorSequence, roblox.NumberSequence, roblox.NumberSequenceKeypoint, roblox.NumberRange
-		meta.AddTag = function() end
 		return w.load("HiddenRoomService"), w.load("HiddenRoomDoors")
 	end
 

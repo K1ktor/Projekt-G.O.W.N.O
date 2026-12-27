@@ -57,6 +57,7 @@ end
 function M:FindFirstChild(n) for _, c in self._kids do if c.Name == n then return c end end return nil end
 function M:WaitForChild(n) return self:FindFirstChild(n) or error("no child " .. n) end
 function M:FindFirstChildOfClass(n) for _, c in self._kids do if c.ClassName == n then return c end end return nil end
+function M:AddTag() end
 function M:GetAttribute(k) return self._attrs[k] end
 function M:SetAttribute(k, v) self._attrs[k] = v if self._sig[k] then self._sig[k]:Fire() end end
 function M:GetAttributeChangedSignal(k) self._sig[k] = self._sig[k] or signal() return self._sig[k] end

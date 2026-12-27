@@ -36,6 +36,7 @@ local TweenService = game:GetService("TweenService")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
+local WorldText = require(ReplicatedStorage.Shared.WorldText)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Plan = require(ReplicatedStorage.Shared.ViralRunPlan)
 local CrateModels = require(ReplicatedStorage.Shared.CrateModels)
@@ -226,8 +227,8 @@ local function label(part: BasePart, face: Enum.NormalId, text: string, color: C
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 14
 	sg.LightInfluence = 0
-	sg.MaxDistance = 400
 	sg.Parent = part
+	WorldText.Sign(sg, text, 1.5)
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(0.94, 0.86)
 	tl.Position = UDim2.fromScale(0.03, 0.07)
@@ -247,6 +248,7 @@ local function billboard(part: BasePart, text: string, color: Color3, size: Vect
 	g.StudsOffsetWorldSpace = Vector3.new(0, offsetY, 0)
 	g.LightInfluence = 0
 	g.MaxDistance = maxDist
+	WorldText.Label(g, WorldText.Priority.Crate)
 	g.Parent = part
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.fromScale(1, 1)
@@ -286,7 +288,7 @@ local function portal(parent: Instance, name: string, cf: CFrame, color: Color3,
 	pe.Size = NumberSequence.new(0.7, 0)
 	pe.Color = ColorSequence.new(color, WHITE)
 	pe.Parent = disc
-	billboard(disc, text, color:Lerp(WHITE, 0.25), Vector2.new(20, 4), R + 3.5, 350)
+	billboard(disc, text, color:Lerp(WHITE, 0.25), Vector2.new(20, 4), R + 3.5, 160)
 	m.PrimaryPart = disc
 	m.Parent = parent
 	return m
@@ -313,10 +315,8 @@ local function arch(parent: Instance, s: number, color: Color3, text: string, su
 	label(beam, Enum.NormalId.Front, text .. "\n" .. sub, color:Lerp(WHITE, 0.35))
 end
 
-local PHONE_TEXT = {
-	"CRINGE\n👎 12K", "SKIP AD ▶", "WHO ASKED?", "👁️ 1.2M VIEWS", "FAKE!!!", "#DRAMA", "RATIO\n💬 99+", "L TAKE",
-	"DISLIKED", "CLIP IT!", "YOU WON'T BELIEVE\nSTAGE 10", "TRENDING #1", "NPC BEHAVIOR", "BRO THINKS\nHE'S FAST", "GO TOUCH\nGRASS", "+1 FAME",
-}
+-- pictures on the giant phones by the track (no words: there is nothing to do there)
+local PHONE_TEXT = { "👎", "▶️", "💬", "👁️", "🔥", "😡", "🤡", "📈" }
 
 local function buildStage(i: number)
 	local st = V.Stages[i]
@@ -371,8 +371,7 @@ local function buildStage(i: number)
 	end
 	-- hammers, balls, spinning bars, crushers, lasers and doors are drawn by ViralRun.client
 	for _, z in Plan.Zaps[i] do
-		local pool = P(f, "GlitchPool", Vector3.new(z.W, 0.14, z.L), at(z.X, 0.45, z.S), Color3.fromRGB(255, 0, 140), Enum.Material.Neon, ghost({ Transparency = 0.15 }))
-		label(pool, Enum.NormalId.Top, "404   404   404   404", Color3.fromRGB(90, 0, 60))
+		P(f, "GlitchPool", Vector3.new(z.W, 0.14, z.L), at(z.X, 0.45, z.S), Color3.fromRGB(255, 0, 140), Enum.Material.Neon, ghost({ Transparency = 0.15 }))
 	end
 	for _, b in Plan.Belts[i] do
 		local v = b.V or Vector3.zero
@@ -612,7 +611,7 @@ local function fillSpot(spot: Spot)
 	model:PivotTo(at(spot.X, 0.7, spot.S))
 	local tag = P(model, "Tag", Vector3.new(0.2, 0.2, 0.2), at(spot.X, 6, spot.S), loot.Color, nil, ghost({ Transparency = 1 }))
 	if loot.Kind == "Crate" then
-		billboard(tag, "📦 " .. loot.Name, loot.Color:Lerp(WHITE, 0.25), Vector2.new(12, 2.2), 1.5, 220)
+		billboard(tag, "📦 " .. loot.Name, loot.Color:Lerp(WHITE, 0.25), Vector2.new(12, 2.2), 1.5, 90)
 	end
 	model.Parent = lootFolder
 	spot.Loot = loot

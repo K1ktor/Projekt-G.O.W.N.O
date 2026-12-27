@@ -106,9 +106,6 @@ local function toastPlaces(): number
 	if not Theme.IsTouch() then
 		return 3
 	end
-	if Theme.IsCompact() and player:GetAttribute("RoastPicking") then
-		return 0
-	end
 	local places = if Theme.IsCompact() then 1 else 2
 	return if announcing or stealFrame.Visible then places - 1 else places
 end
@@ -231,45 +228,6 @@ end
 -- Steal alert (red flashing)
 ----------------------------------------------------------------------
 local stealToken = 0
-local function markThief(thiefName: string, seconds: number)
-	local thief = Players:FindFirstChild(thiefName)
-	if not thief or not thief:IsA("Player") then
-		return
-	end
-	local char = thief.Character
-	local head = char and char:FindFirstChild("Head")
-	if not head then
-		return
-	end
-	local old = head:FindFirstChild("ThiefMarker")
-	if old then
-		old:Destroy()
-	end
-	local bb = Theme.new("BillboardGui", {
-		Name = "ThiefMarker",
-		Size = UDim2.fromOffset(160, 70),
-		StudsOffset = Vector3.new(0, 4.5, 0),
-		AlwaysOnTop = true,
-		MaxDistance = 1000,
-		Parent = head,
-	})
-	local lbl = Theme.Label({
-		Text = "🔻 THIEF 🔻",
-		TextSize = 30,
-		TextColor3 = Theme.Colors.Red,
-		TextStrokeTransparency = 0,
-		Size = UDim2.fromScale(1, 1),
-		Parent = bb,
-	})
-	task.spawn(function()
-		local t0 = os.clock()
-		while bb.Parent and os.clock() - t0 < seconds do
-			lbl.TextTransparency = (math.sin(os.clock() * 10) + 1) * 0.25
-			task.wait()
-		end
-		bb:Destroy()
-	end)
-end
 
 -- Revenge: a red beam to the thief while they carry your influencer (knock them to get it back).
 local revengeWaypoint: any = nil
@@ -302,7 +260,6 @@ function Notifications.StealAlert(thiefName: string, influencerName: string, thi
 	stealToken += 1
 	local token = stealToken
 	stealLabel.Text = string.format("🚨 %s IS STEALING YOUR %s! 🚨\nFollow the red beam and knock them to get it back!", string.upper(thiefName or "?"), string.upper(influencerName or "influencer"))
-	markThief(thiefName, 30)
 	local thief = if type(thiefUserId) == "number" then Players:GetPlayerByUserId(thiefUserId) else nil
 	if not thief then
 		local p = Players:FindFirstChild(thiefName or "")

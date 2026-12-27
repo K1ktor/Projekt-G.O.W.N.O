@@ -65,7 +65,6 @@ local BombRun = require(UI:WaitForChild("BombRun"))
 local BooBash = require(UI:WaitForChild("BooBash"))
 local StarHop = require(UI:WaitForChild("StarHop"))
 local Boss = require(UI:WaitForChild("Boss"))
-local Roast = require(UI:WaitForChild("Roast"))
 local Race = require(UI:WaitForChild("Race"))
 local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
 local HiddenRooms = require(UI:WaitForChild("HiddenRooms"))
@@ -88,6 +87,7 @@ local Mounts = require(UI:WaitForChild("Mounts"))
 local Disguise = require(UI:WaitForChild("Disguise"))
 local Pranks = require(UI:WaitForChild("Pranks"))
 local FoodMenu = require(UI:WaitForChild("FoodMenu"))
+local NitroStation = require(UI:WaitForChild("NitroStation"))
 local Police = require(UI:WaitForChild("Police"))
 local RadioDisplay = require(UI:WaitForChild("Radio"))
 local PhotoMode = require(UI:WaitForChild("PhotoMode"))
@@ -268,7 +268,6 @@ local modules = {
 	{ "BooBash", BooBash },
 	{ "StarHop", StarHop },
 	{ "Boss", Boss },
-	{ "Roast", Roast },
 	{ "Race", Race },
 	{ "GoldenPhones", GoldenPhones },
 	{ "HiddenRooms", HiddenRooms },
@@ -291,6 +290,7 @@ local modules = {
 	{ "Pranks", Pranks },
 	{ "Mounts", Mounts },
 	{ "FoodMenu", FoodMenu },
+	{ "NitroStation", NitroStation },
 	{ "Police", Police },
 	{ "Radio", RadioDisplay },
 	{ "PhotoMode", PhotoMode },

@@ -2,6 +2,8 @@
 -- Decor rules baked in: everything Anchored; by default no collision / query / touch / shadow (cheap on
 -- phones). Pass { solid = true } for big pieces the player or a car should bump into.
 -- Builders work at Y = 0; MapService.liftIslands moves the finished island to its real height.
+local WorldText = require(game:GetService("ReplicatedStorage").Shared.WorldText)
+
 local BiomeKit = {}
 
 export type Lane = { X0: number, X1: number, Z0: number, Z1: number } -- offsets from the island centre
@@ -116,8 +118,8 @@ function BiomeKit.sign(part: BasePart, face: Enum.NormalId, text: string, color:
 	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 	sg.PixelsPerStud = 20
 	sg.LightInfluence = 0
-	sg.MaxDistance = 350
 	sg.Parent = part
+	WorldText.Sign(sg, text)
 	local tl = Instance.new("TextLabel")
 	tl.Size = UDim2.fromScale(1, 1)
 	tl.BackgroundColor3 = bg or Color3.new(0, 0, 0)

@@ -47,7 +47,7 @@ local function bubble(seat: Seat): TextLabel
 	bb.Name = "ToyText"
 	bb.Size = UDim2.fromScale(8, 3)
 	bb.StudsOffsetWorldSpace = Vector3.new(0, 11, 0)
-	bb.MaxDistance = 120
+	bb.MaxDistance = 60
 	bb.LightInfluence = 0
 	bb.Parent = seat
 	local l = Instance.new("TextLabel")

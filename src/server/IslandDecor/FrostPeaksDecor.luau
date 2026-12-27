@@ -90,9 +90,6 @@ local function mammoth(ctx, cf: CFrame)
 		b.bar({ x, 0, -36 }, { x, 7, -36 }, 0.6, DARK, M.Metal)
 		b.add("Block", { 3.4, 2.4, 1.4 }, { x, 7.6, -36 }, rgb(255, 240, 200), M.Neon, { r = { 22, 0, 0 } })
 	end
-	b.bar({ 0, 0, -37 }, { 0, 4, -37 }, 0.6, WOOD_DARK, M.Wood)
-	local sign = b.add("Block", { 12, 4, 0.6 }, { 0, 5.4, -37.4 }, DARK, M.WoodPlanks)
-	Kit.sign(sign, Enum.NormalId.Front, "DO NOT LICK THE ICE", CYAN)
 	Kit.place(ctx, b, 42)
 	ctx.Block((cf * CFrame.new(0, 0, -62)).Position, 20) -- keep the view from the front open
 end
@@ -487,13 +484,10 @@ function FrostPeaksDecor.Build(hooks)
 		b.add("Block", { 1.8, 0.5, 1.8 }, { 0, 8.3, -2.6 }, if i % 2 == 0 then SNOW else DARK)
 		return b
 	end)
-	local signs = { "< LODGE", "YETI XING", "BRRR", "SKI JUMP >", "NO SIGNAL" }
-	scatter(ctx, { count = 7, margin = 4, block = 3, breakable = true }, function(cf, i)
-		local b = Kit.new("TrailSign", cf)
+	scatter(ctx, { count = 7, margin = 4, block = 3, breakable = true }, function(cf)
+		local b = Kit.new("LampPost", cf)
 		b.add("Block", { 0.7, 8, 0.7 }, { 0, 4, 0 }, WOOD_DARK, M.Wood, { solid = true })
-		local plank = b.add("Block", { 7.4, 2.2, 0.5 }, { 0.4, 6.8, -0.5 }, WOOD, M.WoodPlanks, { r = { 0, 0, -4 } })
-		Kit.sign(plank, Enum.NormalId.Front, signs[(i - 1) % #signs + 1], SNOW)
-		b.add("Block", { 7.6, 0.6, 1 }, { 0.4, 8.1, -0.5 }, SNOW, M.Snow, { r = { 0, 0, -4 } })
+		b.add("Ball", { 2.6 }, { 0, 8.8, 0 }, WARM, M.Neon)
 		return b
 	end)
 	scatter(ctx, { count = 8, margin = 5, block = 4, breakable = true }, function(cf, i)

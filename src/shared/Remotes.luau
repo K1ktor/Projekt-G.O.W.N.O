@@ -81,7 +81,7 @@ Remotes.EventNames = {
 	"RadioTune", -- (stationId: string | "off") stacja radia we własnym aucie, w którym gracz siedzi, zapis w data.Radio (RadioService, Shared/Radio)
 	"SaveSettings", -- (settings: { MusicMuted: boolean?, SfxMuted: boolean?, MusicVolume: number?, SfxVolume: number? }) persist audio settings (DataService)
 	"MenuSeen", -- (memory: { [MenuList id]: 1 seen | 2 opened }) which Menu tiles are not new any more (DataService, Settings.Menu)
-	"VehicleAction", -- (action: "Ability"|"Handbrake", active: boolean) the car's ability (Config.VehicleAbilities) and drift handbrake (VehicleService)
+	"VehicleAction", -- (action: "Ability"|"Nitro"|"Handbrake", active: boolean) the car's ability (Config.VehicleAbilities), bought nitro (NitroService) and drift handbrake (VehicleService)
 	"OpenBaseCrate", -- (padIndex: number) open a ready crate on player's base unboxing pad (CrateService)
 	"DevCommand", -- (cmd: string, arg1: any?, arg2: any?) temporary Studio/Creator dev console (DevService)
 	"CrateCutsceneDone", -- (uid: string?) client finished/skipped FIFA crate cutscene; clears server opening lock early (CrateService)
@@ -107,12 +107,12 @@ Remotes.EventNames = {
 	"RedButtonFx", -- serwer -> wszyscy: (gagId: string, seed: number, moved: { userId }, presserId: number) ktoś nacisnął DO NOT PRESS na hubie (RedButtonService -> RedButton.client)
 	"ShameFx", -- serwer -> wszyscy: (kind: id gagu z ShamePlan.Gags | "excuse" | "doodle", slot: number, userId: number, text: string) Ściana Wstydu (ShameService -> WallOfShame.client)
 	"FoodAction", -- klient -> serwer: (dishId) zamówienie w food trucku na hubie (FoodService, Shared/WeirdFood)
+	"NitroAction", -- klient -> serwer: () zatankuj nitro do pełna za kasę na stacji benzynowej (NitroService, Shared/NitroFuel)
 	"DisguiseAction", -- klient -> serwer: ("Buy", id) | ("Wear", id | nil) przebranie za przedmiot (DisguiseService, Shared/Disguises)
 	"FireworkAction", -- klient -> serwer: ("Buy"|"Launch", id) fajerwerki (FireworkService, Shared/Fireworks)
 	"FireworkLaunch", -- serwer -> wszyscy: ({ Id, Feet: Vector3, Look: Vector3, At: number (server time), UserId }) ktoś odpalił fajerwerk (UI/Fireworks)
 	"Vacation", -- klient -> serwer: ("Send", uid, destId) | ("Unpack", uid) | ("Recall", uid); serwer -> klient: ("Unpacked", { Id, Mutation, Dest, Souvenir, New, Cash, Crate? }) wakacje influencerów (VacationService, Shared/Vacations)
 	"ClosetAction", -- klient -> serwer: ("Buy", itemId, uid?) | ("Wear", uid, slot: "Hat"|"Face"|"Buddy", itemId | nil) stroje influencerów (ClosetService, Shared/Closet)
-	"Roast", -- klient -> serwer: ("Open"|"Npc"|"Answer", uid) wejście do bitwy na roasty | ("Pick", 1..3) | ("Cheer", "A"|"B") | ("Leave"); serwer -> klient: ("Open") pokaż okno (RoastService)
 	"TradeState", -- serwer -> klient: (state: { Id, Partner = {UserId, Name}, Mine = {record}, Theirs = {record}, MyAccept, TheirAccept, Countdown? }?) nil = wymiana zamknięta
 }
 

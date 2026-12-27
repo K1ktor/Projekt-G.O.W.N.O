@@ -25,14 +25,14 @@ local Fishing, Plan = w.load("CloudFishing"), w.load("Aquarium")
 -- The place: nothing of a fully built base, no circle and no pad may touch it
 ----------------------------------------------------------------------
 do
-	local env: any, BasePlan = {}, nil :: any
+	local env: any, BasePlan, WorldText = {}, nil :: any, nil :: any
 	for k, v in roblox :: any do env[k] = v end
-	env.game = { GetService = function() return { Shared = { BasePlan = "BasePlan" } } end }
-	env.require = function() return BasePlan end
+	env.game = { GetService = function() return { Shared = { BasePlan = "BasePlan", WorldText = "WorldText" } } end }
+	env.require = function(name) return if name == "WorldText" then WorldText else BasePlan end
 	local function run(path: string): any
 		return luau.load(luau.compile(fs.readFile(path)), { debugName = path, environment = env })()
 	end
-	BasePlan = run("src/shared/BasePlan.luau")
+	BasePlan, WorldText = run("src/shared/BasePlan.luau"), run("src/shared/WorldText.luau")
 	local Builder = run("src/server/BaseBuilder.luau")
 	local S, hx, hz = Plan.Size, Plan.Size.X / 2 + 0.1, Plan.Size.Z / 2 + 0.1
 	local seen, hits = 0, {}

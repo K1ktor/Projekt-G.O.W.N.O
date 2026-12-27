@@ -197,7 +197,6 @@ local function circusTent(ctx, cf: CFrame)
 	b.add("Cyl", { 9, 12 }, { 0, 21, 4 }, BLACK) -- top hat
 	b.add("Cyl", { 15, 1.2 }, { 0, 15.6, 4 }, BLACK)
 	b.add("Cyl", { 9.3, 2 }, { 0, 17.4, 4 }, RED)
-	Kit.sign(b.add("Block", { 22, 6, 1 }, { 0, 23, -37 }, BLACK), Enum.NormalId.Front, "SHOW AT 13:00", ORANGE)
 	Kit.place(ctx, b, 40)
 end
 
@@ -255,7 +254,7 @@ local function graveyard(ctx, cf: CFrame)
 			b.add("Block", { 1, 8, 1 }, { x, 4, z }, IRON, M.Metal, SOLID)
 		end
 	end
-	Kit.sign(b.add("Block", { 17, 5, 1 }, { 0, 13, -28 }, IRON), Enum.NormalId.Front, "DEAD CHANNELS", SLIME)
+	b.add("Block", { 17, 5, 1 }, { 0, 13, -28 }, IRON) -- gate beam
 	for _, k in { -1, 1 } do
 		b.add("Block", { 3, 15, 3 }, { k * 9, 7.5, -28 }, STONE, M.Slate, SOLID)
 		pumpkin(b, k * 9, 15, -28, 4, true)
@@ -339,7 +338,6 @@ local function snackStand(ctx, cf: CFrame)
 		b.add("Ball", { 3.4 }, { k * 3, 32.5, -7 }, WHITE)
 		b.add("Ball", { 1.7 }, { k * 3, 32.5, -8.6 }, BLACK)
 	end
-	Kit.sign(b.add("Block", { 22, 4, 0.8 }, { 0, 17.4, -9.6 }, BLACK), Enum.NormalId.Front, "SCREAM CORN", GLOW)
 	ghost(b, 7, 8, 1, 0.8)
 	Kit.place(ctx, b, 22)
 end
@@ -356,7 +354,7 @@ local function gate(ctx, cf: CFrame)
 	local sign = b.add("Block", { 42, 9, 5 }, { 0, 38, 0 }, BLACK)
 	b.add("Block", { 45, 11.4, 4 }, { 0, 38, 0 }, VIOLET, M.Neon)
 	Kit.sign(sign, Enum.NormalId.Front, "👻 BOO HOLLOW", ORANGE)
-	Kit.sign(sign, Enum.NormalId.Back, "👻 COME BACK... OR ELSE", SLIME)
+	Kit.sign(sign, Enum.NormalId.Back, "👻 BOO HOLLOW", SLIME)
 	ghost(b, -9, 44, 0, 0.9)
 	ghost(b, 10, 44, 0, 0.7, SLIME)
 	b.Model.Parent = ctx.Folder
@@ -451,11 +449,10 @@ function BooHollowDecor.Build(hooks)
 		b.add("Ball", { 1 }, { 0.8, 3.6, -1.6 }, BLACK)
 		return b
 	end)
-	local signs = { "TAP THE GHOSTS >", "NO SCREAMING", "BOO!", "WRONG WAY", "FREE HUGS (COLD)", "NOT HAUNTED" }
-	scatter(ctx, { count = 10, margin = 4, block = 3, breakable = true }, function(cf, i)
-		local b = Kit.new("CrookedSign", cf)
+	scatter(ctx, { count = 10, margin = 4, block = 3, breakable = true }, function(cf)
+		local b = Kit.new("LampPost", cf)
 		b.add("Cyl", { 0.9, 7 }, { 0, 3.5, 0 }, BARK, M.Wood, SOLID)
-		Kit.sign(b.add("Block", { 9, 3.4, 0.6 }, { 0, 6.6, -0.5 }, TRIM, M.Wood, { r = { 0, 0, if i % 2 == 0 then 8 else -7 } }), Enum.NormalId.Front, signs[(i - 1) % #signs + 1], BLACK)
+		b.add("Ball", { 2.6 }, { 0, 7.8, 0 }, ORANGE, M.Neon)
 		return b
 	end)
 	scatter(ctx, { count = 10, margin = 5, block = 4, breakable = true }, function(cf, i)
