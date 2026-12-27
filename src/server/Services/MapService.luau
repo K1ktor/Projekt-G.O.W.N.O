@@ -1907,7 +1907,7 @@ local function buildMarket()
 		P(mall, Vector3.new(18, 2.5, 2.4), at(sx * 47, H - 1.25, hd), CYBER_DARK, { Name = "FrontFlankHeader", Material = Enum.Material.Metal })
 	end
 	-- One entrance across the whole front (|X| < 35, 22 high). Keep it empty: players walk straight at the
-	-- "OPEN 24/7" sign, so anything standing under it reads as a wall in the doorway.
+	-- middle of the front, so anything standing there is a wall in the doorway.
 	P(mall, Vector3.new(74, 6, 3.2), at(0, H - 3, hd), CYBER_DARK, { Name = "EntranceHeader", Material = Enum.Material.Metal })
 	P(mall, Vector3.new(70.8, 0.5, 0.5), at(0, H - 6.1, hd + 1.5), CYBER_PINK, decorOpts({ Name = "EntranceUnderGlow", Material = Enum.Material.Neon }))
 
