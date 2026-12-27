@@ -603,7 +603,7 @@ local function affectState(target: Player, attacker: Player?, silent: boolean?):
 		return false
 	end
 	-- a bomb runner has enough trouble (the fire itself knocks them after the bomb is gone); ghost bash, star hop, car races and roast battles
-	if attacker ~= target and (target:GetAttribute("CarryingBomb") or target:GetAttribute("InBooBash") or target:GetAttribute("InStarHop") or target:GetAttribute("InRace") or target:GetAttribute("InHiddenRoom") or target:GetAttribute("InRoast")) then
+	if attacker ~= target and (target:GetAttribute("CarryingBomb") or target:GetAttribute("InBooBash") or target:GetAttribute("InStarHop") or (target:GetAttribute("InRace") and not target:GetAttribute("RaceLoot")) or target:GetAttribute("InHiddenRoom") or target:GetAttribute("InRoast")) then
 		return false
 	end
 	-- against the server boss everybody is on the same side; the boss itself has no attacker (BossService)

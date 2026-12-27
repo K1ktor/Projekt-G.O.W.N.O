@@ -6,13 +6,14 @@
 -- * The server measures everything from the car's position. A personal clock starts when the server sees the car cross
 --   the line (at the latest LateStart s after GO), so lag cancels out and waiting or reversing gains nothing.
 -- * A car that gets from one checkpoint to the next faster than it can drive is out.
--- * Racers are no use as an escape: no stolen influencers, no crates in the trunk, and nothing can be picked up on
---   the way. In return nobody can hit them; they can't hit anybody either (no ramming, no abilities, no collisions
---   with other cars).
+-- * Nobody can hit a racer; they can't hit anybody either (no ramming, no abilities, no collisions with other cars).
+-- * Crates and stolen influencers stay in the car. A race is no use as an escape: with loot (RaceLoot) weapons and car
+--   abilities work on the driver as always and, after the first checkpoint, other people's cars can block the way.
+--   Crates on the road stay where they are.
 --
 -- State for clients: ReplicatedStorage.RaceState / <trackId> (Configuration): StartPos, G1..Gn (Vector3), LobbyEndsAt.
 -- Player attributes: RaceLobby (trackId), InRace (trackId), RaceStartAt (GO), RaceT0 (own clock), RaceGate (next one),
---   RacePlace ("2/3", only with company), RaceRest_<trackId> (no prize before that time). All times are server time.
+--   RacePlace ("2/3", only with company), RaceLoot (true = has loot, can be hit), RaceRest_<trackId> (no prize before that time). All times are server time.
 -- Remotes: RaceQuit (client), RaceResult({ Track, Class, Time, Old?, Medal?, Cash, Fame, Place, Of, Win, Record }).
 -- Saved: data.Races = { Best = { [trackId] = { [classId] = milliseconds } }, Runs, Golds }.
 -- API: IsRacing(player) -> boolean, ForceStart(player) -> (boolean, string?) (dev console: no waiting, no countdown)
@@ -32,6 +33,7 @@ local RaceService = {}
 
 local C = Config.Races
 local GROUP = "RaceCars"
+local GROUP_LOOT = "RaceLootCars" -- racers with loot: like RaceCars, but normal cars can stop them
 local GROUP_CARS = "MapVehicles" -- set by MapService on every car and on seated people
 local LOBBY_TICK = 0.1
 local PARKED = 5 -- studs/s
@@ -55,6 +57,7 @@ type Racer = {
 	GateAt: number, -- when the last checkpoint (or GO) was passed
 	GateFrom: Vector2,
 	OffSince: number?,
+	Group: string, -- collision group now
 }
 type Heat = { Track: Plan.Track, StartAt: number, Racers: { [Player]: Racer }, Classes: { [string]: number }, Done: { [string]: number } }
 type Lobby = { EndsAt: number, Latest: number, Players: { Player } }
@@ -172,17 +175,33 @@ local function leave(player: Player, why: string?)
 	local racer = heat.Racers[player]
 	racing[player] = nil
 	heat.Racers[player] = nil
-	for _, name in { "InRace", "RaceStartAt", "RaceT0", "RaceGate", "RacePlace" } do
+	for _, name in { "InRace", "RaceStartAt", "RaceT0", "RaceGate", "RacePlace", "RaceLoot" } do
 		player:SetAttribute(name, nil)
 	end
 	if racer.Model.Parent then
 		racer.Model:SetAttribute("HoldUntil", nil)
-		setGroup(racer.Model, GROUP, GROUP_CARS)
+		setGroup(racer.Model, racer.Group, GROUP_CARS)
 	end
 	local _, hum = g.parts(player)
-	setGroup(player.Character, GROUP, if hum and hum.SeatPart then GROUP_CARS else "Default")
+	setGroup(player.Character, racer.Group, if hum and hum.SeatPart then GROUP_CARS else "Default")
 	if why then
 		g.notify(player, why, RED)
+	end
+end
+
+-- loot takes the protection of a racer away
+local function checkLoot(racer: Racer)
+	local player = racer.Player
+	local loot = loaded(player, racer.Model)
+	if loot ~= (player:GetAttribute("RaceLoot") == true) then
+		player:SetAttribute("RaceLoot", if loot then true else nil)
+	end
+	-- not on the start line: a car may still stand there
+	local group = if loot and racer.Gate > 1 then GROUP_LOOT else GROUP
+	if group ~= racer.Group then
+		setGroup(racer.Model, racer.Group, group)
+		setGroup(player.Character, racer.Group, group)
+		racer.Group = group
 	end
 end
 
@@ -279,13 +298,17 @@ local function startHeat(track: Plan.Track, players: { Player }, countdown: numb
 		end
 		heat.Racers[r.Player] = {
 			Player = r.Player, Model = r.Model, Chassis = r.Chassis, Class = class, MaxSpeed = Config.Vehicles[r.Model:GetAttribute("VehicleId")].MaxSpeed,
-			Gate = 1, At = slot, T = g.now(), GateAt = heat.StartAt, GateFrom = slot,
+			Gate = 1, At = slot, T = g.now(), GateAt = heat.StartAt, GateFrom = slot, Group = GROUP,
 		}
 		racing[r.Player] = heat
 		r.Player:SetAttribute("RaceLobby", nil)
 		r.Player:SetAttribute("RaceStartAt", heat.StartAt)
 		r.Player:SetAttribute("RaceGate", 1)
+		checkLoot(heat.Racers[r.Player])
 		r.Player:SetAttribute("InRace", track.Id)
+		if r.Player:GetAttribute("RaceLoot") then
+			g.notify(r.Player, "Racing with loot! Others can still hit you.", GOLD)
+		end
 	end
 	if #ready > 0 then
 		table.insert(heats, heat)
@@ -304,10 +327,7 @@ local function stepRacer(heat: Heat, racer: Racer, now: number)
 		return
 	end
 	racer.OffSince = nil
-	if loaded(player, racer.Model) then
-		leave(player, "Your race is over: no loot in a race!")
-		return
-	end
+	checkLoot(racer)
 	local at = Plan.Flat(racer.Chassis.Position)
 	local before, beforeT = racer.At, racer.T
 	racer.At, racer.T = at, now
@@ -399,7 +419,7 @@ end
 -- Lobby
 ----------------------------------------------------------------------
 -- nil = may race; a text = why not
-local function refusal(player: Player, track: Plan.Track, model: Model): string?
+local function refusal(player: Player, track: Plan.Track): string?
 	for _, zoneId in track.Zones do
 		if g.call("MapService", "CanEnter", player, zoneId) == false then
 			local need = 0
@@ -410,9 +430,6 @@ local function refusal(player: Player, track: Plan.Track, model: Model): string?
 			end
 			return ("You need level %d for %s!"):format(need, track.Name)
 		end
-	end
-	if loaded(player, model) then
-		return "No loot in a race! Bring your crates and influencers home first."
 	end
 	if not g.call("DataService", "Get", player) or g.call("CombatService", "IsKnocked", player) == true then
 		return "Not right now!"
@@ -437,7 +454,7 @@ local function stepLobby(track: Plan.Track, now: number)
 		end
 		local here = false
 		if model and chassis and parked(track, chassis) then
-			local why = refusal(player, track, model)
+			local why = refusal(player, track)
 			if why then
 				g.nag(player, why, RED)
 			elseif #inBox < C.MaxRacers then
@@ -514,7 +531,7 @@ function RaceService.ForceStart(a: any, b: any): (boolean, string?)
 	local track: Plan.Track? = nil
 	local why: string? = "no track"
 	for _, t in Plan.Tracks do
-		local no = refusal(player, t, model or char)
+		local no = refusal(player, t)
 		if no then
 			why = no
 		elseif info[t.Id] and (not track or (t.Line - at).Magnitude < (track.Line - at).Magnitude) then
@@ -560,12 +577,14 @@ function RaceService:Init()
 	if not C.Enabled then
 		return
 	end
-	pcall(function()
-		PhysicsService:RegisterCollisionGroup(GROUP)
-	end)
-	for _, other in { GROUP, GROUP_CARS, "MapBreakables" } do
+	for _, name in { GROUP, GROUP_LOOT } do
 		pcall(function()
-			PhysicsService:CollisionGroupSetCollidable(GROUP, other, false)
+			PhysicsService:RegisterCollisionGroup(name)
+		end)
+	end
+	for _, pair in { { GROUP, GROUP }, { GROUP, GROUP_LOOT }, { GROUP, GROUP_CARS }, { GROUP, "MapBreakables" }, { GROUP_LOOT, GROUP_LOOT }, { GROUP_LOOT, "MapBreakables" } } do
+		pcall(function()
+			PhysicsService:CollisionGroupSetCollidable(pair[1], pair[2], false)
 		end)
 	end
 	state = Instance.new("Configuration")
