@@ -32,7 +32,6 @@ MenuList.List = {
 	{ Id = "Trade", Label = "Trade", Icon = "Trade", Group = "Friends", Hud = true, Words = "trade swap give" },
 
 	{ Id = "Photo", Label = "Photo", Icon = "Photo", Group = "Fun", Words = "photo camera picture selfie screenshot" },
-	{ Id = "Concert", Label = "Concert", Icon = "Concert", Group = "Fun", Level = 3, Words = "concert band music show stage sing guitar" },
 	{ Id = "Roast", Label = "Roast", Icon = "🔥", Group = "Fun", Level = 3, Words = "roast battle jokes duel toaster burn funny" },
 	{ Id = "Fishing", Label = "Fishing", Icon = "Fishing", Group = "Fun", Level = 4, Words = "fishing fish rod clouds book" },
 	{ Id = "Fireworks", Label = "Fireworks", Icon = "Fireworks", Group = "Fun", Level = 5, Words = "fireworks rocket new year boom" },

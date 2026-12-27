@@ -8,7 +8,7 @@
 -- Missing in old saves = 0. Play time and driven distance come from MissionService (data.Missions).
 --
 -- Add is for the counters nobody shows on that page, only Shared/Titles reads them: Pranked, BossFights, BossMvps,
--- CrownGrabs, ClashWins, ClashLosses, Concerts, DramasSettled, DisguiseBusts.
+-- CrownGrabs, ClashWins, ClashLosses, DramasSettled, DisguiseBusts.
 --
 -- Public API (both "." and ":" calls work): StatsService.CountFall(player), StatsService.Add(player, key, amount?)
 local Players = game:GetService("Players")
