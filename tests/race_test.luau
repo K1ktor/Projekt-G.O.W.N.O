@@ -178,6 +178,7 @@ local gold = math.floor(100 * 0.6 * Plan.Medals("block", "street").Gold)
 check(r and r.Cash == gold and w.cash[ann] == gold and r.Fame == 15, "gold prize = income for 60% of the gold time")
 check(datas[ann].Races.Best.block.street == math.floor(r.Time * 1000 + 0.5) or math.abs(datas[ann].Races.Best.block.street / 1000 - r.Time) < 0.002, "best saved")
 check(datas[ann].Races.Runs == 1 and datas[ann].Races.Golds == 1, "counters")
+run(C.FinishSeconds + 0.2)
 check(ann.chassis.CollisionGroup == "MapVehicles" and not ann:GetAttribute("InRace"), "back to a normal car")
 
 -- again: slower, no prize during the break, best stays
@@ -198,6 +199,7 @@ race({ ann, bob, cat }, 0.97, 120)
 local ra, rb, rc = resultOf(ann), resultOf(bob), resultOf(cat)
 check(rb.Place == 1 and rb.Of == 2 and rb.Win and ra.Place == 2 and not ra.Win, "places inside a class")
 check(rc.Place == 1 and rc.Of == 1 and not rc.Win and rc.Class == "hyper", "alone in a class")
+check(rb.Rank == 2 and rb.Total == 3 and rc.Rank == 1 and ra.Rank == 3, "place among everybody in the race")
 check(rb.Cash == math.floor(gold * 1.5) and ra.Cash == gold, "winner gets +50%")
 check(rb.Record and w.told(ann, "beat Ann"), "a beaten record is announced")
 
@@ -217,6 +219,30 @@ run(0.2)
 check(ann:GetAttribute("InRace") and not ann:GetAttribute("RacePlace"), "alone again: no old place on the card")
 w.remote("RaceQuit").OnServerEvent:Fire(ann)
 bob.chassis.CFrame = CF.new(0, 2, 0)
+
+-- nitro: faster, but the medals ask for more; without nitro the same time is worth more
+w.clock += C.RestSeconds
+local nina = driver("Nina", "hatchback", block, 0)
+nina.car:SetAttribute("BoostMaxSpeed", 91)
+nina.car:SetAttribute("NitroActive", true)
+ann.chassis.CFrame = CF.new(0, 2, 0)
+race({ nina }, 1.3, 120)
+local rn = resultOf(nina)
+check(rn and rn.Time < r.Time * 0.75, "nitro is really faster and isn't taken for a cheat")
+local clean = block.Length / 65
+check(rn and math.abs(rn.Cut - (clean - rn.Time) * C.NitroTax) < 0.8, "most of the won time comes off the medals: " .. tostring(rn and rn.Cut))
+check(datas[nina].Races.Fuel.block.street == true and rn.Record and rn.Board == 1 and rn.BoardOf == 3, "a run with nitro is marked, first on the board")
+check(nina:GetAttribute("RaceFinish") and nina.car:GetAttribute("CoastUntil") and nina.chassis.CollisionGroup == "RaceCars", "the finish scene: the car rolls out, nobody can touch it")
+w.remote("RaceFinishDone").OnServerEvent:Fire(nina)
+check(not nina:GetAttribute("RaceFinish") and not nina.car:GetAttribute("CoastUntil") and nina.chassis.CollisionGroup == "MapVehicles", "skipping the scene gives the car back")
+nina.car:SetAttribute("NitroActive", nil)
+nina.park(block, 0)
+race({ nina }, 0.72, 120) -- the same car driven slowly
+check(resultOf(nina).Cut == 0 and datas[nina].Races.Fuel.block.street, "no nitro, no cut; the best run keeps its flame")
+check(Plan.MedalFor("block", "street", 40).Id == "Gold" and Plan.MedalFor("block", "street", 40, 8).Id ~= "Gold", "gold with nitro has to be earned")
+run(C.FinishSeconds + 0.2)
+check(not nina:GetAttribute("RaceFinish"), "the scene ends by itself")
+nina.chassis.CFrame = CF.new(0, 2, 0)
 
 -- the start: held until GO, false start, late start
 w.clock += C.RestSeconds
@@ -277,6 +303,7 @@ check(not ann:GetAttribute("RaceLoot") and special(ann.Character) and ann.chassi
 ann.car:SetAttribute("CargoCount", 1)
 run(120, function() ann.drive(0.95) return not ann:GetAttribute("InRace") end)
 check(resultOf(ann) ~= old and resultOf(ann).Medal, "a race with a stolen influencer can be finished")
+run(C.FinishSeconds + 0.2)
 check(ann.car:GetAttribute("CargoCount") == 1 and not ann:GetAttribute("RaceLoot") and ann.chassis.CollisionGroup == "MapVehicles", "the loot is still in the car, everything back to normal")
 ann.park(block, 0)
 run(30, function() return ann:GetAttribute("InRace") ~= nil end)

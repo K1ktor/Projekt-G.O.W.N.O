@@ -505,7 +505,24 @@ M.Scenarios.race_box = race(function() return {} end)
 M.Scenarios.race_lobby = race(function() return { RaceLobby = "block" } end)
 M.Scenarios.race_count = race(function(api) return { InRace = "block", RaceStartAt = api.Now + 2.5, RaceGate = 1 } end)
 M.Scenarios.race_drive = race(function(api) return { InRace = "block", RaceStartAt = api.Now - 24, RaceT0 = api.Now - 23.6, RaceGate = 4, RacePlace = "2/3" } end)
-M.Scenarios.race_result = race(function() return {} end, { Track = "block", Class = "street", Time = 44.87, Old = 46.02, Medal = "Silver", Cash = 12_600, Fame = 10, Place = 1, Of = 2, Win = true, Record = true })
+-- the scene at the finish line, some seconds in: the place / the result / solo with nitro / no medal
+local function raceFinish(seconds: number, more: { [string]: any })
+	local r = { Track = "block", Class = "street", Time = 44.87, Cut = 0, Old = 46.02, Medal = "Silver", Cash = 12_600, Fame = 10, Place = 1, Of = 2, Rank = 1, Total = 3, Board = 1, BoardOf = 4, Win = true, Record = true }
+	for k, v in more do
+		r[k] = v or nil
+	end
+	local sc = race(function() return {} end, r)
+	local run = sc.Run
+	sc.Run = function(api)
+		run(api)
+		api.Step(seconds)
+	end
+	return sc
+end
+M.Scenarios.race_finish = raceFinish(0.7, {})
+M.Scenarios.race_result = raceFinish(3.9, {})
+M.Scenarios.race_result_solo = raceFinish(3.9, { Rank = 1, Total = 1, Board = 2, Medal = "Gold", Win = false, Record = false, Cut = 2.4, Cash = 0 })
+M.Scenarios.race_result_last = raceFinish(3.9, { Rank = 3, Total = 3, Medal = false, Win = false, Record = false, Time = 71.3, Cash = 3_100 })
 -- police: the wanted meter / a chase / the ticket / got away
 local function police(attributes: { [string]: any }, chase: number?, result: any?)
 	return { Profile = "mid", Run = function(api)

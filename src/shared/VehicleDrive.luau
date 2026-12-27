@@ -66,6 +66,8 @@ local C = {
 	ATTITUDE_GAIN = 7, -- 1/s: jak szybko nadwozie dochodzi do docelowego przechyłu
 	PROBE_UP = 1.5, -- promienie gruntu pod kołami startują tyle nad osią
 	ATTITUDE_MAX_RATE = 2.2, -- rad/s
+	COAST_DIST = 62, -- studs: na tylu za metą wyścigu auto zwalnia do COAST_ROLL
+	COAST_ROLL = 9, -- studs/s
 	LONG_ACCEL_SMOOTH = 6, -- 1/s: wygładzanie przyspieszenia wzdłużnego (dla nurkowania)
 }
 VehicleDrive.Constants = C
@@ -136,6 +138,7 @@ export type Ctx = {
 	Ability: { [string]: any },
 	-- stan
 	SteerCur: number,
+	CoastAccel: number?, -- hamowanie za metą wyścigu, nil = zwykła jazda
 	YawCur: number, -- jednoślad: wygładzony docelowy yaw (bezwładność obrotu)
 	DownCur: number,
 	OnRampAt: number,
@@ -311,9 +314,16 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	-- start wyścigu: do HoldUntil auto stoi na hamulcu, u wszystkich rusza w tej samej chwili (RaceService)
 	local serverNow = workspace:GetServerTimeNow()
 	local held = hasDriver and (ctx.Model:GetAttribute("HoldUntil") or 0) > serverNow
-	local throttle = if hasDriver and not held then math.clamp(input.Throttle, -1, 1) else 0
+	-- za metą: auto samo hamuje i toczy się dalej prosto (RaceService, scenka w UI/RaceFinish)
+	local coasting = hasDriver and (ctx.Model:GetAttribute("CoastUntil") or 0) > serverNow
+	if not coasting then
+		ctx.CoastAccel = nil
+	elseif not ctx.CoastAccel then
+		ctx.CoastAccel = math.clamp((speed * speed - C.COAST_ROLL ^ 2) / (2 * C.COAST_DIST), 10, 260)
+	end
+	local throttle = if hasDriver and not held and not coasting then math.clamp(input.Throttle, -1, 1) else 0
 	local steer = 0
-	if hasDriver then
+	if hasDriver and not coasting then
 		steer = input.Steer
 		if math.abs(steer) < C.STEER_DEADZONE then
 			steer = 0
@@ -322,7 +332,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 		steer = math.clamp(steer, -1, 1)
 	end
-	local handbrake = hasDriver and (input.Handbrake or held)
+	local handbrake = hasDriver and not coasting and (input.Handbrake or held)
 
 	-- drift (histereza jak wcześniej na serwerze)
 	local wantDrift = false
@@ -358,7 +368,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	end
 
 	local boost = ctx.Ability.Boost
-	local nitroOn = boost ~= nil and ctx.Model:GetAttribute("NitroActive") == true
+	local nitroOn = not coasting and boost ~= nil and ctx.Model:GetAttribute("NitroActive") == true
 	local maxSpeed = if nitroOn then boost.MaxSpeed else ctx.MaxSpeed
 	local accelMult = if nitroOn then C.NITRO_ACCEL_MULT else 1
 	local torque = ctx.DriveTorque * accelMult
@@ -400,7 +410,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			m.MotorMaxTorque = torque + hillTorque
 		else
 			m.AngularVelocity = 0
-			m.MotorMaxTorque = torque * (if hasDriver then C.COAST_BRAKE else C.PARK_BRAKE)
+			m.MotorMaxTorque = if coasting then 0 else torque * (if hasDriver then C.COAST_BRAKE else C.PARK_BRAKE)
 		end
 	end
 	ctx.Braking = braking or handbrake
@@ -529,6 +539,11 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			local latF = math.clamp(latVel * mass * C.NITRO_LAT_GRIP, -mass * 120, mass * 120)
 			force -= cf.RightVector * latF
 		end
+	end
+	-- za metą: równe hamowanie siłą (koła tylko się toczą), potem COAST_ROLL
+	if coasting and grounded then
+		local brake = math.clamp((speed - C.COAST_ROLL) * 8, -10, ctx.CoastAccel or 0)
+		force -= cf.LookVector * (math.max(ch.AssemblyMass, ctx.Mass) * brake)
 	end
 	if (ctx.Downforce.Force - force).Magnitude > 1 then
 		ctx.Downforce.Force = force
