@@ -113,8 +113,6 @@ end
 share("color crunch", crunch.Prizes[#crunch.Prizes].CashSeconds, crunch.StartSeconds + rounds + crunch.Cooldown)
 share("cloud climb", climb.PerfectSeconds, climb.Cooldown)
 share("ghost bash", boo.Prizes[1].CashSeconds, boo.WarnSeconds + boo.Beats * boo.BeatLast + boo.RestSeconds)
-local roast = Config.Roast
-share("roast battle", roast.WinSeconds, roast.PaidRest)
 share("hater dummies", Config.Dummies.RewardSeconds, Config.Dummies.RewardCooldown)
 do
 	local alive, best = 1, 0
