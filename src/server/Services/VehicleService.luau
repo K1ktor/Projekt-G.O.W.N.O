@@ -26,6 +26,7 @@ local Signal = require(ReplicatedStorage.Shared.Signal)
 local VehicleDrive = require(ReplicatedStorage.Shared.VehicleDrive)
 local VehiclePaint = require(ReplicatedStorage.Shared.VehiclePaint)
 local VehicleAbilities = require(script.Parent.Parent.VehicleAbilities)
+local JetFlight = require(script.Parent.Parent.JetFlight)
 -- Modele Staszka (opcjonalne: jak moduł padnie, auto dostaje starą karoserię z klocków)
 local okLib, ModelLibrary = pcall(function()
 	return require(ReplicatedStorage.Shared.Models.ModelLibrary)
@@ -156,6 +157,8 @@ type VState = {
 	DriftEmitters: { ParticleEmitter },
 	Mass: number,
 	EmptySince: number?,
+	Flight: JetFlight.Flight?, -- the jet is in the air (or was left there)
+	GroundCF: CFrame?, -- last place on the ground
 	FlipSince: number?,
 	LastRamCheck: number,
 	RamHits: { [Player]: number },
@@ -2066,6 +2069,9 @@ local function destroyVehicle(player: Player, reason: string?)
 		c:Disconnect()
 	end
 	local occ = st.Seat.Occupant
+	if st.Flight and occ then
+		JetFlight.Drop(player, st.Flight)
+	end
 	if occ then
 		setCharacterMassless(occ.Parent :: Model?, false)
 		occ.Sit = false
@@ -2243,6 +2249,10 @@ local function playOn(st: VState, sound: string)
 	CollectionService:AddTag(st.Chassis, tag)
 end
 
+local function notifyYellow(player: Player, text: string)
+	notify(player, text, YELLOW)
+end
+
 -- One boost from the gas station (NitroService), in any car, also in a race. The caller checked that the player drives their own car.
 local function useFuel(st: VState, player: Player)
 	local N = Config.NitroFuel
@@ -2274,7 +2284,8 @@ local function useAbility(st: VState, player: Player)
 	if not ab or now < (ready[st.Def.Id] or 0) then
 		return
 	end
-	if ab.Boost and st.NitroActive then
+	local flying = ab.Climb and st.Flight ~= nil -- once more in the air = back up
+	if ab.Boost and st.NitroActive and not flying then
 		return -- bought nitro is burning: don't cut it short
 	end
 	if player:GetAttribute("RaceFinish") then
@@ -2286,17 +2297,22 @@ local function useAbility(st: VState, player: Player)
 		notify(player, "🏁 Only nitro works in a race!", YELLOW)
 		return
 	end
-	if ab.Jump and not racing and jumpsIntoBase(st, player, 1.2 + (ab.Glide or 0) * 0.5) then
+	-- the jet is over the walls after half a second, then JetFlight watches it
+	if ab.Jump and not racing and not flying and jumpsIntoBase(st, player, if ab.Climb then 0.7 else 1.2) then
 		notify(player, "🧱 No jumping into other players' bases!", YELLOW)
 		return
 	end
 	abilityReady[player] = ready
-	ready[st.Def.Id] = now + ab.Cooldown
+	local time = racing and ab.Race or ab -- the jet's 2 s cooldown is for flying, not for non-stop nitro on a track
+	ready[st.Def.Id] = now + time.Cooldown
 	local wallNow = workspace:GetServerTimeNow()
-	st.Model:SetAttribute("AbilityEndAt", wallNow + ab.Duration)
-	st.Model:SetAttribute("AbilityReadyAt", wallNow + ab.Cooldown)
-	if ab.Boost then
-		startBoost(st, ab.Boost.MaxSpeed, ab.Duration)
+	st.Model:SetAttribute("AbilityEndAt", wallNow + time.Duration)
+	st.Model:SetAttribute("AbilityReadyAt", wallNow + time.Cooldown)
+	if ab.Climb and not racing and not st.Flight then
+		st.Flight = JetFlight.Begin(st.GroundCF or st.Chassis.CFrame, now)
+	end
+	if ab.Boost and not st.NitroActive then
+		startBoost(st, ab.Boost.MaxSpeed, time.Duration)
 	end
 	if ab.Jump and not racing then
 		st.Model:SetAttribute("HopAt", wallNow) -- skacze VehicleDrive u właściciela fizyki
@@ -2328,6 +2344,45 @@ local function useAbility(st: VState, player: Player)
 		end
 	end
 	playOn(st, ab.Sound)
+end
+
+-- The server's side of a flight, every frame until the landing.
+local function stepFlight(st: VState, driver: Player?, grounded: boolean, now: number)
+	local ch = st.Chassis
+	if driver then
+		local fell = JetFlight.Take(driver) -- back at the wheel before touching the ground
+		st.Flight = st.Flight or fell
+	end
+	local flight = st.Flight
+	if not flight then
+		if grounded then
+			st.GroundCF = ch.CFrame
+		end
+		return
+	end
+	local state, why = JetFlight.Step(flight, st.Owner, ch.Position, grounded, now)
+	local keepUp = if state == "flying" then JetFlight.KeepUp(st.Owner, ch.Position, ch.AssemblyLinearVelocity) else nil
+	if st.Model:GetAttribute("KeepUp") ~= keepUp then
+		st.Model:SetAttribute("KeepUp", keepUp)
+	end
+	if state == "flying" then
+		return
+	end
+	st.Flight = nil
+	if state == "home" then
+		st.Model:SetAttribute("HopAt", 0) -- whoever runs the physics stops flying
+		st.Drive.HopSeen = 0
+		st.PenaltyUntil = now + 0.5 -- the server holds the car while it is put down
+		setOwnership(st, nil)
+		st.Model:PivotTo(flight.Home + Vector3.new(0, 2, 0))
+		for _, d in st.Model:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.AssemblyLinearVelocity = Vector3.zero
+				d.AssemblyAngularVelocity = Vector3.zero
+			end
+		end
+		notify(st.Owner, why :: string, YELLOW)
+	end
 end
 
 local function setDriftState(st: VState, active: boolean)
@@ -2435,6 +2490,8 @@ local function stepVehicle(st: VState, dt: number)
 		}, dt)
 		grounded = st.Drive.Grounded
 	end
+
+	stepFlight(st, driver, grounded, now)
 
 	-- światła stopu (gaz przeciwnie do ruchu albo ręczny)
 	local braking = st.HandbrakeHeld or (throttle > 0 and speed < -2) or (throttle < 0 and speed > 2)
@@ -2708,6 +2765,9 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 			if not occ then
 				-- stop auto re-seating when walking past after exiting
 				st.Seat.Disabled = true
+				if st.Flight then
+					JetFlight.Drop(st.Owner, st.Flight)
+				end
 				return
 			end
 			local p = occ.Parent and Players:GetPlayerFromCharacter(occ.Parent)
@@ -3296,6 +3356,7 @@ function VehicleService:Init()
 		lastPaint[player] = nil
 		abilityReady[player] = nil
 		fuelReady[player] = nil
+		JetFlight.Forget(player)
 	end)
 end
 
@@ -3307,6 +3368,7 @@ function VehicleService:Start()
 				warn("[VehicleService] step error: " .. tostring(err))
 			end
 		end
+		JetFlight.Falling(os.clock(), notifyYellow)
 	end)
 end
 

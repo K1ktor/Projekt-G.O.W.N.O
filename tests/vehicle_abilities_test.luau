@@ -96,9 +96,83 @@ local function hop(id: string): (number, number)
 end
 local hopTop, hopAir = hop("lowrider")
 check(hopTop > 9 and hopTop < 30 and hopAir < 2, ("lowrider hop %.1f studs, %.1f s"):format(hopTop, hopAir))
-local jetTop, jetAir = hop("jet")
-check(jetTop > 8 and jetTop < 28 and jetAir > hopAir and jetAir < 4, ("jet take-off %.1f studs, %.1f s"):format(jetTop, jetAir))
-print(("lowrider: %.1f studs up, %.1f s in the air | jet: %.1f studs up, %.1f s in the air"):format(hopTop, hopAir, jetTop, jetAir))
+-- The Grounded Jet flies: position, speed and attitude all follow the forces of VehicleDrive. `pilot(t, y)` = throttle, steer
+local TAKEOFF = Config.VehicleAbilities.Takeoff
+local function fly(pilot: any, seconds: number, start: any?): any
+	local c = car("jet")
+	local o: any = start or {}
+	local at, cf, v = V3.new(0, height, 0), CF.new(), V3.new(0, 0, -(o.Speed or 115))
+	local out = { Top = 0, Air = 0, Bank = 0, Tilt = 0, Fast = 0, Low = math.huge, Touch = nil }
+	local fire, t0 = o.Fire or {}, clock
+	for i = 1, seconds * 60 do
+		clock += DT
+		local t = clock - t0
+		for k, s in fire do
+			if t >= s then
+				fire[k], c.Attrs.HopAt = nil, clock
+				c.Attrs.NitroActive, c.Attrs.NitroEnd = true, t + TAKEOFF.Duration
+				break
+			end
+		end
+		if c.Attrs.NitroEnd and t >= c.Attrs.NitroEnd then
+			c.Attrs.NitroActive = false
+		end
+		if o.Each then
+			o.Each(c.Attrs, t)
+		end
+		local throttle, steer = pilot(t, at.Y)
+		c.Chassis.AssemblyLinearVelocity, c.Chassis.CFrame, c.Chassis.Position = v, cf + at, at
+		Drive.Step(c.Ctx, { Throttle = throttle, Steer = steer, Handbrake = false, Driver = {} }, DT)
+		v = c.Chassis.AssemblyLinearVelocity
+		local wasUp = at.Y > height + 0.01
+		if wasUp and t > 1 and not c.Ctx.Flying and not out.Touch and at.Y < 5 then -- the wheels touch, the springs do the rest
+			out.Touch, out.TouchTilt = -v.Y, math.deg(math.acos(math.min(cf.UpVector.Y, 1)))
+			break
+		end
+		v += (c.Chassis.Downforce.Force / 500 - V3.new(0, 196.2, 0)) * DT
+		local w = c.Chassis.Stabilizer.AngularVelocity
+		cf = cf * CF.Angles(w.X * DT, w.Y * DT, w.Z * DT)
+		at += v * DT
+		if at.Y <= height then
+			at, v = V3.new(at.X, height, at.Z), V3.new(v.X, math.max(v.Y, 0), v.Z)
+		else
+			out.Air += DT
+			out.Fast = math.max(out.Fast, V3.new(v.X, 0, v.Z).Magnitude)
+		end
+		out.Top = math.max(out.Top, at.Y - height)
+		out.Bank = math.max(out.Bank, math.deg(math.abs(math.asin(math.clamp(cf.RightVector.Y, -1, 1)))))
+		if t > 3 then
+			out.Low = math.min(out.Low, at.Y)
+		end
+	end
+	out.At, out.Look, out.Flying, out.Speed = at, cf.LookVector, c.Ctx.Flying, V3.new(v.X, 0, v.Z).Magnitude
+	return out
+end
+local gas = function() return 1, 0 end
+local jet = fly(gas, 30, { Fire = { 0.1 } })
+check(jet.Top > 72 and jet.Top < 85, ("jet: about five times the old 15 studs: %.1f"):format(jet.Top))
+check(jet.Air > 6 and jet.Air < 14, ("jet: long in the air: %.1f s"):format(jet.Air))
+check(jet.Touch and jet.Touch < 5 and jet.TouchTilt < 5, "jet: soft and level landing")
+check(jet.Fast < Config.Vehicles.jet.MaxSpeed * 1.35 + 25, "jet: slower than the server's speed limit")
+print(("lowrider: %.1f studs up, %.1f s in the air | jet: %.1f studs up, %.1f s in the air, touches down at %.1f studs/s"):format(hopTop, hopAir, jet.Top, jet.Air, jet.Touch or -1))
+local still = fly(function() return 0, 0 end, 30, { Speed = 0, Fire = { 0.1 } })
+check(still.Top > 72 and still.Touch and still.At.Z < -200, "jet: takes off from a standstill and flies forward")
+local turn = fly(function(t) return 1, if t > 1.5 and t < 3 then 1 else 0 end, 6, { Fire = { 0.1 } })
+check(turn.At.X > 60 and turn.Look.X > 0.6 and turn.Look.X < 1 and turn.Bank > 12 and turn.Bank < 32, "jet: steers right and leans into it")
+local turnDown = fly(function() return 1, -1 end, 30, { Fire = { 0.1 } })
+check(turnDown.Touch and turnDown.Touch < 5 and turnDown.TouchTilt < 8, "jet: lands level even in a turn")
+local dive = fly(function(t) return if t > 2 then -1 else 1, 0 end, 30, { Fire = { 0.1 } })
+check(dive.Touch and dive.Touch < 5 and dive.Air < jet.Air - 2, "jet: S brings it down sooner, still softly")
+local again = {}
+for i = 1, 20 do
+	again[i] = i * TAKEOFF.Cooldown
+end
+local long = fly(gas, 35, { Fire = again })
+check(long.Flying and long.Low > 50 and long.Top < 85, ("jet: TAKEOFF in the air keeps it up, never higher (%.0f to %.0f)"):format(long.Low, long.Top))
+local over = fly(gas, 25, { Fire = { 0.1 }, Each = function(attrs, t) attrs.KeepUp = if t > 5 then 45 else nil end })
+check(over.Flying and over.Low > 40, "jet: does not come down over someone's base")
+local stopped = fly(gas, 30, { Fire = { 0.1 }, Each = function(attrs, t) if t > 3 then attrs.HopAt = 0 end end })
+check(not stopped.Flying and stopped.Air < jet.Air, "jet: the server can end the flight")
 do
 	local c = car("lowrider")
 	c.Attrs.HopAt = clock - 5
@@ -124,6 +198,61 @@ do
 end
 for _, v in Config.VehicleList do
 	check(v.Id == "rocket" or v.MaxSpeed < Config.Vehicles.rocket.MaxSpeed, v.Id .. ": the Rocket is sold as the fastest car")
+end
+
+----------------------------------------------------------------------
+-- server/JetFlight: the rules in the air
+----------------------------------------------------------------------
+do
+	local pilot: any, owner, mate = { Name = "pilot" }, { Name = "owner" }, { Name = "mate" }
+	local base: any, floor = owner, -math.huge -- X > 100 = a base, X < -500 = VIP island, Z > 900 = empty sky
+	local Jet = run("src/server/JetFlight.luau", {
+		script = { Parent = { Registry = "Registry" } },
+		workspace = { Raycast = function(_, from) return if from.Y - 4.5 <= floor then {} else nil end },
+		RaycastParams = { new = function() return {} end },
+		require = function() return {
+			PlotService = { GetPlotAt = function(p) return nil, if p.X > 100 then base else nil end },
+			CoopService = { AreCrew = function(a, b) return a == mate or b == mate end },
+			MapService = { FlightBlock = function(p) return if p.X < -500 then "vip" elseif p.Z > 900 then "edge" else nil end },
+		} end,
+	})
+	local home = CF.new(5, 2, 5)
+	local function at(x: number, y: number, z: number, onGround: boolean, t: number): string
+		local f = Jet.Begin(home, 0)
+		Jet.Step(f, pilot, V3.new(x, y, z), onGround, t - 1)
+		return (Jet.Step(f, pilot, V3.new(x, y, z), onGround, t))
+	end
+	check(at(0, 2, 0, true, 0.5) == "flying" and at(0, 2, 0, true, 5) == "landed" and at(0, 60, 0, false, 5) == "flying", "flight: take-off is not a landing")
+	check(at(150, 60, 0, false, 5) == "flying" and at(150, 10, 0, false, 5) == "home" and at(150, 60, 0, true, 5) == "home", "flight: over a base yes, into it or onto its roof no")
+	check(at(-600, 80, 0, false, 5) == "home" and at(0, 80, 950, false, 5) == "home", "flight: no VIP island, no empty sky")
+	check(Jet.KeepUp(pilot, V3.new(40, 60, 0), V3.new(100, 0, 0)) == 45 and Jet.KeepUp(pilot, V3.new(40, 60, 0), V3.new(-100, 0, 0)) == nil, "flight: kept up before the base, not behind it")
+	for _, mine in { pilot, mate } do
+		base = mine
+		check(at(150, 2, 0, true, 5) == "landed" and Jet.KeepUp(pilot, V3.new(150, 60, 0), V3.zero) == nil, "flight: lands in the own or shared base")
+	end
+	base = owner
+	local moved, notes = nil, 0
+	local root = { Position = V3.new(150, 60, 0) }
+	pilot.Character = { FindFirstChildOfClass = function() return { Health = 100 } end, FindFirstChild = function() return root end, PivotTo = function(_, cf) moved = cf end }
+	local function step(t: number)
+		Jet.Falling(t, function() notes += 1 end)
+	end
+	Jet.Drop(pilot, Jet.Begin(home, 0))
+	step(2)
+	check(moved == nil, "jumped out high over a base: still falling")
+	root.Position = V3.new(150, 20, 0)
+	step(3)
+	check(moved and moved.X == 5 and notes == 1, "jumped out into a base: back to the take-off")
+	moved, floor = nil, 0
+	root.Position = V3.new(0, 3, 0)
+	Jet.Drop(pilot, Jet.Begin(home, 0))
+	step(4)
+	step(5)
+	root.Position = V3.new(150, 3, 0)
+	step(6)
+	check(moved == nil, "after a legal landing walking through an open gate is fine")
+	Jet.Drop(pilot, Jet.Begin(home, 0))
+	check(Jet.Take(pilot) and Jet.Take(pilot) == nil, "back at the wheel: the car goes on with the flight")
 end
 
 ----------------------------------------------------------------------
