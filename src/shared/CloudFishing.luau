@@ -238,6 +238,10 @@ Plan.TapGap = 0.3 -- s after a miss in which taps don't count
 Plan.Corner = 90 -- MapService CORNER_R
 Plan.Cast = 21 -- studs from the edge to the float
 Plan.HutX = -236 -- the fishing hut on the south edge of the hub (HubDecor)
+-- a place to fish between the hut and the edge, facing the clouds; side = studs to the right, so people don't land on each other
+function Plan.HutStand(hub: any, side: number?): CFrame
+	return CFrame.new(hub.Center + Vector3.new(Plan.HutX + (side or 0), 3.5, -hub.HalfZ + 6))
+end
 Plan.FloatY = -3.5 -- float below the island top
 
 -- zone = { Center, HalfX, HalfZ }; -> outward direction (flat unit vector) and studs to the edge (negative = outside)
