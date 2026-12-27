@@ -1194,6 +1194,9 @@ M.Scenarios.menu_new = menu("new")
 M.Scenarios.menu_level3 = menu("mid", function(s)
 	s.Level = 3
 end)
+M.Scenarios.menu_level5 = menu("mid", function(s) -- the most tiles together with the line under them
+	s.Level = 5
+end)
 M.Scenarios.menu_all = menu("rich", seenAll)
 M.Scenarios.menu_search = menu("mid", seenAll, "ha")
 M.Scenarios.menu_search_none = menu("mid", seenAll, "zebra")
@@ -1207,15 +1210,21 @@ M.Scenarios.menu_check = { Profile = "mid", Run = function(api)
 		fire(name, ...)
 	end
 	ctx.OpenPanel("Menu")
-	local stats, invite = ctx.MenuButtons.Stats, ctx.MenuButtons.Invite
+	local List = api.Require(api.Shared.MenuList)
+	local ids = {}
+	for id in List.Fresh({ Learning = false, Level = 12, Rebirths = 0, Memory = {} }) do
+		table.insert(ids, id)
+	end
+	local one, two = ids[1], ids[2]
+	local stats, invite = ctx.MenuButtons.Stats, ctx.MenuButtons[one]
 	assert(invite.NewTag.Visible and not stats.NewTag.Visible, "first three get the tag")
 	invite.Activated:Fire()
-	assert(ctx.Panels.Invite.IsOpen and not ctx.Panels.Menu.IsOpen, "a tile opens its panel instead of the menu")
+	assert(ctx.Panels[one].IsOpen and not ctx.Panels.Menu.IsOpen, "a tile opens its panel instead of the menu")
 	ctx.OpenPanel("Menu")
 	assert(not invite.NewTag.Visible, "opened = not new")
-	ctx.TogglePanel("Crew")
+	ctx.TogglePanel(two)
 	ctx.OpenPanel("Menu")
-	assert(not ctx.MenuButtons.Crew.NewTag.Visible, "a key counts too")
+	assert(not ctx.MenuButtons[two].NewTag.Visible, "a key counts too")
 	ctx.Panels.Menu.Frame.Header.Search.Text = "car"
 	assert(not ctx.Panels.Menu.Content.Groups.Visible and ctx.Panels.Menu.Content.Results.Garage.Visible, "search")
 	print("menu_check: OK")
