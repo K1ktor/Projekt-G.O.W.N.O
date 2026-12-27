@@ -1005,6 +1005,21 @@ M.Scenarios.controls_car = { Profile = "mid", Scripts = { "DomainClash", "Speedo
 	hum.SeatPart, hum.Health = seat, 100
 	api.Player.Character = char
 end }
+-- cars with other buttons: no ability / no drift either / longest captions / everything running with a full trunk
+local function carWith(attrs)
+	return { Profile = "mid", Scripts = { "DomainClash", "Speedometer" }, Run = function(api)
+		M.Scenarios.controls_car.Run(api)
+		for k, v in attrs(api.Now) do
+			api.Workspace:FindFirstChild("Car"):SetAttribute(k, v)
+		end
+	end }
+end
+M.Scenarios.car_plain = carWith(function() return { VehicleId = "hatchback" } end)
+M.Scenarios.car_scooter = carWith(function() return { VehicleId = "scooter" } end)
+M.Scenarios.car_takeoff = carWith(function(now) return { VehicleId = "jet", Radio = "tinfoil", AbilityReadyAt = now + 9 } end)
+M.Scenarios.car_nitro = carWith(function(now)
+	return { VehicleId = "rocket", Radio = "tinfoil", AbilityEndAt = now + 60, Drifting = true, NitroActive = true, CrateTrunkCount = 4 }
+end)
 -- notifications: a pile of toasts, a banner and a robbery at once / the same in a crate scene (nothing may show) / over a panel
 local function noisy(api)
 	robloxControls(api, 6)

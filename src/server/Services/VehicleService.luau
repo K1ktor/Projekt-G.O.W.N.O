@@ -2242,8 +2242,9 @@ local function useAbility(st: VState, player: Player)
 			end,
 			CarOf = function(p: Player)
 				local other = vehicles[p]
-				-- racers can't be touched (RaceService)
-				return if other and occupantPlayer(other) == p and not p:GetAttribute("InRace") then other else nil
+				-- racers can't be touched, unless they have loot (RaceService)
+				local safe = p:GetAttribute("InRace") and not p:GetAttribute("RaceLoot")
+				return if other and occupantPlayer(other) == p and not safe then other else nil
 			end,
 		})
 		if not ok then
