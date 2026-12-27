@@ -1115,7 +1115,7 @@ Config.Rewards = {
 		{ Id = "open_base_crate", Text = "Press [E] on your glowing pad to open the crate!", Reward = { Kind = "Cash", Amount = 75 } },
 		{ Id = "collect_cash", Text = "Collect your first cash on the green pad!", Reward = { Kind = "Cash", Amount = 100 } },
 		{ Id = "claim_rewards", Text = "Open Missions and claim your rewards!", Reward = { Kind = "Cash", Amount = 300 } },
-		{ Id = "buy_studio", Text = "Step into the Starter Studio circle!", Reward = { Kind = "Crate", CrateId = "silver" } },
+		{ Id = "buy_studio", Text = "Step into the Studio circle!", Reward = { Kind = "Crate", CrateId = "silver" } },
 	},
 	VeteranEarned = 20_000,
 }
