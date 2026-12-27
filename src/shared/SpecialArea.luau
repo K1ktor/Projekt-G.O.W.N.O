@@ -13,7 +13,8 @@ return function(char: Model): boolean
 	end
 	local player = Players:GetPlayerFromCharacter(char)
 	for _, name in if player then ON_PLAYER else {} do
-		if player:GetAttribute(name) then
+		-- a racer with loot can be hit like any other driver (RaceService)
+		if player:GetAttribute(name) and not (name == "InRace" and player:GetAttribute("RaceLoot")) then
 			return true
 		end
 	end

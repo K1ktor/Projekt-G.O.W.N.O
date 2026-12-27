@@ -35,6 +35,12 @@ for weaponId in ATTACK do
 			on:SetAttribute(name, nil)
 		end
 	end
+	b:SetAttribute("InRace", "block")
+	check(not hits(weaponId), weaponId .. ": a racer can't be hit")
+	b:SetAttribute("RaceLoot", true)
+	check(hits(weaponId), weaponId .. ": a racer with loot can be hit")
+	b:SetAttribute("InRace", nil)
+	b:SetAttribute("RaceLoot", nil)
 	check(hits(weaponId), weaponId .. " works again afterwards")
 end
 
