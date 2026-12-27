@@ -241,7 +241,7 @@ local function defaultData(): any
 		HiddenRooms = {}, -- [roomId] = true: hidden rooms already visited (HiddenRoomService); HiddenRoomSet = true once the full set was paid
 		HiddenTrophies = { Found = {}, Pets = 0, Paid = {} }, -- Found[id] = os.time() (Shared/HiddenTrophies, HiddenTrophyService)
 		Titles = { Owned = {} }, -- Owned[id] = os.time(), Worn = id of the silly title over the head (Shared/Titles, TitleService)
-		Races = { Best = {}, Runs = 0, Golds = 0 }, -- Best[trackId][classId] = ms (RaceService)
+		Races = { Best = {}, Fuel = {}, Runs = 0, Golds = 0 }, -- Best[trackId][classId] = ms (RaceService)
 		Stats = {
 			CratesOpened = 0,
 			CratesDelivered = 0,

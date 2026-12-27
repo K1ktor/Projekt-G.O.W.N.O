@@ -3,7 +3,9 @@
 -- Icons.Create(name): uses the pack image when its id is uploaded, otherwise builds the old Cyber vector icon.
 -- Icons.AutoSwap(root): swaps emoji in UI text (whole-text, leading or trailing emoji) for pack images.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local Theme = require(script.Parent.Theme)
+local IconFit = require(script.Parent.IconFit)
 
 local IconAssets: { [string]: number } = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("IconAssets")) :: any
 
@@ -953,7 +955,8 @@ end
 -- AutoSwap: emoji in UI text -> pack images.
 -- Handles a text that is only an emoji ("🎁"), a leading emoji ("🔒 LOCKED") and a trailing
 -- emoji ("OWNED ✓"). The emoji is replaced by an em space (keeps the exact text layout) and an
--- ImageLabel is laid over that gap. Emoji in the middle of a sentence, and leading emoji on
+-- ImageLabel is laid over that gap. TextScaled text loses such a gap (see UI/IconFit), so there the
+-- emoji is cut out and the icons stand beside the letters. Emoji in the middle of a sentence, and leading emoji on
 -- centred multi-line text, stay as plain emoji.
 ----------------------------------------------------------------------
 local EM_SPACE = utf8.char(0x2003)
@@ -966,10 +969,18 @@ type SwapState = {
 	original: string?, -- game text we replaced
 	skip: string?, -- game text we gave up on (multi-line centred)
 	single: boolean,
+	beside: boolean?, -- icons beside the letters (UI/IconFit)
 	lead: ImageLabel?,
 	trail: ImageLabel?,
 	leadName: string?,
 	trailName: string?,
+	pad: UIPadding?, -- room for icons beside a scaled text
+	padOwn: boolean?, -- we made `pad` (otherwise it is the label's own, widened)
+	padLeft: UDim?, -- the label's own values
+	padRight: UDim?,
+	ratio: number?, -- text width per line height
+	ratioFor: string?,
+	ratioAt: number?,
 }
 
 local states: { [GuiObject]: SwapState } = setmetatable({}, { __mode = "k" }) :: any
@@ -1103,6 +1114,60 @@ local function parse(label: TextLabel | TextButton, text: string): (string?, str
 	return (if leadName then EM_SPACE else "") .. middle .. (if trailName then EM_SPACE else ""), leadName, trailName, false
 end
 
+-- Scaled text: icons beside the letters instead of over a gap made of spaces.
+local function standsBeside(label: TextLabel | TextButton, single: boolean): boolean
+	return not single and label.TextScaled
+end
+
+local function trim(text: string): string
+	return (string.gsub(string.gsub(text, EM_SPACE, ""), "^%s*(.-)%s*$", "%1"))
+end
+
+local function dropRoom(st: SwapState)
+	local pad = st.pad
+	if pad then
+		if st.padOwn then
+			pad:Destroy()
+		else
+			pad.PaddingLeft, pad.PaddingRight = st.padLeft :: UDim, st.padRight :: UDim
+		end
+	end
+	st.pad, st.padOwn, st.padLeft, st.padRight = nil, nil, nil, nil
+end
+
+-- Widens the padding by `left` / `right` pixels on top of the label's own.
+local function keepRoom(label: GuiObject, st: SwapState, left: number, right: number)
+	local pad = st.pad
+	if not pad then
+		pad = label:FindFirstChildOfClass("UIPadding")
+		st.padOwn = pad == nil
+		if not pad then
+			pad = Instance.new("UIPadding")
+			pad.Name = "EmojiRoom"
+			pad.Parent = label
+		end
+		st.pad, st.padLeft, st.padRight = pad, pad.PaddingLeft, pad.PaddingRight
+	end
+	local l, r = st.padLeft :: UDim, st.padRight :: UDim
+	pad.PaddingLeft = UDim.new(l.Scale, l.Offset + math.floor(left))
+	pad.PaddingRight = UDim.new(r.Scale, r.Offset + math.floor(right))
+end
+
+-- Width of the label's text on one line per line height. Measured again now and then: a font that is still
+-- loading gives other numbers.
+local function textRatio(label: TextLabel | TextButton, st: SwapState, tb: Vector2): number
+	local now = os.clock()
+	if st.ratio and st.ratioFor == label.Text and now - (st.ratioAt or 0) < 2 then
+		return st.ratio
+	end
+	local ok, size = pcall(function()
+		return TextService:GetTextSize(label.Text, 100, label.Font, Vector2.new(100000, 100000))
+	end)
+	local ratio = if ok and size.X > 0 and size.Y > 0 then size.X / size.Y else tb.X / tb.Y
+	st.ratio, st.ratioFor, st.ratioAt = ratio, label.Text, now
+	return ratio
+end
+
 local function makeImage(label: GuiObject, name: string): ImageLabel
 	local style = IMAGE_STYLE[name]
 	local img = Instance.new("ImageLabel")
@@ -1131,6 +1196,7 @@ local function syncAlpha(label: TextLabel | TextButton, st: SwapState)
 end
 
 local function clearImages(st: SwapState)
+	dropRoom(st)
 	if st.lead then
 		st.lead:Destroy()
 	end
@@ -1138,6 +1204,14 @@ local function clearImages(st: SwapState)
 		st.trail:Destroy()
 	end
 	st.lead, st.trail, st.leadName, st.trailName = nil, nil, nil, nil
+end
+
+-- Puts the emoji back into the text, for good (until the game changes the text).
+local function giveUp(label: TextLabel | TextButton, st: SwapState)
+	clearImages(st)
+	st.skip = st.original
+	st.written = nil
+	label.Text = st.original or label.Text
 end
 
 local function layout(label: TextLabel | TextButton, st: SwapState)
@@ -1154,7 +1228,7 @@ local function layout(label: TextLabel | TextButton, st: SwapState)
 	if boundsScaled then
 		tb /= s
 	end
-	if tb.Y <= 0 then
+	if tb.Y <= 0 and not st.single then
 		return
 	end
 	local pl, pr, pt, pb = 0, 0, 0, 0
@@ -1167,40 +1241,80 @@ local function layout(label: TextLabel | TextButton, st: SwapState)
 	end
 	local cw, ch = w - pl - pr, h - pt - pb
 
+	if st.beside then
+		-- cw without the room we added ourselves
+		local own = if st.pad then st.pad.PaddingLeft.Offset + st.pad.PaddingRight.Offset - (st.padLeft :: UDim).Offset - (st.padRight :: UDim).Offset else 0
+		local icons = (if st.lead then 1 else 0) + (if st.trail then 1 else 0)
+		local size = IconFit.LineHeight(textRatio(label, st, tb), icons, cw + own, ch, string.find(label.Text, "%s") ~= nil)
+		if not size then
+			giveUp(label, st)
+			return
+		end
+		local room = IconFit.Room(size)
+		keepRoom(label, st, if st.lead then room else 0, if st.trail then room else 0)
+		cw = cw + own - math.floor(room) * icons
+		local side = tb.Y * IconFit.ICON
+		local align = if label.TextXAlignment == Enum.TextXAlignment.Left then 0 elseif label.TextXAlignment == Enum.TextXAlignment.Right then 1 else 0.5
+		local leadX, trailX = IconFit.Centers(tb.X, tb.Y, cw, align)
+		local y = ch / 2
+		if label.TextYAlignment == Enum.TextYAlignment.Top then
+			y = tb.Y / 2
+		elseif label.TextYAlignment == Enum.TextYAlignment.Bottom then
+			y = ch - tb.Y / 2
+		end
+		for _, it in { { st.lead, leadX }, { st.trail, trailX } } do
+			local img = it[1] :: ImageLabel?
+			if img then
+				img.Position = UDim2.fromOffset(it[2] :: number, y)
+				img.Size = UDim2.fromOffset(side, side)
+			end
+		end
+		syncAlpha(label, st)
+		return
+	end
+
 	local lines = 1
 	for _ in string.gmatch(label.Text, "\n") do
 		lines += 1
 	end
-	local lineH = if label.TextScaled then tb.Y / lines else label.TextSize * label.LineHeight
+	-- a lone icon has no letters to measure
+	local lineH = if st.single and label.TextScaled then math.min(ch, IconFit.MAX_TEXT) elseif label.TextScaled then tb.Y / lines else label.TextSize * label.LineHeight
 	if lineH <= 0 then
 		return
 	end
 	local multi = lines > 1 or tb.Y > lineH * (lines + 0.5)
 	if multi and (st.trail or label.TextXAlignment ~= Enum.TextXAlignment.Left) then
 		-- Can't find the emoji spot on centred/right multi-line text: put the emoji back.
-		clearImages(st)
-		st.skip = st.original
-		st.written = nil
-		label.Text = st.original or label.Text
+		giveUp(label, st)
 		return
 	end
 
-	local left = pl
+	-- UIPadding moves the images as well, so everything below counts from inside the padding
+	local left = 0
 	if label.TextXAlignment == Enum.TextXAlignment.Center then
-		left = pl + (cw - tb.X) / 2
+		left = (cw - tb.X) / 2
 	elseif label.TextXAlignment == Enum.TextXAlignment.Right then
-		left = pl + cw - tb.X
+		left = cw - tb.X
 	end
-	local top = pt
+	local top = 0
 	if label.TextYAlignment == Enum.TextYAlignment.Center then
-		top = pt + (ch - tb.Y) / 2
+		top = (ch - tb.Y) / 2
 	elseif label.TextYAlignment == Enum.TextYAlignment.Bottom then
-		top = pt + ch - tb.Y
+		top = ch - tb.Y
 	end
 
 	local size = lineH * (if st.single then 1.15 else 1.1)
 	if st.single then
+		-- alone in the label: its place does not depend on how wide the space in the text came out
 		size = math.min(size, cw, ch)
+		local x = if label.TextXAlignment == Enum.TextXAlignment.Center then cw / 2 elseif label.TextXAlignment == Enum.TextXAlignment.Right then cw - size / 2 else size / 2
+		local y = if label.TextYAlignment == Enum.TextYAlignment.Center then ch / 2 elseif label.TextYAlignment == Enum.TextYAlignment.Bottom then ch - size / 2 else size / 2
+		if st.lead then
+			st.lead.Position = UDim2.fromOffset(x, y)
+			st.lead.Size = UDim2.fromOffset(size, size)
+		end
+		syncAlpha(label, st)
+		return
 	end
 	if st.lead then
 		st.lead.Position = UDim2.fromOffset(left + lineH / 2, top + lineH / 2)
@@ -1229,6 +1343,23 @@ local function refresh(label: TextLabel | TextButton, st: SwapState)
 		return
 	end
 	st.original = text
+	st.beside = standsBeside(label, single)
+	if st.beside then
+		if string.find(newText, "\n", 1, true) then
+			giveUp(label, st) -- no single line to stand beside
+			return
+		end
+		-- icons move the padding: a label with other things inside keeps its emoji
+		for _, child in label:GetChildren() do
+			if child:IsA("GuiObject") and child ~= st.lead and child ~= st.trail then
+				giveUp(label, st)
+				return
+			end
+		end
+		newText = trim(newText)
+	else
+		dropRoom(st)
+	end
 	st.written = newText
 	st.single = single
 	-- Reuse images when the same icon stays (labels updated every frame, e.g. "⚡ 1.2s").

@@ -1550,9 +1550,12 @@ local function buildPlaza()
 	local sqC = Vector3.new(0, 0, (MARKET_SQUARE_Z0 + MARKET_SQUARE_Z1) / 2)
 	P(f, Vector3.new(MARKET_SQUARE_HX * 2, 1, sqD), CFrame.new(sqC), rgb(250, 235, 215), { Name = "PlazaFloor", Material = Enum.Material.Pavement })
 	P(f, Vector3.new(MARKET_SQUARE_HX * 2 + 6, 0.9, sqD + 6), CFrame.new(sqC + Vector3.new(0, -0.06, 0)), rgb(255, 120, 170), { Name = "PlazaTrim" })
-	-- front signpost apron (Z = 30..60, south of plots' Z = 63..147 wing band)
-	P(f, Vector3.new(184, 1, 30), CFrame.new(0, 0, 45), rgb(250, 235, 215), { Name = "PlazaFrontApron", Material = Enum.Material.Pavement })
-	P(f, Vector3.new(190, 0.9, 34), CFrame.new(0, -0.06, 45), rgb(255, 120, 170), { Name = "PlazaFrontTrim" })
+	-- front signpost apron (Z = 30..60, south of plots' Z = 63..147 wing band): only the two strips beside the
+	-- square. It must not lie under or over PlazaFloor: two pavings at one height flicker when the camera moves.
+	for _, sx in { -1, 1 } do
+		P(f, Vector3.new(8, 1, 30), CFrame.new(sx * (MARKET_SQUARE_HX + 4), 0, 45), rgb(250, 235, 215), { Name = "PlazaFrontApron", Material = Enum.Material.Pavement })
+		P(f, Vector3.new(8, 0.9, 34), CFrame.new(sx * (MARKET_SQUARE_HX + 7), -0.06, 45), rgb(255, 120, 170), { Name = "PlazaFrontTrim" })
+	end
 
 	-- signposts towards the islands (at the plaza's boulevard edge, left and right of the spawn)
 	local slots = { 32, -58, 58, -84, 84, -32 }
@@ -1895,23 +1898,18 @@ local function buildMarket()
 			P(mall, Vector3.new(0.35, H - 4, 0.35), at(sx * (hw + 1.35), H / 2, bz), CYBER_CYAN, decorOpts({ Name = "SidePillarNeon", Material = Enum.Material.Neon }))
 		end
 
-		-- Front twin neon entrance arches (openings at X = ±24, width 24 each)
-		local archCenter = sx * 24
-		for _, ax in { -13, 13 } do
-			P(mall, Vector3.new(3.2, H, 3.2), at(archCenter + ax, H / 2, hd), CYBER_CHROME, { Name = "FrontArchPillar", Material = Enum.Material.Metal })
-			P(mall, Vector3.new(0.45, H - 3, 0.45), at(archCenter + ax, H / 2, hd + 1.65), CYBER_CYAN, decorOpts({ Name = "FrontArchNeon", Material = Enum.Material.Neon }))
-		end
-		P(mall, Vector3.new(26, 6, 3.2), at(archCenter, H - 3, hd), CYBER_DARK, { Name = "FrontArchHeader", Material = Enum.Material.Metal })
-		P(mall, Vector3.new(24, 0.5, 0.5), at(archCenter, H - 6.1, hd + 1.5), CYBER_PINK, decorOpts({ Name = "FrontArchUnderGlow", Material = Enum.Material.Neon }))
+		-- Pillars on both sides of the entrance
+		P(mall, Vector3.new(3.2, H, 3.2), at(sx * 37, H / 2, hd), CYBER_CHROME, { Name = "FrontArchPillar", Material = Enum.Material.Metal })
+		P(mall, Vector3.new(0.45, H - 3, 0.45), at(sx * 37, H / 2, hd + 1.65), CYBER_CYAN, decorOpts({ Name = "FrontArchNeon", Material = Enum.Material.Neon }))
 		-- Outer front glass curtain flanks (|X| = 38..56)
 		P(mall, Vector3.new(18, 4.5, 2), at(sx * 47, 2.25, hd), CYBER_CHROME, { Name = "FrontFlankKnee", Material = Enum.Material.Metal })
 		P(mall, Vector3.new(17, H - 7, 0.5), at(sx * 47, 4.5 + (H - 7) / 2, hd), GLASS, { Name = "FrontFlankGlass", Material = Enum.Material.Glass, Transparency = 0.55 })
 		P(mall, Vector3.new(18, 2.5, 2.4), at(sx * 47, H - 1.25, hd), CYBER_DARK, { Name = "FrontFlankHeader", Material = Enum.Material.Metal })
 	end
-	-- Center front showcase glass bay (X = -10..+10)
-	P(mall, Vector3.new(20, 4.5, 2), at(0, 2.25, hd), CYBER_CHROME, { Name = "FrontCenterKnee", Material = Enum.Material.Metal })
-	P(mall, Vector3.new(19, H - 7, 0.5), at(0, 4.5 + (H - 7) / 2, hd), GLASS, { Name = "FrontCenterGlass", Material = Enum.Material.Glass, Transparency = 0.5 })
-	P(mall, Vector3.new(20, 6, 3), at(0, H - 3, hd), CYBER_DARK, { Name = "FrontCenterHeader", Material = Enum.Material.Metal })
+	-- One entrance across the whole front (|X| < 35, 22 high). Keep it empty: players walk straight at the
+	-- middle of the front, so anything standing there is a wall in the doorway.
+	P(mall, Vector3.new(74, 6, 3.2), at(0, H - 3, hd), CYBER_DARK, { Name = "EntranceHeader", Material = Enum.Material.Metal })
+	P(mall, Vector3.new(70.8, 0.5, 0.5), at(0, H - 6.1, hd + 1.5), CYBER_PINK, decorOpts({ Name = "EntranceUnderGlow", Material = Enum.Material.Neon }))
 
 	-- Cantilevered cyber roof + overhead interior trusses & spotlights
 	P(mall, Vector3.new(W + 8, 2.2, D + 8), at(0, H + 1.1, 0), CYBER_DARK, { Name = "MallRoof", Material = Enum.Material.Metal })
@@ -1933,15 +1931,15 @@ local function buildMarket()
 		local _ = truss
 	end
 
-	-- Giant "📦 CRATE MARKET" holographic rooftop marquee facing arriving bridge (+Z)
-	for _, sx in { -32, 32 } do
-		P(mall, Vector3.new(2.2, 12, 2.2), at(sx, H + 8, hd - 4), CYBER_CHROME, { Name = "MarqueePost", Material = Enum.Material.Metal })
+	-- Giant "CRATE MARKET" holographic rooftop marquee facing arriving bridge (+Z)
+	for _, sx in { -32, 32 } do -- only up to the board: thicker than it, they would cover its letters
+		P(mall, Vector3.new(2.2, 2, 2.2), at(sx, H + 3, hd - 4), CYBER_CHROME, { Name = "MarqueePost", Material = Enum.Material.Metal })
 	end
 	local marquee = P(mall, Vector3.new(76, 12, 2), at(0, H + 10, hd - 4), rgb(14, 14, 28), { Name = "RooftopMarquee", Material = Enum.Material.Metal })
 	P(mall, Vector3.new(78, 0.6, 2.4), at(0, H + 16.3, hd - 4), CYBER_CYAN, decorOpts({ Name = "MarqueeTopNeon", Material = Enum.Material.Neon }))
 	P(mall, Vector3.new(78, 0.6, 2.4), at(0, H + 3.7, hd - 4), CYBER_PINK, decorOpts({ Name = "MarqueeBotNeon", Material = Enum.Material.Neon }))
-	surfaceText(marquee, Enum.NormalId.Back, "📦 CRATE MARKET", CYBER_CYAN, rgb(14, 14, 28), 14)
-	surfaceText(marquee, Enum.NormalId.Front, "📦 CRATE MARKET", CYBER_PINK, rgb(14, 14, 28), 14)
+	surfaceText(marquee, Enum.NormalId.Back, "CRATE MARKET", CYBER_CYAN, rgb(14, 14, 28), 14)
+	surfaceText(marquee, Enum.NormalId.Front, "CRATE MARKET", CYBER_PINK, rgb(14, 14, 28), 14)
 
 	-- monument of the richest player on the roof, just behind the marquee (statue: MonumentService)
 	require(script.Parent.Parent.IslandDecor.TopMonument).Build(f, at(0, H + 2.2, 27) * CFrame.Angles(0, math.pi, 0), 20)
@@ -2049,7 +2047,8 @@ local function buildMarket()
 		local len = (p1 - p0).Magnitude + 0.4
 		local col = if i % 2 == 0 then CYBER_CYAN else CYBER_PURPLE
 		local lm = F:PointToObjectSpace(Vector3.new(mid.X, F.Position.Y, mid.Z))
-		local y = if math.abs(lm.X) < 64 and math.abs(lm.Z - 58) < 24 then 0.96 else 0.56 -- on the forecourt / on the square
+		local y = if math.abs(lm.X) < 64 and math.abs(lm.Z - 58) < 24 then 0.96 else 0.6 -- on the forecourt / on the square
+		y += (i % 2) * 0.02 -- the ends of two pieces overlap: at one height the colours would flicker
 		P(f, Vector3.new(1.4, 0.12, len), CFrame.lookAt(mid + Vector3.new(0, y, 0), p1 + Vector3.new(0, y, 0)), col, decorOpts({ Name = "HallOfFameRing", Material = Enum.Material.Neon }))
 	end
 
@@ -3361,6 +3360,24 @@ function MapService.GetZoneAt(a: any, b: any): any
 	end
 	local z = zoneAt(pos)
 	return z and publicZone(z)
+end
+
+-- Where nobody may fly (JetFlight): "vip" = only the yacht goes there, "edge" = empty sky far from every island
+local FLIGHT_EDGE = 450
+function MapService.FlightBlock(pos: Vector3): string?
+	local z = zoneAt(pos)
+	if z then
+		return if z.Id == "vip" then "vip" else nil
+	end
+	local near = nearestZone(pos)
+	if near then
+		local dx = math.max(0, math.abs(pos.X - near.Center.X) - near.HalfX)
+		local dz = math.max(0, math.abs(pos.Z - near.Center.Z) - near.HalfZ)
+		if dx * dx + dz * dz > FLIGHT_EDGE * FLIGHT_EDGE then
+			return "edge"
+		end
+	end
+	return nil
 end
 
 function MapService.CanEnter(a: any, b: any, c: any): boolean

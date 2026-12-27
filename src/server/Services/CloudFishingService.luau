@@ -13,7 +13,7 @@
 --   FishingCatch ("id;kg", shown over the head for a moment).
 -- Saved: data.Fishing = { Rod = level, Log = { [catchId] = { N = count, Kg = record } }, Pages = { [zoneId] = true } }.
 --   Everything survives a rebirth.
--- API: ForceBite(player) -> boolean (dev console: a legendary bites right now)
+-- API: ForceBite(player) -> boolean (dev console: a legendary bites right now), GetHutStand() -> CFrame?
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -437,11 +437,16 @@ function CloudFishingService.ForceBite(a: any, b: any): boolean
 	if hum.SeatPart or not zone or not Plan.Spot(zone, root.Position) then
 		hum.Sit = false
 		zone = zones.hub
-		char:PivotTo(CFrame.new(zone.Center + Vector3.new(Plan.HutX, 3.5, -zone.HalfZ + 6))) -- looks at -Z, away from the island
+		char:PivotTo(Plan.HutStand(zone))
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	local page = Plan.PageOf[zone.Id]
 	return cast(player, page.Catches[#page.Catches].Id)
+end
+
+-- where the TELEPORT TO HUT button of the fishing book lands (HomeService)
+function CloudFishingService.GetHutStand(): CFrame?
+	return if zones.hub then Plan.HutStand(zones.hub, math.random(-6, 6)) else nil
 end
 
 function CloudFishingService:Init()

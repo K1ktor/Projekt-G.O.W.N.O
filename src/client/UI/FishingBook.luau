@@ -15,6 +15,7 @@ local FishingBook = {}
 
 local C = Config.CloudFishing
 local ACCENT = Color3.fromRGB(70, 170, 255)
+local HUT_W = 200 -- px, the teleport button
 local RODS, ANYWHERE = "rods", "anywhere" -- ids of the two extra tabs
 local TIER_NAMES = { Junk = "JUNK", Common = "COMMON", Rare = "RARE", Epic = "EPIC", Legendary = "LEGENDARY", Treasure = "TREASURE", Crate = "CRATE" }
 
@@ -290,11 +291,21 @@ function FishingBook.Init(c: any)
 
 	head = line(panel.Content, {
 		Name = "Head", Text = "", TextSize = 26, Font = Theme.Font, TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(230, 0), Size = UDim2.new(1, -236, 0, 30),
+		Position = UDim2.fromOffset(230, 0), Size = UDim2.new(1, -250 - HUT_W, 0, 30),
 	})
 	note = line(panel.Content, {
 		Name = "Note", Text = "", TextSize = 16, TextColor3 = Theme.Colors.SubText, TextXAlignment = Enum.TextXAlignment.Left,
-		Position = UDim2.fromOffset(230, 30), Size = UDim2.new(1, -236, 0, 38), TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(230, 30), Size = UDim2.new(1, -250 - HUT_W, 0, 38), TextYAlignment = Enum.TextYAlignment.Top,
+	})
+	-- on every page: nobody has to search the map for the hut
+	Theme.Button({
+		Name = "GoToHut", Text = "TELEPORT TO HUT", Color = Theme.Colors.Green, TextSize = 21,
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 4), Size = UDim2.fromOffset(HUT_W, 56),
+		Parent = panel.Content,
+		Callback = function()
+			panel:Close() -- the FISH button and the countdown are behind it
+			ctx.Fire("GoHome", "Fishing")
+		end,
 	})
 	body = Theme.Scroller(panel.Content, { Name = "Body", Position = UDim2.fromOffset(224, 70), Size = UDim2.new(1, -224, 1, -70) })
 
