@@ -7,6 +7,7 @@ local Theme = require(script.Parent.Theme)
 local Effects = {}
 
 local ctx: any
+local layer: ScreenGui -- flash and confetti: over the HUD and over the crate scene, which hides the HUD
 local flashFrame: Frame
 local knockLabel: TextLabel
 local shakeUntil = 0
@@ -16,6 +17,14 @@ local blur: BlurEffect?
 function Effects.Init(c: any)
 	ctx = c
 	local gui = ctx.Gui
+	layer = Theme.new("ScreenGui", {
+		Name = "EffectsUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 28,
+		Parent = gui.Parent,
+	})
 
 	flashFrame = Theme.new("Frame", {
 		Name = "Flash",
@@ -24,7 +33,7 @@ function Effects.Init(c: any)
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = 90,
 		Active = false,
-		Parent = gui,
+		Parent = layer,
 	})
 
 	knockLabel = Theme.Label({
@@ -146,7 +155,7 @@ function Effects.Confetti(count: number?, colors: { Color3 }?)
 			Rotation = math.random(0, 360),
 			BorderSizePixel = 0,
 			ZIndex = 95,
-			Parent = ctx.Gui,
+			Parent = layer,
 		})
 		local angle = math.random() * math.pi * 2
 		local dist = math.random(200, 600)

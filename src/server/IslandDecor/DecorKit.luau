@@ -103,7 +103,7 @@ function DecorKit:Ring(x: number, y: number, z: number, radius: number, n: numbe
 end
 
 -- text panel readable from the front
-function DecorKit:T(x: number, y: number, z: number, w: number, h: number, text: string, fg: string, bg: string): any
+function DecorKit:T(x: number, y: number, z: number, w: number, h: number, text: string, fg: string, bg: string, reach: number?): any
 	local p = self:B(x, y, z, w, h, 0.4, bg)
 	local sg = Instance.new("SurfaceGui")
 	sg.Face = Enum.NormalId.Front
@@ -111,7 +111,7 @@ function DecorKit:T(x: number, y: number, z: number, w: number, h: number, text:
 	sg.PixelsPerStud = 16
 	sg.LightInfluence = 0
 	sg.Parent = p
-	WorldText.Sign(sg, text)
+	WorldText.Sign(sg, text, reach)
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.fromScale(1, 1)
 	t.BackgroundColor3 = col(bg)

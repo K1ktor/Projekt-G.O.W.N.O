@@ -17,7 +17,7 @@ Retinue.Slots = {
 }
 
 -- records are sorted best first (InfluencerService.GetPlaced); wearOf(uid) = what they wear (Closet.WearOf)
--- max = how many (default: the places behind the player); concerts send bigger groups
+-- max = how many (default: the places behind the player)
 function Retinue.Encode(records: { any }, wearOf: ((any) -> Closet.Wear?)?, max: number?): string
 	local out = {}
 	for i = 1, math.min(#records, max or math.min(Config.Retinue.Count, #Retinue.Slots)) do

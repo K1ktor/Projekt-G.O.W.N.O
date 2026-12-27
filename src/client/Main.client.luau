@@ -65,7 +65,6 @@ local BombRun = require(UI:WaitForChild("BombRun"))
 local BooBash = require(UI:WaitForChild("BooBash"))
 local StarHop = require(UI:WaitForChild("StarHop"))
 local Boss = require(UI:WaitForChild("Boss"))
-local Concert = require(UI:WaitForChild("Concert"))
 local Roast = require(UI:WaitForChild("Roast"))
 local Race = require(UI:WaitForChild("Race"))
 local GoldenPhones = require(UI:WaitForChild("GoldenPhones"))
@@ -269,7 +268,6 @@ local modules = {
 	{ "BooBash", BooBash },
 	{ "StarHop", StarHop },
 	{ "Boss", Boss },
-	{ "Concert", Concert },
 	{ "Roast", Roast },
 	{ "Race", Race },
 	{ "GoldenPhones", GoldenPhones },
@@ -345,7 +343,7 @@ onEvent("Notify", function(text: string, color: Color3?, duration: number?, worl
 	if worldNews and ctx.IsNewcomer() then
 		return
 	end
-	ctx.Toast(tostring(text), if typeof(color) == "Color3" then color else nil, if type(duration) == "number" then duration else nil)
+	Notifications.Notify(tostring(text), if typeof(color) == "Color3" then color else nil, if type(duration) == "number" then duration else nil, worldNews == true)
 end)
 
 onEvent("Announce", function(text: string, color: Color3?)

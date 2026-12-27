@@ -2242,8 +2242,9 @@ local function useAbility(st: VState, player: Player)
 			end,
 			CarOf = function(p: Player)
 				local other = vehicles[p]
-				-- racers can't be touched (RaceService)
-				return if other and occupantPlayer(other) == p and not p:GetAttribute("InRace") then other else nil
+				-- racers can't be touched, unless they have loot (RaceService)
+				local safe = p:GetAttribute("InRace") and not p:GetAttribute("RaceLoot")
+				return if other and occupantPlayer(other) == p and not safe then other else nil
 			end,
 		})
 		if not ok then
@@ -2621,6 +2622,10 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 			if st.SeatedChar and (not occ or occ.Parent ~= st.SeatedChar) then
 				setCharacterMassless(st.SeatedChar, false)
 				st.SeatedChar = nil
+				local old = st.Model:FindFirstChild("RiderNoCollide")
+				if old then
+					old:Destroy()
+				end
 			end
 			if not occ then
 				-- stop auto re-seating when walking past after exiting
@@ -2643,6 +2648,24 @@ function VehicleService.SpawnVehicle(player: Player, vehicleId: string): Model?
 				if st.TwoWheel and st.DriverOwned == nil then
 					-- hulajnoga: wygaś szarpnięcie z wejścia (fizykę jeszcze liczy serwer)
 					st.Chassis.AssemblyAngularVelocity = Vector3.zero
+				end
+				if st.TwoWheel then
+					-- jeździec blisko kół: jego części nie mogą ocierać o koła (hamowało je i ściągało)
+					local folder = Instance.new("Folder")
+					folder.Name = "RiderNoCollide"
+					for _, w in st.Model:GetChildren() do
+						if w:IsA("BasePart") and w.Name:sub(1, 5) == "Wheel" then
+							for _, cp in occ.Parent:GetDescendants() do
+								if cp:IsA("BasePart") then
+									local nc = Instance.new("NoCollisionConstraint")
+									nc.Part0 = w
+									nc.Part1 = cp
+									nc.Parent = folder
+								end
+							end
+						end
+					end
+					folder.Parent = st.Model
 				end
 			end
 		end)

@@ -17,6 +17,8 @@ local Menu = {}
 local TILE_W, TILE_H, ICON = 94, 100, 62
 local GAP = 12 -- between the groups
 local HEAD = 40 -- a group's title
+local MIN_CELL = 80 -- narrower than this (phones): two tiles in a row everywhere
+local FOOTER = 28 -- the line under the groups, only when it says something
 local SAVE_AFTER = 1.5 -- seconds: opening the menu and a tile is one message
 local WHITE = Color3.new(1, 1, 1)
 
@@ -70,7 +72,7 @@ end
 
 function Menu.Init(c: any)
 	ctx = c
-	local panel = Theme.Panel(ctx.Gui, { Title = "MENU", Color = Theme.Colors.Blue, Width = 900, Height = 470 })
+	local panel = Theme.Panel(ctx.Gui, { Title = "MENU", Color = Theme.Colors.Blue, Width = 1080, Height = 500 })
 	ctx.RegisterPanel("Menu", panel)
 	local header = panel.Frame:FindFirstChild("Header") :: Frame
 	panel.Title.Size = UDim2.new(0, 130, 1, 0)
@@ -89,7 +91,7 @@ function Menu.Init(c: any)
 	end
 
 	------------------------------------------------------------------ groups
-	local scroller = Theme.Scroller(panel.Content, { Name = "Groups", Size = UDim2.new(1, 0, 1, -32) })
+	local scroller = Theme.Scroller(panel.Content, { Name = "Groups" })
 	local row = Theme.new("Frame", {
 		Name = "Row",
 		BackgroundTransparency = 1,
@@ -100,12 +102,11 @@ function Menu.Init(c: any)
 	local rowList = Theme.List(row, GAP, true, Enum.HorizontalAlignment.Center)
 	rowList.VerticalAlignment = Enum.VerticalAlignment.Top
 	local tiles: { [string]: TextButton } = {}
-	local groups: { [string]: { Card: Frame, Grid: Frame } } = {}
+	local groups: { [string]: { Card: Frame, Grid: any } } = {}
 	for i, g in MenuList.Groups do
 		local card = Theme.new("Frame", {
 			Name = g.Id,
 			BackgroundColor3 = Theme.Darken(g.Color, 0.45),
-			Size = UDim2.new(1 / #MenuList.Groups, -GAP, 0, 100),
 			LayoutOrder = i,
 			Parent = row,
 		})
@@ -115,7 +116,7 @@ function Menu.Init(c: any)
 		Theme.Outline(name, 2)
 		local grid = Theme.new("Frame", { Name = "Tiles", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, HEAD), Size = UDim2.new(1, 0, 1, -HEAD), Parent = card })
 		Theme.new("UIGridLayout", {
-			CellSize = UDim2.new(0.5, -5, 0, TILE_H),
+			Name = "Layout",
 			CellPadding = UDim2.fromOffset(2, 4),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -186,7 +187,7 @@ function Menu.Init(c: any)
 	Theme.Corner(search, 14)
 	Theme.new("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 12), Parent = search })
 
-	local results = Theme.Scroller(panel.Content, { Name = "Results", Size = UDim2.new(1, 0, 1, -32), Visible = false })
+	local results = Theme.Scroller(panel.Content, { Name = "Results", Size = UDim2.new(1, 0, 1, -FOOTER), Visible = false })
 	Theme.new("UIGridLayout", {
 		CellSize = UDim2.fromOffset(TILE_W + 16, TILE_H),
 		CellPadding = UDim2.fromOffset(6, 6),
@@ -198,6 +199,32 @@ function Menu.Init(c: any)
 
 	------------------------------------------------------------------ what is visible right now
 	local hudTag = newTag(HUD.MenuButton, UDim2.new(1, -14, 0, 8))
+
+	-- Big groups get a third column, so everything fits without scrolling (up to 9 tiles in a group).
+	local function layout(counts: { [string]: number })
+		local room = panel.Holder.Size.X.Offset - 32 - 22 - 6 -- the window's edges, the scroller's padding, the outlines
+		local function fit(most: number): (number, { [string]: number })
+			local cards, total, columns = 0, 0, {}
+			for id, n in counts do
+				columns[id] = if n > 4 then most else 2
+				cards += 1
+				total += columns[id]
+			end
+			return math.floor(math.min(TILE_W + 6, (room - GAP * (cards - 1) - 8 * cards) / math.max(total, 1) - 2)), columns
+		end
+		local cell, columns = fit(3)
+		if cell < MIN_CELL then
+			cell, columns = fit(2)
+		end
+		local rows = 1
+		for id, n in counts do
+			rows = math.max(rows, math.ceil(n / columns[id]))
+		end
+		for id in counts do -- all as tall as the longest
+			groups[id].Card.Size = UDim2.fromOffset(columns[id] * (cell + 2) + 8, HEAD + rows * (TILE_H + 4) + 6)
+			groups[id].Grid.Layout.CellSize = UDim2.fromOffset(cell, TILE_H)
+		end
+	end
 
 	local function refresh()
 		local me = who()
@@ -221,8 +248,8 @@ function Menu.Init(c: any)
 				end
 			end
 		end
-		local rows = 1
-		for _, g in groups do
+		local counts: { [string]: number } = {}
+		for id, g in groups do
 			local n = 0
 			for _, t in g.Grid:GetChildren() do
 				if t:IsA("TextButton") and t.Visible then
@@ -230,11 +257,9 @@ function Menu.Init(c: any)
 				end
 			end
 			g.Card.Visible = n > 0
-			rows = math.max(rows, math.ceil(n / 2))
+			counts[id] = if n > 0 then n else nil
 		end
-		for _, g in groups do -- all as tall as the longest
-			g.Card.Size = UDim2.new(1 / #MenuList.Groups, -GAP, 0, HEAD + rows * (TILE_H + 4) + 6)
-		end
+		layout(counts)
 		-- red counter on the HUD's Menu button = the badges inside; without one a NEW tag for tiles never looked at
 		local badge = HUD.MenuButton:FindFirstChild("Badge")
 		badge.Visible = claims > 0 and not panel.IsOpen
@@ -247,6 +272,7 @@ function Menu.Init(c: any)
 			then "More fun shows up here after your first steps!"
 			elseif level then ("More fun shows up here at level %d!"):format(level)
 			else ""
+		scroller.Size = UDim2.new(1, 0, 1, if footer.Text == "" then 0 else -FOOTER)
 	end
 
 	local function doSearch()

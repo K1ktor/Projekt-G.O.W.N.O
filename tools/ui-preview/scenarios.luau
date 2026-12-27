@@ -158,7 +158,7 @@ local function tutorial(index: number?, cash: number, rewards: number)
 		local list = api.Config.Rewards.Tutorial
 		local def = index and list[index]
 		s.Cash, s.Pending, s.Level = cash, 12, 2
-		s.Tutorial = if def then { Id = def.Id, Index = index, Total = #list, Text = def.Text, Reward = "$" .. (def.Reward.Amount or 0) } else nil
+		s.Tutorial = if def then { Id = def.Id, Index = index, Total = #list, Text = def.Text, Reward = if def.Reward.CrateId then api.Config.Crates[def.Reward.CrateId].Name else "$" .. def.Reward.Amount } else nil
 		for i = 1, rewards do
 			s.Missions.Pending[i] = { Text = "Tutorial: " .. list[i].Text, Reward = list[i].Reward, RewardText = "$" .. list[i].Reward.Amount, Source = "Tutorial" }
 		end
@@ -194,7 +194,7 @@ M.Scenarios = {
 	dev = panel("DevConsole"),
 	hud = { Profile = "mid" },
 	hud_new = { Profile = "new" },
-	tut_claim = tutorial(5, 150, 4), tut_studio = tutorial(6, 400, 0), tut_gate_save = tutorial(8, 60, 0), tut_gate_claim = tutorial(8, 60, 2),
+	tut_claim = tutorial(5, 150, 4), tut_studio = tutorial(6, 400, 0), tut_studio_save = tutorial(6, 10, 1),
 	tut_open = tutorial(3, 150, 0), tut_done = tutorial(nil, 900, 2),
 	hud_rich = { Profile = "rich" },
 	hud_busy = { -- everything at once: event timer, boost, shield, cargo, crates, lucky hour, toasts
@@ -1005,6 +1005,110 @@ M.Scenarios.controls_car = { Profile = "mid", Scripts = { "DomainClash", "Speedo
 	hum.SeatPart, hum.Health = seat, 100
 	api.Player.Character = char
 end }
+-- cars with other buttons: no ability / no drift either / longest captions / everything running with a full trunk
+local function carWith(attrs)
+	return { Profile = "mid", Scripts = { "DomainClash", "Speedometer" }, Run = function(api)
+		M.Scenarios.controls_car.Run(api)
+		for k, v in attrs(api.Now) do
+			api.Workspace:FindFirstChild("Car"):SetAttribute(k, v)
+		end
+	end }
+end
+M.Scenarios.car_plain = carWith(function() return { VehicleId = "hatchback" } end)
+M.Scenarios.car_scooter = carWith(function() return { VehicleId = "scooter" } end)
+M.Scenarios.car_takeoff = carWith(function(now) return { VehicleId = "jet", Radio = "tinfoil", AbilityReadyAt = now + 9 } end)
+M.Scenarios.car_nitro = carWith(function(now)
+	return { VehicleId = "rocket", Radio = "tinfoil", AbilityEndAt = now + 60, Drifting = true, NitroActive = true, CrateTrunkCount = 4 }
+end)
+-- notifications: a pile of toasts, a banner and a robbery at once / the same in a crate scene (nothing may show) / over a panel
+local function noisy(api)
+	robloxControls(api, 6)
+	api.Player:SetAttribute("AuraFarming", true)
+	api.Player:SetAttribute("AuraFarmMult", 1.6)
+	for _, t in { "🏆 Achievement unlocked: First Unboxing! (Open your first crate)", "⭐ LEVEL 2! $840 waiting in Missions", "✅ Well done! $75 is waiting in Missions", "📦 Silver Crate delivered!" } do
+		api.Remotes.Notify.OnClientEvent:Fire(t, api.ctx.Theme.Colors.Yellow, 5)
+	end
+end
+M.Scenarios.notices = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	noisy(api)
+	api.Task.wait(0.3)
+end }
+M.Scenarios.notices_all = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	noisy(api)
+	api.Remotes.Announce.OnClientEvent:Fire("Kid123 opened a SECRET: Ohio Overlord!", api.ctx.Theme.Colors.Yellow)
+	api.Remotes.StealAlert.OnClientEvent:Fire("xX_Thief_Xx", "Gym Bro Brody", 2)
+	api.Task.wait(0.3)
+end }
+M.Scenarios.notices_panel = { Profile = "mid", Run = function(api)
+	robloxControls(api, 6)
+	api.ctx.OpenPanel("Crates")
+	api.ctx.Toast("Not enough cash! You need $1.2K more.", api.ctx.Theme.Colors.Red)
+	api.Task.wait(0.3)
+end }
+local function crateScene(api)
+	local light, Color3 = api.Workspace.Parent:GetService("Lighting"), api.Roblox.Color3
+	light.GetSunDirection = function() return api.Roblox.Vector3.new(0, 1, 0) end
+	for k, v in { Ambient = Color3.new(), OutdoorAmbient = Color3.new(), Brightness = 2, ClockTime = 14, GeographicLatitude = 0, ExposureCompensation = 0, EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0 } do
+		light[k] = v
+	end
+	api.Remotes.CrateOpened.OnClientEvent:Fire("basic", { Id = "gym_bro_brody", Rarity = "Common", CrateId = "basic", Upgrades = {}, Source = "shop" })
+	api.Task.wait(0.5)
+	noisy(api)
+	api.Remotes.Announce.OnClientEvent:Fire("Kid123 opened a SECRET: Ohio Overlord!", api.ctx.Theme.Colors.Yellow)
+	api.Remotes.StealAlert.OnClientEvent:Fire("xX_Thief_Xx", "Gym Bro Brody", 2)
+end
+M.Scenarios.notices_scene = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	crateScene(api)
+	api.Task.wait(2)
+end }
+-- the whole crate scene: nothing over it, everything after it
+M.Scenarios.notices_check = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	local hotbar = true
+	local starter = api.Workspace.Parent:GetService("StarterGui")
+	starter.GetCoreGuiEnabled = function() return hotbar end
+	starter.SetCoreGuiEnabled = function(_, _, on) hotbar = on end
+	local gui, seen = api.ctx.Gui, {}
+	local function toasts(): number
+		local n = 0
+		for _, f in gui:GetDescendants() do
+			if f.Name == "Toast" then
+				n += 1
+				seen[f:FindFirstChildWhichIsA("TextLabel").Text] = true
+			end
+		end
+		return n
+	end
+	local banner, alert = gui:FindFirstChild("Announcements", true), gui:FindFirstChild("StealAlert", true)
+	local pill = api.Player.PlayerGui:FindFirstChild("AuraFarm").Pill
+	crateScene(api)
+	local overlay = api.Player.PlayerGui:FindFirstChild("CrateSceneOverlay", true)
+	local t = 0
+	while api.ctx.IsOpeningCrate() and t < 60 do
+		assert(toasts() == 0 and not banner.Visible and not alert.Visible, "a notification over the crate")
+		assert(t < 0.5 or t > 5 or not gui.Enabled, "HUD over the crate") -- it comes back behind the last black fade
+		assert(t < 0.5 or not hotbar and not pill.Visible, `over the crate at {t} s: hotbar {hotbar}, pill {pill.Visible}`)
+		overlay.TapCatcher.Activated:Fire()
+		api.Task.wait(0.25)
+		t += 0.25
+	end
+	assert(t < 60, "the scene never ended")
+	assert(gui.Enabled and not overlay.Visible, "the HUD is not back")
+	local sawBanner, sawAlert = false, false
+	for _ = 1, 250 do
+		assert(toasts() <= 4, "toasts pile up") -- 3 + one fading out
+		sawBanner, sawAlert = sawBanner or banner.Visible, sawAlert or alert.Visible
+		api.Task.wait(0.1)
+	end
+	local count = 0
+	for _ in seen do
+		count += 1
+	end
+	assert(count == 4 and sawBanner and sawAlert, `after the scene: {count} toasts, banner {sawBanner}, alert {sawAlert}`)
+	assert(hotbar and pill.Visible and toasts() == 0, "hotbar and pill are back, toasts are gone")
+	print("notices_check OK")
+end }
+M.Scenarios.notices_check.Wait = 80
+
 -- the car radio: station and what the DJ says
 M.Scenarios.radio = { Profile = "mid", Scripts = { "DomainClash", "Speedometer" }, Run = function(api)
 	M.Scenarios.controls_car.Run(api)
@@ -1022,35 +1126,6 @@ M.Scenarios.clickbait_ads = { Profile = "mid", Run = function(api)
 	api.Remotes.WeaponFx.OnClientEvent:Fire("clickbait_trap", "Ads", 0, { Count = 4, Seconds = 60 })
 end }
 
--- influencer concerts (UI/Concert): the panel with a band picked, at the stage during a show, JOIN button elsewhere
-local function concertState(api, phase: string, here: boolean)
-	local st = api.New("Configuration", "ConcertState")
-	local now = api.Now
-	for k, v in { Phase = phase, StartAt = now - 3, EndsAt = now + 42, ReadyAt = 0, BandName = "Mr Feast & the Raccoons", Seed = 5, Hype = 0.62, Roses = 9, Tomatoes = 4, OwnerId = 2, OwnerName = "Zoe" } do
-		st:SetAttribute(k, v)
-	end
-	st.Parent = api.Shared.Parent
-	api.Player:SetAttribute("AtConcert", if here then true else nil)
-	api.Task.wait(0.5)
-end
-M.Scenarios.concert = { Profile = "mid", Run = function(api)
-	concertState(api, "Idle", false)
-	api.ctx.OpenPanel("Concert")
-	local content = api.ctx.Panels.Concert.Content
-	for i, card in content.People.ScrollingFrame.Grid:GetChildren() do
-		if card:IsA("TextButton") and i % 3 == 0 and i < 12 then
-			card.Activated:Fire()
-		end
-	end
-end }
-M.Scenarios.concert_show = { Profile = "mid", Run = function(api)
-	concertState(api, "Show", true)
-	robloxControls(api, 6)
-	api.ctx.Toast("🎯 Mission done: Open 5 crates")
-end }
-M.Scenarios.concert_join = { Profile = "mid", Run = function(api)
-	concertState(api, "Show", false)
-end }
 -- roast battles (UI/Roast): the panel, three lines to choose from, cheering, somebody waits for a rival, the end
 local function roastState(api, phase: string, mine: boolean, attrs: { [string]: any }?)
 	local st = api.New("Configuration", "RoastState")
@@ -1105,6 +1180,9 @@ M.Scenarios.menu_new = menu("new")
 M.Scenarios.menu_level3 = menu("mid", function(s)
 	s.Level = 3
 end)
+M.Scenarios.menu_level5 = menu("mid", function(s) -- the most tiles together with the line under them
+	s.Level = 5
+end)
 M.Scenarios.menu_all = menu("rich", seenAll)
 M.Scenarios.menu_search = menu("mid", seenAll, "ha")
 M.Scenarios.menu_search_none = menu("mid", seenAll, "zebra")
@@ -1118,15 +1196,21 @@ M.Scenarios.menu_check = { Profile = "mid", Run = function(api)
 		fire(name, ...)
 	end
 	ctx.OpenPanel("Menu")
-	local stats, invite = ctx.MenuButtons.Stats, ctx.MenuButtons.Invite
+	local List = api.Require(api.Shared.MenuList)
+	local ids = {}
+	for id in List.Fresh({ Learning = false, Level = 12, Rebirths = 0, Memory = {} }) do
+		table.insert(ids, id)
+	end
+	local one, two = ids[1], ids[2]
+	local stats, invite = ctx.MenuButtons.Stats, ctx.MenuButtons[one]
 	assert(invite.NewTag.Visible and not stats.NewTag.Visible, "first three get the tag")
 	invite.Activated:Fire()
-	assert(ctx.Panels.Invite.IsOpen and not ctx.Panels.Menu.IsOpen, "a tile opens its panel instead of the menu")
+	assert(ctx.Panels[one].IsOpen and not ctx.Panels.Menu.IsOpen, "a tile opens its panel instead of the menu")
 	ctx.OpenPanel("Menu")
 	assert(not invite.NewTag.Visible, "opened = not new")
-	ctx.TogglePanel("Crew")
+	ctx.TogglePanel(two)
 	ctx.OpenPanel("Menu")
-	assert(not ctx.MenuButtons.Crew.NewTag.Visible, "a key counts too")
+	assert(not ctx.MenuButtons[two].NewTag.Visible, "a key counts too")
 	ctx.Panels.Menu.Frame.Header.Search.Text = "car"
 	assert(not ctx.Panels.Menu.Content.Groups.Visible and ctx.Panels.Menu.Content.Results.Garage.Visible, "search")
 	print("menu_check: OK")

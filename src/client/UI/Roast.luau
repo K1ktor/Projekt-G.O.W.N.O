@@ -293,7 +293,6 @@ local function buildBottom()
 			end,
 		})
 	end
-	player:GetAttributeChangedSignal("AuraFarming"):Connect(Theme.RefreshScales)
 end
 
 -- topics my influencer has already used: the server keeps the list, I remember what I heard
@@ -406,8 +405,9 @@ local function hud()
 		lastPhase = phase
 	end
 	showCard(side, now)
-	local talking, cheering = showLines(side), showCheer(side)
-	player:SetAttribute("RoastHud", if talking then lines.Size.Y.Offset + 8 elseif cheering then 58 else nil)
+	showLines(side)
+	showCheer(side)
+	player:SetAttribute("RoastPicking", if lines and lines.Visible then true else nil) -- no room for toasts on a phone (UI/Notifications)
 
 	join.Set(if phase == "Wait" and not side and not player:GetAttribute("InRoast") and not ctx.IsNewcomer() then `🔥 ROAST {get("AName", "")}!` else nil)
 	if player:GetAttribute("AtRoast") then

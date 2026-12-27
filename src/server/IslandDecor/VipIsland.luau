@@ -106,7 +106,6 @@ function VipIsland.Pier(parent: Instance, edge: Vector3, out: Vector3, isHub: bo
 		b:box(v3(46, 0.9, 2), cfn(0, 31.4, 3), GOLD, GLOW)
 		b:box(v3(46, 0.9, 2), cfn(0, 22.6, 3), GOLD, GLOW)
 		sign(top, Enum.NormalId.Back, "VIP YACHT TERMINAL", WHITE)
-		sign(top, Enum.NormalId.Front, "WELCOME BACK, STAR!", WHITE)
 	end
 	b:done(parent)
 end

@@ -76,9 +76,6 @@ return function(cf: CFrame): any
 		pad.PaddingTop, pad.PaddingBottom = UDim.new(0.08, 0), UDim.new(0.08, 0)
 		pad.Parent = sg:FindFirstChildOfClass("TextLabel")
 	end
-	local back = Kit.new("Back", cf * CFrame.Angles(0, math.pi, 0), true)
-	back.Model = b.Model
-	back:T(0, 16.2, -2.5, 17.4, 6.6, "NOT FROM THIS SIDE EITHER", WHITE, "#C8142B")
 	b:C(0, 20.6, 2, 1, 2.2, DARK, "Metal")
 	local beacon = b:S(0, 21.5, 2, 1.9, "#FF7A2E", "Neon")
 	beacon.Name = "Beacon"
@@ -87,7 +84,6 @@ return function(cf: CFrame): any
 	local g = Plan.Bin
 	b:C(g.X, 1.5, g.Z, 3, 3.6, "#3E7F56", "Metal")
 	b:C(g.X, 3, g.Z, 0.4, 4, "#2C5C3E", "Metal").CastShadow = false
-	b:T(g.X, 1.7, g.Z - 1.85, 2.8, 0.9, "SECURITY", WHITE, DARK)
 
 	b.Model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	return b

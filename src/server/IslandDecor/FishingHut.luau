@@ -41,7 +41,6 @@ return function(cf: CFrame): any
 		b:B(-7.7 + i * 2.2, 10.2, 0, 2.2, 0.5, 12, if i % 2 == 0 then ROOF else WHITE, nil, { -10, 0, 0 })
 	end
 	b:T(0, 13, -4.6, 15, 3, "CLOUD FISHING", WHITE, NAVY)
-	b:T(0, 2.1, -4.5, 9, 1.8, "RODS & BRAGGING", NAVY, WHITE)
 	captain(b, 0, 6.2, -0.8)
 
 	-- rods in the colours of the shop, leaning on the wall outside

@@ -929,7 +929,8 @@ end
 -- YawAccel/MaxYaw: bezwładność obrotu | SuspHz/SuspDamping/SuspTravel: zawieszenie
 -- RollPerG/PitchPerG: przechył/nurkowanie nadwozia | TwoWheel + LeanMax: jednoślad z pochylaniem
 Config.VehicleHandling = {
-	scooter = { TwoWheel = true, LeanMax = 15, Weight = 0.7, AccelCurve = 1.2, TopEnd = 0.25, SteerMax = 32, SteerMin = 9, LatGrip = 160, SteerIn = 3.8, SteerOut = 6, YawAccel = 16, MaxYaw = 2.8, SuspHz = 3.2, SuspTravel = 0.35, PitchPerG = 2 },
+	-- Kukirin: spokojniejszy skręt (YawAccel działa tu jako limit narastania yaw w VehicleDrive)
+	scooter = { TwoWheel = true, LeanMax = 15, Weight = 0.7, AccelCurve = 1.2, TopEnd = 0.25, SteerMax = 28, SteerMin = 6, LatGrip = 120, SteerIn = 2.8, SteerOut = 7, YawAccel = 7, MaxYaw = 2.0, SuspHz = 3.2, SuspTravel = 0.35, PitchPerG = 2 },
 	hatchback = { Weight = 1.0, AccelCurve = 1.6, TopEnd = 0.3, SteerMax = 34, SteerMin = 9, LatGrip = 190, SteerIn = 3.6, SteerOut = 6, YawAccel = 15, MaxYaw = 2.7, SuspHz = 2.8, RollPerG = 4, PitchPerG = 3 },
 	tuner = { Weight = 0.95, AccelCurve = 2.2, TopEnd = 0.4, SteerMax = 33, SteerMin = 9, LatGrip = 220, SteerIn = 4, SteerOut = 6.5, YawAccel = 17, MaxYaw = 2.9, SuspHz = 3.4, RollPerG = 2.5, PitchPerG = 2 },
 	van = { Weight = 1.5, AccelCurve = 1.2, TopEnd = 0.2, SteerMax = 32, SteerMin = 8, LatGrip = 160, SteerIn = 3.2, SteerOut = 5.5, YawAccel = 12, MaxYaw = 2.4, SuspHz = 2.3, RollPerG = 6, PitchPerG = 4 },
@@ -1107,17 +1108,15 @@ Config.Rewards = {
 	AutoClaimGraceSeconds = 15,
 	-- Samouczek: kroki po kolei, Reward = nagroda za krok. Gracze z TotalEarned >= VeteranEarned pomijają samouczek.
 	-- Budynek w kroku musi być w ofercie na starcie (BasePlan.Offered), inaczej nie ma do czego wejść (tests/tutorial_test).
-	-- Zmiana kolejności lub liczby kroków: RewardService.STEP_FROM_V1 (zapis trzyma numer kroku).
+	-- Kończy się po pierwszej budowli (Wiktor, 2026-12-27): potem gracz gra sam.
+	-- Zmiana kolejności lub liczby kroków: RewardService.OLD_STEPS (zapis trzyma numer kroku).
 	Tutorial = {
 		{ Id = "pickup_crate", Text = "Walk into a free crate to pick it up!", Reward = { Kind = "Cash", Amount = 50 } },
 		{ Id = "deliver_crate", Text = "Carry it to the drop-off at your base!", Reward = { Kind = "Cash", Amount = 50 } },
 		{ Id = "open_base_crate", Text = "Press [E] on your glowing pad to open the crate!", Reward = { Kind = "Cash", Amount = 75 } },
 		{ Id = "collect_cash", Text = "Collect your first cash on the green pad!", Reward = { Kind = "Cash", Amount = 100 } },
-		{ Id = "claim_rewards", Text = "Open Missions and claim your rewards!", Reward = { Kind = "Cash", Amount = 100 } },
-		{ Id = "buy_studio", Text = "Step into the Starter Studio circle!", Reward = { Kind = "Cash", Amount = 150 } },
-		{ Id = "ride_scooter", Text = "Press Car (F) and ride your scooter!", Reward = { Kind = "Cash", Amount = 250 } },
-		{ Id = "buy_gate_lock", Text = "Build the Main Gate to keep thieves out!", Reward = { Kind = "Cash", Amount = 300 } },
-		{ Id = "buy_hq", Text = "Build your HQ to earn even more!", Reward = { Kind = "Crate", CrateId = "silver" } },
+		{ Id = "claim_rewards", Text = "Open Missions and claim your rewards!", Reward = { Kind = "Cash", Amount = 300 } },
+		{ Id = "buy_studio", Text = "Step into the Studio circle!", Reward = { Kind = "Crate", CrateId = "silver" } },
 	},
 	VeteranEarned = 20_000,
 }
@@ -1967,44 +1966,6 @@ Config.Boss = {
 		{ MinLevel = 35, Small = "diamond", Big = "galaxy" },
 		{ MinLevel = 50, Small = "galaxy", Big = "influencer" },
 	} :: { any },
-}
-
-----------------------------------------------------------------------
--- Koncerty influencerów (ConcertService, UI/Concert, teksty i miejsca w Shared/ConcertPlan)
--- Gracz wybiera 2-4 swoich influencerów, grają krótki koncert na scenie na hubie. Na scenie stoją tylko kopie do
--- oglądania: prawdziwi zostają w bazie. Widownia tańczy i rzuca różami albo pomidorami, to nabija HYPE.
-----------------------------------------------------------------------
-Config.Concert = {
-	Enabled = true,
-	MinBand = 2,
-	Scale = 0.85, -- wielkość względem influencera na scenie w bazie
-	IntroSeconds = 5,
-	ShowSeconds = 45,
-	EndSeconds = 7,
-	RestSeconds = 60, -- przerwa sceny między koncertami
-	OwnerRest = 420, -- przerwa gracza po jego koncercie
-
-	-- punkty HYPE: hype = 1 - e^(-punkty / HypePoints)
-	HypePoints = 60,
-	DancePerSecond = 1,
-	WatchPerSecond = 0.15, -- samo stanie
-	ThrowPoints = 1,
-	ThrowMax = 20, -- tyle rzutów jednego gracza się liczy (rzucać można dalej)
-	ThrowGap = 0.6, -- s między rzutami
-	ViralTomatoes = 5,
-
-	-- nagrody: sekundy własnego dochodu. Właściciel: OwnerSeconds + HypeSeconds * hype
-	OwnerSeconds = 30,
-	HypeSeconds = 60,
-	OwnerCashMin = 1_500,
-	OwnerFame = 25,
-	HypeFame = 50,
-	FanPoints = 10, -- tyle własnych punktów trzeba, żeby dostać nagrodę widza
-	FanSeconds = 20,
-	FanCashMin = 750,
-	FanFame = 15,
-	TopFanFame = 15, -- dodatkowo dla najlepszego fana
-	NewsHype = 0.5, -- od tylu hype koncert trafia do VIRALO NEWS
 }
 
 ----------------------------------------------------------------------

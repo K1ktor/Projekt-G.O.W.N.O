@@ -263,7 +263,7 @@ function Theme.HudBaseScale(): number
 end
 
 -- Bottom centre, from the edge up: Roblox's own weapon hotbar (always 70 px, drawn over our GUI and it takes the
--- taps), then the LOCK / CAR / BASE row (UI/HUD), then toasts. Nothing of ours may sit below Theme.HOTBAR.
+-- taps), then the LOCK / CAR / BASE row (UI/HUD), then status pills. Nothing of ours may sit below Theme.HOTBAR.
 Theme.HOTBAR = 70
 Theme.ACTION_H = 98
 function Theme.ActionScale(): number
@@ -277,7 +277,7 @@ end
 -- px taken right above it by a status pill: aura farming (AuraFarm.client) or a disguise (UI/Disguise)
 function Theme.PillHeight(): number
 	local me = game:GetService("Players").LocalPlayer
-	return if me:GetAttribute("AuraFarming") or me:GetAttribute("DisguiseHud") then 42 else 0
+	return if me:GetAttribute("DisguiseHud") then 42 elseif me:GetAttribute("AuraFarming") then 30 else 0
 end
 -- Touch: distance from the bottom right corner to the bottom right corner of the thumb buttons left of Roblox's
 -- jump button (70 px on small screens, 120 px on large ones), and their scale. FIRE/ALT and the car buttons sit there.

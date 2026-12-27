@@ -181,7 +181,7 @@ check(V.SpotCount(db) == 3, "all suitcases")
 ----------------------------------------------------------------------
 act(b, "Send", "mid", "giftshop")
 check(V.Home(db, now).mid == nil and V.Home(db, now + 43_200).mid, "lists skip who is away")
-for _, file in { "FusionService", "TradeService", "TradeUpService", "ConcertService", "TowerService" } do
+for _, file in { "FusionService", "TradeService", "TradeUpService", "TowerService" } do
 	local src = fs.readFile("src/server/Services/" .. file .. ".luau")
 	check(src:find("Vacations.IsAway(data, ", 1, true) or src:find("Vacations.Home(data, ", 1, true), file .. " asks who is at home")
 end

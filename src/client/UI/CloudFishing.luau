@@ -122,8 +122,6 @@ local function redraw()
 	else
 		setButton("🎣 FISH" .. (if Theme.IsTouch() then "" else "\n[" .. Keys.Label("Fish") .. "]"), BLUE)
 	end
-	-- Notifications lifts the toasts by this many HUD pixels
-	player:SetAttribute("FishHud", if not root.Visible then nil elseif card.Visible then BUTTON + CARD_H + 20 else BUTTON + 10)
 end
 
 local function drawRound()

@@ -136,6 +136,7 @@ export type Ctx = {
 	Ability: { [string]: any },
 	-- stan
 	SteerCur: number,
+	YawCur: number, -- jednoślad: wygładzony docelowy yaw (bezwładność obrotu)
 	DownCur: number,
 	OnRampAt: number,
 	KickUntil: number,
@@ -221,6 +222,7 @@ function VehicleDrive.Bind(model: Model): Ctx?
 		CanDrift = not h.TwoWheel and #rear > 0,
 		Ability = VehicleDrive.GetAbility(id) or {},
 		SteerCur = 0,
+		YawCur = 0,
 		DownCur = 0,
 		OnRampAt = 0,
 		KickUntil = 0,
@@ -546,6 +548,13 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		elseif gliding then
 			yawRate = -cur * C.GLIDE_YAW
 		end
+		if twoWheel then
+			-- Kukirin: stabilizator ma ogromny moment (trzyma balans), więc yaw przeskakiwał do celu
+			-- w jednej klatce: muśnięcie klawisza = szarpnięcie w bok i nie dało się jechać prosto.
+			-- Tu docelowy yaw narasta najwyżej o YawAccel na sekundę, jak bezwładność w autach.
+			yawRate = moveToward(ctx.YawCur, yawRate, (h.YawAccel or 7) * dt)
+			ctx.YawCur = yawRate
+		end
 		local rollRate, pitchRate = 0, 0
 		if grounded then
 			local n = if hit then hit.Normal else Vector3.yAxis
@@ -602,6 +611,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 			stab.MaxTorque = targetTorque
 		end
 	elseif stab.MaxTorque ~= 0 then
+		ctx.YawCur = 0
 		stab.MaxTorque = 0
 		stab.AngularVelocity = Vector3.zero
 	end
