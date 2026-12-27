@@ -106,9 +106,6 @@ local function toastPlaces(): number
 	if not Theme.IsTouch() then
 		return 3
 	end
-	if Theme.IsCompact() and player:GetAttribute("RoastPicking") then
-		return 0
-	end
 	local places = if Theme.IsCompact() then 1 else 2
 	return if announcing or stealFrame.Visible then places - 1 else places
 end
