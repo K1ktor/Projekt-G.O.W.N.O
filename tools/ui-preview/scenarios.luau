@@ -1134,6 +1134,7 @@ M.Scenarios.notices_check = { Profile = "mid", Scripts = { "AuraFarm" }, Run = f
 		count += 1
 	end
 	assert(count == 4 and sawBanner and sawAlert, `after the scene: {count} toasts, banner {sawBanner}, alert {sawAlert}`)
+	api.ctx.CloseAll() -- Rewards opened by itself, the pill hides under windows
 	assert(hotbar and pill.Visible and toasts() == 0, "hotbar and pill are back, toasts are gone")
 	print("notices_check OK")
 end }
