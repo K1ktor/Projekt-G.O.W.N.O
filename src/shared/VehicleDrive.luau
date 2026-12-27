@@ -54,13 +54,25 @@ local C = {
 	DRIFT_MIN_ANGLE = 7,
 	DRIFT_STAB_TORQUE_MULT = 0.42,
 	DRIFT_YAW_MULT = 1.32,
-	-- Hop / Takeoff (Config.VehicleAbilities: Jump, Glide)
+	-- Hop / Takeoff (Config.VehicleAbilities: Jump, Climb)
 	HOP_NO_DOWNFORCE = 0.4, -- s po skoku bez docisku, inaczej docisk zjada skok
 	HOP_MAX_AGE = 1, -- s: starszy skok (np. sprzed wsiadania) ignorujemy
-	GLIDE_FALL = 11, -- studs/s: tak wolno opada auto podczas szybowania
-	GLIDE_GAIN = 6, -- 1/s
-	GLIDE_YAW = 0.9, -- rad/s: skręt w powietrzu
-	GLIDE_LAT_GRIP = 2, -- 1/s: auto leci tam, gdzie patrzy
+	-- Lot (Climb): wznosi się na pułap, potem powoli szybuje, aż dotknie kołami ziemi
+	FLY_SINK = 10, -- studs/s: tak wolno opada
+	FLY_DIVE = 28, -- studs/s: tak opada, gdy kierowca trzyma wstecz (chce wylądować)
+	FLY_TOUCH = 3, -- studs/s: opadanie tuż nad ziemią (miękkie lądowanie)
+	FLY_FLARE = 0.9, -- 1/s: opada najwyżej tyle x wysokość nad ziemią
+	FLY_PROBE = 60, -- studs w dół: stąd widzi ziemię
+	FLY_GAIN = 6, -- 1/s: jak szybko dochodzi do prędkości pionowej
+	FLY_MIN = 60, -- studs/s: samolot nie wisi w miejscu
+	FLY_CRUISE = 95, -- studs/s bez gazu
+	FLY_PUSH = 45, -- studs/s^2: ciąg i hamowanie w powietrzu
+	FLY_YAW = 0.9, -- rad/s: skręt w powietrzu
+	FLY_LAT_GRIP = 3, -- 1/s: leci tam, gdzie patrzy
+	FLY_BANK = 25, -- stopnie: kładzie się w zakręt
+	FLY_NOSE_UP = 14, -- stopnie
+	FLY_NOSE_DOWN = 6,
+	FLY_JUMPED = 30, -- studs w jednej klatce: ktoś przestawił auto (brama wyspy), koniec lotu
 	SLIP_YAW = 5.5, -- rad/s: piruet na kałuży (Flush)
 	SLIP_TORQUE = 2.5,
 	ATTITUDE_GAIN = 7, -- 1/s: jak szybko nadwozie dochodzi do docelowego przechyłu
@@ -152,7 +164,10 @@ export type Ctx = {
 	KickUntil: number,
 	HopSeen: number,
 	HopUntil: number,
-	GlideUntil: number,
+	Flying: boolean,
+	Climbing: boolean,
+	GroundY: number, -- wysokość podwozia na ostatnim gruncie; pułap lotu liczymy od niej
+	LastPos: Vector3,
 	SlipDir: number,
 	Drifting: boolean,
 	LastSpeed: number,
@@ -239,7 +254,10 @@ function VehicleDrive.Bind(model: Model): Ctx?
 		KickUntil = 0,
 		HopSeen = model:GetAttribute("HopAt") or 0,
 		HopUntil = 0,
-		GlideUntil = 0,
+		Flying = false,
+		Climbing = false,
+		GroundY = chassis.Position.Y,
+		LastPos = chassis.Position,
 		SlipDir = 0,
 		Drifting = false,
 		LastSpeed = 0,
@@ -357,14 +375,27 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	local drifting = ctx.Drifting
 
 	-- skok: serwer ustawia HopAt, prędkość dodaje ten, kto ma ownership (inaczej by nie zadziałało)
+	-- HopAt = 0: serwer kończy lot (JetFlight)
+	local climb = ctx.Ability.Climb
+	local pos = ch.Position
+	if not hasDriver or (pos - ctx.LastPos).Magnitude > C.FLY_JUMPED + absSpeed * dt * 2 then
+		ctx.Flying = false
+	end
+	ctx.LastPos = pos
 	local hopAt = ctx.Model:GetAttribute("HopAt") or 0
 	if hopAt ~= ctx.HopSeen then
 		ctx.HopSeen = hopAt
+		ctx.Flying = false
 		if hasDriver and serverNow - hopAt < C.HOP_MAX_AGE then
-			launch(ctx, ctx.Ability.Jump or 0)
-			vel = ch.AssemblyLinearVelocity
+			-- ponowny start w powietrzu: tylko wraca na pułap, nie wyżej
+			local room = if climb then ctx.GroundY + climb - pos.Y else math.huge
+			if room > 15 then
+				launch(ctx, ctx.Ability.Jump or 0)
+				vel = ch.AssemblyLinearVelocity
+			end
 			ctx.HopUntil = now + C.HOP_NO_DOWNFORCE
-			ctx.GlideUntil = now + (ctx.Ability.Glide or 0)
+			ctx.Flying = climb ~= nil
+			ctx.Climbing = ctx.Flying
 		end
 	end
 
@@ -486,10 +517,31 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	end
 	local wheelHits = fN + rN
 
+	-- lot kończy się dopiero, gdy koła dotkną ziemi (w powietrzu wiszą niżej o skok zawieszenia), resztę łapią sprężyny
+	if ctx.Flying and now >= ctx.HopUntil then
+		local gap = math.huge
+		if hit then
+			gap = hit.Distance
+		end
+		if fN > 0 then
+			gap = math.min(gap, fSum / fN)
+		end
+		if rN > 0 then
+			gap = math.min(gap, rSum / rN)
+		end
+		if gap <= r + (h.SuspTravel or 0.6) + 0.3 then
+			ctx.Flying = false
+		end
+	end
+	local flying = ctx.Flying
+
 	-- jednoślad trzymamy stabilizatorem aż do ~78° przechyłu (wcześniej się wyłączał i hulajnoga leżała)
 	local upright = cf.UpVector.Y > (if twoWheel then 0.2 else 0.5)
-	local grounded = (hit ~= nil or wheelHits >= 2) and upright
+	local grounded = (hit ~= nil or wheelHits >= 2) and upright and not flying
 	ctx.Grounded = grounded
+	if grounded then
+		ctx.GroundY = pos.Y
+	end
 	local onRamp = grounded and hit ~= nil and hit.Normal.Y < C.RAMP_NORMAL_Y and vel.Y > 3
 	if onRamp then
 		ctx.OnRampAt = now
@@ -518,15 +570,39 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 	-- docisk prostopadle do auta (wcześniej w dół świata: na podjeździe ciągnął auto do tyłu)
 	local force = Vector3.new(0, lift, 0) - cf.UpVector * ctx.DownCur
 
-	-- szybowanie: opada najwyżej GLIDE_FALL, a prędkość skręca razem z nosem
-	local gliding = not grounded and hasDriver and now < ctx.GlideUntil
-	if gliding then
+	-- lot samolotem: wznoszenie na pułap, powolne szybowanie, miękkie lądowanie; prędkość skręca razem z nosem
+	local above = math.huge -- studs od kół do ziemi
+	if flying then
 		local mass = math.max(ch.AssemblyMass, ctx.Mass)
-		if vel.Y < 0 then
-			local up = math.clamp(g + (-C.GLIDE_FALL - vel.Y) * C.GLIDE_GAIN, 0, g * 2)
-			force = Vector3.new(0, mass * up, 0)
+		local down = workspace:Raycast(pos, Vector3.new(0, -C.FLY_PROBE, 0), rayParams)
+		if down then
+			above = math.max(down.Distance - r, 0)
 		end
-		force -= cf.RightVector * (vel:Dot(cf.RightVector) * mass * C.GLIDE_LAT_GRIP)
+		local room = ctx.GroundY + climb - pos.Y
+		if ctx.Climbing and room < 3 then
+			ctx.Climbing = false
+		end
+		local wantY
+		if ctx.Climbing then
+			wantY = math.min(room * 1.5 + 4, ctx.Ability.Jump)
+		else
+			local sink = if throttle < 0 then C.FLY_DIVE else C.FLY_SINK
+			wantY = -math.min(sink, math.max(above * C.FLY_FLARE, C.FLY_TOUCH))
+		end
+		local floorY = ctx.Model:GetAttribute("KeepUp") -- nad cudzą bazą nie schodzi niżej
+		if floorY then
+			wantY = math.max(wantY, math.clamp((floorY - pos.Y) * 4, -C.FLY_SINK, 60))
+		end
+		local lookFlat = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+		local ahead = if lookFlat.Magnitude > 0.1 then lookFlat.Unit else Vector3.zero
+		local side = Vector3.new(-ahead.Z, 0, ahead.X)
+		local wantSpeed = if throttle > 0
+			then C.FLY_CRUISE + (maxSpeed - C.FLY_CRUISE) * throttle
+			else C.FLY_CRUISE + (C.FLY_CRUISE - C.FLY_MIN) * throttle
+		local push = math.clamp((wantSpeed - vel:Dot(ahead)) * 2, -C.FLY_PUSH, C.FLY_PUSH)
+		force = Vector3.new(0, mass * math.clamp(g + (wantY - vel.Y) * C.FLY_GAIN, 0, g * 2), 0)
+			+ ahead * (mass * push)
+			- side * (vel:Dot(side) * mass * C.FLY_LAT_GRIP)
 	end
 
 	-- nitro: ciąg rakiety wzdłuż osi auta przez środek masy + gaszenie poślizgu bocznego
@@ -547,7 +623,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 
 	-- stabilizator: yaw z kinematyki + docelowy przechył nadwozia
 	local stab = ctx.Stabilizer
-	if upright and (hasDriver or twoWheel) then
+	if (upright or flying) and (hasDriver or twoWheel) then
 		local yawRate = 0
 		if grounded and hasDriver then
 			local baseYaw = speed * math.tan(math.rad(wheelAngle)) / ctx.Base
@@ -556,8 +632,8 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		end
 		if slipping and grounded then
 			yawRate = -ctx.SlipDir * C.SLIP_YAW
-		elseif gliding then
-			yawRate = -cur * C.GLIDE_YAW
+		elseif flying then
+			yawRate = -cur * C.FLY_YAW
 		end
 		if twoWheel then
 			-- Kukirin: stabilizator ma ogromny moment (trzyma balans), więc yaw przeskakiwał do celu
@@ -602,6 +678,15 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 				-- pitch hulajnogi podąża za podłożem, ale bez dociskania koła w ziemię
 				pitchRate *= 0.5
 			end
+		elseif flying then
+			-- skrzydła w zakręt, nos za torem lotu, a przy ziemi równo na cztery koła
+			local level = math.clamp(above / 15, 0, 1)
+			local pitchCur = math.asin(math.clamp(cf.LookVector.Y, -1, 1))
+			local rollCur = math.atan2(cf.RightVector.Y, cf.UpVector.Y)
+			local pitchTarget = math.rad(math.clamp(vel.Y * 0.4, -C.FLY_NOSE_DOWN, C.FLY_NOSE_UP)) * level
+			local rollTarget = -cur * math.rad(C.FLY_BANK) * level
+			pitchRate = math.clamp((pitchTarget - pitchCur) * C.ATTITUDE_GAIN, -C.ATTITUDE_MAX_RATE, C.ATTITUDE_MAX_RATE)
+			rollRate = math.clamp((rollTarget - rollCur) * C.ATTITUDE_GAIN, -C.ATTITUDE_MAX_RATE, C.ATTITUDE_MAX_RATE)
 		elseif twoWheel then
 			-- w powietrzu / bez gruntu pod spodem: wracaj do pionu względem świata
 			local rollCur = math.asin(math.clamp(cf.RightVector.Y, -1, 1))
@@ -615,7 +700,7 @@ function VehicleDrive.Step(ctx: Ctx, input: Input, dt: number)
 		local targetTorque = ctx.StabTorque * (if drifting then C.DRIFT_STAB_TORQUE_MULT else 1)
 		if slipping then
 			targetTorque = ctx.StabTorque * C.SLIP_TORQUE
-		elseif nitroOn and hasDriver and not drifting and not twoWheel then
+		elseif flying or (nitroOn and hasDriver and not drifting and not twoWheel) then
 			targetTorque *= C.NITRO_YAW_HOLD -- nitro: trzymaj kurs, nierówności nie skręcą auta
 		end
 		if math.abs(stab.MaxTorque - targetTorque) > 1 then

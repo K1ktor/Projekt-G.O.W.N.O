@@ -3439,6 +3439,24 @@ function MapService.GetZoneAt(a: any, b: any): any
 	return z and publicZone(z)
 end
 
+-- Where nobody may fly (JetFlight): "vip" = only the yacht goes there, "edge" = empty sky far from every island
+local FLIGHT_EDGE = 450
+function MapService.FlightBlock(pos: Vector3): string?
+	local z = zoneAt(pos)
+	if z then
+		return if z.Id == "vip" then "vip" else nil
+	end
+	local near = nearestZone(pos)
+	if near then
+		local dx = math.max(0, math.abs(pos.X - near.Center.X) - near.HalfX)
+		local dz = math.max(0, math.abs(pos.Z - near.Center.Z) - near.HalfZ)
+		if dx * dx + dz * dz > FLIGHT_EDGE * FLIGHT_EDGE then
+			return "edge"
+		end
+	end
+	return nil
+end
+
 function MapService.CanEnter(a: any, b: any, c: any): boolean
 	local player, zoneId = a, b
 	if a == MapService then

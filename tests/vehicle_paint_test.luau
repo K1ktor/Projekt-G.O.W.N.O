@@ -218,8 +218,12 @@ local expectWarn = false
 env.warn = function(...)
 	check(expectWarn, "warn: " .. table.concat({ ... }, " "))
 end
+local jetEnv = { script = { Parent = anyModule }, require = function() return registry end, workspace = workspaceMock, CFrame = CF, Vector3 = V3, Enum = roblox.Enum, RaycastParams = env.RaycastParams }
+local JetFlight = luau.load(fs.readFile("src/server/JetFlight.luau"), { debugName = "JetFlight", injectGlobals = true, environment = jetEnv })()
 env.require = function(name)
-	if name == "VehicleAbilities" then
+	if name == "JetFlight" then
+		return JetFlight
+	elseif name == "VehicleAbilities" then
 		return setmetatable({}, { __index = function(_, kind) return function(car) used[kind] = car end end })
 	elseif name == "Registry" then
 		return registry
@@ -353,16 +357,54 @@ do
 	hum.SeatPart = nil
 end
 do
-	local jet = Config.Vehicles.jet
+	local jet, throne = Config.Vehicles.jet, Config.Vehicles.throne
 	clock += 100
-	local first = Service.SpawnVehicle(player, "jet")
+	local first = Service.SpawnVehicle(player, "throne")
 	first:FindFirstChild("Chassis").AssemblyLinearVelocity = V3.zero
 	local seat = first:FindFirstChild("DriverSeat")
 	hum.SeatPart, seat.Occupant = seat, hum
 	handlers.VehicleAction(player, "Ability", true)
 	clock += 6
-	local again = Service.SpawnVehicle(player, "jet")
-	check(math.abs(again:GetAttribute("AbilityReadyAt") - (clock + 5000 + Config.VehicleAbilities[jet.Ability].Cooldown - 6)) < 0.01, "a respawn keeps the cooldown")
+	local again = Service.SpawnVehicle(player, "throne")
+	check(math.abs(again:GetAttribute("AbilityReadyAt") - (clock + 5000 + Config.VehicleAbilities[throne.Ability].Cooldown - 6)) < 0.01, "a respawn keeps the cooldown")
+	-- in the air TAKEOFF works again after the cooldown, also with bought nitro burning and a base ahead
+	clock += 100
+	local model = Service.SpawnVehicle(player, "jet")
+	model:FindFirstChild("Chassis").AssemblyLinearVelocity = V3.new(0, 0, -30)
+	seat = model:FindFirstChild("DriverSeat")
+	hum.SeatPart, seat.Occupant, baseAhead = seat, hum, new("Player")
+	handlers.VehicleAction(player, "Ability", true)
+	check(model:GetAttribute("HopAt") == nil, "no take-off right in front of another player's base")
+	baseAhead = nil
+	handlers.VehicleAction(player, "Ability", true)
+	local firstHop = model:GetAttribute("HopAt")
+	baseAhead = new("Player")
+	clock += Config.VehicleAbilities[jet.Ability].Cooldown
+	handlers.VehicleAction(player, "Ability", true)
+	check(firstHop and model:GetAttribute("HopAt") == clock + 5000, "TAKEOFF again in the air")
+	-- the real server step: held above the base, and put back at the take-off after coming down in it
+	local frame
+	serviceMock.Heartbeat = { Connect = function(_, fn) frame = fn end }
+	methods.SetNetworkOwner = function() end
+	methods.PivotTo = function(self, cf) self:FindFirstChild("Chassis").CFrame = cf end
+	seat.ThrottleFloat, seat.SteerFloat = 0, 0
+	Service:Start()
+	local chassis = model:FindFirstChild("Chassis")
+	local start = chassis.Position
+	workspaceMock.FallenPartsDestroyHeight = -260
+	local onGround = methods.Raycast
+	methods.Raycast = function() return nil end
+	chassis.CFrame = CF.new(0, 60, -40)
+	clock += 1
+	frame(1 / 60)
+	check(model:GetAttribute("KeepUp") == 45 and model:GetAttribute("HopAt") ~= 0, "flying over a base is fine")
+	chassis.CFrame = CF.new(0, 10, -40)
+	table.clear(messages)
+	frame(1 / 60)
+	check(model:GetAttribute("HopAt") == 0 and model:GetAttribute("KeepUp") == nil and string.find(messages[#messages] or "", "bases"), "coming down in a base ends the flight")
+	check((chassis.Position - start).Magnitude < 4 and model:GetAttribute("DriverUserId") == 0, "and the jet stands at its take-off, held by the server")
+	methods.Raycast = onGround
+	baseAhead = nil
 	hum.SeatPart = nil
 end
 do -- a car the player could not be put into stays usable, and a broken spawn ends cleanly

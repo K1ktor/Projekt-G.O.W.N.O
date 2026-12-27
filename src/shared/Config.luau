@@ -903,11 +903,11 @@ Config.VehicleList = {
 	{ Id = "monster", Name = "Monster Truck", Price = 2_000_000, MaxSpeed = 85, Torque = 14_000, Accel = 40, Color = C(40, 160, 40), Size = "Large", RequiresGarage = true, CargoSlots = 2, CrateSlots = 5 },
 	{ Id = "duck", Name = "Quackmobile", Price = 5_000_000, MaxSpeed = 90, Torque = 10_000, Accel = 42, Color = C(255, 214, 40), AccentColor = C(255, 130, 30), Size = "Large", Style = "duck", RequiresGarage = true, CargoSlots = 2, CrateSlots = 6, Ability = "Quack", Tag = "🦆 ANGRY", Perk = "One QUACK knocks over everyone nearby" },
 	{ Id = "saucer", Name = "Totally Not A UFO", Price = 25_000_000, MaxSpeed = 108, Torque = 8_000, Accel = 52, Color = C(175, 185, 205), AccentColor = C(90, 255, 140), Size = "Large", Style = "saucer", RequiresGarage = true, CargoSlots = 3, CrateSlots = 7, Ability = "Beam", Tag = "👽 HOVERS", Perk = "Sucks up crates around you" },
-	{ Id = "jet", Name = "Grounded Jet", Price = 150_000_000, MaxSpeed = 115, Torque = 12_000, Accel = 56, Color = C(245, 245, 250), AccentColor = C(220, 40, 60), Size = "Large", Style = "jet", RequiresGarage = true, CargoSlots = 4, CrateSlots = 10, Ability = "Takeoff", Tag = "✈️ NO LICENSE", Perk = "Takes off and glides for a moment" },
+	{ Id = "jet", Name = "Grounded Jet", Price = 150_000_000, MaxSpeed = 115, Torque = 12_000, Accel = 56, Color = C(245, 245, 250), AccentColor = C(220, 40, 60), Size = "Large", Style = "jet", RequiresGarage = true, CargoSlots = 4, CrateSlots = 10, Ability = "Takeoff", Tag = "✈️ NO LICENSE", Perk = "Really flies! TAKEOFF again in the air to stay up" },
 	{ Id = "rocket", Name = "Viral Rocket Car", Price = 0, MaxSpeed = 120, Torque = 10_000, Accel = 68, Color = C(255, 0, 180), Size = "Medium", RequiresGarage = false, GamePass = "RocketCar", CrateSlots = 4, Ability = "Nitro" },
 }
 -- One button per car (Shift / touch). Boost: MaxSpeed and Thrust while Duration runs (VehicleDrive). Jump = launch speed,
--- Glide = seconds of slow falling after it. The other kinds are in src/server/VehicleAbilities.luau. Sound = Sounds.Library key.
+-- Climb = the car then flies like a plane, this many studs above the take-off (server rules: src/server/JetFlight.luau). The other kinds are in src/server/VehicleAbilities.luau. Sound = Sounds.Library key.
 Config.VehicleAbilities = {
 	Nitro = { Emoji = "🔥", Text = "NITRO", Active = "NITRO ON!", Sound = "NitroBoost", Duration = 3, Cooldown = 7, Boost = { MaxSpeed = 155, Thrust = 62 } },
 	Blast = { Emoji = "🧯", Text = "BLAST", Active = "WHOOSH!", Sound = "NitroBoost", Duration = 1.4, Cooldown = 6, Boost = { MaxSpeed = 85, Thrust = 45 } },
@@ -915,7 +915,7 @@ Config.VehicleAbilities = {
 	Hop = { Emoji = "🦘", Text = "HOP", Active = "BOING!", Sound = "ToyBoing", Duration = 0.5, Cooldown = 4, Jump = 72 },
 	Quack = { Emoji = "🦆", Text = "QUACK", Active = "QUACK!", Sound = "HornDuck", Duration = 0.8, Cooldown = 12, Kind = "Quack", Radius = 26, Damage = 25 },
 	Beam = { Emoji = "🛸", Text = "BEAM", Active = "PULLING", Sound = "HornLaser", Duration = 4, Cooldown = 14, Kind = "Beam", Radius = 60 },
-	Takeoff = { Emoji = "🛫", Text = "TAKEOFF", Active = "FLYING!", Sound = "NitroBoost", Duration = 2.6, Cooldown = 11, Jump = 66, Glide = 2.6, Boost = { MaxSpeed = 135, Thrust = 50 } },
+	Takeoff = { Emoji = "🛫", Text = "TAKEOFF", Active = "FLYING!", Sound = "NitroBoost", Duration = 1.7, Cooldown = 2, Jump = 62, Climb = 78, Boost = { MaxSpeed = 135, Thrust = 50 } },
 }
 -- Nitro bought at the gas station on Neon Desert (NitroService). It belongs to the player and works in every car, next to
 -- the car's own ability. A boost costs IncomeSeconds of income, between PriceMin and PriceMax. The Rocket keeps its own,
