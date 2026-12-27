@@ -44,20 +44,16 @@ function PlayersMock:GetPlayers() return { player } end
 local plot: any = { FindFirstChild = function() return nil end, IsA = function() return false end }
 local instances = { [player] = true, [plot] = true }
 local data: any
-local locked, riding, toasts = false, false, {}
-local seat: any = { IsDescendantOf = function() return true end }
+local toasts = {}
 player.Character = {
 	FindFirstChild = function() return nil end,
-	FindFirstChildOfClass = function() return if riding then { SeatPart = seat } else {} end,
+	FindFirstChildOfClass = function() return {} end,
 }
-local car: any = {}
-instances[car] = true
 
 local remotes = {}
 local Registry: any = {
 	DataService = { Get = function() return data end, QueuePush = function() end, AddCash = function(_, n) data.Cash += n end },
-	PlotService = { GetPlot = function() return plot end, IsLocked = function() return locked end },
-	VehicleService = { GetVehicle = function() return if riding then car else nil end },
+	PlotService = { GetPlot = function() return plot end },
 	MissionService = { AddPending = function(_, text, reward, source)
 		table.insert(data.Missions.Pending, { Text = text, Reward = reward, Source = source })
 		return true
@@ -153,35 +149,38 @@ table.insert(data.Missions.Pending, { Source = "Level", Reward = { Amount = 0 } 
 claim()
 at("buy_studio", "claimed")
 build("studio_basic")
-at("ride_scooter", "studio")
-riding = true
-at("buy_gate_lock", "riding")
-local before = view().Text
-build("gate")
-at("buy_gate_lock", "gate without a lock")
-check(view().Text ~= before and string.find(view().Text, "lock your base"), "after the gate the bar asks for the lock")
-locked = true
-at("buy_hq", "locked")
-build("main")
-at(nil, "the end")
-check(#Tutorial == 9 and data.RewardState.TutorialStep == 10, "finished")
+at(nil, "the first building ends it")
+check(data.RewardState.TutorialStep == #Tutorial + 1, "finished")
+local buildings = 0
+for _, def in Tutorial do
+	buildings += if string.sub(def.Id, 1, 4) == "buy_" then 1 else 0
+end
+check(buildings == 1, "one building in the tutorial, not " .. buildings)
 for _, t in toasts do
-	check(not string.find(t, "Goal", 1, true) and not string.find(t, "complete", 1, true), "toast that repeats the bar: " .. t)
+	check(not string.find(t, "Goal", 1, true) and not string.find(t, "complete", 1, true) and not string.find(t, "Missions", 1, true), "toast that repeats the bar: " .. t)
 end
 
 ----------------------------------------------------------------------
 -- Old saves
 ----------------------------------------------------------------------
-local OLD = { "pickup_crate", "deliver_crate", "open_base_crate", "collect_cash", "claim_rewards", "ride_scooter", "buy_gate_lock", "buy_hq" }
-for i = 1, 9 do
-	data = newData()
-	data.RewardState = { TutorialStep = i, HideObjective = i == 9 or nil, Streak = 4, DailyDay = 5 }
-	player.attrs.CrateCarryCount = 1 -- so step 2 is shown as itself
-	local v = view()
-	check((v and v.Id) == OLD[i], "old save at step " .. i .. " -> " .. tostring(v and v.Id))
-	check(data.RewardState.Streak == 4 and data.RewardState.DailyDay == 5, "the rest of the save stays")
-	view()
-	check((data.RewardState.TutorialStep > #Tutorial) == (i == 9), "moved only once")
+-- [version] = the step shown for every old number, false = the tutorial is over (nil version = the list before 2026-12-25)
+local OLD: { { Version: number?, Steps: { any } } } = {
+	{ Steps = { "pickup_crate", "deliver_crate", "open_base_crate", "collect_cash", "claim_rewards", false, false, false, false } },
+	{ Version = 2, Steps = { "pickup_crate", "deliver_crate", "open_base_crate", "collect_cash", "claim_rewards", "buy_studio", false, false, false, false } },
+}
+for _, old in OLD do
+	for i, want in old.Steps do
+		local name = string.format("old save v%d at step %d", old.Version or 1, i)
+		data = newData()
+		data.RewardState = { TutorialStep = i, TutorialVersion = old.Version, HideObjective = want == false or nil, Streak = 4, DailyDay = 5 }
+		player.attrs.CrateCarryCount = 1 -- so step 2 is shown as itself
+		local v = view()
+		check((v and v.Id or false) == want, name .. " -> " .. tostring(v and v.Id))
+		check(data.RewardState.Streak == 4 and data.RewardState.DailyDay == 5, "the rest of the save stays")
+		local step1 = data.RewardState.TutorialStep
+		view()
+		check(data.RewardState.TutorialStep == step1, name .. " moved only once")
+	end
 end
 
 ----------------------------------------------------------------------

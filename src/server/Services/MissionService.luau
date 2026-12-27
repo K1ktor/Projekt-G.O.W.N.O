@@ -464,7 +464,7 @@ local function tickPlayer(player: Player)
 		end
 	end
 	for _, m in finished do
-		notify(player, "✅ Mission complete: " .. m.Text .. "! Claim " .. m.RewardText .. " in Missions", GREEN, 6)
+		notify(player, "✅ Mission complete: " .. m.Text .. "! 🎁 " .. m.RewardText, GREEN, 6)
 	end
 	if #finished > 0 and allDailyDone(s) and s.Bonus and not s.Bonus.Claimed then
 		notify(player, "🎉 All daily missions done! Bonus " .. s.Bonus.RewardText .. " is waiting in Missions", GOLD, 7)
