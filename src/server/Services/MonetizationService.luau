@@ -433,6 +433,10 @@ local function grantProduct(player: Player, key: string)
 		local viral = Registry.ViralRunService
 		assert(viral and viral.GrantBoost, "ViralRunService missing")
 		viral.GrantBoost(player, product.Boost, product.Runs or 1)
+	elseif product.Kind == "NitroFuel" then
+		local nitro = Registry.NitroService
+		assert(nitro and nitro.Grant, "NitroService missing")
+		nitro.Grant(player, product.Boosts)
 	else
 		error("unknown product kind " .. tostring(product.Kind))
 	end

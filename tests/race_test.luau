@@ -231,6 +231,19 @@ run(30, function() return ann:GetAttribute("InRace") ~= nil end)
 run(C.CountSeconds + Plan.LateStart + 0.3)
 check(math.abs(ann:GetAttribute("RaceT0") - ann:GetAttribute("RaceStartAt") - Plan.LateStart) < 0.01, "no flying start: the clock runs anyway")
 
+local before = #w.fired
+-- bought nitro all the way: faster than the car alone, still an honest race
+local boosted = w.load("VehicleDrive").FuelBoost(ann.car:GetAttribute("VehicleId")).MaxSpeed / ann.speed
+run(60, function()
+	ann.drive(boosted)
+	return ann:GetAttribute("InRace") == nil
+end)
+check(#w.fired > before and not w.told(ann, "faster than your car"), "nitro is not a cheat, the race gets finished")
+w.clock += C.RestSeconds
+ann.park(block, 0)
+run(30, function() return ann:GetAttribute("InRace") ~= nil end)
+run(C.CountSeconds + Plan.LateStart + 0.3)
+
 -- cheats: teleporting from gate to gate, skipping a gate
 local n = #w.fired
 run(5, function()

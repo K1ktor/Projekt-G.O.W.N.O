@@ -55,7 +55,7 @@ local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:Generate
 -- Fields that only live for the session and are never written to the DataStore.
 local SESSION_ONLY_FIELDS = { JoinTime = true }
 -- Fields that are never sent to the client.
-local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, WeaponRefund = true, Invites = true, Tower = true, Coop = true } -- Invites -> snapshot.Invite (InviteService); Coop -> snapshot.Crew (CoopService); Tower -> TowerState remote -- pity threshold stays server-only
+local PRIVATE_FIELDS = { Receipts = true, _SessionLock = true, CrateUpgradePity = true, WeaponRefund = true, Invites = true, Tower = true, Coop = true, NitroFuel = true } -- Invites -> snapshot.Invite (InviteService); Coop -> snapshot.Crew (CoopService); Tower -> TowerState remote; NitroFuel -> player attribute (NitroService) -- pity threshold stays server-only
 local VALID_BASE_CRATE_KEYS = {
 	["1"] = true,
 	["2"] = true,
@@ -267,6 +267,7 @@ local function defaultData(): any
 		FirstJoin = now,
 		ShieldUntil = 0,
 		LuckPotionUntil = 0, -- os.time() when the x2 Luck Potion ends (LuckService)
+		NitroFuel = 0, -- nitro boosts left, for any car (NitroService)
 		PaidRandom = false, -- true = has bought cash / luck / crates for Robux (PaidPolicyService)
 		Receipts = {}, -- [PurchaseId] = os.time() granted; idempotency for ProcessReceipt
 	}
@@ -296,13 +297,14 @@ local function reconcile(data: any): any
 	fill(data, defaults)
 
 	-- Numbers must be sane.
-	for _, field in { "Cash", "TotalEarned", "Pending", "Rebirths", "ShieldUntil", "LuckPotionUntil", "LastOnline", "FirstJoin" } do
+	for _, field in { "Cash", "TotalEarned", "Pending", "Rebirths", "ShieldUntil", "LuckPotionUntil", "LastOnline", "FirstJoin", "NitroFuel" } do
 		if not isFiniteNumber(data[field]) or data[field] < 0 then
 			data[field] = defaults[field]
 		end
 	end
 	data.Rebirths = math.floor(data.Rebirths)
 	data.Cash = math.floor(data.Cash)
+	data.NitroFuel = math.floor(data.NitroFuel)
 
 	-- Stats must be finite non-negative numbers.
 	for _, statField in { "CratesOpened", "CratesDelivered", "Steals", "TimesRobbed", "TowerBest", "TowerWins" } do
