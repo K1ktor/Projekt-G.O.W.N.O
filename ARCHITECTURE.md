@@ -310,7 +310,7 @@ Eight things to ride on foot: `Shared/Mounts` (list, numbers, rules, models, pos
 - Workspace attributes: `ServerBoostUntil`, `NextEventAt`, `NextEventName` (`os.time()` based).
 
 ### RewardService (retention)
-- Daily reward (7-day UTC cycle; missed day lowers streak by 1), playtime gifts (UTC day across sessions), 9-step guided tutorial (veterans `TotalEarned >= VeteranEarned` skip; the save holds the step number, so changing the list needs a new `TUTORIAL_VERSION` + map; a build step must be offered by `BasePlan` at that moment; test `lune run tests/tutorial_test`; the first crate ever delivered has no timer), `AnalyticsService` onboarding funnel + custom events.
+- Daily reward (7-day UTC cycle; missed day lowers streak by 1), playtime gifts (UTC day across sessions), 6-step guided tutorial that ends with the first building (Starter Studio) (veterans `TotalEarned >= VeteranEarned` skip; the save holds the step number, so changing the list needs a new `TUTORIAL_VERSION` + map; a build step must be offered by `BasePlan` at that moment; test `lune run tests/tutorial_test`; the first crate ever delivered has no timer), `AnalyticsService` onboarding funnel + custom events.
 - `SnapshotFields(player) -> { Tutorial, Daily, Playtime, Level?, XP?, XPToNext?, Title?, TitleColor? }` ; `GetTutorialStep(player) -> string?`.
 - Remotes: `ClaimDaily()`, `ClaimPlaytime(index)`, `TutorialSkip()`, `RewardsUIReady()` (auto-claims after `AutoClaimGraceSeconds` if UI never reports ready).
 
@@ -644,7 +644,7 @@ Every 6.5-9.5 min one random silly rule for the whole server, 50 s (`Shared/Chao
   - `Index`: 200-influencer collection book, one page per home crate (`Config.IndexSets`, Kind `Crate`) with silhouettes and a permanent page bonus, mutation badges, `IndexBonus`.
   - `Settings`: Music/SFX mute & volume sliders, persists via `SaveSettings` (coalesced) and stays synced with `Music.client.luau`'s top-right widget (`SoundService.Music` attributes).
   - New players: `ctx.IsLearning()` = tutorial on screen, `ctx.IsNewcomer()` = that + 60 s. Anything that shows up by itself (card, beam, call) has to wait for `not ctx.IsNewcomer()`. Server news for everybody: `Notify` with 4th argument `true`; those and `Announce` banners about others are hidden from newcomers.
-  - `Rewards`, `Objective` (tutorial & post-tutorial ready-pad/cargo/building/hauler waypoints), `OfflineEarnings`, `Notifications` (with thief `Waypoint`), `ZoneLock`, `DevConsole` (Studio/Creator only, `[~]` toggle + fallback chip), `Effects`.
+  - `Rewards`, `Objective` (tutorial, after it only ready/carried crates: no "build next" and no "reward is waiting", the `claim_rewards` step shows Missions once), `OfflineEarnings`, `Notifications` (with thief `Waypoint`), `ZoneLock`, `DevConsole` (Studio/Creator only, `[~]` toggle + fallback chip), `Effects`.
 - Standalone client scripts:
   - `HideOwnStealPrompts.client.luau`: disables `DrivePrompt` for non-owners and `StealPrompt` on the player's own influencers.
   - `Speedometer.client.luau`: driver HUD (`km/h`, `TrunkPill` from `CrateTrunkCount`/`CrateTrunkMax`), ability (`VehicleAction("Ability", true)`), handbrake drift (`VehicleAction("Handbrake", held)`) and horn: small buttons on PC, round thumb buttons on touch, keys from `UI/Keys`.
