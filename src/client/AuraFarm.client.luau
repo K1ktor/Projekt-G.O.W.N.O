@@ -237,7 +237,7 @@ stroke.Parent = pill
 local tired = false
 local function updatePill()
 	local on = localPlayer:GetAttribute("AuraFarming") == true
-	pill.Visible = on and not localPlayer:GetAttribute("DisguiseHud") and not localPlayer:GetAttribute("HudHidden") -- UI/Disguise stands there / a scene
+	pill.Visible = on and not localPlayer:GetAttribute("DisguiseHud") and not localPlayer:GetAttribute("HudHidden") and not localPlayer:GetAttribute("WindowOpen") -- UI/Disguise stands there / a scene / a panel
 	if on then
 		pill.Position = UDim2.new(0.5, 0, 1, -(Theme.ActionTop() + 6))
 		local mult = tonumber(localPlayer:GetAttribute("AuraFarmMult")) or 1
@@ -330,6 +330,7 @@ local function hook(p: Player)
 		p:GetAttributeChangedSignal("AuraFarmMult"):Connect(updatePill)
 		p:GetAttributeChangedSignal("DisguiseHud"):Connect(updatePill)
 		p:GetAttributeChangedSignal("HudHidden"):Connect(updatePill) -- UI/Notifications
+		p:GetAttributeChangedSignal("WindowOpen"):Connect(updatePill) -- UI/Theme
 	end
 	p.CharacterAdded:Connect(function()
 		destroySwirl(p)

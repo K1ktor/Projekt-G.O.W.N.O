@@ -17,6 +17,7 @@ local Menu = {}
 local TILE_W, TILE_H, ICON = 94, 100, 62
 local GAP = 12 -- between the groups
 local HEAD = 40 -- a group's title
+local MAX_CELL = 112
 local MIN_CELL = 80 -- narrower than this (phones): two tiles in a row everywhere
 local FOOTER = 28 -- the line under the groups, only when it says something
 local SAVE_AFTER = 1.5 -- seconds: opening the menu and a tile is one message
@@ -72,7 +73,7 @@ end
 
 function Menu.Init(c: any)
 	ctx = c
-	local panel = Theme.Panel(ctx.Gui, { Title = "MENU", Color = Theme.Colors.Blue, Width = 1080, Height = 500 })
+	local panel = Theme.Panel(ctx.Gui, { Title = "MENU", Color = Theme.Colors.Blue, Width = 1080 })
 	ctx.RegisterPanel("Menu", panel)
 	local header = panel.Frame:FindFirstChild("Header") :: Frame
 	panel.Title.Size = UDim2.new(0, 130, 1, 0)
@@ -201,7 +202,8 @@ function Menu.Init(c: any)
 	local hudTag = newTag(HUD.MenuButton, UDim2.new(1, -14, 0, 8))
 
 	-- Big groups get a third column, so everything fits without scrolling (up to 9 tiles in a group).
-	local function layout(counts: { [string]: number })
+	-- Returns the height of what is inside.
+	local function layout(counts: { [string]: number }): number
 		local room = panel.Holder.Size.X.Offset - 32 - 22 - 6 -- the window's edges, the scroller's padding, the outlines
 		local function fit(most: number): (number, { [string]: number })
 			local cards, total, columns = 0, 0, {}
@@ -210,7 +212,7 @@ function Menu.Init(c: any)
 				cards += 1
 				total += columns[id]
 			end
-			return math.floor(math.min(TILE_W + 6, (room - GAP * (cards - 1) - 8 * cards) / math.max(total, 1) - 2)), columns
+			return math.floor(math.min(MAX_CELL, (room - GAP * (cards - 1) - 8 * cards) / math.max(total, 1) - 2)), columns
 		end
 		local cell, columns = fit(3)
 		if cell < MIN_CELL then
@@ -224,6 +226,7 @@ function Menu.Init(c: any)
 			groups[id].Card.Size = UDim2.fromOffset(columns[id] * (cell + 2) + 8, HEAD + rows * (TILE_H + 4) + 6)
 			groups[id].Grid.Layout.CellSize = UDim2.fromOffset(cell, TILE_H)
 		end
+		return HEAD + rows * (TILE_H + 4) + 6 + 18 -- + the scroller's padding
 	end
 
 	local function refresh()
@@ -259,7 +262,7 @@ function Menu.Init(c: any)
 			g.Card.Visible = n > 0
 			counts[id] = if n > 0 then n else nil
 		end
-		layout(counts)
+		local height = layout(counts)
 		-- red counter on the HUD's Menu button = the badges inside; without one a NEW tag for tiles never looked at
 		local badge = HUD.MenuButton:FindFirstChild("Badge")
 		badge.Visible = claims > 0 and not panel.IsOpen
@@ -272,7 +275,9 @@ function Menu.Init(c: any)
 			then "More fun shows up here after your first steps!"
 			elseif level then ("More fun shows up here at level %d!"):format(level)
 			else ""
-		scroller.Size = UDim2.new(1, 0, 1, if footer.Text == "" then 0 else -FOOTER)
+		local line = if footer.Text == "" then 0 else FOOTER
+		scroller.Size = UDim2.new(1, 0, 1, -line)
+		panel:SetHeight(90 + height + line) -- 90 = the header and the edges
 	end
 
 	local function doSearch()
