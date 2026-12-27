@@ -1061,6 +1061,19 @@ M.Scenarios.notices_scene = { Profile = "mid", Scripts = { "AuraFarm" }, Run = f
 	crateScene(api)
 	api.Task.wait(2)
 end }
+-- the aura pill hides under an open window and comes back
+M.Scenarios.aura_window_check = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
+	api.Player:SetAttribute("AuraFarming", true)
+	local pill = api.Player.PlayerGui:FindFirstChild("AuraFarm").Pill
+	assert(pill.Visible, "farming shows the pill")
+	api.ctx.OpenPanel("Menu")
+	assert(not pill.Visible, "hidden under the Menu")
+	api.ctx.OpenPanel("Crates")
+	assert(not pill.Visible, "hidden when one window replaces another")
+	api.ctx.CloseAll()
+	assert(pill.Visible, "back after closing")
+	print("aura_window_check: OK")
+end }
 -- the whole crate scene: nothing over it, everything after it
 M.Scenarios.notices_check = { Profile = "mid", Scripts = { "AuraFarm" }, Run = function(api)
 	local hotbar = true
