@@ -14,7 +14,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 local Rules = require(Shared:WaitForChild("TradeUp"))
-local Vacations = require(Shared:WaitForChild("Vacations"))
 local Theme = require(script.Parent.Theme)
 local Wheel = require(script.Parent.TradeUpWheel)
 
@@ -53,7 +52,8 @@ local function clear(container: Instance)
 end
 
 local function owned(): { [string]: any }
-	return Vacations.Home(sandbox or ctx.Snapshot, Theme.Now())
+	local s = sandbox or ctx.Snapshot
+	return if s and type(s.Influencers) == "table" then s.Influencers else {}
 end
 
 local function discovered(): { [string]: boolean }
@@ -602,7 +602,7 @@ function TradeUp.Init(c: any)
 
 	-- the snapshot can arrive every second: redraw only when influencers changed
 	ctx.SnapshotChanged:Connect(function(_, changed)
-		if changed and not changed.Influencers and not changed.Vacation then
+		if changed and not changed.Influencers then
 			return
 		end
 		local keys = {}
