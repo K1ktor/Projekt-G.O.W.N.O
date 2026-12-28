@@ -1,8 +1,10 @@
--- Rewards panel: daily reward calendar (7 days, gentle streak) + playtime gifts.
+-- Rewards panel: daily reward calendar (7 days, gentle streak) + event of the day (UI/DailyShow) + playtime gifts.
 -- Server: RewardService (snapshot.Daily, snapshot.Playtime; remotes ClaimDaily, ClaimPlaytime,
 -- RewardsUIReady). The menu button shows a badge when something can be claimed and a countdown
 -- to the next playtime gift otherwise. Everything stays hidden until the server sends the data.
 local Theme = require(script.Parent.Theme)
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config"))
+local DailyShow = require(script.Parent.DailyShow)
 
 local Rewards = {}
 
@@ -14,6 +16,7 @@ local playGrid: Frame
 local playSection: Frame
 local dailySection: Frame
 local dailyCards: { [number]: any } = {}
+local refreshShow: (() -> ())? = nil -- event of the day + riddle about tomorrow
 local playCards: { [number]: any } = {}
 
 local function now(): number
@@ -224,6 +227,9 @@ local function refreshDaily(s: any)
 end
 
 local function refreshPlaytime(s: any)
+	if refreshShow then
+		refreshShow()
+	end
 	local p = s.Playtime
 	if type(p) ~= "table" or type(p.Rewards) ~= "table" then
 		playSection.Visible = false
@@ -364,10 +370,13 @@ function Rewards.Init(c: any)
 			ctx.Fire("ClaimDaily")
 		end)
 	end
+	if Config.LiveEvents.Daily.Enabled then
+		refreshShow = DailyShow.Build(scroller, 3)
+	end
 	local playInfo
-	playSection, playInfo = sectionHeader(scroller, "⏱️ PLAYTIME GIFTS", 3)
+	playSection, playInfo = sectionHeader(scroller, "⏱️ PLAYTIME GIFTS", 4)
 	playInfo.Text = "Free gifts just for playing today. Leaving does not reset the clock."
-	playGrid = grid(scroller, 6, 176, 4)
+	playGrid = grid(scroller, 6, 176, 5)
 
 	local s0 = ctx.Snapshot
 	if ctx.MenuButtons and ctx.MenuButtons.Rewards then

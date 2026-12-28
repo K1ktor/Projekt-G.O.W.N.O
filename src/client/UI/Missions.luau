@@ -3,7 +3,8 @@
 -- Bonus = {RewardText, Claimed}, Story = {Text, Target, Progress, RewardText, Done, Claimed, Step}, DailyDay.
 -- Pending = { {Text, Reward, RewardText, Source} } rewards claimed by hand (tutorial steps, yesterday's missions).
 -- Pending also holds level-up rewards (LevelService). CLAIM ALL button on top = ClaimMission("All").
--- Claim: ClaimMission("Daily", i) / ("DailyBonus") / ("Story") / ("Pending", i) / ("All"). Badge on the Missions tile = claimable count.
+-- Card = {Stamps, Target, Reward, RewardText}: the stamp card, one stamp per finished daily mission.
+-- Claim: ClaimMission("Daily", i) / ("DailyBonus") / ("Story") / ("Pending", i) / ("Card") / ("All"). Badge on the Missions tile = claimable count.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -21,6 +22,9 @@ local panel: any
 local dailyHead: TextLabel
 local dailyRows: { any } = {}
 local bonusRow: any
+local cardHead: TextLabel
+local cardRow: any
+local stamps: { any } = {}
 local storyHead: TextLabel
 local storyRow: any
 local pendingHead: TextLabel
@@ -48,6 +52,9 @@ local function count(s: any): number
 		end
 	end
 	if allDone and type(m.Bonus) == "table" and not m.Bonus.Claimed then
+		n += 1
+	end
+	if type(m.Card) == "table" and m.Card.Stamps >= m.Card.Target then
 		n += 1
 	end
 	if type(m.Story) == "table" and m.Story.Done and not m.Story.Claimed then
@@ -241,6 +248,22 @@ local function refresh()
 	else
 		bonusRow.Row.Visible = false
 	end
+	local card = m.Card
+	cardHead.Visible = type(card) == "table"
+	setRow(cardRow, if type(card) == "table" then {
+		Text = "Every daily mission = 1 stamp",
+		Target = card.Target,
+		Progress = card.Stamps,
+		Reward = card.Reward,
+		RewardText = card.RewardText,
+		Done = card.Stamps >= card.Target,
+		Claimed = false,
+	} else nil)
+	for i, stamp in stamps do
+		local has = type(card) == "table" and i <= card.Stamps
+		stamp.Dot.BackgroundColor3 = if has then GOLD else Theme.Colors.Dark
+		stamp.Star.Visible = has
+	end
 	local st = m.Story
 	storyHead.Text = if type(st) == "table" and st.Step then string.format("⭐ STORY MISSION #%d", st.Step) else "⭐ STORY MISSION"
 	setRow(storyRow, st)
@@ -302,6 +325,22 @@ function Missions.Init(c: any)
 	bonusRow = makeRow(scroller, 50, function()
 		ctx.Fire("ClaimMission", "DailyBonus")
 	end)
+	-- the stamp card: a row of round stamps instead of the bar
+	cardHead = header(55, "🎟️ STAMP CARD  -  never expires", GOLD)
+	cardRow = makeRow(scroller, 56, function()
+		ctx.Fire("ClaimMission", "Card")
+	end)
+	local track = cardRow.Fill.Parent :: Frame
+	track.BackgroundTransparency = 1
+	cardRow.Fill:Destroy()
+	cardRow.Fill = Theme.new("Frame", { Visible = false }) -- setRow colours it
+	Theme.List(track, 6, true)
+	for i = 1, Config.Missions.StampCard.Target do
+		local dot = Theme.new("Frame", { Name = "Stamp" .. i, LayoutOrder = i, BackgroundColor3 = Theme.Colors.Dark, Size = UDim2.fromOffset(22, 22), Parent = track })
+		Theme.Corner(dot, 11)
+		local star = Theme.Label({ Text = "★", TextSize = 17, TextColor3 = Color3.fromRGB(150, 80, 0), TextStrokeTransparency = 1, Size = UDim2.fromScale(1, 1), Visible = false, Parent = dot })
+		stamps[i] = { Dot = dot, Star = star }
+	end
 	storyHead = header(60, "⭐ STORY MISSION", GOLD)
 	storyRow = makeRow(scroller, 61, function()
 		ctx.Fire("ClaimMission", "Story")

@@ -233,6 +233,7 @@ local function defaultData(): any
 		Fishing = { Rod = 1, Log = {}, Pages = {} }, -- cloud fishing: rod level, [catchId] = { N, Kg }, paid book pages (CloudFishingService)
 		Aquarium = { Fish = {} }, -- catches that swim in the base: { { Id, Name } }, Set = filled once (Shared/Aquarium, AquariumService)
 		Closet = { Owned = {}, Worn = {} }, -- outfits of influencers: Owned[itemId] = true, Worn[uid] = { [slot] = itemId } (Shared/Closet)
+		Cat = {}, -- Name, Coat, Collar of the cat in the base, nil = the one the player was born with (Shared/BaseCat, CatService)
 		Flex = {}, -- [itemId] = level: luxury on the Flex Lawn, kept through a rebirth (Shared/FlexPlan)
 		Disguises = { Owned = {} }, -- props the player can turn into: Owned[id] = true (Shared/Disguises)
 		Fireworks = { Stock = { pop = 3 }, Gift = 0 }, -- Stock[id] = count (0 stays, so the free ones come once), Gift = year of the last New Year present (FireworkService)

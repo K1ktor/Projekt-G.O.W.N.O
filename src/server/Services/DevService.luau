@@ -393,6 +393,10 @@ local COMMANDS: { [string]: (Player, any, any, any) -> () } = {
 		local ok, zone = callService("ClosetService", "ForceBox", player)
 		notify(player, if ok and zone then "🛠️ [DEV] Lost Hat Box on " .. tostring(zone) else "🛠️ [DEV] No place for a hat box")
 	end,
+	BestieChest = function(player: Player)
+		local ok, done = callService("BestieChestService", "ForceChest", player)
+		notify(player, if ok and done then "🛠️ [DEV] Bestie Chest next to you" .. (if #Players:GetPlayers() < 2 then " (opening it needs 2 players)" else "") else "🛠️ [DEV] No place for a Bestie Chest")
+	end,
 	BooBash = function(player: Player)
 		handleTeleportZone(player, nil, "boo")
 		local ok, done = callService("BooBashService", "ForceStart", player)

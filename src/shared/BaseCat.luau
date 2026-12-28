@@ -1,7 +1,8 @@
 --!strict
 -- BaseCat: the cat that lives in every occupied base (decoration only: no income, no combat).
 -- Pure rules, used by client/BaseCats.client.luau and tests/base_cat_test:
---   * Look(userId): coat, collar and name of a player's cat (always the same cat for the same player).
+--   * Look(userId, custom?): coat, collar and name of a player's cat: always the same cat for the same player, until its
+--     owner picks another name, fur or collar (CatService, UI/Cat).
 --   * Route(userId) + At(route, time): the whole day of the cat as a loop computed from the server clock,
 --     so every client shows the same cat in the same place and nothing is sent over the network.
 --   * Parts(look) + Pose(mood, time): the model (about 30 small parts on 9 joints) and its animation.
@@ -135,10 +136,40 @@ local function pick(roll: () -> number, list: { any }): any
 	return list[math.min(#list, math.floor(roll() * #list) + 1)]
 end
 
+BaseCat.CoatById = {} :: { [string]: Coat }
+for _, coat in BaseCat.Coats do
+	BaseCat.CoatById[coat.Id] = coat
+end
+
+BaseCat.MaxName = 14 -- characters
+
+-- cuts a name down to MaxName whole characters (utf8), "" when it is no text at all
+function BaseCat.Shorten(text: string): string
+	if not utf8.len(text) then
+		return ""
+	end
+	local stop = utf8.offset(text, BaseCat.MaxName + 1)
+	return if stop then text:sub(1, stop - 1) else text
+end
+
+-- one line without spaces around it; nil = nothing left
+function BaseCat.CleanName(text: string): string?
+	local clean = text:gsub("%c", " "):gsub("%s+", " ")
+	clean = BaseCat.Shorten(clean:match("^%s*(.-)%s*$") :: string):gsub("%s+$", "")
+	return if clean ~= "" then clean else nil
+end
+
 export type Look = { Coat: Coat, Collar: Color3, Name: string }
-function BaseCat.Look(userId: number): Look
+export type Custom = { Coat: string?, Collar: number?, Name: string? }
+function BaseCat.Look(userId: number, custom: Custom?): Look
 	local roll = rng(userId)
-	return { Coat = pick(roll, BaseCat.Coats), Collar = pick(roll, BaseCat.Collars), Name = pick(roll, BaseCat.CatNames) }
+	local look = { Coat = pick(roll, BaseCat.Coats), Collar = pick(roll, BaseCat.Collars), Name = pick(roll, BaseCat.CatNames) }
+	if custom then
+		look.Coat = custom.Coat and BaseCat.CoatById[custom.Coat] or look.Coat
+		look.Collar = custom.Collar and BaseCat.Collars[custom.Collar] or look.Collar
+		look.Name = custom.Name or look.Name
+	end
+	return look
 end
 
 ----------------------------------------------------------------------

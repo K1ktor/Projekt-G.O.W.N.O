@@ -4,7 +4,8 @@
 -- StartGlobal(id) starts here at once, tells running servers through MessagingService and saves { Id, StartAt } in a DataStore. Every server
 -- runs the steps by itself against os.time, so they go off together. A server that opens later (or missed the
 -- message) finds the event in the DataStore and joins in the middle with the time that is left.
--- Config.LiveEvents.Schedule starts events by the clock, without anybody pressing anything.
+-- Config.LiveEvents.Schedule starts events by the clock, without anybody pressing anything. So does the event of the day
+-- (Shared/DailyShow), unless something from the dev console or the Schedule is on.
 -- In Studio an event stays in Studio: nothing is written or sent to the real game.
 --
 -- API: LiveEventService.StartGlobal(id, lead?) -> boolean   -- dev console; id "" stops what is left of the running one
@@ -17,6 +18,7 @@ local Workspace = game:GetService("Workspace")
 
 local Registry = require(script.Parent.Parent.Registry)
 local Config = require(ReplicatedStorage.Shared.Config)
+local DailyShow = require(ReplicatedStorage.Shared.DailyShow)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local LiveEventService = {}
@@ -88,6 +90,16 @@ local ACTIONS: { [string]: (number) -> () } = {
 	end,
 	Crown = function()
 		call("CrownService", "ForceStart")
+	end,
+	Boss = function()
+		-- another big show may still be on: wait for its end, but not for ever
+		for _ = 1, 24 do
+			if not Workspace:GetAttribute("BossActive") and (tonumber(Workspace:GetAttribute("CrownEndsAt")) or 0) <= os.time() then
+				call("BossService", "ForceStart")
+				return
+			end
+			task.wait(5)
+		end
 	end,
 	Dealer = function()
 		call("BlackMarketService", "ForceVisit")
@@ -225,20 +237,30 @@ function LiveEventService.StartGlobal(...: any): boolean
 	return true
 end
 
+-- true = this item starts (or starts counting down) now
+local function runItem(id: string, startAt: number, lead: number): boolean
+	local def = defOf(id)
+	local now = os.time()
+	if not def or now < startAt - lead or now >= startAt + def.Seconds or scheduled[startAt] or stoppedAt >= startAt - lead then
+		return false
+	end
+	scheduled[startAt] = true
+	run({ Id = def.Id, StartAt = startAt, Def = def })
+	return true
+end
+
 local function checkSchedule()
 	if current then
 		return
 	end
-	local now = os.time()
 	for _, item in L.Schedule do
-		local def = defOf(item.Id)
-		if def and now >= item.StartAt - L.ScheduleLead and now < item.StartAt + def.Seconds then
-			if not scheduled[item.StartAt] and stoppedAt < item.StartAt - L.ScheduleLead then
-				scheduled[item.StartAt] = true
-				run({ Id = def.Id, StartAt = item.StartAt, Def = def })
-				return
-			end
+		if runItem(item.Id, item.StartAt, L.ScheduleLead) then
+			return
 		end
+	end
+	if L.Daily.Enabled then
+		local startAt, def = DailyShow.Next(os.time())
+		runItem(def.Id, startAt, L.Daily.Lead)
 	end
 end
 

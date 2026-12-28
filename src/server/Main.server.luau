@@ -41,6 +41,7 @@ local ORDER = {
 	"BooBashService",
 	"StarHopService",
 	"BossService",
+	"BestieChestService",
 	"GoldenPhoneService",
 	"HiddenRoomService",
 	"CloudFishingService",
@@ -88,6 +89,7 @@ local ORDER = {
 	"TradeUpService",
 	"FusionService",
 	"ClosetService",
+	"CatService",
 	"FlexService",
 	"DevService",
 }
