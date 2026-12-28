@@ -32,13 +32,17 @@ local today = os.time() // 86400
 local function mission(id: string, stat: string, done: boolean): any
 	return { Id = id, Stat = stat, Text = id, Target = 1, Progress = if done then 1 else 0, Reward = { Kind = "Cash", Amount = 1 }, RewardText = "$1", Done = done, Claimed = false }
 end
+local claims: any, opened: { string } = {}, {} -- the ClaimMission handler of the last tick, crates it opened
 local function tick(data: any): any
 	local signal = { Connect = function() end }
 	local plr: any = { UserId = 1, Name = "Tester" }
 	local players = { PlayerRemoving = signal, PlayerAdded = signal, GetPlayers = function() return { plr } end }
 	plr.Parent = players
-	local Registry = { DataService = { Get = function() return data end, QueuePush = function() end } }
-	local remote = { OnServerEvent = signal, FireClient = function() end }
+	local Registry: any = { DataService = { Get = function() return data end, QueuePush = function() end } }
+	claims = { Player = plr }
+	local function openCrate(_, id) table.insert(opened, id) return { Id = "mrfeast" } end
+	Registry.CrateService = { OpenCrate = openCrate, OpenCrateQuiet = openCrate }
+	local remote = { OnServerEvent = { Connect = function(_, fn) table.insert(claims, fn) end }, FireClient = function() end }
 	local waits = 0
 	local svc = source("src/server/Services/MissionService.luau", {
 		game = { GetService = function(_, n) return if n == "Players" then players else { Shared = names } end },
@@ -96,6 +100,39 @@ end
 check(story(all), "full Index finishes a discover mission")
 all.mrfeast = nil
 check(not story(all), "one missing influencer: the mission waits")
+
+-- stamp card: starts with free stamps, one per finished daily mission, never loses any, the prize only grows
+local function cardOf(card: any, dailyDay: number?): any
+	local d = run(false)
+	d.Missions.Card, d.Missions.DailyDay = card, dailyDay or today
+	d.Stats.CratesOpened += 1 -- finishes d_open5
+	return tick(d).Missions
+end
+local C = Config.Missions.StampCard
+local m = run(false).Missions
+check(m.Card.Stamps == C.Free and m.Card.Target == C.Target and C.Free > 0, "a new card has free stamps")
+check(Config.Crates[m.Card.Reward.CrateId], "the prize is a real crate")
+m = cardOf({ Stamps = 5, Target = 14, Reward = { Kind = "Crate", CrateId = "diamond" }, RewardText = "Diamond Crate" })
+check(m.Card.Stamps == 6, "one mission, one stamp, not " .. m.Card.Stamps)
+m = cardOf({ Stamps = 5, Target = 14, Reward = { Kind = "Crate", CrateId = "diamond" }, RewardText = "Diamond Crate" }, today - 9)
+check(m.Card.Stamps == 5 and m.Card.Reward.CrateId == "diamond", "days away take nothing")
+m = cardOf({ Stamps = 5, Target = 14, Reward = { Kind = "Crate", CrateId = "silver" }, RewardText = "Silver Crate" }, today - 1)
+check(m.Card.Reward.CrateId == "neon" and m.Card.RewardText == Config.Crates.neon.Name, "a new day may bring a better prize")
+check(cardOf({ Stamps = 0 / 0 }).Card.Stamps == C.Free + 1, "a broken card is replaced")
+
+local function claim(kind: string)
+	claims[1](claims.Player, kind)
+end
+local full = run(false)
+full.Missions.Card = { Stamps = 15, Target = 14, Reward = { Kind = "Crate", CrateId = "gold" }, RewardText = "Gold Crate" }
+tick(full)
+claim("Card")
+claim("Card")
+check(#opened == 1 and opened[1] == "gold", "a full card pays once")
+check(full.Missions.Card.Stamps == C.Free + 1 and full.Missions.Card.Target == C.Target, "extra stamps go to the next card")
+full.Missions.Card.Stamps = C.Target
+claim("All")
+check(#opened == 2 and full.Missions.Card.Stamps == C.Free, "CLAIM ALL takes it too")
 
 if failed > 0 then
 	process.exit(1)

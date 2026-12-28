@@ -456,6 +456,7 @@ do
 		server.Registry.CrateService = { SpawnMapCrate = note("Crate") }
 		return server, server.Load("LiveEventService"), log
 	end
+	Config.LiveEvents.Daily.Enabled = false -- has its own part below
 	local a, sa, logA = world()
 	local b, sb, logB = world()
 	for _, def in Config.LiveEvents.List do
@@ -511,6 +512,55 @@ do
 	end
 	sa.StartGlobal("", 0)
 	pass(1)
+
+	-- the event of the day: every day of the week its own, the same on all servers, no help needed
+	do
+		local Show = base.Env.require("DailyShow")
+		local D, DAY = Config.LiveEvents.Daily, 86400
+		D.Enabled = true
+		check(#D.Week == 7 and DAY % D.Every == 0, "seven days, whole number of shows a day")
+		for _, id in D.Week do
+			local found = false
+			for _, def in Config.LiveEvents.List do
+				found = found or def.Id == id
+				check(type(def.Hint) == "string" and not string.find(def.Hint:lower(), def.Name:lower(), 1, true), def.Id .. ": a riddle that does not give the name away")
+				check(def.Seconds < D.Every, def.Id .. " is longer than the break")
+			end
+			check(found, "unknown event " .. id)
+		end
+		local monday = os.time({ year = 2026, month = 12, day = 28, hour = 0 }) // DAY * DAY
+		for i, id in D.Week do
+			check(Show.On(monday + (i - 1) * DAY + 5).Id == id, "wrong event on day " .. i)
+		end
+		check(Show.On(monday + 7 * DAY).Id == D.Week[1], "the week starts again")
+		check(Show.Next(monday + 10) == monday and Show.Next(monday + D.Every - 1) == monday + D.Every, "next show")
+		check(Show.Today(monday + DAY - 60) == nil and Show.Today(monday + 60) == monday, "the last one of the day is over")
+
+		local start = (math.floor(now) // DAY + 1) * DAY + D.Every
+		pass(start - D.Lead - 90 - now)
+		local def = Show.On(start)
+		check(a.Workspace:GetAttribute("LiveEventId") == "", "nothing before the countdown")
+		pass(D.Lead + 60)
+		check(a.Workspace:GetAttribute("LiveEventId") == def.Id and b.Workspace:GetAttribute("LiveEventId") == def.Id, "both servers count down to the show")
+		check(a.Workspace:GetAttribute("LiveEventStartAt") == start, "at the full hour")
+		sa.StartGlobal("", 0)
+		pass(200)
+		check(a.Workspace:GetAttribute("LiveEventId") == "", "STOP ends it and it does not come back")
+		pass(D.Every)
+		check(a.Workspace:GetAttribute("LiveEventId") == def.Id, "the next show comes anyway")
+		pass(def.Seconds)
+
+		-- the boss waits for the crown to be over
+		local fights = 0
+		a.Registry.BossService = { ForceStart = function() fights += 1 end }
+		a.Workspace:SetAttribute("CrownEndsAt", now + 20)
+		fakeTask.spawn(sa.ACTIONS.Boss, 0)
+		check(fights == 0, "no boss during the crown")
+		pass(30)
+		check(fights == 1, "then he comes, once")
+		a.Workspace:SetAttribute("CrownEndsAt", nil)
+		D.Enabled = false
+	end
 
 	inStudio = true
 	local d, sd = world()

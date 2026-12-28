@@ -6,10 +6,12 @@
 --     + DailyBonus za komplet. Niezebrane, ukończone nagrody przechodzą przy zmianie dnia do Pending.
 --   * Pending: nagrody do ręcznego odebrania (samouczek, wczorajsze misje). Nic nie otwiera się samo.
 --   * Story: jedna misja naraz; po odebraniu następna. Po końcu listy pętla od RepeatFrom z rosnącymi celami.
+--   * Stamp card (M.StampCard): every finished daily mission = 1 stamp, a new card starts with some for free, it never
+--     expires. s.Card = { Stamps, Target, Reward, RewardText }. Stamps above Target go to the next card.
 --   * Kwoty i skrzynki ustalane przy przydzieleniu (UI pokazuje konkretną nagrodę).
 --   * Zapis w data.Missions (DataService, trafia też do snapshotu).
 --
--- Remote: ClaimMission(kind: "Daily"|"DailyBonus"|"Story"|"Pending"|"All", index: number?)
+-- Remote: ClaimMission(kind: "Daily"|"DailyBonus"|"Story"|"Pending"|"Card"|"All", index: number?)
 --   "All" = Claim All: everything finished at once, crates open without cutscenes, one summary toast.
 -- API: MissionService.AddPending(player, text, rewardDef, source?) -> boolean
 local Players = game:GetService("Players")
@@ -358,6 +360,42 @@ local function addPending(s: any, text: string, reward: any, source: string)
 	table.insert(s.Pending, { Text = text, Reward = reward, RewardText = rewardText(reward), Source = source })
 end
 
+----------------------------------------------------------------------
+-- Stamp card
+----------------------------------------------------------------------
+local function newCard(player: Player, data: any, s: any, extra: number)
+	local reward = makeReward(player, data, M.StampCard.Reward)
+	s.Card = { Stamps = M.StampCard.Free + extra, Target = M.StampCard.Target, Reward = reward, RewardText = rewardText(reward) }
+end
+
+local function cardFull(s: any): boolean
+	return type(s.Card) == "table" and s.Card.Stamps >= s.Card.Target
+end
+
+-- A missing or broken card is replaced. A new day may bring a better crate (the income grew), never a worse one.
+local function checkCard(player: Player, data: any, s: any, newDay: boolean): boolean
+	local card = s.Card
+	if type(card) ~= "table" or not isFinite(card.Stamps) or not isFinite(card.Target) or type(card.Reward) ~= "table" then
+		newCard(player, data, s, 0)
+		return true
+	end
+	if newDay and not cardFull(s) then
+		local reward = makeReward(player, data, M.StampCard.Reward)
+		if crateRank(reward.CrateId) > crateRank(card.Reward.CrateId) then
+			card.Reward, card.RewardText = reward, rewardText(reward)
+			return true
+		end
+	end
+	return false
+end
+
+-- the prize of a full card; the next card starts at once
+local function takeCard(player: Player, data: any, s: any): any
+	local card = s.Card
+	newCard(player, data, s, card.Stamps - card.Target)
+	return card.Reward
+end
+
 local function checkDay(player: Player, data: any, s: any)
 	if s.DailyDay == today() and #s.Daily > 0 then
 		return
@@ -427,6 +465,9 @@ local function tickPlayer(player: Player)
 	if s.DailyDay ~= before then
 		changed = true
 	end
+	if checkCard(player, data, s, changed) then
+		changed = true
+	end
 	if replaceRetired(player, data, s) then
 		changed = true
 	end
@@ -464,7 +505,14 @@ local function tickPlayer(player: Player)
 		end
 	end
 	for _, m in finished do
-		notify(player, "✅ Mission complete: " .. m.Text .. "! 🎁 " .. m.RewardText, GREEN, 6)
+		local stamp = ""
+		if table.find(s.Daily, m) then
+			s.Card.Stamps += 1
+			stamp = if s.Card.Stamps == s.Card.Target then " STAMP CARD FULL!"
+				elseif s.Card.Stamps < s.Card.Target then string.format(" Stamp %d/%d", s.Card.Stamps, s.Card.Target)
+				else ""
+		end
+		notify(player, "✅ Mission complete: " .. m.Text .. "! 🎁 " .. m.RewardText .. stamp, GREEN, 6)
 	end
 	if #finished > 0 and allDailyDone(s) and s.Bonus and not s.Bonus.Claimed then
 		notify(player, "🎉 All daily missions done! Bonus " .. s.Bonus.RewardText .. " is waiting in Missions", GOLD, 7)
@@ -506,6 +554,16 @@ local function claim(player: Player, kind: any, index: any)
 		end
 		claimBusy[player] = nil
 		push(player)
+		return
+	elseif kind == "Card" then
+		if cardFull(s) then
+			claimBusy[player] = true
+			local reward = takeCard(player, data, s) -- a new card first: a failing grant can't be claimed twice
+			local ok, text = pcall(grant, player, reward)
+			notify(player, "🎉 Stamp card reward: " .. (if ok then text else rewardText(reward)) .. "!", GOLD, 6)
+			claimBusy[player] = nil
+			push(player)
+		end
 		return
 	elseif kind == "Daily" and type(index) == "number" and index == index then
 		m = s.Daily[math.floor(index)]
@@ -574,6 +632,9 @@ local function claimAll(player: Player)
 	if storyDone then
 		s.Story.Claimed = true
 		table.insert(items, { Reward = s.Story.Reward, Pass = "Story" })
+	end
+	if cardFull(s) then
+		table.insert(items, { Reward = takeCard(player, data, s) })
 	end
 	if #items == 0 then
 		return

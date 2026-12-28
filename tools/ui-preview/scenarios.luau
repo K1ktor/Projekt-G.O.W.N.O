@@ -76,6 +76,7 @@ function M.Snapshot(api, profile: string)
 			{ Text = "Drive 800 m in any vehicle", Target = 800, Progress = if new then 0 else 512, Reward = { Kind = "Cash" }, RewardText = "$93.6K", Done = false, Claimed = false },
 		},
 		Bonus = { Reward = crateReward("gold"), RewardText = "Gold Crate", Claimed = false },
+		Card = { Stamps = if new then 2 else 9, Target = 14, Reward = crateReward("diamond"), RewardText = "Diamond Crate" },
 		Story = { Text = "Buy 10 base upgrades", Target = 10, Progress = if new then 0 else 6, Reward = { Kind = "Cash" }, RewardText = "$187K", Done = false, Claimed = false, Step = if new then 1 else 9 },
 	}
 	return s
@@ -273,6 +274,10 @@ M.Scenarios = {
 	crates = panel("Crates"), inventory = panel("Inventory"), garage = panel("Garage"), weapons = panel("Weapons"),
 	store = panel("Store"), rewards = panel("Rewards"), missions = panel("Missions"), index = panel("Index"),
 	stats_new = panel("Stats", "new"),
+	missions_card = { Profile = "mid", Run = function(api)
+		api.ctx.OpenPanel("Missions")
+		api.ctx.Panels.Missions.Content.ScrollingFrame.CanvasPosition = api.Roblox.Vector2.new(0, 400)
+	end },
 	disguise = { Profile = "mid", Snapshot = function(st)
 		st.Disguises = { Owned = { box = true, plant = true } }
 	end, Run = function(api)
@@ -286,6 +291,12 @@ M.Scenarios = {
 		char:GetAttributeChangedSignal("Disguise"):Fire()
 	end },
 	closet_new = panel("Closet", "new"),
+	cat = { Profile = "mid", Snapshot = function(st)
+		st.Cat = { Coat = "siamese", Collar = 3 }
+	end, Run = function(api)
+		api.Player:SetAttribute("CatName", "Mr Whiskers")
+		api.ctx.OpenPanel("Cat")
+	end },
 	closet = { Profile = "mid", Snapshot = function(st)
 		st.Closet = { Owned = { cone = true, party = true, duck = true, pigeon = true, nerd = true }, Worn = {} }
 		for uid in st.Influencers do st.Closet.Worn[uid] = { Hat = "duck", Face = "nerd" } end

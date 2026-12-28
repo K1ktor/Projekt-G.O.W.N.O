@@ -38,6 +38,7 @@ MenuList.List = {
 	{ Id = "Pranks", Label = "Pranks", Icon = "🤡", Group = "Fun", Hud = true, Words = "pranks pie whoopee kick me toilet paper" },
 
 	{ Id = "Closet", Label = "Closet", Icon = "Closet", Group = "Stuff", Level = 3, Words = "closet hats clothes glasses outfit skin dress" },
+	{ Id = "Cat", Label = "Cat", Icon = "🐱", Group = "Stuff", Level = 2, New = true, Words = "cat kitty pet name fur collar meow" },
 	{ Id = "Titles", Label = "Titles", Icon = "Titles", Group = "Stuff", Level = 4, New = true, Words = "titles name tag nickname silly funny over head" },
 	{ Id = "Mounts", Label = "Mounts", Icon = "Mounts", Group = "Stuff", Level = 4, Words = "mounts ride horse chicken snail frog bed animal pet" },
 	{ Id = "Disguise", Label = "Disguise", Icon = "Disguise", Group = "Stuff", Level = 6, Words = "disguise hide prop box toilet plant" },

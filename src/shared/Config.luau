@@ -1526,20 +1526,45 @@ Config.LiveEvents = {
 	Lead = 0, -- s odliczania po kliknięciu w konsoli (0 = od razu; odliczanie dla graczy robi Schedule)
 	ScheduleLead = 15 * 60, -- s odliczania przed eventem z Schedule
 	Schedule = {} :: { { Id: string, StartAt: number } },
+	-- Codzienny event (Shared/DailyShow): każdy dzień tygodnia ma swój, co Every sekund od północy UTC, na wszystkich
+	-- serwerach naraz. Jutrzejszy widać w oknie Rewards tylko jako zagadkę (Hint). Najmocniejsze (luck x5) są w weekend.
+	Daily = {
+		Enabled = true,
+		Every = 3 * 3600, -- musi dzielić dobę bez reszty
+		Lead = 5 * 60, -- s odliczania na ekranie przed startem
+		Week = { "double_cash", "crate_storm", "island_chaos", "crown_rush", "boss_night", "luck_party", "grand_finale" }, -- pn .. nd
+	},
 	List = {
-		{ Id = "luck_party", Name = "Luck Party", Emoji = "🍀", Color = C(80, 230, 120), Seconds = 600, Desc = "x5 luck on every crate!",
+		{ Id = "luck_party", Name = "Luck Party", Emoji = "🍀", Color = C(80, 230, 120), Seconds = 600, Desc = "x5 luck on every crate!", Hint = "Tomorrow the crates will be in a VERY good mood...",
 			Steps = { { At = 0, Do = "Luck", Seconds = 600 } } },
-		{ Id = "crate_storm", Name = "Crate Storm", Emoji = "📦", Color = C(80, 200, 255), Seconds = 300, Desc = "Great crates fall from the sky every 30 seconds!",
+		{ Id = "crate_storm", Name = "Crate Storm", Emoji = "📦", Color = C(80, 200, 255), Seconds = 300, Desc = "Great crates fall from the sky every 30 seconds!", Hint = "Better bring an umbrella tomorrow. A strong one.",
 			Steps = { { At = 0, Do = "Crates", Every = 30 } } },
-		{ Id = "double_cash", Name = "Double Cash", Emoji = "💸", Color = C(110, 220, 60), Seconds = 900, Desc = "x2 income for everyone!",
+		{ Id = "double_cash", Name = "Double Cash", Emoji = "💸", Color = C(110, 220, 60), Seconds = 900, Desc = "x2 income for everyone!", Hint = "Tomorrow everything counts twice. Twice.",
 			Steps = { { At = 0, Do = "Cash", Seconds = 900 } } },
-		{ Id = "island_chaos", Name = "Island Chaos", Emoji = "🌋", Color = C(240, 90, 30), Seconds = 360, Desc = "Volcano, sandstorm, fresh ice and a Swelling Crate at once!",
+		{ Id = "island_chaos", Name = "Island Chaos", Emoji = "🌋", Color = C(240, 90, 30), Seconds = 360, Desc = "Volcano, sandstorm, fresh ice and a Swelling Crate at once!", Hint = "The islands feel strange. Something wakes up tomorrow...",
 			Steps = { { At = 0, Do = "Volcano" }, { At = 0, Do = "Sandstorm" }, { At = 0, Do = "IceBlocks" }, { At = 30, Do = "SwellCrate" }, { At = 210, Do = "Sandstorm" }, { At = 240, Do = "IceBlocks" } } },
-		{ Id = "crown_rush", Name = "Crown Rush", Emoji = "👑", Color = C(255, 200, 40), Seconds = 480, Desc = "Fight for the crown while the dealer sells rare stars!",
+		{ Id = "crown_rush", Name = "Crown Rush", Emoji = "👑", Color = C(255, 200, 40), Seconds = 480, Desc = "Fight for the crown while the dealer sells rare stars!", Hint = "Somebody will wear something shiny tomorrow. You?",
 			Steps = { { At = 0, Do = "Crown" }, { At = 10, Do = "Dealer" }, { At = 240, Do = "Crates" } } },
-		{ Id = "grand_finale", Name = "Grand Finale", Emoji = "🎆", Color = C(255, 70, 170), Seconds = 600, Desc = "x5 luck, x2 income, crates from the sky and a volcano!",
+		{ Id = "boss_night", Name = "Boss Night", Emoji = "🦀", Color = C(235, 80, 60), Seconds = 300, Desc = "KING CRABARAZZI lands on the hub! Beat him together!", Hint = "Something big with claws is packing its bags for tomorrow...",
+			Steps = { { At = 0, Do = "Boss" }, { At = 240, Do = "Crates" } } },
+		{ Id = "grand_finale", Name = "Grand Finale", Emoji = "🎆", Color = C(255, 70, 170), Seconds = 600, Desc = "x5 luck, x2 income, crates from the sky and a volcano!", Hint = "Tomorrow: everything. At once.",
 			Steps = { { At = 0, Do = "Luck", Seconds = 600 }, { At = 5, Do = "Cash", Seconds = 595 }, { At = 60, Do = "Crates", Every = 60 }, { At = 90, Do = "Volcano" }, { At = 200, Do = "Sandstorm" }, { At = 300, Do = "Crown" } } },
 	},
+}
+
+----------------------------------------------------------------------
+-- Bestie Chest (BestieChestService): skrzynia na głównej wyspie, za ciężka dla jednej osoby. Dwóch graczy staje naraz na
+-- dwóch płytach obok niej i stoi Hold sekund; każdy z nich dostaje swoją skrzynkę.
+----------------------------------------------------------------------
+Config.BestieChest = {
+	Enabled = true,
+	FirstAfter = 150, -- s od startu serwera
+	Interval = 480, -- s od otwarcia do następnej
+	Hold = 3,
+	Reach = 3.6, -- promień płyty
+	Fame = 40,
+	OwnerSeconds = 60, -- tyle skrzynka czeka tylko na swojego gracza
+	Crates = { silver = 65, gold = 30, neon = 5 } :: { [string]: number },
 }
 
 ----------------------------------------------------------------------
@@ -1619,6 +1644,9 @@ Config.Missions = {
 		{ Id = "d_new2", Stat = "Discovered", Text = "Discover %s new influencers", Target = 2, Reward = { Kind = "Crate", Seconds = 600, Floor = "basic" } },
 		{ Id = "d_tower", Stat = "TowerWins", Text = "Clear %s Fame Tower floors", Target = 5, Reward = { Kind = "Crate", Seconds = 900, Floor = "silver" }, MinLevel = 5 },
 	},
+	-- Karta z pieczątkami: każda ukończona misja dzienna = 1 pieczątka. Nowa karta ma już Free gratis (nikt nie startuje od
+	-- zera), nigdy nie wygasa i opuszczony dzień nic nie zabiera. Skrzynka może z dnia na dzień tylko urosnąć.
+	StampCard = { Target = 14, Free = 2, Reward = { Kind = "Crate", Seconds = 10_800, Floor = "neon" } },
 	-- za ukończenie wszystkich dziennych misji
 	DailyBonus = { Kind = "Crate", Seconds = 3_600, Floor = "gold" },
 	Story = {

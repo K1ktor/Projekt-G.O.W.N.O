@@ -24,6 +24,7 @@ local HEART_COLORS = { Color3.fromRGB(255, 80, 130), Color3.fromRGB(255, 130, 19
 
 type Cat = {
 	UserId: number,
+	Key: string, -- what its owner picked (name, fur, collar)
 	Frame: CFrame,
 	Route: any,
 	Model: Model,
@@ -126,8 +127,18 @@ local function zzz(root: BasePart): BillboardGui
 	return gui
 end
 
+-- what the owner picked (CatService): player attributes
+local function customOf(userId: number): (BaseCat.Custom, string)
+	local owner = Players:GetPlayerByUserId(userId)
+	local custom = if owner
+		then { Name = owner:GetAttribute("CatName"), Coat = owner:GetAttribute("CatCoat"), Collar = owner:GetAttribute("CatCollar") }
+		else {}
+	return custom, ("%s;%s;%s"):format(tostring(custom.Name), tostring(custom.Coat), tostring(custom.Collar))
+end
+
 local function addCat(plot: Instance, userId: number, frame: CFrame)
-	local look = BaseCat.Look(userId)
+	local custom, key = customOf(userId)
+	local look = BaseCat.Look(userId, custom)
 	local model = Instance.new("Model")
 	model.Name = "BaseCat"
 	local root = Instance.new("Part")
@@ -150,7 +161,7 @@ local function addCat(plot: Instance, userId: number, frame: CFrame)
 	prompt.Parent = root
 
 	local cat: Cat = {
-		UserId = userId, Frame = frame, Route = BaseCat.Route(userId), Model = model, Root = root, Prompt = prompt, Zzz = zzz(root),
+		UserId = userId, Key = key, Frame = frame, Route = BaseCat.Route(userId), Model = model, Root = root, Prompt = prompt, Zzz = zzz(root),
 		Parts = {}, PartJoint = {}, Offsets = {}, Joints = {}, Place = nil, Lag = 0, PetUntil = 0, Mood = "",
 	}
 	for _, def in BaseCat.Parts(look) do
@@ -186,7 +197,8 @@ local function refresh()
 		local base = plot:FindFirstChild("Base")
 		if type(userId) == "number" and base and base:IsA("BasePart") then
 			seen[plot] = true
-			if cats[plot] and cats[plot].UserId ~= userId then
+			local cat = cats[plot]
+			if cat and (cat.UserId ~= userId or cat.Key ~= select(2, customOf(userId))) then
 				cats[plot].Model:Destroy()
 				cats[plot] = nil
 			end
